@@ -5,7 +5,10 @@ import { bar, box, dyeRotor, mat, spin } from '@engine/robot/models';
  * Dimensions are fitted estimates; this assembly only supplies geometry and visual transport.
  */
 export function highTideRotor(parent: THREE.Object3D, x: number, y0: number, radius: number, top: number, black: THREE.Material, accent: THREE.Material) {
-  const rotor = dyeRotor(parent, { x, y0, R: radius, wallH: .1, towerX: x, towerR: .09, towerTop: top, plate: black, accent, motors: 3, guide: false });
+  const rotor = dyeRotor(parent, { x, y0, R: radius, wallH: .1, towerX: x, towerR: .09, towerTop: top, plate: black, accent, motors: 3, guide: false,
+    // The balls ride directly on the plate (the hopper walls are the fence), and the Krakens sit under the floor, so neither
+    // a drawn tub nor a motor can overlap the pile.
+    fence: false, motorY: -.045 });
   rotor.tower.visible = false;
   const tower = new THREE.Group();
   tower.name = 'hightide-roller-throat';
@@ -45,7 +48,8 @@ export function highTideRotor(parent: THREE.Object3D, x: number, y0: number, rad
     const a=i/steps*Math.PI*.8, b=(i+1)/steps*Math.PI*.8;
     const r0=.13+(radius-.16)*i/steps, r1=.13+(radius-.16)*(i+1)/steps;
     const p=new THREE.Vector3(Math.cos(a)*r0,0,Math.sin(a)*r0),q=new THREE.Vector3(Math.cos(b)*r1,0,Math.sin(b)*r1);
-    const h=.055+.055*Math.sin(i/steps*Math.PI);
+    // A low ridge on the plate: a taller wall would sweep through the balls resting on it.
+    const h=.004+.006*Math.sin(i/steps*Math.PI);
     const segment=box(fin,p.distanceTo(q)+.003,h,.006,black,(p.x+q.x)/2,h/2,(p.z+q.z)/2);
     segment.rotation.y=-Math.atan2(q.z-p.z,q.x-p.x);
   }

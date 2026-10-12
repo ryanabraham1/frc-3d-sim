@@ -92,17 +92,39 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
   const outline=highTideHopper(k.visual,L,W,bt,H-.01,side,smoke,teal,black,sponsor);
   k.visual.userData.hopperChamfer=outline;
   const shooterX=L*.05, deck=H-.075;
+  // Match physics (the stow bay) and the drawn pile share this list, so it keeps the real shooter envelope only.
   k.visual.userData.fuelKeepouts=[
     {x:shooterX,z:0,radius:.075,bottom:bt-.12,top:deck-.035},
     {x:shooterX,z:0,radius:.17,bottom:deck-.035,top:H+.24},
   ];
+  // The drawn pile also stays clear of the roller throat (teal rings to r .112, wheels to ~.123 from its axis).
+  const pileKeepouts=[
+    {x:shooterX,z:0,radius:.113,bottom:bt-.12,top:deck-.035},
+    {x:shooterX,z:0,radius:.17,bottom:deck-.035,top:H+.24},
+    // Roller-throat wheel stacks (x - .085 from the throat axis, wheel + tread r .05, spanning z +-.075) and their z-bars.
+    ...[-.06,0,.06].map(z=>({x:shooterX-.085,z,radius:.06,bottom:bt-.12,top:H})),
+    ...[-1,1].map(sz=>({x:shooterX-.085,z:sz*.105,radius:.012,bottom:bt-.12,top:H})),
+    // Tie-down bars under the fixed bearing wing plate (`hightide-fixed-bearing-wings`).
+    ...[-1,1].map(sz=>({x:shooterX,z:sz*W*.4,radius:.011,bottom:H-.07-.012-.23,top:H-.07-.012})),
+  ];
+
   const netCeiling=hopperNetCeiling(c);
-  const mechanismCeiling=(x:number,z:number)=>Math.hypot(x-shooterX,z)<.245 ? deck-.075 : netCeiling(x,z);
+  // Under the turret (flywheel and hood hang to ~H-.17 and sweep a circle) and under the fixed wing plate spanning the hopper.
+  const wingBottom=H-.07-.012-.002, turretReach=.21;
+  const mechanismCeiling=(x:number,z:number)=>{
+    const r=Math.hypot(x-shooterX,z);
+    if(r<turretReach)return Math.min(deck-.075,H-.1735);
+    if(Math.abs(x-shooterX)<(Math.abs(z)>.12?.12:.17)+.04&&Math.abs(z)<W*.43+.03)return Math.min(wingBottom,netCeiling(x,z));
+    return r<.245?deck-.075:netCeiling(x,z);
+  };
   Object.assign(mechanismCeiling,{setStretch:netCeiling.setStretch});
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.97, width: W * 0.97, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts:k.visual.userData.fuelKeepouts, inside: (x,z) => Math.hypot(x-(L*.05),z) > .153 && outline.inside(x,z), ceiling: mechanismCeiling });
+  // Balls ride on the rotor plate and a flat floor plate beside it: the pile floor is the drawn floor.
+  const floorY=.09;
+  const floorPlate=plate(k.visual,outline.points,.004,black);floorPlate.rotation.x=Math.PI/2;floorPlate.position.y=floorY-.002;floorPlate.name='hightide-hopper-floor';
+  const fill = fillBlock(k.visual, { x: 0, y0: floorY+.01, exactFloor:true, length: L * 0.97, width: W * 0.97, height: (c.hopperExpansion?.fullHeight ?? H) - .01 - floorY - .01, color: FUEL, capacity: c.hopperCapacity, keepouts:pileKeepouts, inside: (x,z) => Math.hypot(x-(L*.05),z) > .188 && outline.inside(x,z), ceiling: mechanismCeiling });
   // Dye rotor: pocketed spinning plate in a fenced tub, spiral guide wall into the open tower under the turret.
   const rr = Math.min(L, W) * 0.44;
-  const dye = highTideRotor(k.visual, L*.05, bt+.02, rr, H-.08, black, teal);
+  const dye = highTideRotor(k.visual, L*.05, floorY, rr, H-.08, black, teal);
   const t = k.turret;
   t.position.set(L * 0.05, H - 0.07, 0);
   // Pancake turret: wide black disc with a teal ring, shooter on top.

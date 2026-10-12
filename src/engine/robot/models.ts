@@ -463,6 +463,7 @@ export function fillBlock(parent: THREE.Object3D, bin: { x: number; y0: number; 
       mesh.visible = want > 0;
   };
   mesh.userData.setFuelCount = (n: number) => setCount(Math.min(count + (pile.open ? 1 : 0), Math.max(0, n)));
+
   mesh.userData.fuelSurface = () => ({positions: pile.positions, count: pile.size, radius: r});
   return { set(f) {
     mesh.userData.fuelRequestedFill = f;
@@ -1058,7 +1059,7 @@ export function columnFeed(k: ModelKit, colX: number, wheel: THREE.Object3D, rot
  * `floor` spins about y (positive = the direction FUEL travels along the spiral); `feed(r)` is the path a ball of
  * radius r takes from the rim, along the spiral wall and up the tower.
  */
-export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; feed(r: number): THREE.Vector3[] } {
+export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean; fence?: boolean; motorY?: number }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; feed(r: number): THREE.Vector3[] } {
   const { x, y0, R, wallH } = o;
   const pocketM = o.pocket ?? mat(0x34373d, { metal: 0.3, rough: 0.55 });
   const accent = o.accent ?? mat(0x24272c, { metal: 0.4, rough: 0.45 });
@@ -1092,7 +1093,8 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
   }
   floor.add(bolts);
   floor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 20), accent));
-  // Stationary fence with a top flange and standoffs.
+  // Stationary fence with a top flange and standoffs (a robot whose balls ride directly on the plate leaves it out).
+  if (o.fence !== false) {
   const fence = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.012, R + 0.012, wallH, 56, 1, true), mat(0x1b1d21, { rough: 0.5 }));
   (fence.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
   fence.position.y = wallH / 2;
@@ -1107,6 +1109,8 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, wallH + 0.02, 6), mat(0x2a2d32, { metal: 0.6 }));
     post.position.set(Math.cos(a) * (R + 0.024), wallH / 2, Math.sin(a) * (R + 0.024));
     g.add(post);
+  }
+
   }
   // Spiral guide wall from the rim in to the tower, with a row of vertical feed rollers on its inner face.
   const tx = o.towerX - x;
@@ -1172,10 +1176,10 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     const mx = Math.cos(a) * (R + 0.06);
     const mz = Math.sin(a) * (R + 0.06);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.075, 16), mat(0x16171a, { rough: 0.6 }));
-    body.position.set(mx, -0.005, mz);
+    body.position.set(mx, o.motorY ?? -0.005, mz);
     g.add(body);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0315, 0.0315, 0.01, 16), new THREE.MeshStandardMaterial({ color: 0x39d353, emissive: 0x1a7a2a, emissiveIntensity: 0.4 }));
-    band.position.set(mx, 0.028, mz);
+    band.position.set(mx, (o.motorY ?? -0.005) + 0.033, mz);
     g.add(band);
   }
   return {
