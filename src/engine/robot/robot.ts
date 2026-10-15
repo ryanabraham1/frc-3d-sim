@@ -28,11 +28,6 @@ export interface RobotCommand {
   vy: number;
   omega: number;
   intake: boolean;
-  /**
-   * The intake is on only because of auto-intake (not the driver's button): while shooting or passing the sim decides
-   * whether to keep it running (moving, or FUEL near the mouth) or rest it so it can fold in to feed.
-   */
-  autoIntake?: boolean;
   /** REEFSCAPE ALGAE mode: floor ALGAE pickup and pulling ALGAE off the REEF are on (and CORAL pickup off); false = CORAL mode. */
   algaeMode?: boolean;
   shoot: boolean;
@@ -864,14 +859,8 @@ export class Robot {
 
   /** How far below a low overhead's real underside the season's `overheadLimit` is set (half an inch, Rapier's spare). */
   static OVERHEAD_SPARE = 0.0127;
-  /** Period of a turret robot's intake pulse while it shoots out the last 20% (s). */
-  static PULSE_PERIOD = 1.4;
-  /** A dumper pulsing its intake to free the last balls (until it stops shooting). */
-  private pulsing = false;
   /** Enabled at some point this match (deployed mechanisms stay out while disabled between periods). */
   private everEnabled = false;
-  /** How long the driver has been aiming / shooting (s), for the intake fold timing. */
-  private aimedFor = 0;
 
   /** FUEL an uncovered hopper keeps taking after it is brim-full: the rest roll over the rim (see StowBay). */
   private static readonly OVERFLOW_ROOM = 4;
@@ -953,29 +942,6 @@ export class Robot {
     return out;
   }
 
-  /**
-   * Auto-intake while shooting: keep the intake running if the robot is driving (commanded or actually moving) or a
-   * floor piece lies just ahead of the intake mouth; otherwise it rests so the intake can fold in to feed.
-   */
-  autoIntakeWanted(cmd: RobotCommand, pool: { count: number; state: ArrayLike<string>; position(i: number): { x: number; y: number; z: number } }): boolean {
-    const v = this.body.linvel();
-    if (Math.hypot(cmd.vx, cmd.vy) > 0.3 || Math.hypot(v.x, v.z) > 0.4) return true;
-    const c = this.config;
-    if (!c.intake.enabled || c.intake.ground === false) return false;
-    const t = this.body.translation(), yaw = c.intake.groundYaw, side = groundSideSign(c);
-    const edge = yaw === undefined ? this.fp.length / 2 : (Math.abs(Math.cos(yaw)) * this.fp.length + Math.abs(Math.sin(yaw)) * this.fp.width) / 2;
-    for (let i = 0; i < pool.count; i++) {
-      if (pool.state[i] !== 'field') continue;
-      const p = pool.position(i);
-      if (Math.abs(p.x - t.x) > 1.5 || Math.abs(p.z - t.z) > 1.5 || p.y > 0.3) continue;
-      const { f, l } = this.toLocal(p);
-      const along = yaw === undefined ? side * f : f * Math.cos(yaw) + l * Math.sin(yaw);
-      const across = yaw === undefined ? l : -f * Math.sin(yaw) + l * Math.cos(yaw);
-      if (along > edge - 0.06 && along < edge + c.intake.reach + 0.6 && Math.abs(across) < c.intake.width / 2 + 0.15) return true;
-    }
-    return false;
-  }
-
   /** Robot-frame point where the indexer takes a ball out of the hopper: the start of the model's feed path, or null. */
   feedEntry(shot = 0): THREE.Vector3 | null {
     const path = this.model?.flow?.feed?.(shot);
@@ -1046,8 +1012,6 @@ export class Robot {
   /** Floor FUEL comes in only by touching a running intake roller (every real-body hopper with a ground intake). */
   get capturesByContact(): boolean { return !!this.bay && this.config.intake.enabled && this.config.intake.ground !== false; }
 
-  /** Shooting with balls left but none reaching the indexer for a moment: fold the intake / hopper in to push them over. */
-  get feedStarved(): boolean { return !!this.bay?.starved; }
 
   /** Collider radius of held FUEL as a fraction of the real ball, when the model declares one (`mech.packRadius`). */
   get packRadius(): number | undefined { const m = this.model?.mech; return m ? m.packRadius ?? FUEL_PACK_RADIUS : undefined; }
@@ -1116,6 +1080,28 @@ export class Robot {
         roof = net ? Math.min(roof, bins) : bins;
       }
       return roof;
+    };
+  }
+
+  /**
+   * Robot-frame floor under (x, z) from the active bins' own floor profiles (`userData.fuelFloor`, e.g. 604's tray over
+   * its intake), or -Infinity where none is declared. One function per physics pass.
+   */
+  hopperFloorFn(): (x: number, z: number) => number {
+    const bins = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0);
+    const list: { inv: THREE.Matrix4; dy: number; floor: (x: number, z: number) => number }[] = [];
+    for (const mesh of bins.length ? bins : this.fuelPiles.slice(0, 1)) {
+      const floor = mesh.userData.fuelFloor as ((x: number, z: number) => number) | undefined;
+      if (!floor) continue;
+      const m = this.liveMatrix(mesh);
+      list.push({ inv: m.clone().invert(), dy: m.elements[13], floor });
+    }
+    if (!list.length) return () => -Infinity;
+    const v = new THREE.Vector3();
+    return (x, z) => {
+      let y = -Infinity;
+      for (const b of list) { v.set(x, 0, z).applyMatrix4(b.inv); y = Math.max(y, b.floor(v.x, v.z) + b.dy); }
+      return y;
     };
   }
 
@@ -1412,30 +1398,10 @@ export class Robot {
     a.firing = Math.max(0, a.firing - a.dt / 0.35);
     a.hood = this.shooterPitch;
     a.fill = clamp((this.held.length - this.piecesInTransit) / Math.max(1, this.config.hopperCapacity), 0, 1);
-    // Driving the intake / extended hopper in pushes the FUEL on it toward the indexer (2910's hopper compresses, 4414's
-    // tray slides back over the dye rotor); it deploys again to intake. A wide shooter (dumper) folds in half a second
-    // into every shot; a turret robot below 20% pulses it in and out to work the last balls over; and any shooter that
-    // has balls left but none reaching the indexer folds it in.
-    this.aimedFor = a.aiming ? this.aimedFor + a.dt : 0;
-    if (!a.aiming) this.pulsing = false;
-    // Any chassis-aimed shooter folds in with the shot (a wide drum like 2910's or a dumper); turrets pulse when their
-    // feed floor runs dry.
-    const lc = this.config.launcher, dumper = !lc.turret;
-    let squeeze = 0;
-    if (a.aiming && !a.intaking && this.mech) {
-      // The separate-world mechanism hopper (`?hopper=mech`): progressive fold below the model's fill threshold.
-      squeeze = clamp(((this.model?.mech?.squeezeBelow ?? 0.36) - a.fill) / 0.25, 0, 1);
-    } else if (a.aiming && !a.intaking) {
-      // Folded and still starved (balls perched on the folded intake): pulse it out and back in to shake them loose.
-      if (dumper) squeeze = this.aimedFor <= 0.5 ? 0 : this.feedStarved && (a.squeeze ?? 0) > 0.95 || this.pulsing ? (this.pulsing = true, Math.sin(this.aimedFor * Math.PI * 2 / Robot.PULSE_PERIOD) > 0 ? 1 : 0.4) : 1;
-      // A turret robot pulses its intake in and out once its feed floor runs dry (balls only left on the tray / pile),
-      // and through the last 20% (rebuilt.firstroboticsim's squeeze-when-floor-empty with agitation).
-      else if (a.fill < 0.2 || this.bay?.floorEmpty) squeeze = Math.sin(this.aimedFor * Math.PI * 2 / Robot.PULSE_PERIOD) > 0 ? 1 : 0;
-      if (this.feedStarved && (dumper || a.fill >= 0.2)) squeeze = 1;
-    }
-    // A folding intake slows against a load it can't move yet (its motor still pushes): it keeps closing as the balls give.
-    const foldRate = a.dt * (this.mech ? 0.9 : 1.6) * (this.bay?.foldBlocked ? 0.3 : 1);
-    a.squeeze = a.dt > 0 ? (a.squeeze ?? 0) + clamp(squeeze - (a.squeeze ?? 0), -a.dt * 2.5, foldRate) : squeeze;
+    // Only the separate-world mechanism hopper (`?hopper=mech`) folds its intake in to squeeze the last FUEL; the real-ball
+    // hopper's indexer draws its balls in itself, so intakes stay out.
+    const squeeze = a.aiming && !a.intaking && this.mech ? clamp(((this.model?.mech?.squeezeBelow ?? 0.36) - a.fill) / 0.25, 0, 1) : 0;
+    a.squeeze = a.dt > 0 ? (a.squeeze ?? 0) + clamp(squeeze - (a.squeeze ?? 0), -a.dt * 2.5, a.dt * 0.9) : squeeze;
     const progress = this.netAct !== null ? (this.replicaClimbProgress ?? this.climbProgress) : this.climbProgress;
     const target = this.climbPhase === 'none' ? (this.climbReady && this.config.model !== 'spectre-2910' && this.config.climber.maxLevel > 0 ? 1 : 0)
       : this.climbPhase === 'align' ? 1 : this.climbPhase === 'rise' ? 1 - .75 * progress
