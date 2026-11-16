@@ -62,6 +62,8 @@ export class WorkerSim implements HostSimLink {
   private readonly worker: Worker;
   private readonly ring: Kept[] = [];
   private rt = -1;
+  /** Smoothed sim time between frames (s). */
+  private frameGap = 0;
   private lastNow = 0;
   private ready: Promise<void>;
   private logWaiter: ((r: { text: string; frames: number }) => void) | null = null;
@@ -200,6 +202,9 @@ export class WorkerSim implements HostSimLink {
     }
     for (const e of f.events) this.onEvent(e);
     const last = this.ring[this.ring.length - 1];
+    // A host's worker sends frames less often than it steps (and half as often when it is busy): stay far enough behind
+    // the newest one that there are always two to blend.
+    if (last && f.time > last.time) this.frameGap += (Math.min(0.1, f.time - last.time) - this.frameGap) * 0.1;
     if (last && f.time < last.time) this.ring.length = 0; // a new match on the same worker
     if (last && f.time === last.time) this.ring[this.ring.length - 1] = { time: f.time, visuals: f.visuals, pieces: f.pieces };
     else this.ring.push({ time: f.time, visuals: f.visuals, pieces: f.pieces });
@@ -211,7 +216,7 @@ export class WorkerSim implements HostSimLink {
     const ring = this.ring;
     if (!ring.length) return;
     const newest = ring[ring.length - 1];
-    const target = newest.time - RENDER_DELAY;
+    const target = newest.time - Math.max(RENDER_DELAY, this.frameGap * 1.5);
     const dt = this.lastNow ? (now - this.lastNow) / 1000 : 0;
     this.lastNow = now;
     if (this.rt < 0 || Math.abs(target - this.rt) > 0.25) this.rt = target;

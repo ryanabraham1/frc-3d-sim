@@ -184,6 +184,20 @@ export class NetClient extends Emitter<NetClientEvents> {
     }
   })();
 
+  /**
+   * Dev aid: periodic link stalls, `?netstall=100:524` holds traffic for 100 ms every 524 ms (the pattern a Mac's Wi-Fi
+   * shows while AWDL hops channels). Held messages are released in order, as TCP would.
+   */
+  private readonly held: { at: number; fn: () => void }[] = [];
+  private readonly stall: { ms: number; every: number } | null = (() => {
+    try {
+      const [ms, every] = (new URLSearchParams(location.search).get('netstall') ?? '').split(':').map(Number);
+      return ms > 0 && every > ms ? { ms, every } : null;
+    } catch {
+      return null;
+    }
+  })();
+
   constructor() {
     super();
     // Closing the tab is a deliberate leave: don't make the room wait out the reconnect window.
@@ -191,8 +205,16 @@ export class NetClient extends Emitter<NetClientEvents> {
   }
 
   private later(fn: () => void): void {
-    if (this.lagMs > 0) setTimeout(fn, this.lagMs / 2);
-    else fn();
+    if (!this.lagMs && !this.stall) return fn();
+    const now = performance.now();
+    const phase = this.stall ? now % this.stall.every : Infinity;
+    const wait = this.lagMs / 2 + (this.stall && phase < this.stall.ms ? this.stall.ms - phase : 0);
+    // One queue, so messages can't pass each other when a stall gives them different delays.
+    this.held.push({ at: now + wait, fn });
+    setTimeout(() => {
+      const t = performance.now();
+      while (this.held.length && this.held[0].at <= t + 1) this.held.shift()!.fn();
+    }, wait);
   }
 
   /** Relay URL: VITE_RELAY_URL if set at build time, else /ws on the page's own host. */

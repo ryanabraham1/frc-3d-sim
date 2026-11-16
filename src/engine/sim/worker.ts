@@ -45,6 +45,16 @@ const remoteHp: [Alliance, number][] = [];
 /** Host: frames the page hasn't applied yet (a busy page must not collect stale ones ahead of the snapshots). */
 let framesInFlight = 0;
 const MAX_FRAMES_IN_FLIGHT = 3;
+/** Host: bots re-plan at 30 Hz, the rate remote drivers' commands arrive at (see MatchSim.botEvery). */
+const HOST_BOT_EVERY = 3;
+/**
+ * Host: shortest gap between frames for its own screen (ms): 60 Hz, or 30 Hz while the loop is busy more than half the
+ * time. Capturing six robots and every piece after each of the 90 steps a second cost a third as much as the physics,
+ * and every guest's match runs at the speed of this loop. The page blends between frames (WorkerSim.draw).
+ */
+const HOST_FRAME_MS = 1000 / 60 - 2;
+const HOST_FRAME_BUSY_MS = 1000 / 30 - 2;
+const HOST_BUSY_LOAD = 0.5;
 /** Sent while the world was still loading: the page doesn't wait for `ready` before it talks. */
 let early: ToWorker[] | null = [];
 
@@ -139,7 +149,7 @@ async function init(m: Extract<ToWorker, { t: 'init' }>): Promise<void> {
       periodChange: (ch) => events.push({ k: 'period', ch }),
       results: (res) => events.push({ k: 'results', res }),
       ghost: (run) => events.push({ k: 'ghost', run }),
-    }, { ...(m.log ? { log: { mode: role } } : {}), ghost: m.ghost });
+    }, { ...(m.log ? { log: { mode: role } } : {}), ghost: m.ghost, botEvery: host ? HOST_BOT_EVERY : 1 });
     if (host) {
       const s = sim, w = world;
       s.state = 'waiting';
@@ -192,6 +202,8 @@ function loop(): void {
       });
       acc -= dt;
       steps++;
+      // A snapshot every third step even while catching up: one per pass sent a slow host's guests 18 Hz, unevenly.
+      stream?.update(1, true, sim.simTime, now);
       const t1 = performance.now();
       stepMs += (t1 - t0) * 0.02 - stepMs * 0.02;
       t0 = t1;
@@ -199,10 +211,12 @@ function loop(): void {
     if (steps === max) acc = 0;
   } else acc = 0;
   // Snapshots go first: every guest is waiting on them, and only this screen on the frame.
-  stream?.update(steps, sim.stepping, sim.simTime, now);
+  if (!steps) stream?.update(0, sim.stepping, sim.simTime, now);
   pendingVisual += steps * dt;
   // Keep the page in step while nothing moves (paused, results) at a low rate; every batch of steps otherwise.
-  if ((steps > 0 || events.length || sim.state !== lastState || now - lastFrameAt > 250) && (!stream || framesInFlight < MAX_FRAMES_IN_FLIGHT)) {
+  const urgent = events.length > 0 || sim.state !== lastState;
+  const due = !stream || now - lastFrameAt >= (load > HOST_BUSY_LOAD ? HOST_FRAME_BUSY_MS : HOST_FRAME_MS);
+  if ((urgent || (steps > 0 && due) || now - lastFrameAt > 250) && (!stream || framesInFlight < MAX_FRAMES_IN_FLIGHT)) {
     sendFrame(pendingVisual, now);
     pendingVisual = 0;
   }

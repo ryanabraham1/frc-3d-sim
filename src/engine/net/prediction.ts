@@ -21,6 +21,8 @@ const DEADZONE = 0.012;
 const DEADZONE_YAW = 0.012;
 /** Time constant of the drawn correction easing (s). */
 const OFFSET_TAU = 0.09;
+/** Input delay samples are compared over this long (s): long enough to span a stall, short enough to follow a route change. */
+const BASE_DELAY_WINDOW = 2;
 
 /**
  * Client-side prediction for the driver's own robot. The client drives its robot immediately with local
@@ -49,6 +51,13 @@ export class Predictor {
   private pending: { state: RobotNetState; localMs: number; running: boolean; hostTime?: number } | null = null;
   /** Host simulation time mapped to the local prediction timeline using acknowledged inputs. */
   private hostToLocal: number | null = null;
+
+  /** Local time (ms) at which our own inputs had reached what the host simulated at `hostTime` (s); null before the first ack. */
+  localTimeOf(hostTime: number): number | null {
+    return this.hostToLocal === null ? null : (hostTime + this.hostToLocal) * 1000;
+  }
+  /** Recent `sent - hostTime` samples; the largest is the link's base delay. */
+  private readonly delaySamples: { at: number; offset: number }[] = [];
 
   constructor(private readonly robot: Robot) {}
 
@@ -92,9 +101,11 @@ export class Predictor {
       if (sent !== undefined) {
         if (hostTime !== undefined && Number.isFinite(hostTime)) {
           // Arrival time includes network stalls. The snapshot's simulation time does not.
-          // An ack anchors the input timeline; ease its small snapshot-phase differences.
-          const offset = sent / 1000 - hostTime;
-          this.hostToLocal = this.hostToLocal === null ? offset : this.hostToLocal + (offset - this.hostToLocal) * 0.1;
+          // An ack anchors the input timeline. Use the link's base delay, the quickest recent sample: an ack held up by a
+          // stall says nothing about when the host's pose was ours (it kept driving on the last command), and averaging
+          // it in read 100 ms of Wi-Fi stall as a 30 cm error at 3 m/s and rubber-banded the robot.
+          const base = this.baseOffset(sent / 1000 - hostTime, localMs / 1000);
+          this.hostToLocal = this.hostToLocal === null ? base : this.hostToLocal + (base - this.hostToLocal) * 0.1;
         }
         // One stall (e.g. the host still loading the match when our first commands arrive) must not
         // poison the estimate: samples are capped, and the estimate falls fast but rises slowly. A
@@ -113,6 +124,7 @@ export class Predictor {
     if (!can) {
       this.active = false;
       this.hostToLocal = null;
+      this.delaySamples.length = 0;
       return;
     }
     if (!this.active) {
@@ -160,6 +172,15 @@ export class Predictor {
     this.offZ -= dz;
     this.offYaw -= dy;
     this.corrections++;
+  }
+
+  private baseOffset(offset: number, now: number): number {
+    const s = this.delaySamples;
+    s.push({ at: now, offset });
+    while (s[0].at < now - BASE_DELAY_WINDOW) s.shift();
+    let best = -Infinity;
+    for (const x of s) if (x.offset > best) best = x.offset;
+    return best;
   }
 
   private snap(ss: RobotNetState): void {

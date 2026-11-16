@@ -8,6 +8,8 @@ import { SnapshotEncoder, type SnapshotSource } from './snapshotEncoder';
  * next one. Everything queued here is latency every client sees, so allow roughly one keyframe.
  */
 const MAX_BUFFERED = 16 * 1024;
+/** Shortest gap between keyframes sent because guests reported a lost snapshot (ms). */
+const RESYNC_KEYFRAME_MS = 400;
 /** Four keep-alives may be missed before a driver goes idle. */
 export const COMMAND_TIMEOUT_MS = 1000;
 
@@ -48,6 +50,7 @@ export class HostSync {
   private readonly lost = new Set<string>();
   private readonly waitStarted = performance.now();
   bytesSent = 0;
+  private lastResyncKey = -Infinity;
 
   constructor(
     private readonly client: NetClient,
@@ -119,9 +122,14 @@ export class HostSync {
       case 'hp':
         this.hooks.humanPlayer(this.robotForPeer(from), from, Number(m.n) || 1);
         break;
-      case 'resync':
+      case 'resync': {
+        // Several guests on lossy links each ask about once a second; one keyframe serves them all.
+        const now = performance.now();
+        if (now - this.lastResyncKey < RESYNC_KEYFRAME_MS) break;
+        this.lastResyncKey = now;
         this.requestKeyframe();
         break;
+      }
     }
   }
 

@@ -14,6 +14,8 @@ import {
   type SnapshotMeta,
 } from './protocol';
 
+/** A changed score goes out with every this-many-th snapshot (10 Hz). */
+const SCORE_EVERY = 3;
 const STATE_CODE: Record<PieceState, number> = { field: 0, held: 1, reserve: 2 };
 
 /** What a snapshot is built from: the match authority's world, on the page or in the simulation worker. */
@@ -124,7 +126,8 @@ export class SnapshotEncoder {
     if (pieces.length) meta.pieces = pieces;
     const sc = score.snapshot();
     const scJson = JSON.stringify(sc);
-    if (key || scJson !== this.lastScore) {
+    // In 2026 the score changes with nearly every snapshot and was a third of the stream: 10 Hz is plenty for a scoreboard.
+    if (key || (scJson !== this.lastScore && this.seq % SCORE_EVERY === 0)) {
       meta.score = sc;
       this.lastScore = scJson;
     }

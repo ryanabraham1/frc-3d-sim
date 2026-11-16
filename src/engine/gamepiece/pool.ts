@@ -63,6 +63,11 @@ export interface GamePieceSpec {
  */
 export type PieceState = 'field' | 'held' | 'reserve';
 
+/** Hand-back glide (multiplayer clients): speed (m/s), shortest and longest glide (s), and the gap beyond which a piece just moves (m). */
+const HAND_BACK_SPEED = 1.5;
+const HAND_BACK_MIN_S = 0.2;
+const HAND_BACK_MAX_S = 0.8;
+const HAND_BACK_MAX = 3;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Sea-level air density (kg/m³) at ≈ 20 °C. */
@@ -179,6 +184,19 @@ export class GamePiecePool {
   private localSim = new Uint8Array(0);
   /** Host render poses are separate from speculative collision bodies on multiplayer clients. */
   private replicaPose = new Float32Array(0);
+  /**
+   * Multiplayer client: pieces gliding from where the local simulation left them to the host's pose (see releaseLocal).
+   * `handFrom` is the pose at release; `handHold` the time left before the glide starts, `handT`/`handDur` its progress (s).
+   */
+  private handing = new Uint8Array(0);
+  private handFrom = new Float32Array(0);
+  private handHold = new Float32Array(0);
+  private handT = new Float32Array(0);
+  private handDur = new Float32Array(0);
+  private readonly handList: number[] = [];
+  /** Hand-back glides started, and how far they had to go in total (m): how much the local simulation disagreed with the host. */
+  handBacks = 0;
+  handBackMeters = 0;
   readonly mesh: THREE.InstancedMesh;
   readonly radius: number;
   readonly colliderRadius: number;
@@ -230,6 +248,11 @@ export class GamePiecePool {
     this.localSim = new Uint8Array(spec.count);
     this.replicaPose = new Float32Array(spec.count * 7);
     for (let i = 0; i < spec.count; i++) this.replicaPose[i * 7 + 6] = 1;
+    this.handing = new Uint8Array(spec.count);
+    this.handFrom = new Float32Array(spec.count * 7);
+    this.handHold = new Float32Array(spec.count);
+    this.handT = new Float32Array(spec.count);
+    this.handDur = new Float32Array(spec.count);
     this.prevPose = new Float32Array(spec.count * 7);
     this.prevOk = new Uint8Array(spec.count);
 
@@ -500,8 +523,12 @@ export class GamePiecePool {
    */
   applyReplicaState(i: number, state: PieceState, owner: number, tag: string | null): void {
     this.replica = true;
-    if (state !== this.state[i]) this.shown[i] = 0;
-    if (state !== 'field') this.releaseLocal(i);
+    if (state !== this.state[i]) {
+      this.shown[i] = 0;
+      // Captured, scored or back in play somewhere else: nothing to glide from.
+      this.handing[i] = 0;
+    }
+    if (state !== 'field') this.releaseLocal(i, 0, false);
     this.state[i] = state;
     this.owner[i] = owner;
     this.tag[i] = tag;
@@ -523,11 +550,13 @@ export class GamePiecePool {
 
   /**
    * Multiplayer client: simulate replica piece i locally from this pose and velocity (it collides with the predicted
-   * robot and other local pieces) until `releaseLocal`. Its visible pose continues following snapshots.
+   * robot and other local pieces) until `releaseLocal`. It is drawn where this simulation has it, so a ball the
+   * driver's robot pushes moves with the robot instead of a round trip later.
    */
   adoptLocal(i: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void {
     const b = this.bodies[i];
     this.localSim[i] = 1;
+    this.handing[i] = 0;
     this.prevOk[i] = 0;
     this.shown[i] = 0;
     this.airborne[i] = false;
@@ -545,16 +574,73 @@ export class GamePiecePool {
     return { x: this.replicaPose[k], y: this.replicaPose[k + 1], z: this.replicaPose[k + 2] };
   }
 
-  /** Back to a disabled snapshot-posed body, without changing the visible pose. */
-  releaseLocal(i: number): void {
+  /** Where a replica piece is drawn right now: its local simulation, a hand-back glide, or the host's pose. */
+  drawnPosition(i: number): { x: number; y: number; z: number } {
+    if (this.localSim[i]) { const t = this.bodies[i].translation(); return { x: t.x, y: t.y, z: t.z }; }
+    const k = i * 7, p = this.replicaPose;
+    if (!this.handing[i]) return { x: p[k], y: p[k + 1], z: p[k + 2] };
+    const w = this.handWeight(i), f = this.handFrom;
+    return { x: p[k] + (f[k] - p[k]) * w, y: p[k + 1] + (f[k + 1] - p[k + 1]) * w, z: p[k + 2] + (f[k + 2] - p[k + 2]) * w };
+  }
+
+  /** How much of the release pose is still drawn (1 while held, easing to 0). */
+  private handWeight(i: number): number {
+    if (this.handHold[i] > 0 || this.handDur[i] <= 0) return 1;
+    const u = Math.min(1, this.handT[i] / this.handDur[i]);
+    return 1 - u * u * (3 - 2 * u);
+  }
+
+  /**
+   * Back to a disabled snapshot-posed body. The piece stays drawn where the local simulation left it for `hold`
+   * seconds (the host has not seen the push yet: its copy still sits at the old pose), then glides to the host's pose.
+   * `glide` false: drawn at the host's pose at once.
+   */
+  releaseLocal(i: number, hold = 0, glide = true): void {
     if (!this.localSim[i]) return;
     this.localSim[i] = 0;
     this.prevOk[i] = 0;
     this.shown[i] = 0;
     const b = this.bodies[i], k = i * 7, p = this.replicaPose;
+    if (glide) {
+      const t = b.translation(), r = b.rotation(), f = this.handFrom;
+      const far = Math.hypot(t.x - p[k], t.y - p[k + 1], t.z - p[k + 2]);
+      // Farther apart than a push explains (a reset, a restart): no slow slide across the field.
+      if (far > 1e-4 && far < HAND_BACK_MAX) {
+        f[k] = t.x; f[k + 1] = t.y; f[k + 2] = t.z; f[k + 3] = r.x; f[k + 4] = r.y; f[k + 5] = r.z; f[k + 6] = r.w;
+        this.handHold[i] = Math.max(0, hold);
+        this.handT[i] = 0;
+        this.handDur[i] = 0;
+        if (!this.handing[i] && !this.handList.includes(i)) this.handList.push(i);
+        this.handing[i] = 1;
+      }
+    }
     b.setEnabled(false);
     b.setTranslation({ x: p[k], y: p[k + 1], z: p[k + 2] }, false);
     b.setRotation({ x: p[k + 3], y: p[k + 4], z: p[k + 5], w: p[k + 6] }, false);
+  }
+
+  /** Multiplayer client, once per drawn frame: advance the hand-back glides. */
+  advanceHandBacks(dt: number): void {
+    const list = this.handList;
+    for (let n = list.length - 1; n >= 0; n--) {
+      const i = list[n];
+      if (this.handing[i]) {
+        this.shown[i] = 0;
+        if (this.handHold[i] > 0) this.handHold[i] -= dt;
+        else {
+          if (this.handDur[i] <= 0) {
+            // Glide time from how far the host's copy ended up from ours.
+            const k = i * 7, p = this.replicaPose, f = this.handFrom;
+            const far = Math.hypot(f[k] - p[k], f[k + 1] - p[k + 1], f[k + 2] - p[k + 2]);
+            this.handBacks++;
+            this.handBackMeters += far;
+            this.handDur[i] = Math.min(HAND_BACK_MAX_S, Math.max(HAND_BACK_MIN_S, far / HAND_BACK_SPEED));
+          } else this.handT[i] += dt;
+          if (this.handT[i] >= this.handDur[i]) this.handing[i] = 0;
+        }
+      }
+      if (!this.handing[i]) { list[n] = list[list.length - 1]; list.pop(); }
+    }
   }
 
   isLocal(i: number): boolean { return this.localSim[i] === 1; }
@@ -575,7 +661,9 @@ export class GamePiecePool {
       if (sp > 1e-4) {
         // Coulomb-like: take Crr·g·dt off the ground speed, never reversing it. Spin about horizontal axes slows by the
         // same factor so the ball keeps rolling without slipping (friction would otherwise spin it back up).
-        const f = Math.max(0, 1 - (rr * 9.81 * this.physics.dt) / sp);
+        // Easing off below ~0.25 m/s: a flat Crr·g brakes a ball to a dead halt in an instant, which reads as it hitting a wall.
+        const ease = Math.min(1, Math.max(0.4, sp / 0.25));
+        const f = Math.max(0, 1 - (rr * ease * 9.81 * this.physics.dt) / sp);
         v.x *= f; v.z *= f;
         b.setLinvel(v, false);
         const w = b.angvel();
@@ -693,17 +781,23 @@ export class GamePiecePool {
       // Multiplayer clients: poses only change through setReplicaPosition/Rotation, which mark the piece
       // stale — untouched pieces keep last frame's matrix. (The simulating side always reads the body: a
       // "sleeping" flag is not proof that a body hasn't moved.)
-      if (this.replica && this.shown[i] === 1) continue;
+      const local = this.replica && this.localSim[i] === 1;
+      if (this.replica && this.shown[i] === 1 && !local) continue;
       const t = b.translation();
       const r = b.rotation();
       this.tmpP.set(t.x, t.y, t.z);
       this.tmpQ.set(r.x, r.y, r.z, r.w);
-      if (this.replica) {
+      if (this.replica && !local) {
         const p = this.replicaPose, k = i * 7;
         this.tmpP.set(p[k], p[k + 1], p[k + 2]);
         this.tmpQ.set(p[k + 3], p[k + 4], p[k + 5], p[k + 6]);
+        if (this.handing[i]) {
+          const w = this.handWeight(i), f = this.handFrom;
+          this.tmpP.lerp(this.prevP.set(f[k], f[k + 1], f[k + 2]), w);
+          this.tmpQ.slerp(this.prevQ.set(f[k + 3], f[k + 4], f[k + 5], f[k + 6]), w);
+        }
       }
-      if (!this.replica && alpha < 1 && this.prevOk[i] && this.shown[i] === 1) {
+      if ((!this.replica || local) && alpha < 1 && this.prevOk[i] && this.shown[i] === 1) {
         const pp = this.prevPose, k = i * 7;
         this.prevP.set(pp[k], pp[k + 1], pp[k + 2]);
         // A piece that jumped (launched from a robot, reset, handed off) is drawn where it is, not streaked.

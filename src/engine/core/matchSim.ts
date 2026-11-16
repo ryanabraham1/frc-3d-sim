@@ -56,6 +56,14 @@ export class MatchSim {
   /** Records the driver for the solo leaderboard. */
   private ghost: GhostRecorder | null = null;
   private boostOn = false;
+  /**
+   * TELEOP bots re-plan every this many steps and hold their command in between, each on its own step. A multiplayer
+   * host uses 3 (30 Hz, the rate a human driver's commands arrive at): planning every step was over a quarter of a
+   * 2026 host's step, and every guest's match runs at the speed of the host's device.
+   */
+  private readonly botEvery: number;
+  private readonly botHeld = new Map<number, RobotCommand>();
+  private stepCount = 0;
   private boostBase: { cap: number; rate: number; spread: number; speedError: number; intake: number | undefined } | null = null;
 
   constructor(
@@ -63,8 +71,9 @@ export class MatchSim {
     readonly season: SeasonDefinition,
     readonly settings: GameSettings,
     private readonly events: SimEvents,
-    opts: { log?: { mode: string }; ghost?: boolean } = {},
+    opts: { log?: { mode: string }; ghost?: boolean; botEvery?: number } = {},
   ) {
+    this.botEvery = Math.max(1, Math.round(opts.botEvery ?? 1));
     const { ctx, rules, robots, robotSetups } = world;
     if (opts.ghost && world.player) this.ghost = new GhostRecorder(world.player.alliance);
     if (opts.log) {
@@ -178,7 +187,14 @@ export class MatchSim {
       let cmd: RobotCommand = IDLE_COMMAND;
       if (on) {
         if (!this.manual(r)) cmd = this.autoPilots.get(r.id)?.update(dt) ?? IDLE_COMMAND;
-        else if (r.controller === 'bot') cmd = this.botPilots.get(r.id)?.update(dt) ?? IDLE_COMMAND;
+        else if (r.controller === 'bot') {
+          const held = this.botEvery > 1 && (this.stepCount + r.id) % this.botEvery ? this.botHeld.get(r.id) : undefined;
+          if (held) cmd = { ...held };
+          else {
+            cmd = this.botPilots.get(r.id)?.update(dt * this.botEvery) ?? IDLE_COMMAND;
+            if (this.botEvery > 1) this.botHeld.set(r.id, { ...cmd });
+          }
+        }
         else cmd = input.command(r);
       }
       // Driver-assist layers: season assists (e.g. reef auto-align) then chassis auto-align onto the shot target.
@@ -253,6 +269,7 @@ export class MatchSim {
       this.ghost.sample(p.body.translation(), p.body.rotation(), world.score.soloScore(p.alliance), this.clock.elapsed);
     }
     this.simTime += dt;
+    this.stepCount++;
   }
 
   private onPeriodChange(ch: PeriodChange): void {

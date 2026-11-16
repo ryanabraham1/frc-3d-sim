@@ -184,38 +184,56 @@ describe('client-side game pieces near the predicted robot', () => {
     }
   });
 
-  it.each([40, 100, 150])('renders only host ball trajectories while driving, stopping and reversing at %i ms latency', (latencyMs) => {
+  it.each([40, 100, 150])('draws FUEL the driver pushes moving with the robot, and hands it back to the host without a slide, at %i ms latency', (latencyMs) => {
     const opts = { latencyMs, pose: { x: 6.3, y: 4.0, yaw: 0.3 } };
     const predicted = netPair({ ...opts, local: true });
-    const authoritative = netPair({ ...opts, local: false });
+    const hostOnly = netPair({ ...opts, local: false });
     try {
-      for (const p of [predicted, authoritative]) { p.hostSim.rules.stage(); p.run(1.5); }
-      const a = new THREE.Matrix4(), b = new THREE.Matrix4();
-      let worstVisibleDifference = 0;
-      let worstProxyDifference = 0;
-      for (let k = 0; k < 520; k++) {
-        const cmd = k < 160 ? drive(3, 1.5) : k < 350 ? drive(0, 0) : drive(-2, 2);
-        predicted.step(cmd);
-        authoritative.step(cmd);
-        const pool = predicted.clientSim.pool;
-        pool.syncVisuals(k % 2 ? 0.2 : 1);
-        authoritative.clientSim.pool.syncVisuals(1);
+      for (const p of [predicted, hostOnly]) { p.hostSim.rules.stage(); p.run(1.5); }
+      /** Drawn pieces more than 4 cm inside the robot's bumpers: balls that haven't noticed the robot yet. */
+      const inside = (p: Pair) => {
+        const r = p.clientSim.robot, fp = footprint(r.config), pool = p.clientSim.pool, m = pool.radius - 0.04;
+        let n = 0;
         for (let i = 0; i < pool.count; i++) {
-          pool.mesh.getMatrixAt(i, a);
-          authoritative.clientSim.pool.mesh.getMatrixAt(i, b);
-          worstVisibleDifference = Math.max(worstVisibleDifference, ...a.elements.map((v, j) => Math.abs(v - b.elements[j])));
-          if (pool.isLocal(i)) {
-            const q = pool.position(i), h = { x: a.elements[12], y: a.elements[13], z: a.elements[14] };
-            worstProxyDifference = Math.max(worstProxyDifference, Math.hypot(q.x - h.x, q.y - h.y, q.z - h.z));
-          }
+          if (pool.state[i] !== 'field') continue;
+          const q = r.toLocal(pool.drawnPosition(i));
+          if (Math.abs(q.f) < fp.length / 2 + m && Math.abs(q.l) < fp.width / 2 + m && q.h > 0.08 && q.h < r.config.height) n++;
+        }
+        return n;
+      };
+      const pool = predicted.clientSim.pool;
+      const mine = (i: number) => pool.isLocal(i) || (pool as unknown as { handing: Uint8Array }).handing[i] === 1;
+      const last = Array.from({ length: pool.count }, (_, i) => pool.drawnPosition(i));
+      const wasMine = new Uint8Array(pool.count);
+      let insidePredicted = 0, insideHostOnly = 0, worstStep = 0;
+      // Full speed through the NEUTRAL ZONE pile, stop, back out through it, stop.
+      for (let k = 0; k < 700; k++) {
+        const cmd = k < 160 ? drive(3, 1.5) : k < 350 ? drive(0, 0) : k < 520 ? drive(-2, 2) : drive(0, 0);
+        predicted.step(cmd);
+        hostOnly.step(cmd);
+        insidePredicted += inside(predicted);
+        insideHostOnly += inside(hostOnly);
+        for (let i = 0; i < pool.count; i++) {
+          const d = pool.drawnPosition(i);
+          // Being simulated here, gliding back, or just handed back: none of those may show as a jump.
+          if (pool.state[i] === 'field' && (mine(i) || wasMine[i])) worstStep = Math.max(worstStep, Math.hypot(d.x - last[i].x, d.y - last[i].y, d.z - last[i].z));
+          wasMine[i] = mine(i) ? 1 : 0;
+          last[i] = d;
         }
       }
-      // Exercise an actually divergent pile, including the old return animation after stopping.
-      expect(predicted.lp.adoptions).toBeGreaterThan(50);
-      expect(worstVisibleDifference).toBeLessThan(0.00001);
-      expect(worstProxyDifference).toBeGreaterThan(0.5);
+      expect(predicted.lp.adoptions).toBeGreaterThan(150);
+      // The pile reacts to the robot now, not a round trip later (host-only drawing: about 1500 ball-frames inside the bumpers).
+      expect(insidePredicted).toBeLessThan(insideHostOnly * 0.45);
+      // Handed back within a few cm of where the host has them (it was 0.4-0.6 m before per-ball reconciliation)...
+      expect(pool.handBacks).toBeGreaterThan(150);
+      expect(pool.handBackMeters / pool.handBacks).toBeLessThan(0.15);
+      // ...and never with a jump (0.25 m in a step is 22 m/s).
+      expect(worstStep).toBeLessThan(0.25);
+      predicted.run(2);
+      expect(worstPieceError(predicted)).toBeLessThan(0.05);
+      expect(predicted.lp.count).toBeLessThan(5);
     } finally {
-      predicted.dispose(); authoritative.dispose();
+      predicted.dispose(); hostOnly.dispose();
     }
   });
 

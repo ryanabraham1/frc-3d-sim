@@ -103,6 +103,24 @@ describe('Predictor', () => {
     expect(p.offX).toBe(0);
   });
 
+  it('keeps comparing against the base input delay when an ack is held up by a stall', () => {
+    const { robot, pos } = fakeRobot();
+    const p = new Predictor(robot);
+    p.onSnapshot(net(0, 0), 0, true, 0);
+    // A robot at 3 m/s; the host runs 100 ms behind what we sent.
+    for (let t = 0; t <= 3000; t += 10) { pos.x = (t / 1000) * 3; p.record(t); }
+    let seq = 0;
+    const ack = (sentMs: number, hostTime: number, x: number) => {
+      p.onSent(++seq, sentMs);
+      p.onSnapshot(net(x, 0, seq), sentMs + 150, true, hostTime);
+    };
+    for (let t = 1000; t <= 2000; t += 100) ack(t, (t + 100) / 1000, (t / 1000) * 3);
+    expect(p.corrections).toBe(0);
+    // The next commands sit in a stall for an extra 100 ms. The host's pose still matches ours one base delay ago.
+    for (let t = 2100; t <= 2500; t += 100) ack(t, (t + 200) / 1000, ((t + 100) / 1000) * 3);
+    expect(p.corrections).toBe(0);
+    expect(pos.x).toBeCloseTo(9, 5);
+  });
   it('does not reset an accurately predicted moving robot because a delayed snapshot has different tilt', () => {
     const { robot, pos } = fakeRobot();
     let resets = 0;

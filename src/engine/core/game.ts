@@ -92,7 +92,11 @@ export { AI_SPEED, AI_AIM } from '../ai/matchSetup';
 /** Minimum ms between rendered frames (~60 fps; the 2 ms slack keeps a 60 Hz display drawing every refresh). */
 const MIN_FRAME_MS = 1000 / 60 - 2;
 /** Host recovery checkpoints share the socket with snapshots, so each is a burst every guest can feel: keep them rare. */
-const CHECKPOINT_EVERY_MS = 5000;
+const CHECKPOINT_EVERY_MS = 10000;
+/** Client: longest the ticker lets prediction wait for a drawn frame (hidden tab, long frame) before stepping it itself (ms). */
+const PREDICT_FRAME_GAP_MS = 34;
+/** Client: physics steps one frame may catch up (0.1 s at 90 Hz, the most `advancePrediction` ever adds). */
+const MAX_PREDICT_STEPS = 9;
 
 /** Singleplayer: the driver plus five AI robots, or a solo practice field. */
 export function localSetup(s: GameSettings, season: SeasonDefinition): MatchSetup {
@@ -223,6 +227,8 @@ export class Game {
   private pendingRecovery: GameRecovery | null = null;
   private driversReady = false;
   private lastPredict = 0;
+  /** Client: prediction is running (robot enabled, linked to the host). */
+  private predicting = false;
   /** Host: fraction of wall time spent simulating, measured over ~0.5 s windows. */
   private simLoad = 0;
   private simBusyMs = 0;
@@ -746,6 +752,7 @@ export class Game {
     this.lastDraw = now;
     this.time += dt;
     if (this.clientSync) {
+      this.advancePrediction(now);
       const predicted = this.predictor?.active ? this.player : null;
       this.clientSync.interpolate(now, predicted?.id ?? null);
       const latest = predicted && this.clientSync.latest.get(predicted.id);
@@ -765,6 +772,7 @@ export class Game {
         r.syncVisual(undefined, this.role === 'client' && r !== this.player ? 1 : alpha);
       }
       if (predicting && this.player) this.applyPredictionOffset(this.player, dt);
+      if (this.role === 'client') this.pool.advanceHandBacks(dt);
       this.pool.syncVisuals(alpha);
     }
     const cameraRobot = this.player ?? (this.camera.spectatorView === 'follow' ? this.robots[this.spectatorRobot] : null);
@@ -1063,25 +1071,44 @@ export class Game {
       // A snapped robot may now overlap pieces simulated here: hand them all back and take them over afresh.
       if (pr.snaps !== this.lastPredictorSnaps) lp.releaseAll();
       this.lastPredictorSnaps = pr.snaps;
-      lp.update(now, predicting && (cs.netState === 'running' || cs.netState === 'countdown'), pr.rtt);
+      lp.update(now, predicting && (cs.netState === 'running' || cs.netState === 'countdown'), pr.rtt, (t) => pr.localTimeOf(t));
     }
-    if (pr?.active && linked) {
-      const fixed = this.physics.dt;
-      this.acc += clamp((now - this.lastPredict) / 1000, 0, 0.1);
-      let steps = 0;
-      while (this.acc >= fixed && steps < 5) {
-        p.capturePrevPose();
-        lp?.beforeStep();
-        p.drive(cmd, fixed);
-        this.physics.step();
-        lp?.afterStep();
-        this.acc -= fixed;
-        steps++;
-      }
-      if (steps === 5) this.acc = 0;
-      if (steps) pr.record(now);
-    } else this.acc = 0;
+    this.predicting = predicting;
+    // Each drawn frame advances prediction to its own time (see advancePrediction). Here only for frames that aren't coming.
+    if (!predicting || now - this.lastPredict >= PREDICT_FRAME_GAP_MS) this.advancePrediction(now);
+  }
+
+  /**
+   * Step the predicted robot up to `now`. Drawn frames call this with their vsync timestamp, so the sub-step blend is exact:
+   * when the 120 Hz ticker did the stepping, a frame showed the robot up to one tick old, a different age each frame, and
+   * at 2.5 m/s that shook the guest's own robot by ±20 mm (3.5x the host's frame-to-frame jerk, with no network involved).
+   */
+  private advancePrediction(now: number): void {
+    const pr = this.predictor;
+    const p = this.player;
+    if (!pr?.active || !this.predicting || !p) {
+      this.acc = 0;
+      this.lastPredict = now;
+      return;
+    }
+    if (now <= this.lastPredict) return;
+    const lp = this.localPieces;
+    const fixed = this.physics.dt;
+    this.acc += clamp((now - this.lastPredict) / 1000, 0, 0.1);
     this.lastPredict = now;
+    let steps = 0;
+    while (this.acc >= fixed && steps < MAX_PREDICT_STEPS) {
+      p.capturePrevPose();
+      lp?.beforeStep();
+      p.drive(p.lastCommand, fixed);
+      this.physics.step();
+      lp?.afterStep();
+      this.acc -= fixed;
+      steps++;
+    }
+    if (steps === MAX_PREDICT_STEPS) this.acc = 0;
+    // The pose belongs to the last whole step, not to `now`: reconciling at `now` read up to one step of motion as error.
+    if (steps) pr.record(now - this.acc * 1000);
   }
 
   /** Mirror host game state (banners, pause/results modals) after snapshots are applied. */

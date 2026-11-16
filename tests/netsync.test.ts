@@ -260,7 +260,7 @@ describe('ClientSync', () => {
     } finally { p.dispose(); }
   });
 
-  it('keeps visible pieces authoritative through proxy adoption, recovery and release', () => {
+  it('draws a locally simulated piece where it is simulated, and glides it to the host pose after release', () => {
     const p = pair('2026-rebuilt');
     try {
       p.h.hs.sendSnapshot(1);
@@ -271,25 +271,38 @@ describe('ClientSync', () => {
       const initial = { ...pool.position(i) };
       const matrix = new THREE.Matrix4();
       const visible = () => {
-        pool.syncVisuals(0.1);
+        pool.syncVisuals(1);
         pool.mesh.getMatrixAt(i, matrix);
         return new THREE.Vector3().setFromMatrixPosition(matrix);
       };
       const before = visible();
-      pool.adoptLocal(i, { ...initial, x: initial.x + 2 }, { x: 3, y: 0, z: 0 });
-      expect(visible().distanceTo(before)).toBeLessThan(0.00001);
+      pool.adoptLocal(i, { ...initial, x: initial.x + 0.5 }, { x: 0, y: 0, z: 0 });
+      // The ball the driver's robot is pushing is drawn where the push has it.
+      expect(visible().x - before.x).toBeCloseTo(0.5, 3);
       p.h.deliver({ t: 'resync' });
       p.h.hs.sendSnapshot(1.1);
       p.cs.onBinary(p.h.frames[p.h.frames.length - 1], 1100);
       p.cs.interpolate(1100);
-      // Snapshots update the picture without teleporting the physical collision proxy.
-      expect(pool.position(i).x).toBeCloseTo(initial.x + 2, 3);
-      expect(visible().distanceTo(before)).toBeLessThan(0.00001);
-      pool.releaseLocal(i);
-      expect(visible().distanceTo(before)).toBeLessThan(0.00001);
+      // Snapshots (a repair keyframe here) move neither the local body nor what is drawn.
+      expect(pool.position(i).x).toBeCloseTo(initial.x + 0.5, 3);
+      expect(visible().x - before.x).toBeCloseTo(0.5, 3);
+      // Released before the host has seen the push: it stays put for the hold, then glides, never jumps.
+      pool.releaseLocal(i, 0.1);
       expect(pool.position(i).x).toBeCloseTo(initial.x, 3);
-      p.cs.interpolate(3100);
+      expect(visible().x - before.x).toBeCloseTo(0.5, 3);
+      pool.advanceHandBacks(0.09);
+      expect(visible().x - before.x).toBeCloseTo(0.5, 3);
+      let lastX = visible().x, worstStep = 0;
+      for (let k = 0; k < 90; k++) {
+        pool.advanceHandBacks(1 / 90);
+        const x = visible().x;
+        expect(x).toBeLessThanOrEqual(lastX + 1e-6);
+        worstStep = Math.max(worstStep, lastX - x);
+        lastX = x;
+      }
+      expect(worstStep).toBeLessThan(0.03);
       expect(visible().distanceTo(before)).toBeLessThan(0.00001);
+      expect(pool.drawnPosition(i).x).toBeCloseTo(initial.x, 5);
     } finally { p.dispose(); }
   });
 
@@ -544,7 +557,7 @@ describe('pieces are where the host has them (regression: invisible FUEL that "s
 });
 
 describe('GamePiecePool.syncVisuals (replica)', () => {
-  it('updates a local CORAL proxy’s visible orientation and hides host captures immediately', () => {
+  it('draws a local CORAL as simulated and hides host captures immediately', () => {
     const sim = world('2025-reefscape');
     try {
       const pool = sim.pool;
@@ -562,8 +575,9 @@ describe('GamePiecePool.syncVisuals (replica)', () => {
       const m = new THREE.Matrix4(), pos = new THREE.Vector3(), drawn = new THREE.Quaternion();
       pool.meshes[meshIndex].getMatrixAt(i, m);
       m.decompose(pos, drawn, new THREE.Vector3());
-      expect(pos.distanceTo(new THREE.Vector3(initial.x, initial.y, initial.z))).toBeLessThan(0.00001);
-      expect(drawn.angleTo(q)).toBeLessThan(0.0001);
+      // Drawn as simulated here (pose and orientation); the host's orientation waits for the hand-back.
+      expect(pos.distanceTo(new THREE.Vector3(initial.x + 2, initial.y, initial.z))).toBeLessThan(0.00001);
+      expect(drawn.angleTo(new THREE.Quaternion(physical.x, physical.y, physical.z, physical.w))).toBeLessThan(0.0001);
       expect(pool.bodies[i].rotation()).toEqual(physical);
       pool.applyReplicaState(i, 'held', 0, null);
       pool.syncVisuals();

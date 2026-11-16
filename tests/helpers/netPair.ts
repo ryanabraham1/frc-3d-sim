@@ -150,7 +150,7 @@ export function netPair(opts: PairOptions) {
     while (sentIdx < cn.sent.length) toHost.push({ at: now + opts.latencyMs, msg: cn.sent[sentIdx++] as ClientMsg });
     if (predictor.snaps !== snaps) lp.releaseAll();
     snaps = predictor.snaps;
-    lp.update(now, predictor.active, predictor.rtt);
+    lp.update(now, predictor.active, predictor.rtt, (t) => predictor.localTimeOf(t));
     if (predictor.active) {
       r.capturePrevPose();
       lp.beforeStep();
@@ -159,6 +159,7 @@ export function netPair(opts: PairOptions) {
       lp.afterStep();
       predictor.record(now);
     }
+    clientSim.pool.advanceHandBacks(dt);
     timing.clientMs += performance.now() - clientStart;
     timing.steps++;
     const ct = r.body.translation();

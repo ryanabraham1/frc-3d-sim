@@ -194,8 +194,11 @@ export class ClientSync {
 
     const fresh = new Set<number>();
     if (m.key) {
+      // Only the first keyframe (or one from a restarted host clock) places every piece. A repair keyframe mid-match
+      // (any guest's lost packet asks for one) used to do it too, so every FUEL in motion skipped ahead by the
+      // interpolation delay, for everyone, about once a second on a lossy link.
+      if (!this.gotKeyframe || Math.abs(s.time - this.latestTime) > 1) for (let i = 0; i < pool.count; i++) fresh.add(i);
       this.gotKeyframe = true;
-      for (let i = 0; i < pool.count; i++) fresh.add(i);
     }
     for (const [i, code, owner, tag] of m.pieces ?? []) {
       if (i < 0 || i >= pool.count) continue;

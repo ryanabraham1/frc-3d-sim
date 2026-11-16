@@ -195,9 +195,12 @@ responsive:
 | Client | Prediction reconciles only the newest pose in a received burst. | Queued poses cannot repeatedly pull the robot backward before local physics advances. |
 | Client | Reconciliation compares host simulation timestamps with a timeline anchored by acknowledged commands. | A delayed packet cannot be mistaken for a new position error and drag an accurate moving robot backward. |
 | Client | Position/yaw corrections shift both render interpolation endpoints. Tilt differences alone do not reset the chassis. | Corrections arriving between physics steps stay visually continuous; a bump or ball pile cannot zero the robot's velocity just because its current tilt differs from an older snapshot. |
-| Client | Game pieces within 0.35 m of the predicted robot's bumpers are simulated on the client (`net/localPieces.ts`), released past 0.7 m. Pieces near another robot, airborne, fast or in the running intake's mouth stay on the host's snapshots. | Before, a client's world had no pieces: the predicted robot drove through FUEL that beached it on the host, then got dragged back a round trip later. Local collision proxies provide immediate support/traction; visible pieces always follow host snapshots (see below). |
+| Client | Game pieces within 0.35 m of the predicted robot's bumpers, and the pieces those run into, are simulated and drawn on the client (`net/localPieces.ts`). Pieces near another robot, airborne, fast or in the running intake's mouth stay on the host's snapshots. | Before, a client's world had no pieces: the predicted robot drove through FUEL that beached it on the host, then got dragged back a round trip later, and balls reacted to the driver's own robot a round trip late (see §7a). |
 | Relay | Drops host binary frames for a peer with > `MAX_BINARY_BACKLOG` (16 KiB) queued. | Limits stale snapshot backlog on a slow link. |
 | Host | Skips a snapshot while > 16 KiB is queued on its socket. Deltas carry over. | Everything queued there is latency for every client. |
+| Host | Bots re-plan at 30 Hz, each on its own step (`MatchSim` `botEvery`), and the worker sends its own page 60 frames/s (30 when its loop is busy over half the time) instead of one per physics step. | Every guest's match runs at the speed of the host's device. Planning every step was ~28% of a 2026 step with six bots (-19% step time); a frame capture cost a third of a step. |
+| Host | A changed score goes out at 10 Hz; keyframes asked for by guests are at most 400 ms apart; recovery checkpoints every 10 s (2026: ~34 KB each on the snapshot socket). | The score was a third of the 2026 stream. |
+| Client | A repair keyframe mid-match no longer re-places every piece. | Any guest's lost packet made every FUEL in motion skip ahead by the interpolation delay, for everyone. |
 | Multiplayer | The worker allows one outstanding tick; host catch-up steps send one fresh snapshot per tick. | Avoids timer and snapshot bursts after a main-thread stall. |
 | Host | Renders less often (30 / 20 fps) when the simulation needs > 30% / 50% of wall time (`netStats().hostSimLoad`). | The host's simulation is everyone's game; its own view comes second. |
 | Host | Snapshots skip sleeping pieces once their resting pose went out. Tube orientation is sent only when it changes (1e-4). Rules state is diffed per top-level key. | 2025 snapshots were 830 B avg (every CORAL rotation + all placements, because the cages swing), now ~190 B. |
@@ -209,25 +212,33 @@ Debug: append `?perf&fps` for the CPU/network panel, or inspect `game.netStats()
 
 ## 7a. Known limitations / next steps
 - **Host is a player's browser.** Casual rooms transfer authority to an online peer when the host leaves.
-  The relay stores a compressed checkpoint every five seconds, including score, clock, piece identity and
+  The relay stores a compressed checkpoint every ten seconds, including score, clock, piece identity and
   velocities, inventory, mechanism/climb progress, AUTO progress, RNG, season queues, and referee timers.
   The promoted host sends the recovered setup to clients so they rebuild their snapshot baselines.
   Held FUEL becomes logical inventory instead of inheriting the previous host's physical hopper bodies;
   bot alliance strategy references are rebuilt in the new world. Handoff briefly reloads the field and can
-  roll back up to the most recent uploaded checkpoint (normally up to five seconds, longer on a poor link).
+  roll back up to the most recent uploaded checkpoint (normally up to ten seconds, longer on a poor link).
   Relay restarts lose rooms and checkpoints; this is not a persistent or server-authoritative simulation.
   Ranked rooms keep their existing disconnect adjudication. A future server authority would remove the
   remaining dependence on a player's simulation performance.
-- Clients simulate collision proxies for game pieces next to their own predicted robot (`LocalPieces`).
-  **All visible pieces follow interpolated host snapshots**, including those with a local collision proxy.
-  Independent client piles can diverge by metres; drawing those speculative pushes and blending them back caused
-  balls to move away then return to the guest. Proxy adoption/release now has no effect on the visible trajectory.
-  Ball reactions include network/interpolation delay, while local robot support and traction remain predicted.
-  While driving, collision proxies stay active until both poses clear the robot and a round trip plus render
-  delay has passed. A piece the host captures leaves local
-  simulation immediately. Once a robot is idle, its support height/tilt follows the host and its pieces return to
-  snapshots, avoiding independently settling piles that repeatedly drop and lift the chassis. When driving, if the host has the robot up on pieces and the client doesn't (or
-  the reverse) for longer than a round trip, the client lifts the robot onto them (or lets go of the pieces under it).
+- Clients simulate the game pieces around their own predicted robot (`LocalPieces`) **and draw them from that
+  simulation**, so FUEL the driver plows into moves with the robot instead of a round trip plus the interpolation
+  delay later. Every other piece follows interpolated host snapshots. What keeps the two from disagreeing on screen:
+  - *Chain adoption.* A local piece on the move takes over the pieces it is about to touch (up to 240), so a pushed
+    ball meets the rest of the pile here as it does on the host instead of rolling through it.
+  - *Per-ball reconciliation.* Each snapshot, a local piece is compared with where the host had it at the matching
+    moment of our input timeline (`Predictor.localTimeOf`) and 20% of the difference (at most 6 cm) is taken out, never
+    toward our own bumpers. Without it two simulations of a plowed pile are 0.4-0.6 m apart at hand-back; with it 4-7 cm.
+  - *Hand-back.* A piece goes back to snapshots once it and the host's copy have stopped (or 2.5 s after it left the
+    robot), stays drawn in place until the host has had a round trip to see the push, then glides to the host's pose
+    (1.5 m/s, 0.2-0.8 s; `GamePiecePool.releaseLocal` / `advanceHandBacks`). It is never teleported. A piece that ends
+    up more than 2 m from the host's copy is handed back at once.
+  - A piece the host captures leaves local simulation immediately. Once the robot is idle, its support height/tilt
+    follows the host and the pieces at its bumpers return to snapshots. When driving, if the host has the robot up on
+    pieces and the client doesn't (or the reverse) for longer than a round trip, the client lifts the robot onto them
+    (or lets go of the pieces under it).
+  An earlier version drew local pieces without the three measures above and was reverted the same day (balls slid back
+  after a push); `tests/local-pieces.test.ts` now bounds the hand-back distance and the largest drawn step.
   Contact between two robots and the pieces between them stays fully host-side, so a pushing match in a pile still
   shows the old round-trip lag. Intake captures aren't predicted: they were wrong about a third of the time (intake
   rate, capacity, a different pile). Other robots render ~100 ms in the past.
