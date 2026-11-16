@@ -10,7 +10,8 @@ it('turns a planted fixed shooter back toward the HUB after displacement', () =>
   const season = SEASONS.find(s => s.id === '2026-rebuilt')!;
   const config = season.teamRobots!.find(r => r.config.model === 'reblitz-2910')!.config;
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2,
-    pose: { x: C.HUB_CENTER.x - 2.9, y: C.HUB_CENTER.y, yaw: 1.2 } });
+    // Einstein's centre stance: 2.4 m off the alliance wall, in front of the HUB (bots.ts STANCE_X).
+    pose: { x: 2.4, y: C.HUB_CENTER.y, yaw: 1.2 } });
   try {
     sim.ctx.settings.aiAlly = { skill: 'einstein' };
     sim.rules.stage();

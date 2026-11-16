@@ -1,6 +1,6 @@
 import { prepareHubCad } from './hubCad';
 import type { RobotConfig } from '@engine/robot/config';
-import { createRebuiltBot, REBUILT_AI_ROLES, REBUILT_AI_STRATEGIES } from './bots';
+import { createRebuiltBot, createRebuiltEliteAuto, eliteAuto, REBUILT_AI_ROLES, REBUILT_AI_STRATEGIES } from './bots';
 import type { MapShape, SeasonDefinition } from '@engine/core/season';
 import { DEFAULT_CONTROLS_HELP } from '@engine/input/input';
 import { lb } from '@engine/units';
@@ -113,6 +113,7 @@ export const rebuilt2026: SeasonDefinition = {
     return new RebuiltRules(ctx, fieldRefs);
   },
   createAutoPilot(ctx, rules, robot, routine) {
+    if (eliteAuto(ctx, robot, routine)) return createRebuiltEliteAuto(ctx, rules as RebuiltRules, robot);
     return new RebuiltAutoPilot(ctx, rules as RebuiltRules, robot, routine);
   },
   botAutoRoutine(station, config, team) {

@@ -175,6 +175,13 @@ export class RebuiltRules implements SeasonRules {
     return hubLight(c.current.id, c.periodRemaining, a, this.firstInactive, c.next()?.id ?? null);
   }
 
+  /** FUEL inside `a`'s HUB right now, on its way to the exit slots on the NEUTRAL ZONE side. */
+  fuelInHub(a: Alliance): number {
+    let n = 0;
+    for (const h of this.inHub.values()) if (h.alliance === a) n++;
+    return n;
+  }
+
   fuelActive(a: Alliance): number {
     return this.ctx.score.counter(a, 'fuelActive');
   }

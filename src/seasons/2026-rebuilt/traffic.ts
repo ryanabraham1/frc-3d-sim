@@ -10,12 +10,14 @@ export interface CrossingTraffic extends FieldPoint {
 export function routeRebuiltTraffic(
   from: FieldPoint, goal: FieldPoint, bands: BarrierBand[], halfWidth: number, height: number,
   traffic: CrossingTraffic[], centerLanes = true,
+  /** How slow (m/s) and how near the row (m beyond a bumper) a robot must be to count as parked in a crossing. */
+  parked = { speed: 0.6, reach: 1.1 },
 ): FieldPoint {
   const occupied = (band: BarrierBand, gap: BarrierBand['gaps'][number]) => {
     const lo = gap.yMin + halfWidth + 0.08, hi = gap.yMax - halfWidth - 0.08;
-    return traffic.some(other => other.speed < 0.6 &&
+    return traffic.some(other => other.speed < parked.speed &&
       Math.sign(goal.x - from.x) * (other.x - from.x) > -0.15 &&
-      other.x > band.xMin - halfWidth - 1.1 && other.x < band.xMax + halfWidth + 1.1 &&
+      other.x > band.xMin - halfWidth - parked.reach && other.x < band.xMax + halfWidth + parked.reach &&
       // Close only when the blocker leaves no bumper-width path on either side.
       other.y - other.halfWidth - halfWidth - 0.15 < lo &&
       other.y + other.halfWidth + halfWidth + 0.15 > hi);

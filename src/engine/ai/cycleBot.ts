@@ -44,6 +44,8 @@ export class CycleBot implements AutoPilot {
   private distanceToGoal = 0;
   private previous: FieldPoint;
   pace: number;
+  /** What the bot is doing right now, for match traces (tests/slow/einstein-bench.test.ts). */
+  note = '';
   /** Shared alliance brain: roles, plan blackboard, rescues and radio. */
   readonly team: TeamBrain;
   readonly skill: AiSkill;
@@ -74,10 +76,15 @@ export class CycleBot implements AutoPilot {
   update(dt: number): RobotCommand {
     const r = this.robot;
     this.team.tick();
+    // Set by driveTo: a bot that plants itself this tick (shooting stance, waiting) is not stalled against anything.
+    // Left over from the last drive they made a planted shooter "escape" mid-volley.
+    this.intent = 0;
+    this.distanceToGoal = 0;
     if (r.isClimbing) return { ...IDLE_COMMAND, descend: !!this.strategy.release?.(), ...(this.strategy.climbing?.() ?? {}) };
     if (r.tippedOver) return { ...IDLE_COMMAND };
     const rescue = this.rescue();
-    if (rescue) return this.antiPin(rescue, dt);
+    if (rescue) { this.note = 'rescue'; return this.antiPin(rescue, dt); }
+    this.note = '';
     const endgame = this.smart ? this.strategy.endgame?.() : null;
     if (endgame) return this.recover(endgame, dt);
     const tactic = this.strategy.tactics?.(dt);
@@ -148,6 +155,7 @@ export class CycleBot implements AutoPilot {
   private antiPin(cmd: RobotCommand, dt: number): RobotCommand {
     const r = this.robot, now = this.ctx.clock.elapsed;
     if (this.backoff && now < this.backoff.until) {
+      this.note += ' backoff';
       return { ...cmd, vx: this.backoff.x * r.config.maxSpeed * 0.5, vy: this.backoff.y * r.config.maxSpeed * 0.5, shoot: cmd.shoot, intake: cmd.intake, climb: null };
     }
     const size = (o: Robot) => Math.hypot(o.footprint.length, o.footprint.width) / 2;
@@ -211,6 +219,7 @@ export class CycleBot implements AutoPilot {
     cmd = this.clearDriverLane(this.antiPin(cmd, dt));
     const r = this.robot, now = this.ctx.clock.elapsed;
     if (this.escape && now < this.escape.until) {
+      this.note += ' escape';
       this.previous = r.pose;
       return { ...cmd, vx: this.escape.x, vy: this.escape.y, omega: this.escape.spin };
     }

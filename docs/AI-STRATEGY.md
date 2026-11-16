@@ -265,3 +265,57 @@ Shipped (Hard and up unless noted): wall fuel and open TRENCH lanes, planted sho
 Einstein adds the **sweep planner**: it picks the line through the densest strip, runs it with the intake leading and
 replans only when it is spent. No stat of any robot is changed. `tests/slow/rebuilt-einstein-flow.test.ts` (Einstein mirror):
 650 → ~850 FUEL per alliance.
+
+### Einstein rewrite: cycle economics, HUB-exit piles and lobbing home (2026-11-15)
+
+No robot stat changed. Method: `tests/slow/einstein-bench.test.ts` plays whole matches through the production `MatchSim`
+with one alliance on the previous Einstein policy (`BENCH_LEGACY=blue`), traces every robot twice a second and prints
+where TELEOP time and FUEL went. `einstein-shotmap` and `einstein-passmap` measure hit rate and FEED landing spots.
+
+What the traces showed the old Einstein doing, and what replaced it (`decideElite` in `bots.ts`):
+
+- **Carrying FUEL through a live HUB.** Robots kept collecting toward a fixed 64 / 80% load, sweeping scraps for 10+ s
+  with 30 aboard, and ended matches holding 15-25 FUEL. Now a marginal-value rule decides: take the next strip only if
+  FUEL per second for the whole trip (drive home and dump included) goes up, give up on a strip that stops paying, and
+  always be home and empty before the HUB or the match shuts off. Volleys continue through the 3 s grace after a shift.
+- **Shooting from bad spots.** Standing still all three robots hit 93-100% from 2.2-2.6 m at any bearing; the turret
+  firing while it drove across the zone 4 m out hit ~55%, and matches ran at ~72%. Every robot now has a claimed stance
+  on a line 2.4 m off the wall (in front of the HUB and beside it, clear of the BUMP exits) and only fires from the ring.
+  Match hit rate: 85-91%.
+- **A planted shooter "escaping".** `CycleBot` kept the stall detector's inputs from the last drive, so a robot planted
+  at its stance hopped away mid-volley about a second later. Fixed in the engine (all skills, all seasons).
+- **Losing its own FUEL.** Scored FUEL rolls out behind the HUB and a pile of a hundred is gone ~4 s later, mostly to the
+  alliance that is reloading. Einstein now waits at the exit (ours while we score, theirs while they do), re-plans when
+  a new pile appears, keeps its intake running there (G408 is only a ball falling onto the robot) and stays out from
+  directly under the slots.
+- **Full hoppers idling.** A FEED lob from anywhere in the NEUTRAL ZONE lands against our own wall (40 of 40). With our
+  HUB off, a full chassis-aimed robot lobs its load home and goes back to collecting; the turret lobs its overflow.
+- **Traffic.** Two partners each read the other as a closed lane and stood at a BUMP for 6 s; a parked teammate's stance
+  closed a BUMP exit. Only a robot stopped on the BUMP / under the TRENCH closes a lane for Einstein.
+- **AUTO.** The scripted routine idled up to 8 s after its last volley. Einstein bots on a FUEL routine now play AUTO with
+  the same brain, kept on their half (the brake that guarantees G403 is in `createRebuiltEliteAuto`).
+
+All-AI, red = new Einstein, blue = previous Einstein, same lineups, 12 seeds (± one standard error):
+
+| Step | Red | Blue | Red − Blue |
+|---|---:|---:|---:|
+| Previous Einstein on both sides (8 seeds) | 891 | 955 | −64 |
+| Marginal-value trips | 919 | 988 | −69 |
+| + ring stances, planted shots, escape fix | 968 | 1014 | −46 |
+| + stances off the BUMP exits, grace volleys, give-up watchdog | 1083 | 960 | +123 |
+| + HUB-exit piles, relaxed lanes | 1116 | 995 | +122 |
+| + lobbing home | 1159 | 964 | +195 |
+| + AUTO on the TELEOP brain, lane deadlock fix | 1184 ± 11 | 964 ± 15 | +221 ± 13 |
+| **+ exit keep-out** (shipped) | **1212 ± 14** | 943 ± 18 | **+269 ± 22** |
+
+(Blue is not a clean mirror: the benchmark gives it two 4414s, which is why the first row is negative.) AUTO FUEL went
+from ~168 to ~200. Fouls stayed at about one G408 a match.
+
+Against a stand-in for a good driver (a `player` robot on the previous Einstein brain in a 4414, with the Normal
+lineup's 1678 and 3476 as partners; `BENCH_HUMAN=1`, 10 seeds): previous Einstein lost 936-1003, the new one wins
+1196-963. Hunting the driver made no measurable difference to that stand-in (358 vs 361 FUEL for the driver); it is
+kept unchanged. This is still an all-AI measurement, not evidence against a human.
+
+Tried and dropped: holding the chassis heading until inside the zone (−43), removing the turret's in-zone scrap pickup
+(−44), a wider 1.2 m intake cut-off near HUB FUEL (−29, more fouls). Bot thinking costs ~2 s of a 165 s match per
+alliance (old policy ~1 s) after the strip count was restricted to FUEL inside the strip.
