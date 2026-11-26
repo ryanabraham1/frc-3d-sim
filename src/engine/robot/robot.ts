@@ -2123,8 +2123,13 @@ export class Robot {
     this.turretAxis.pos = this.turretYaw;
     this.turretYaw = this.turretAxis.step(desired, dt);
     this.pitchAxis.pos = this.shooterPitch;
-    this.shooterPitch = this.pitchAxis.step(aiming ? (this.lastShotAngle || c.launcher.angle) : snoopy ? 0 : c.launcher.angle, dt);
+    const desiredPitch = aiming ? (this.lastShotAngle || c.launcher.angle) : snoopy ? 0 : c.launcher.angle;
+    this.shooterPitch = this.pitchAxis.step(desiredPitch, dt);
+    this.turretTrackingReady = !!aiming && Math.abs(wrapAngle(desired - this.turretYaw)) < 0.08 && Math.abs(desiredPitch - this.shooterPitch) < 0.06;
   }
+
+  /** The profiled turret and hood were both tracking their target on the previous physics step. */
+  turretTrackingReady = false;
   /** Turret and hood under motion profiles (speed and acceleration limited, like a motion-controlled motor). */
   private turretAxisState: ProfiledAxis | null = null;
   private pitchAxisState: ProfiledAxis | null = null;

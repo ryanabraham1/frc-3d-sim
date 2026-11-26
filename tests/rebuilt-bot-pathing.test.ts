@@ -71,6 +71,20 @@ it('a parked teammate steps out of the lane its driver is about to drive through
   } finally { sim.dispose(); }
 });
 
+it('keeps a teammate on course when it is close to a driver but moving away', () => {
+  const config = season.botRobotConfig!('hard');
+  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 2, y: 4.5, yaw: 0 },
+    extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 3.6, y: 4.5, yaw: 0 } }] });
+  try {
+    const mate = sim.ctx.robots[1];
+    const bot: CycleBot = new CycleBot(sim.ctx, mate, { yieldToDriver: true, tactics: () => bot.driveTo({ x: 6, y: 4.5 }),
+      score: () => ({ ...IDLE_COMMAND }), supply: () => ({ x: 1, y: 1, yaw: 0 }), accepts: () => true });
+    const command = bot.update(sim.physics.dt);
+    expect(command.vx).toBeGreaterThan(1);
+    expect(command.vy).toBeCloseTo(0);
+  } finally { sim.dispose(); }
+});
+
 it('takes the TRENCH when the robot fits under it, the BUMP when it does not', () => {
   // Without the BUMP penalty the BUMP lane is the shorter way here.
   const from = { x: 2.5, y: 1.5 }, to = { x: 7.5, y: 2.0 };

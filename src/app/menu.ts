@@ -347,7 +347,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
   const skillHint: Record<string, string> = {
     normal: 'Runs the alliance plan and strategy switching at a moderate pace.',
     hard: 'Competitive real-team robots driven at full speed with the full alliance plan, fast re-planning and endgame climbs.',
-    einstein: 'Championship level: they plant and shoot from their best spots, wait at the HUB exits for the FUEL you just scored, lob it home while their HUB is off, and hunt you down when you are loaded and about to score.',
+    einstein: 'Championship level: turrets shoot while collecting FUEL, bots sweep the HUB exits and feed during inactive shifts, and a defender can cut off a loaded shooter.',
   };
   /** Opponent difficulty, then your teammates: skill, alliance strategy, and a role per driver station (yours included). */
   const aiGroups = () => {

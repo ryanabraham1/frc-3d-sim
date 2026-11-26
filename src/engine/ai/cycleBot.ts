@@ -189,26 +189,30 @@ export class CycleBot implements AutoPilot {
     for (const other of this.ctx.robots) {
       if (other === r || other.controller !== 'player' || other.alliance !== r.alliance || other.isClimbing) continue;
       const q = other.pose, v = other.fieldVelocity, speed = Math.hypot(v.vx, v.vy);
-      const clearance = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + 0.45;
+      const bumpers = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
+      const clearance = bumpers + (speed > 0.4 ? 0.35 : 0.18);
       const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
-      if (d > clearance + Math.max(1, speed * 1.2)) continue;
-      // Closest approach along the driver's next ~1.2 s of travel (or where they sit when stopped).
-      let ax = dx, ay = dy, along = 0;
-      if (speed > 0.4) {
-        const ux = v.vx / speed, uy = v.vy / speed;
-        along = clamp(dx * ux + dy * uy, 0, speed * 1.2);
-        ax = dx - ux * along; ay = dy - uy * along;
-      }
-      const miss = Math.hypot(ax, ay);
-      if (miss > clearance) continue;
-      // Sideways out of the lane, harder the sooner and closer they arrive.
-      const nx = miss > 0.02 ? ax / miss : (speed > 0.4 ? -v.vy / speed : dx / (d || 1)), ny = miss > 0.02 ? ay / miss : (speed > 0.4 ? v.vx / speed : dy / (d || 1));
-      const urgency = clamp((clearance - miss) / clearance, 0, 1) * clamp(1.4 - along / Math.max(0.5, speed * 1.2), 0.4, 1);
+      const vx = cmd.vx - v.vx, vy = cmd.vy - v.vy, relativeSpeedSq = vx * vx + vy * vy;
+      const closing = dx * vx + dy * vy;
+      if (closing >= 0 && d > bumpers) continue;
+      // Predict both robots. A teammate already driving clear can keep going, and a crossing teammate yields early.
+      const t = relativeSpeedSq > 0.04 ? clamp(-closing / relativeSpeedSq, 0, 0.8) : 0;
+      const miss = Math.hypot(dx + vx * t, dy + vy * t);
+      if (miss >= clearance) continue;
+      const lateral = dx * -v.vy + dy * v.vx;
+      const side = lateral >= 0 ? 1 : -1;
+      const nx = speed > 0.4 ? -v.vy / speed * side : dx / (d || 1);
+      const ny = speed > 0.4 ? v.vx / speed * side : dy / (d || 1);
+      const urgency = (1 - miss / clearance) * (1 - t * 0.6);
       const push = r.config.maxSpeed * this.pace * 0.75 * urgency;
-      // Drop any velocity toward the driver, then add the sidestep.
-      const toward = cmd.vx * -dx / (d || 1) + cmd.vy * -dy / (d || 1);
-      if (toward > 0) { cmd = { ...cmd, vx: cmd.vx + toward * dx / (d || 1), vy: cmd.vy + toward * dy / (d || 1) }; }
-      cmd = { ...cmd, vx: cmd.vx + nx * push, vy: cmd.vy + ny * push };
+      const towardLane = Math.min(0, cmd.vx * nx + cmd.vy * ny);
+      const half = Math.max(r.footprint.width, r.footprint.length) / 2 + 0.04;
+      const roomX = nx >= 0 ? this.ctx.frame.length - p.x : p.x;
+      const roomY = ny >= 0 ? this.ctx.frame.width - p.y : p.y;
+      const maxX = Math.abs(nx) > 0.01 ? (roomX - half) * 4 / Math.abs(nx) : Infinity;
+      const maxY = Math.abs(ny) > 0.01 ? (roomY - half) * 4 / Math.abs(ny) : Infinity;
+      const sidestep = Math.max(0, Math.min(push, maxX, maxY));
+      cmd = { ...cmd, vx: cmd.vx + nx * (sidestep - towardLane), vy: cmd.vy + ny * (sidestep - towardLane) };
       const s = Math.hypot(cmd.vx, cmd.vy), limit = r.config.maxSpeed * this.pace;
       if (s > limit) cmd = { ...cmd, vx: cmd.vx * limit / s, vy: cmd.vy * limit / s };
     }
@@ -221,7 +225,7 @@ export class CycleBot implements AutoPilot {
     if (this.escape && now < this.escape.until) {
       this.note += ' escape';
       this.previous = r.pose;
-      return { ...cmd, vx: this.escape.x, vy: this.escape.y, omega: this.escape.spin };
+      return this.clearDriverLane({ ...cmd, vx: this.escape.x, vy: this.escape.y, omega: this.escape.spin });
     }
     // Stalled against a wall, a robot, a pile of pieces or beached on a field edge: try a different way out each time
     // (back off, either side, diagonally) with a twist of the chassis, which un-beaches a robot hung up on an edge.
@@ -244,7 +248,7 @@ export class CycleBot implements AutoPilot {
         this.retarget = 0;
         this.strategy.onStuck?.();
       }
-      return { ...cmd, vx: this.escape.x, vy: this.escape.y, omega: this.escape.spin };
+      return this.clearDriverLane({ ...cmd, vx: this.escape.x, vy: this.escape.y, omega: this.escape.spin });
     }
     return cmd;
   }
@@ -272,8 +276,11 @@ export class CycleBot implements AutoPilot {
       const q = other.pose, velocity = other.fieldVelocity;
       const radius = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + 0.5;
       // Where the driver is now and where they will be in a moment: both have to stay clear.
-      const circles = [0.35, 0.8].map((t) => ({ x: q.x + velocity.vx * t, y: q.y + velocity.vy * t, r: radius }));
-      const detour = aroundCircles(p, waypoint, [{ x: q.x, y: q.y, r: radius }, ...circles]);
+      const circles = [0, 0.35, 0.8].map((t) => ({ x: q.x + velocity.vx * t, y: q.y + velocity.vy * t, r: radius }));
+      // A driver already beside us does not block a route that leads out of their space.
+      const blocking = circles.filter((c) => dist(p, c) >= radius ||
+        (waypoint.x - p.x) * (p.x - c.x) + (waypoint.y - p.y) * (p.y - c.y) < 0);
+      const detour = aroundCircles(p, waypoint, blocking);
       if (detour !== waypoint) waypoint = this.strategy.route?.(detour) ?? detour;
     }
     this.distanceToGoal = dist(p, goal);

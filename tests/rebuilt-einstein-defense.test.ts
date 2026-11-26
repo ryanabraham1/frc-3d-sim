@@ -8,7 +8,9 @@ import { radioFor } from '../src/engine/ai/team';
 let R: RapierModule;
 beforeAll(async () => { R = await loadRapier(); });
 
-it.each(['player', 'bot'] as const)('assigns a loaded hunter past an empty teammate only for a human target (%s)', controller => {
+it.each([
+  ['player', true], ['player', false], ['bot', true],
+] as const)('hunts only a human scoring threat during Shift Control (%s, loaded=%s)', (controller, loaded) => {
   const season = SEASONS.find(s => s.id === '2026-rebuilt')!;
   const config = season.botRobotConfig!('hard');
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2, pose: { x: 2.7, y: C.HUB_CENTER.y, yaw: 0 },
@@ -24,14 +26,15 @@ it.each(['player', 'bot'] as const)('assigns a loaded hunter past an empty teamm
     for (const change of sim.ctx.clock.advance(33.5)) sim.rules.onPeriodChange(change);
     (sim.rules as RebuiltRules).firstInactive = 'red';
     const hunter = sim.ctx.robots[1], empty = sim.ctx.robots[2];
+    if (loaded) sim.load(Math.min(36, sim.robot.capacityLeft));
+    else for (const i of sim.robot.held.splice(0)) sim.pool.reserve(i);
     for (const r of [hunter, empty]) for (const i of r.held.splice(0)) sim.pool.reserve(i);
     for (const i of sim.pool.indices('reserve').slice(0, hunter.config.hopperCapacity)) { sim.pool.hold(i, hunter.id); hunter.held.push(i); }
     const pilot = season.createBotPilot!(sim.ctx, sim.rules, hunter);
     const command = pilot.update(sim.physics.dt);
-    // A hunter heads into a barrier lane toward the human; with no human, nobody is hunted (the full scorer feeds the
-    // zone until its shift instead).
+    // The hunter starts crossing toward a loaded driver. A nearby empty teammate stays available for other work.
     const hunting = radioFor(sim.ctx).messages.some((m) => m.text.startsWith('Hunting'));
-    if (controller === 'player') { expect(Math.abs(command.vy)).toBeGreaterThan(0.5); expect(hunting).toBe(true); }
+    if (controller === 'player' && loaded) { expect(Math.abs(command.vy)).toBeGreaterThan(0.5); expect(hunting).toBe(true); }
     else expect(hunting).toBe(false);
   } finally { sim.dispose(); }
 });

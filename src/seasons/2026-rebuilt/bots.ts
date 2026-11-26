@@ -4,7 +4,7 @@ import { aiOrders, TeamBrain } from '@engine/ai/team';
 import type { FieldPoint, FieldPose } from '@engine/coords';
 import type { AiChoice, AutoPilot, SeasonContext } from '@engine/core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
-import { clamp } from '@engine/units';
+import { clamp, wrapAngle } from '@engine/units';
 import { BANDS } from './autopilot';
 import * as C from './constants';
 import { dir, side, towerSlots } from './field';
@@ -238,11 +238,13 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
   // The human driver on our alliance: FUEL around them and ahead of them is theirs, and a teammate that goes after it
   // ends up bumper to bumper with them.
   const driver = () => team.members.find((o) => o !== r && o.controller === 'player' && !o.isClimbing);
+  let driverLane: { pose: FieldPose; vx: number; vy: number; reach: number } | null = null;
   const driversFuel = (p: FieldPoint): boolean => {
-    const d = driver();
-    if (!d) return false;
-    const q = d.pose, v = d.fieldVelocity, reach = Math.hypot(d.footprint.length, d.footprint.width) / 2 + 0.8;
-    return dist(q, p) < reach || dist({ x: q.x + v.vx * 0.8, y: q.y + v.vy * 0.8 }, p) < reach;
+    if (!driverLane) return false;
+    const { pose: q, vx, vy, reach } = driverLane;
+    const speedSq = vx * vx + vy * vy;
+    const t = speedSq > 0.16 ? clamp(((p.x - q.x) * vx + (p.y - q.y) * vy) / speedSq, 0, 0.8) : 0;
+    return dist({ x: q.x + vx * t, y: q.y + vy * t }, p) < reach;
   };
   // FUEL we chased without getting closer (wedged against a wall, under a robot) is skipped for a while.
   const blocked: { p: FieldPoint; until: number }[] = [];
@@ -322,15 +324,19 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     const room = Math.max(1, r.capacityLeft);
     const pts = scanFuel().map(({ p }) => p).filter((q) => allowed(q) && !isBlocked(q) && !nearTower(q) && !driversFuel(q) && !(elite() && (onBump(q) || underExit(q))));
     if (pts.length < 4) return null;
+    const regions = Array.from({ length: 5 }, () => [] as FieldPoint[]);
+    if (elite()) for (const p of pts) regions[rowSide(p.x)].push(p);
     const mates = [...sweepClaims.entries()].filter(([id, sw]) => id !== r.id && ctx.clock.elapsed - sw.since < 8).map(([, sw]) => sw);
     const stride = Math.max(1, Math.floor(pts.length / 110));
     let best: Sweep | null = null, bestScore = 0;
     for (let i = 0; i < pts.length; i += stride) {
       const a = pts[i];
+      // A straight intake run ends at its HUB row. Count FUEL on its far side only after routing through a crossing.
+      const reachable = elite() ? regions[rowSide(a.x)] : pts;
       const tTo = travelTime(a);
       for (let k = 0; k < 8; k++) {
         const ang = k * Math.PI / 4, dir = { x: Math.cos(ang), y: Math.sin(ang) };
-        const { n, far } = alongCorridor(pts, a, dir, SWEEP_MAX);
+        const { n, far } = alongCorridor(reachable, a, dir, SWEEP_MAX);
         if (n < 3) continue;
         const value = Math.min(n, room);
         let score = value / (tTo + far / SWEEP_SPEED + 0.4);
@@ -359,7 +365,10 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     let left = 0;
     if (sweepPlan) {
       left = remaining(sweepPlan);
-      if (r.capacityLeft === 0 || now - sweepPlan.since > 7 || left < 2 || (sweepPlan.started && dist(me, sweepPlan.b) < 0.7)) sweepPlan = null;
+      if (r.capacityLeft === 0 || now - sweepPlan.since > 7 || left < 2 || (sweepPlan.started && dist(me, sweepPlan.b) < 0.7)) {
+        sweepPlan = null;
+        sweepClaims.delete(r.id);
+      }
     }
     if (!sweepPlan && now >= sweepRetryAt) {
       sweepPlan = planSweep(allowed);
@@ -459,10 +468,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     return cmd;
   };
 
-  // ── Einstein shooting. Measured standing still (tests/slow/einstein-shotmap.test.ts): 93-100% from 2.2-2.6 m at any
-  // bearing, against ~55% for a turret firing while it drives across the zone 4 m out. So every robot, turret or not,
-  // has a stance on a ring 2.3 m from the HUB, claims it so partners line up beside each other instead of trading
-  // places, and only fires from the ring.
+  // Einstein claims a short scoring stance for unloading. Turrets can also score along an intake run in that range.
   // The stances sit line abreast 2.4 m off our wall: in front of the HUB and to either side of it, deep enough in the
   // zone that a parked robot never closes a BUMP exit to a partner coming home.
   const RING = 2.3, RING_MIN = 1.75, RING_MAX = 3.35, STANCE_X = 2.4, STANCE_YS = [0, 1.27, -1.27, 2.1, -2.1];
@@ -472,9 +478,9 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
   const eliteStance = (): FieldPoint => {
     const now = ctx.clock.elapsed, me = myPose();
     const others = [...stanceClaims].filter(([id, c]) => id !== r.id && c.until > now).map(([, c]) => c.p);
-    const human = driver();
-    const free = (p: FieldPoint) => !others.some((o) => dist(o, p) < 1.1) && !(human && dist(human.pose, p) < 1.7) &&
-      !badStances.some((b) => b.until > now && dist(b.p, p) < 0.5);
+    const defenders = team.opponents.filter((o) => !o.isClimbing).map((o) => o.pose).filter((p) => fromWall(p.x) < C.ALLIANCE_ZONE_DEPTH);
+    const free = (p: FieldPoint) => !others.some((o) => dist(o, p) < 1.1) && !driversFuel(p) &&
+      !defenders.some((o) => dist(o, p) < 1.15) && !badStances.some((b) => b.until > now && dist(b.p, p) < 0.5);
     let best = myStance && free(myStance) ? myStance : null;
     // Out in the field the stance follows the robot (whichever is nearest when it comes home); in the zone it is kept.
     if (!best || !insideZone()) {
@@ -490,6 +496,26 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     stanceClaims.set(r.id, { p: myStance, until: now + 0.6 });
     return myStance;
   };
+  const turretRange = (p: FieldPoint) => {
+    const d = dist(p, hubP);
+    return fromWall(p.x) < C.ALLIANCE_ZONE_DEPTH - half && d > RING_MIN && d < RING_MAX;
+  };
+  const limitDrive = (cmd: RobotCommand, limit: number) => {
+    const magnitude = Math.hypot(cmd.vx, cmd.vy);
+    if (magnitude > limit) { cmd.vx *= limit / magnitude; cmd.vy *= limit / magnitude; }
+  };
+  const turretScore = (cmd: RobotCommand, live: boolean): RobotCommand => {
+    const me = myPose(), v = r.fieldVelocity;
+    if (!live || !r.held.length || !inZone() || (r.hasHood && rules.nearTrenchArm(r, 0.55))) return cmd;
+    cmd.aim = true;
+    if (!turretRange(me)) return cmd;
+    const limit = dist(me, hubP) < 2.9 ? 2.7 : 1.9;
+    const ahead = { x: me.x + v.vx * 0.2, y: me.y + v.vy * 0.2 };
+    if (turretRange({ x: me.x + cmd.vx * 0.2, y: me.y + cmd.vy * 0.2 })) limitDrive(cmd, limit);
+    cmd.shoot = turretRange(ahead) && r.turretTrackingReady && !r.lastCommand.pass && r.uprightness >= 0.995 && r.speed < limit + 0.25;
+    return cmd;
+  };
+  let zonePickup: FieldPoint | null = null, nextZonePickup = -1;
   const eliteShoot = (live: boolean, dt: number): RobotCommand => {
     const me = myPose(), h = r.held.length;
     const spot = eliteStance();
@@ -497,19 +523,16 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     const inRing = dh > RING_MIN && dh < RING_MAX && insideZone();
     const face = Math.atan2(hubP.y - me.y, hubP.x - me.x) + r.shotYawOffset;
     const level = r.uprightness >= 0.995;
-    // A turret with only a handful aboard keeps scooping the FUEL lying in the zone and fires as it passes the ring.
-    if (!chassisAim && h < 10 && r.capacityLeft > 0 && inZone()) {
-      const zf = nearestFuel((p) => fromWall(p.x) < C.ALLIANCE_ZONE_DEPTH - 0.45 && fromWall(p.x) > 0.7 && Math.hypot(p.x - hubP.x, p.y - hubP.y) > RING_MIN - 0.3, 3.5);
-      if (zf) {
-        const c = collect(zf);
-        const sp = Math.hypot(c.vx, c.vy), cap = 1.6;
-        if (inRing && sp > cap) { c.vx *= cap / sp; c.vy *= cap / sp; }
-        c.intake = !hubFuelNear();
-        c.shoot = live && inRing && level && r.speed < 1.8;
-        return c;
+    // Drive the intake through nearby FUEL while the turret keeps aiming at the HUB, even with a large load onboard.
+    if (!chassisAim && live && h > 0 && r.capacityLeft > 0 && inRing) {
+      const now = ctx.clock.elapsed;
+      if (now >= nextZonePickup || (zonePickup && dist(me, zonePickup) < 0.45)) {
+        nextZonePickup = now + 0.2;
+        zonePickup = nearestFuel((p) => turretRange(p) && fromWall(p.x) > 0.9 && dist(me, p) < 2.35 &&
+          turretRange({ x: (p.x + me.x) / 2, y: (p.y + me.y) / 2 }));
       }
+      if (zonePickup && !driversFuel(zonePickup)) return turretScore(collect(zonePickup), live);
     }
-    // Good enough: anywhere on the ring near our stance. Stop there rather than nudging the last few centimetres.
     // Good enough: anywhere on the ring near our stance. A chassis-aimed robot stops there and makes it its stance
     // rather than creeping the last metre with a full hopper.
     const there = d < 0.25 || (inRing && d < (chassisAim ? 1.0 : 0.6) && fromWall(me.x) < STANCE_X + 0.5);
@@ -527,10 +550,9 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     if (chassisAim) {
       const settled = r.speed < 0.4 && Math.abs(r.body.angvel().y) < 1.2 && !(r.inBurst && Math.abs(Math.atan2(Math.sin(face - me.yaw), Math.cos(face - me.yaw))) > 0.1);
       cmd.shoot = inZone() && live && h > 0 && settled && level && (there || inRing);
-    } else {
-      cmd.shoot = inZone() && live && h > 0 && level && (there || inRing) && r.speed < 1.0;
+      return cmd;
     }
-    return cmd;
+    return turretScore(cmd, live);
   };
 
   const shootingCommand = (active: boolean): RobotCommand => {
@@ -586,14 +608,16 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
   // Defense that isn't working (the target keeps scoring through it) is dropped until our next window.
   let guard: { target: number; since: number; scored: number } | null = null;
   let giveUpUntil = -1;
-  const defendCommand = (dt: number, prefer?: Robot | null, maxDefenders = 1): RobotCommand | null => {
+  const defendCommand = (dt: number, prefer?: Robot | null, maxDefenders = 1, onlyPreferred = false): RobotCommand | null => {
     if (ctx.clock.elapsed < giveUpUntil || othersDefending() >= maxDefenders) return null;
     const targets = ctx.robots.filter((o) => o.alliance === enemy && !o.isClimbing && !o.tippedOver && o.held.length > 0);
     targets.sort((a, b) => Number(b === prefer) - Number(a === prefer) || Number(b.lastCommand.shoot) - Number(a.lastCommand.shoot) || b.held.length * b.config.launcher.rate - a.held.length * a.config.launcher.rate || dist(myPose(), a.pose) - dist(myPose(), b.pose));
-    const target = targets[0];
+    const target = onlyPreferred ? targets.find((o) => o === prefer) : targets[0];
     if (!target) return null;
     const scored = ctx.score.robotCounter(target.id, 'scored');
-    if (!guard || guard.target !== target.id) guard = { target: target.id, since: ctx.clock.elapsed, scored };
+    if (!guard || guard.target !== target.id || (elite() && dist(myPose(), target.pose) > 2.5)) {
+      guard = { target: target.id, since: ctx.clock.elapsed, scored };
+    }
     // About 1 FUEL/s still going in after 6 s on it: we aren't slowing it down. Go score or feed instead.
     if (ctx.clock.elapsed - guard.since > 6) {
       if (scored - guard.scored >= 6) {
@@ -674,7 +698,6 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     return cmd;
   };
   const decide = (dt: number): RobotCommand => {
-    poseCache = null;
     if (r.isClimbing) return { ...IDLE_COMMAND };
     if (bot.smart) announce();
     const role = bot.role;
@@ -707,7 +730,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     // Einstein: while our HUB is off, the best-placed loaded robot hounds the human driver
     // whenever their HUB is (about to be) live; it breaks off in time to be back for our own shift. A robot with a shot
     // blocker (1323) gets the job first: it raises the panel in the driver's face instead of shoving (defendCommand).
-    if (human && r.held.length >= r.config.hopperCapacity * 0.6 && !active && untilActive > toSpot + 2 && remaining > 25) {
+    if (!elite() && human && r.held.length >= r.config.hopperCapacity * 0.6 && !active && untilActive > toSpot + 2 && remaining > 25) {
       if (human && !human.isClimbing && (rules.hubActive(enemy) || rules.secondsUntilActive(enemy) < 4)) {
         // Only robots that have finished their refill compete for the job; an empty nearby teammate must not
         // win the assignment and then decline to hunt. Two loaded robots can pressure a large human load.
@@ -735,9 +758,9 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     }
 
     // A feeder keeps the zone stocked until END GAME, then scores like everyone else.
-    if (role === 'feeder' && ctx.clock.current.id !== 'endgame') return feedCommand(active ? 0 : 6);
+    if (role === 'feeder' && ctx.clock.current.id !== 'endgame' && !elite()) return feedCommand(active ? 0 : 6);
 
-    if (role === 'defender' && !active && rules.hubActive(enemy) && bot.smart && team.members.length > 1 && remaining > 30) {
+    if (!elite() && role === 'defender' && !active && rules.hubActive(enemy) && bot.smart && team.members.length > 1 && remaining > 30) {
       const d = defendCommand(dt, team.scout.topScorer());
       if (d) { d.intake = r.capacityLeft > 0; return d; }
     }
@@ -806,13 +829,16 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     const hub = rules.hubCenter(a);
     return { x: hub.x + (a === 'blue' ? 1 : -1) * (C.HUB_SIZE / 2 + 1.9), y: hub.y + (r.station - 2) * 0.95 };
   };
+  const pileClaims = team.memo('pileClaims', () => new Map<string, { id: number; until: number }>());
   const pileWatch = (a: 'blue' | 'red', ok: (q: FieldPoint) => boolean): RobotCommand | null => {
     if (r.capacityLeft < 8 || discharge(a) < 12) return null;
     const p = pileSpot(a), me = myPose();
-    if (!ok(p)) return null;
+    const claim = pileClaims.get(a);
+    if ((claim && claim.id !== r.id && claim.until > ctx.clock.elapsed) || !ok(p)) return null;
     // Already rolling out around the spot: the sweep planner takes it from here.
     let lying = 0;
     for (const { p: q } of scanFuel()) if (dist(q, p) < 2.2 && ++lying >= 6) return null;
+    pileClaims.set(a, { id: r.id, until: ctx.clock.elapsed + 0.5 });
     const hub = rules.hubCenter(a);
     const cmd = bot.driveTo(p, dist(me, p) < 1.2 ? Math.atan2(hub.y - me.y, hub.x - me.x) + r.intakeYawOffset : undefined, undefined, 0.5);
     cmd.intake = r.capacityLeft > 0;
@@ -824,25 +850,27 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
   // stacked in our zone, a few metres from our stances.
   const towerY = towerCenter.y;
   const lobLane = (y: number) => Math.abs(y - towerY) > 1.4 && Math.abs(y - hubP.y) > 1.2;
-  const lobCommand = (keep: number): RobotCommand | null => {
-    const me = myPose(), h = r.held.length;
-    if (h <= keep || !r.config.launcher.enabled || fromWall(me.x) < C.ALLIANCE_ZONE_DEPTH + C.HUB_SIZE + 0.3) return null;
-    if (!lobLane(me.y)) {
-      // In line with our TOWER or HUB: slide over to a lane where the FUEL lands on open carpet.
-      const ys = [towerY - 1.6, towerY + 1.6, hubP.y - 1.4, hubP.y + 1.4].filter((y) => lobLane(y) && y > 0.8 && y < C.FIELD_WIDTH - 0.8);
-      const y = ys.sort((a, b) => Math.abs(a - me.y) - Math.abs(b - me.y))[0];
-      if (y === undefined) return null;
-      const cmd = bot.driveTo({ x: me.x, y }, undefined, undefined, 0.4);
-      cmd.intake = r.capacityLeft > 0;
-      return cmd;
-    }
-    const target = side(r.alliance, 2.4, 0);
-    const face = Math.atan2(0, target.x - me.x) + r.shotYawOffset;
-    if (!chassisAim) return null; // a turret lobs on the move (see decideElite)
-    const off = Math.abs(Math.atan2(Math.sin(face - me.yaw), Math.cos(face - me.yaw)));
-    const cmd: RobotCommand = { ...IDLE_COMMAND, omega: turnToward(me.yaw, face, r.config.maxOmega) };
-    cmd.pass = off < 0.14 && r.speed < 0.6 && r.uprightness >= 0.99;
-    cmd.intake = r.capacityLeft > 0;
+  const lobStart = C.ALLIANCE_ZONE_DEPTH + C.HUB_SIZE + 0.3;
+  const lobLanes = [towerY - 1.65, towerY + 1.65, hubP.y - 1.5, hubP.y + 1.5].filter(lobLane);
+  const canLobHere = () => {
+    const me = myPose();
+    return fromWall(me.x) >= lobStart && lobLane(me.y) && !onBump(me) &&
+      (!r.hasHood || !rules.nearTrenchArm(r, 0.85));
+  };
+  const lobPosition = (): FieldPoint => {
+    const me = myPose();
+    const y = lobLanes.reduce((best, lane) => Math.abs(lane - me.y) < Math.abs(best - me.y) ? lane : best);
+    const x = clamp(fromWall(me.x), lobStart + 0.35, C.FIELD_LENGTH - lobStart - 0.35);
+    return { x: side(r.alliance, x, 0).x, y };
+  };
+  const lobCommand = (position: FieldPoint, rolling?: RobotCommand): RobotCommand => {
+    const me = myPose();
+    const face = (r.alliance === 'blue' ? Math.PI : 0) + r.shotYawOffset;
+    const parked = { ...IDLE_COMMAND, intake: r.capacityLeft > 0, omega: chassisAim ? turnToward(me.yaw, face, r.config.maxOmega) : 0 };
+    if (!canLobHere()) return { ...bot.driveTo(position, chassisAim ? face : undefined, undefined, 0.4), intake: parked.intake };
+    const cmd = !chassisAim && rolling ? rolling : parked;
+    if (!chassisAim) limitDrive(cmd, 2.5);
+    cmd.pass = r.uprightness >= 0.99 && (chassisAim ? r.speed < 0.6 && Math.abs(wrapAngle(face - me.yaw)) < 0.14 : r.speed < 2.8);
     return cmd;
   };
   let lobbing = false;
@@ -853,6 +881,42 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     for (let s = 0; s <= sweepPlan.len + 0.01; s += 0.5) blocked.push({ p: { x: sweepPlan.a.x + sweepPlan.dir.x * s, y: sweepPlan.a.y + sweepPlan.dir.y * s }, until });
     if (blocked.length > 60) blocked.splice(0, blocked.length - 60);
     sweepPlan = null;
+    sweepClaims.delete(r.id);
+  };
+  const pressure = (dt: number, untilActive: number, spot: FieldPoint): RobotCommand | null => {
+    if (!rules.hubActive(enemy) || othersDefending() > 0 || ctx.clock.elapsed < giveUpUntil) return null;
+    const dedicated = bot.role === 'defender';
+    const press = team.strategy === 'press';
+    const hub = rules.hubCenter(enemy);
+    const targets = team.opponents.filter((o) => {
+      if (o.isClimbing || o.tippedOver || !o.config.launcher.enabled || (!dedicated && !press && o.controller !== 'player')) return false;
+      if (o.held.length < Math.min(8, o.config.hopperCapacity) && !(o.lastCommand.shoot && o.held.length)) return false;
+      const p = o.pose, v = o.fieldVelocity;
+      const projected = { x: p.x + v.vx * 0.7, y: p.y + v.vy * 0.7 };
+      return rules.inAllianceZone(o) || (dist(p, hub) < 4.5 && dist(projected, hub) < dist(p, hub) - 0.35);
+    });
+    const target = targets.sort((a, b) => Number(b.controller === 'player') - Number(a.controller === 'player') ||
+      Number(b.lastCommand.shoot) - Number(a.lastCommand.shoot) || b.held.length - a.held.length)[0];
+    if (!target) return null;
+    const p = target.pose, toTarget = travelTime(p);
+    const volleyTime = target.held.length / Math.max(1, target.config.launcher.rate * 0.7);
+    const timeToScore = rules.inAllianceZone(target) ? 1.5 : 3;
+    if (toTarget > volleyTime + timeToScore) return null;
+    // Budget the trip from the shooter back to our stance, including both HUB rows when we cross the whole field.
+    if (toTarget + travelBetween(p, spot) + 1.5 >= untilActive || toTarget + 0.5 >= rules.secondsActiveRemaining(enemy)) return null;
+    const eligible = (m: Robot) => m.controller === 'bot' && !m.isClimbing && !m.tippedOver &&
+      (team.role(m) === 'defender' || m.held.length >= m.config.hopperCapacity * 0.6);
+    const cost = (m: Robot) => dist(m.pose, p) / Math.max(1, m.config.maxSpeed) - (m.config.shotBlocker ? 0.8 : 0) - (team.role(m) === 'defender' ? 0.6 : 0);
+    const myCost = cost(r);
+    if (!eligible(r) || team.members.some((m) => m !== r && eligible(m) &&
+      dist(m.pose, p) / Math.max(1, m.config.maxSpeed * 0.8) + travelBetween(p, spot) + 1.5 < untilActive &&
+      (cost(m) < myCost || (cost(m) === myCost && m.id < r.id)))) return null;
+    const cmd = defendCommand(dt, target, 1, true);
+    if (!cmd) return null;
+    cmd.intake = !cmd.block && !rules.inAllianceZone(target) && r.capacityLeft > 0;
+    if (target.controller === 'player') team.say(r, `Hunting ${team.label(target).replace('You', 'the driver')}`, `hunt:${r.id}`, 20);
+    bot.note = 'pressure';
+    return cmd;
   };
   let tripStart = 0, homing = false, lastActiveAt = -99, gainAt = 0, gainHeld = 0;
   /** Seconds after our HUB shuts off in which a volley still gets there in time to count (3 s grace less the flight). */
@@ -861,27 +925,25 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     const { active, untilActive, spot, toSpot, remaining } = s;
     const now = ctx.clock.elapsed, h = r.held.length;
     const dump = (n: number) => n / r.config.launcher.rate + (chassisAim ? 1.0 : 0.4);
-    if (h <= 1) { tripStart = now; homing = false; }
+    if (h === 0) { tripStart = now; homing = false; }
     if (h !== gainHeld) { if (h > gainHeld) gainAt = now; gainHeld = h; }
     if (active) lastActiveAt = now;
-    const grace = !active && now - lastActiveAt < GRACE_FIRE && remaining > 0;
+    const grace = !active && h > 0 && inZone() && now - lastActiveAt < GRACE_FIRE && remaining > 0;
     // AUTO is one more scoring window, played the same way but on our half only (G403: never across the CENTER LINE).
     const auto = ctx.clock.current.id === 'auto';
     const ours = (q: FieldPoint) => auto ? fromWall(q.x) < C.CENTER_X - 0.2 : fromWall(q.x) <= C.FIELD_LENGTH - C.ALLIANCE_ZONE_DEPTH - 0.3;
-    // A turret may fire as it rolls through the ring; everything else only shoots planted (eliteShoot).
-    const rolling = () => !chassisAim && inZone() && h > 0 && r.speed < 1.8 && r.uprightness >= 0.995 &&
-      dist(myPose(), hubP) > RING_MIN && dist(myPose(), hubP) < RING_MAX;
-    if (active || grace || untilActive < toSpot + 0.4) {
-      const live = active || grace || untilActive < 0.6; // shots land after activation
+    if (bot.role === 'feeder' && active && !auto && ctx.clock.current.id !== 'endgame') return feedCommand(0);
+    if (active || grace) {
+      lobbing = false;
       // Seconds we can still score in: this active stretch plus the grace, or what is left of the match.
-      const windowLeft = active ? Math.min(rules.secondsActiveRemaining(r.alliance) + GRACE_FIRE, remaining) : grace ? GRACE_FIRE - (now - lastActiveAt) : Infinity;
+      const windowLeft = active ? Math.min(rules.secondsActiveRemaining(r.alliance) + GRACE_FIRE, remaining) : GRACE_FIRE - (now - lastActiveAt);
       const lastWindow = remaining - windowLeft < 1;
       const batch = chassisAim ? Math.min(r.config.hopperCapacity * 0.5, 25) : 10;
       const atStance = myStance !== null && dist(myPose(), myStance) < 0.6;
       const fitsTrip = (t: number, end: FieldPoint, n: number) => windowLeft > t + travelBetween(end, spot) * 1.2 + dump(n) + 0.8;
       const reachable = (q: FieldPoint) => ours(q) && fitsTrip(travelTime(q), q, h + 4);
       if (h > 0 && !homing) {
-        if (r.capacityLeft === 0 || !active || (inZone() && (h >= batch || atStance))) homing = true;
+        if (r.capacityLeft === 0 || grace || (inZone() && (h >= batch || atStance))) homing = true;
         else if (windowLeft < toSpot * 1.2 + dump(h) + 0.8) homing = lastWindow || h >= Math.max(4, r.config.hopperCapacity * 0.1);
         // Chasing FUEL that isn't coming in (wedged, taken, on a BUMP): take what we have home.
         else if (now - gainAt > 2.2 && now - tripStart > 2.2 && h >= 5 && (!sweepPlan || (sweepPlan.started && now - sweepPlan.startedAt > 2.2))) { homing = true; dropSweep(); }
@@ -898,46 +960,69 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
           }
         }
       }
-      if (h > 0 && homing) { bot.note = 'home'; return eliteShoot(live, dt); }
+      if (h > 0 && homing) {
+        sweepPlan = null;
+        sweepClaims.delete(r.id);
+        bot.note = 'home';
+        return eliteShoot(true, dt);
+      }
       if (sweepPlan && sweepPlan.started && now - gainAt > 2.2 && now - sweepPlan.startedAt > 2.2) { dropSweep(); gainAt = now; }
       const pile = active ? pileWatch(r.alliance, reachable) : null;
       if (pile) { bot.note = 'pile'; gainAt = now; return pile; }
       // Nothing aboard that is worth the drive: collect what fits in the window (or, failing that, for the next one).
       const sw = sweepCommand(reachable) ?? (lastWindow ? null : sweepCommand(ours));
-      if (sw) { bot.note = 'sweep'; sw.shoot = live && rolling(); return sw; }
+      if (sw) { bot.note = 'sweep'; return chassisAim ? sw : turretScore(sw, true); }
       const near = nearestFuel(reachable) ?? (lastWindow ? null : nearestFuel(ours));
-      if (near) { bot.note = 'single'; return collect(near, { shoot: live && rolling() }); }
+      if (near) { bot.note = 'single'; const cmd = collect(near); return chassisAim ? cmd : turretScore(cmd, true); }
       bot.note = 'nofuel';
-      return eliteShoot(live, dt);
+      return eliteShoot(true, dt);
     }
     homing = false;
-    // Our HUB is inactive: collect, lob full loads home, and be at the line, full, when it lights up.
+    // Keep working until the route home actually consumes what remains of the inactive shift.
+    const counter = pressure(dt, untilActive, spot);
+    if (counter) return counter;
     const cap = r.config.hopperCapacity;
-    const stock = remaining > 30 && ctx.clock.current.id !== 'endgame' && untilActive > toSpot + 8;
-    if (!stock) lobbing = false;
-    else if (chassisAim) {
-      if (r.capacityLeft === 0 || h >= cap - 2) lobbing = true;
-      if (h <= 2) lobbing = false;
-      const lob = lobbing ? lobCommand(0) : null;
-      if (lob) { bot.note = 'lob'; return lob; }
+    const leaveIn = untilActive - toSpot;
+    const inTime = (q: FieldPoint) => ours(q) && travelTime(q) + travelBetween(q, spot) + 0.65 < untilActive + (h === 0 ? 1.5 : 0);
+    const feeder = bot.role === 'feeder';
+    const canFeed = !auto && r.config.launcher.enabled && (feeder || (fromWall(myPose().x) > lobStart - 0.65 && leaveIn > 1.5));
+    const startLoad = feeder ? Math.min(cap, 8) : Math.ceil(cap * 0.88);
+    const keep = feeder ? 0 : Math.ceil(cap * (leaveIn > 9 ? 0.25 : 0.68));
+    if (!canFeed || h <= keep) lobbing = false;
+    else if (h >= startLoad) lobbing = true;
+    if (lobbing) {
+      const here = canLobHere();
+      const position = here ? myPose() : lobPosition();
+      const hasTime = feeder || (here ? leaveIn > 1.5 : travelTime(position) + travelBetween(position, spot) + 2 < untilActive);
+      if (hasTime) {
+        // A turret can keep the intake moving through a strip while it feeds. With no strip it still unloads here.
+        const feedable = (q: FieldPoint) => inTime(q) && fromWall(q.x) >= lobStart && lobLane(q.y) && !onBump(q);
+        const collectWhileFeeding = here && !chassisAim && r.capacityLeft > 0 ? sweepCommand(feedable) : null;
+        bot.note = collectWhileFeeding ? 'fill-lob' : 'lob';
+        return lobCommand(position, collectWhileFeeding ?? undefined);
+      }
     }
-    if (r.capacityLeft > 0 || (stock && !chassisAim)) {
-      const inTime = (q: FieldPoint) => ours(q) && travelTime(q) + travelBetween(q, spot) * 1.2 < untilActive + 0.3;
+    if (r.capacityLeft > 0 && (leaveIn > 0.65 || h === 0 || feeder)) {
+      const collectOffShift = feeder ? (q: FieldPoint) => ours(q) && fromWall(q.x) >= lobStart : inTime;
       const pile = pileWatch(enemy, inTime);
       if (pile) { bot.note = 'raid-pile'; return pile; }
-      // A turret keeps sweeping and lobs the overflow as it goes, so its big hopper is still full at the bell.
-      const overflow = stock && !chassisAim && h > cap - 12 && !inZone() && lobLane(myPose().y) &&
-        fromWall(myPose().x) > C.ALLIANCE_ZONE_DEPTH + C.HUB_SIZE + 0.3 && (!r.hasHood || !rules.nearTrenchArm(r, 1.2));
       // A strip that stopped paying (under a TRENCH arm with a full net, wedged, taken): drop it and look elsewhere.
       if (sweepPlan && sweepPlan.started && r.capacityLeft > 0 && now - gainAt > 2.5 && now - sweepPlan.startedAt > 2.5) { dropSweep(); gainAt = now; }
-      const sw = sweepCommand(inTime);
-      if (sw) { bot.note = overflow ? 'fill-lob' : 'fill-sweep'; sw.pass = overflow; return sw; }
-      const p = nearestFuel(inTime);
-      if (p) { bot.note = 'fill-single'; return collect(p, { pass: overflow }); }
+      const sw = sweepCommand(collectOffShift);
+      if (sw) { bot.note = 'fill-sweep'; return sw; }
+      const p = nearestFuel(collectOffShift);
+      if (p) { bot.note = 'fill-single'; return collect(p); }
+    }
+    if (feeder || !h || (!insideZone() && leaveIn > 1.25)) {
+      bot.note = 'standby';
+      const me = myPose();
+      // Wait on the neutral side, clear of the crossing entrances, where a new discharge can be collected.
+      const wait = fromWall(me.x) > lobStart + 0.55 && !onBump(me) ? me : side(r.alliance, lobStart + 0.85, myLane());
+      return { ...bot.driveTo(wait), intake: r.capacityLeft > 0 };
     }
     if (r.capacityLeft === 0 || h >= cap - 2) team.say(r, `Full (${h}) — staged at the line`, `full:${r.id}`, 25);
     bot.note = 'stage';
-    const cmd = eliteShoot(false, dt);
+    const cmd = eliteShoot(untilActive < 0.6, dt);
     cmd.intake = r.capacityLeft > 0;
     return cmd;
   };
@@ -973,7 +1058,12 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     batch: Infinity,
     yieldToDriver: true,
     // Every decision is made by `think`; the generic collector is only the fallback.
-    tactics: (dt) => stowNearTrench(clearPin() ?? think(dt)),
+    tactics: (dt) => {
+      poseCache = null;
+      const human = driver();
+      driverLane = human ? { pose: human.pose, ...human.fieldVelocity, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 0.8 } : null;
+      return stowNearTrench(clearPin() ?? think(dt));
+    },
     // Touching an opponent inside its own ALLIANCE ZONE draws a strict G418 pin count: give it room.
     cautious: (o) => rules.inAllianceZone(o),
     accepts: (_i, p) => fromWall(p.x) < C.CENTER_X,

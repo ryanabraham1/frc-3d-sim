@@ -64,7 +64,7 @@ export class MatchSim {
   private readonly botEvery: number;
   private readonly botHeld = new Map<number, RobotCommand>();
   private stepCount = 0;
-  private boostBase: { cap: number; rate: number; spread: number; speedError: number; intake: number | undefined } | null = null;
+  private boostBase: { cap: number; rate: number; intake: number | undefined } | null = null;
 
   constructor(
     readonly world: MatchWorld,
@@ -102,25 +102,24 @@ export class MatchSim {
     return this.clock.mode === 'teleop' || (this.world.robotSetups.get(r.id)?.manualAuto ?? false);
   }
 
-  /** REBUILT practice boost (the driver's Period key): triple capacity and fire rate, perfect shots. */
+  /** REBUILT practice boost: larger hopper, faster intake and faster firing at the original dispersion. */
   setBoost(player: Robot | null, on: boolean): void {
-    const c = player?.config;
-    if (!c || this.season.id !== '2026-rebuilt') return;
+    if (!player || this.season.id !== '2026-rebuilt') return;
+    const c = player.config;
     this.boostOn = on;
     if (on && !this.boostBase) {
-      this.boostBase = { cap: c.hopperCapacity, rate: c.launcher.rate, spread: c.launcher.spread, speedError: c.launcher.speedError, intake: c.intake.rate };
+      this.boostBase = { cap: c.hopperCapacity, rate: c.launcher.rate, intake: c.intake.rate };
       c.hopperCapacity = this.boostBase.cap * 3;
-      c.launcher.rate = c.teamNumber === 1678 ? Math.min(this.boostBase.rate * 3, 35) : this.boostBase.rate * 3;
-      c.launcher.spread = 0;
-      c.launcher.speedError = 0;
-      player!.packLimit = true;
+      const wide = !c.launcher.turret && (c.launcher.exits ?? 1) > 1;
+      // A drum shoots side by side. Applying single-file spacing to every ball chokes an already fast drum.
+      const boostedRate = this.boostBase.rate * (wide ? 1.5 : 3);
+      c.launcher.rate = c.teamNumber === 1678 ? Math.max(this.boostBase.rate, Math.min(boostedRate, 35)) : boostedRate;
+      player.packLimit = !wide;
       if (this.boostBase.intake !== undefined) c.intake.rate = this.boostBase.intake * 3;
     } else if (!on && this.boostBase) {
       c.hopperCapacity = this.boostBase.cap;
       c.launcher.rate = this.boostBase.rate;
-      c.launcher.spread = this.boostBase.spread;
-      c.launcher.speedError = this.boostBase.speedError;
-      player!.packLimit = false;
+      player.packLimit = false;
       c.intake.rate = this.boostBase.intake;
       this.boostBase = null;
     }
