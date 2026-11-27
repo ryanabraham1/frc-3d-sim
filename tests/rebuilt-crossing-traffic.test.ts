@@ -31,6 +31,13 @@ it('waits clear of both entrances when every compatible lane is occupied', () =>
   expect(route.x).toBeLessThan(band.xMin - half);
 });
 
+it('keeps its lane when a stopped driver waits beside the BUMP rather than on it', () => {
+  // Bumper about 0.9 m short of the BUMP, e.g. the driver shooting a preload: there is room to drive past.
+  const nearby = { ...blocker, x: band.xMin - 0.5 - 0.9 + 0.3, y: lower + 0.4 };
+  const route = routeRebuiltTraffic({ ...from, x: band.xMin - 2.6 }, goal, BANDS, half, 0.8, [nearby]);
+  expect(route.y).toBeCloseTo(lower);
+});
+
 it('does not reroute around a robot already behind it', () => {
   const route = routeRebuiltTraffic(from, goal, BANDS, half, 0.8, [{ ...blocker, x: from.x - 0.5 }]);
   expect(route.y).toBeCloseTo(lower);
