@@ -1,4 +1,5 @@
 import { keybinds, type ActionId } from './keybinds';
+import { RotateRamp, stickRotateCurve } from './rotateShaping';
 
 /**
  * Keyboard + gamepad → DriverInput (driver-perspective, normalized). The game converts this to a
@@ -106,8 +107,11 @@ export class InputManager {
     return this.virtual.pressed.has(action) || keybinds.codes(action).some((c) => this.pressed.has(c));
   }
 
-  /** Read and consume edge events. Call once per rendered frame. */
-  read(): DriverInput {
+  private rotateRamp = new RotateRamp();
+
+  /** Read and consume edge events. Call once per rendered frame with the real frame time `dt` (s). */
+  read(dt = 1 / 60): DriverInput {
+    if (this.typing) this.rotateRamp.reset();
     if (this.typing) return {
       forward: 0, left: 0, rotate: 0, shoot: false, pass: false, intake: false,
       toggleAlgaeMode: false, climb: false, descend: false, humanPlayer: false,
@@ -118,7 +122,8 @@ export class InputManager {
     };
     let forward = (this.k('forward') ? 1 : 0) - (this.k('backward') ? 1 : 0);
     let left = (this.k('left') ? 1 : 0) - (this.k('right') ? 1 : 0);
-    let rotate = (this.k('rotateLeft') ? 1 : 0) - (this.k('rotateRight') ? 1 : 0);
+    // Keys and touch buttons ramp: a tap aims gently, holding builds to full rate (rotateShaping.ts).
+    let rotate = this.rotateRamp.update((this.k('rotateLeft') ? 1 : 0) - (this.k('rotateRight') ? 1 : 0), dt);
     let shoot = this.k('shoot');
     let pass = this.k('pass');
     let intake = this.k('intake');
@@ -166,7 +171,7 @@ export class InputManager {
         forward = -ax(1);
         left = -ax(0);
       }
-      if (ax(2)) rotate = -ax(2);
+      if (ax(2)) rotate = -stickRotateCurve(ax(2));
       shoot ||= val(7) > 0.4;
       pass ||= btn(5);
       intake ||= val(6) > 0.4;

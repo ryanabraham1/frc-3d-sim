@@ -156,3 +156,46 @@ export function swerveSpeedScale(vx: number, vz: number, omega: number, yaw: num
   }
   return maxSpeed / peak;
 }
+
+/** Share of the commanded yaw rate a rotation-priority desaturation keeps (driver turns while driving fast). */
+export const TURN_PRIORITY = 0.8;
+
+/**
+ * Rotation-priority swerve desaturation, like the `desaturateWheelSpeeds` + rotation-first schemes many teams run
+ * on their driver joysticks. When translation plus rotation asks a module for more than `maxSpeed`, keep at least
+ * `keep` of the commanded omega (as much as the uniform scale would, if that is more) and take the rest out of
+ * translation. No module ever exceeds `maxSpeed`.
+ */
+export function swerveTurnPriority(vx: number, vz: number, omega: number, yaw: number,
+  halfLength: number, halfWidth: number, maxSpeed: number, keep = TURN_PRIORITY): { translation: number; omega: number } {
+  const uniform = swerveSpeedScale(vx, vz, omega, yaw, halfLength, halfWidth, maxSpeed);
+  if (uniform >= keep) return { translation: uniform, omega: uniform };
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const corners: [number, number][] = [];
+  let reach = 0;
+  for (const a of [-halfLength, halfLength]) {
+    for (const b of [-halfWidth, halfWidth]) {
+      const rx = a * cos + b * sin;
+      const rz = -a * sin + b * cos;
+      corners.push([rx, rz]);
+      reach = Math.max(reach, Math.hypot(rx, rz));
+    }
+  }
+  // Rotation alone must fit in the modules too.
+  const w = omega * Math.min(keep, Math.abs(omega) * reach > 0 ? maxSpeed / (Math.abs(omega) * reach) : 1);
+  // Largest t in [0, 1] with |t·v + w×r| ≤ maxSpeed at every module (one quadratic per module).
+  const vv = vx * vx + vz * vz;
+  let t = 1;
+  if (vv > 1e-12) {
+    for (const [rx, rz] of corners) {
+      const ux = w * rz;
+      const uz = -w * rx;
+      const b = vx * ux + vz * uz;
+      const c = ux * ux + uz * uz - maxSpeed * maxSpeed;
+      const root = (-b + Math.sqrt(Math.max(0, b * b - vv * c))) / vv;
+      t = Math.min(t, Math.max(0, root));
+    }
+  }
+  return { translation: t, omega: w / (omega || 1) };
+}

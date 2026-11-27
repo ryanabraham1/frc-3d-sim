@@ -686,7 +686,7 @@ export class Game {
       this.simWindowStart = now;
     }
     this.applyBoost();
-    const inp = this.input.read();
+    const inp = this.input.read(dt);
     this.handleUiInput(inp);
 
     if (this.role === 'client') {

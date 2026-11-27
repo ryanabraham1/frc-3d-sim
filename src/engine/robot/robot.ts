@@ -9,7 +9,7 @@ import { clamp, lerp, smoothstep, wrapAngle } from '../units';
 import { Rng } from '../random';
 import { DumperStream } from './dumperStream';
 import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, netDomeShape, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
-import { FREE_SPEED_RATIO, swerveSpeedScale, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
+import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
@@ -1732,11 +1732,13 @@ export class Robot {
     }
     let targetW = this.enabled ? clamp(cmd.omega, -c.maxOmega, c.maxOmega) : 0;
     if (!tank) {
-      const scale = swerveSpeedScale(tvx, -tvy, targetW, yaw,
-        c.frameLength / 2 - .06, c.frameWidth / 2 - .06, c.maxSpeed);
-      tvx *= scale;
-      tvy *= scale;
-      targetW *= scale;
+      // A human driver turning at speed keeps most of the yaw rate and gives up translation (rotation-priority
+      // desaturation); bots keep uniform desaturation, which preserves their planned path curvature.
+      const s = swerveTurnPriority(tvx, -tvy, targetW, yaw, c.frameLength / 2 - .06, c.frameWidth / 2 - .06, c.maxSpeed,
+        this.controller === 'player' ? TURN_PRIORITY : 0);
+      tvx *= s.translation;
+      tvy *= s.translation;
+      targetW *= s.omega;
     }
     if (!this.enabled) tvx = tvy = 0;
     const m = this.body.mass();
