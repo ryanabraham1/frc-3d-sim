@@ -111,7 +111,7 @@ export class ReefscapeRules implements SeasonRules {
   private readonly tmpQ = new THREE.Quaternion();
   private readonly tmpQ2 = new THREE.Quaternion();
   private readonly tmpV = new THREE.Vector3();
-  private readonly algaeGeo = new THREE.SphereGeometry(C.ALGAE_RADIUS, 18, 12);
+  private readonly algaeGeo = new THREE.SphereGeometry(C.ALGAE_RADIUS, 32, 22); // held and scored ALGAE (a handful of meshes): round up close
   private readonly coralMat = new THREE.MeshStandardMaterial({ color: C.COLORS.coral, roughness: 0.65, side: THREE.DoubleSide });
   private readonly algaeMat = new THREE.MeshStandardMaterial({ color: C.COLORS.algae, roughness: 0.7 });
 

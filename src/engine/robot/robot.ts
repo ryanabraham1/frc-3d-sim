@@ -2934,10 +2934,19 @@ export class Robot {
       } : undefined,
       // One indexer lane per shooter exit (dumper lanes, twin turrets), re-read from the model as it moves.
       feed: c.launcher.enabled && c.hopperCapacity > 1 ? (lane: number) => {
-        const custom = model?.flow?.feed?.(lane);
-        if (custom) return custom;
+        const custom = model?.flow?.feed?.(lane)?.map(p => p.clone()); // models may hand back cached points
         const offsets = launcherExitOffsets(c);
         const ex = this.launcherExit(offsets[lane % offsets.length]);
+        if (custom?.length) {
+          // A full-width drum takes FUEL anywhere across it, so each lane lines up with the exit its shot really leaves
+          // from (`launcherExit`): the staged FUEL no longer vanishes in one lane while the shot appears in another.
+          const end = custom[custom.length - 1];
+          if (!c.launcher.turret && offsets.length > 1) {
+            const dz = -ex.side - end.z;
+            for (const p of custom) p.z += dz;
+          }
+          return custom;
+        }
         const top = ex.up - pieceR - 0.04;
         return [v(-c.frameLength * 0.05, c.bumperTop + pieceR + 0.02, -ex.side), v(ex.forward - 0.1, (c.bumperTop + top) / 2, -ex.side), v(ex.forward, top, -ex.side)];
       } : undefined,

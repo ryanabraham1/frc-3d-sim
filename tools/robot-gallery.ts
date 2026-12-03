@@ -98,7 +98,7 @@ function build() {
     const coral = s.gamePiece.shape === 'tube' ? new THREE.Mesh(coralGeometry(),new THREE.MeshStandardMaterial({ color:s.gamePiece.color,roughness:.6 })) : undefined;
     if (coral) { coral.visible=false; robot.visual.add(coral); }
     if(coral)coral.userData.heldGamePiece=true;
-    const algae = coral ? new THREE.Mesh(new THREE.SphereGeometry(.206,20,16),new THREE.MeshStandardMaterial({color:0x54cbbb,roughness:.7})) : undefined;
+    const algae = coral ? new THREE.Mesh(new THREE.SphereGeometry(.206,32,22),new THREE.MeshStandardMaterial({color:0x54cbbb,roughness:.7})) : undefined;
     if (algae) { algae.visible=false; robot.visual.add(algae); }
     items.push({scene,robot,physics,el,camera,t:0,next:0,coral,algae});
   }
@@ -173,6 +173,14 @@ function frame(now: number) {
       r.hopperRaised = pose.value === 'full' || pose.value === 'score' || r.held.length > threshold
         || (['fuel-fill', 'flow'].includes(pose.value) && r.held.length >= threshold);
     }
+    // Scripts can drive any mechanism pose the menu has no entry for (L2 / L3, REEF ALGAE, a given eject progress):
+    // window.galleryOverride = (robot) => ({ place, held, intake, algae }).
+    const ov = (window as unknown as { galleryOverride?: (r: Robot) => { place?: Robot['placeAnim']; held?: number; intake?: boolean; algae?: boolean } | null }).galleryOverride?.(r) ?? null;
+    if (ov) {
+      if (ov.place) r.placeAnim = ov.place;
+      if (ov.held !== undefined) r.held.length = ov.held;
+      if (ov.intake !== undefined) r.lastCommand = { ...r.lastCommand, intake: ov.intake };
+    }
     r.syncVisual(dt);
     if (seasonSelect.value === '2026-rebuilt') {
       const audit=r.fuelTransportAudit;
@@ -199,7 +207,7 @@ function frame(now: number) {
       }
     }
     if(i.coral && r.modelHeldAnchor && !r.placeAnim?.handoff && !(pose.value==='both'&&r.config.options?.coralBuffer))fitCoralInTool(i.coral,r.modelHeldAnchor);
-    if (pose.value === 'score' && r.placeAnim) r.placeAnim.eject = Number(document.querySelector<HTMLInputElement>('#transfer')!.value);
+    if (pose.value === 'score' && r.placeAnim && !ov?.place) r.placeAnim.eject = Number(document.querySelector<HTMLInputElement>('#transfer')!.value);
     if (i.coral?.visible && (r.placeAnim?.eject ?? 0) > 0) {
       // Scoring: slide from the tool's seat to where the match releases the CORAL (same helpers as the rules).
       const p = r.placeAnim!, to = new THREE.Vector3(), toQ = new THREE.Quaternion();
@@ -211,7 +219,7 @@ function frame(now: number) {
       i.coral.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1));
     }
     if (i.algae) {
-      i.algae.visible=(pose.value==='algae'||pose.value==='both') && !!r.config.intake.secondary;
+      i.algae.visible=(ov?.algae ?? (pose.value==='algae'||pose.value==='both')) && !!r.config.intake.secondary;
       if (i.algae.visible) {
         r.visual.updateMatrixWorld(true);
         const anchor=r.modelAlgaeAnchor ?? r.modelHeldAnchor;

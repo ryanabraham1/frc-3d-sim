@@ -41,7 +41,10 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
   let rise = 0, deploy = 0, out = 0, wrist = 0;
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [0, 0, 1], algaeAnchor: algae, algaeGripScale: [.82, .94, .82],
+    // CORAL runs lengthwise between the wheel rows, in the plane the wrist turns in (their axles run across the robot
+    // and drive it along +X), so the wrist setpoints aim it down the BRANCH (L2/L3 45°, L4 60° nose-down). Drawn across
+    // the robot, as it was, the wrist could never point it at a BRANCH.
+    heldAnchor: held, coralAxis: [1, 0, 0], algaeAnchor: algae, algaeGripScale: [.82, .94, .82],
     intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'fold', lightAt: [.02, .96, 0],
     flow: { handoff: () => [point(k, tip), new THREE.Vector3(-.12, .50, 0), new THREE.Vector3(.08, .32, 0), point(k, held)] },
     update(s) {

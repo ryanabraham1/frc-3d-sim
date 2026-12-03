@@ -918,6 +918,8 @@ export function rebuiltTeamRobots(): TeamRobot[] {
         c.frameWidth = inch(30);
         c.frameLength = inch(25);
         c.intake.width = inch(27);
+        // FUEL leaves from the turret on the center column of the round hopper (the model's `centerX`), not the generic spot.
+        c.launcher.mounts = [{ forward: (c.frameLength - c.frameWidth) / 2, side: 0 }];
         setRebuiltAccuracy(c, 88); // [EST] shoots on the fly
       }),
     },

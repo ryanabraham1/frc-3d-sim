@@ -62,3 +62,22 @@ team is still [EST] where no team figure exists; the mappings are 1:1 with launc
 reference pose. The robot gallery's shot selector now drives the hood (it set the solved angle but not the shooter
 pitch the animation follows) and has HUB deep-shot and close-lob options.
 
+
+## Held ALGAE, CORAL axes and 2026 launch points (2026-11-18)
+
+- **Held ALGAE deforms against its holder** (`2025-reefscape/algaeVisual.ts`). Rays from the ball's centre find where the
+  holder's meshes reach into it; each contact presses a smooth dent (full depth at the contact, fading over ~40 degrees)
+  and the free surface swells slightly. A ball seated deeper than about a quarter of its radius is eased back out of the
+  holder (up to 9 cm) first, so it reads as squeezed in a claw. The earlier per-vertex carve plus throat pinch left
+  notches and pear shapes; `algaeGripScale` is now only a gentle squeeze for holders that do not touch the ball.
+  Known leftover: 111's claws still pass through the ball.
+- **Taiyaki (5940) and Wisp (422) CAD rigs** drew CORAL across the robot (`coralAxis [0,0,1]`), so their wrist setpoints
+  could never aim it at a BRANCH. It now runs lengthwise through the tool (`[1,0,0]`): about 45 / 30 degrees off vertical
+  at L4 and 31-45 degrees nose-down at L2/L3, as their published setpoints describe.
+- **2026 launch points**: Hailstorm (1778) and Moto Moto (4946) declare `launcher.mounts` at their drawn turrets (they
+  launched from the generic spot, 6 and 18 cm away). Wide drums slide each feed lane across to the exit its shot leaves
+  from (`Robot.enablePieceFlow`).
+- Not changed, flagged for research: 111 holds CORAL along its arm's axle at every level; WHISPER (1690), SubZero (1778)
+  and Zuma (581) keep one CORAL angle for L1 to L4 because their arm angle depends only on reach.
+- `tools/robot-gallery.ts` accepts `window.galleryOverride = robot => ({ place, held, intake, algae })` so scripts can
+  pose any level (L2 / L3, REEF ALGAE, an eject fraction) the menu has no entry for.

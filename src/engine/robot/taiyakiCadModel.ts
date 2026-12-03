@@ -36,7 +36,10 @@ export function buildTaiyakiCad(root: THREE.Group, k: ModelKit, animated: () => 
   let rise = 0, pitch = 0, deploy = 1, out = 0;
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [0, 0, 1], algaeAnchor: algae, algaeGripScale: [.80, .96, .80],
+    // CORAL runs lengthwise through the fingers, in the plane the pivot turns in (the wheel axles run across the
+    // robot and drive it along +X): the code's pitch setpoints then aim it down the BRANCH (L2/L3 -31° to -47°, L4 -45°).
+    // Drawn across the robot, as it was, no pitch could ever point it at a BRANCH.
+    heldAnchor: held, coralAxis: [1, 0, 0], algaeAnchor: algae, algaeGripScale: [.80, .96, .80],
     intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [.19, 1.06, -.18],
     flow: { handoff: () => [point(k, tip), new THREE.Vector3(-.25, .28, 0), new THREE.Vector3(.12, .30, -.02), point(k, held)] },
     update(s) {
