@@ -31,3 +31,27 @@ it.each(['blue', 'red'] as const)('AUTO switches to unloading immediately when t
     expect(capturePilot(restored)).toEqual(state);
   } finally { sim.dispose(); }
 });
+
+it('in AUTO every FUEL bot brings home about two hopper loads from the NEUTRAL ZONE', async () => {
+  const { runMatch } = await import('../src/engine/testing/match');
+  const { defaultSettings } = await import('../src/app/menu');
+  const settings = { ...defaultSettings(season), seed: 3, alliance: 'blue' as const, aiDifficulty: 'normal' as const, aiAlly: { skill: 'normal' as const } };
+  const collected = new Map<number, { cap: number; n: number; prev: number; trips: number; loaded: boolean }>();
+  let auto = { blue: 0, red: 0 };
+  runMatch(season, R, settings, { playerBot: true, seconds: 23, onStep: (sim) => {
+    for (const r of sim.ctx.robots) {
+      if (r.config.intake.ground === false) continue;
+      let s = collected.get(r.id);
+      if (!s) collected.set(r.id, s = { cap: r.config.hopperCapacity, n: 0, prev: r.held.length, trips: 0, loaded: false });
+      if (r.held.length > s.prev) s.n += r.held.length - s.prev;
+      s.prev = r.held.length;
+      // A trip home: a mostly-full hopper emptied.
+      if (r.held.length >= Math.min(s.cap, 40) * 0.5) s.loaded = true;
+      if (s.loaded && r.held.length === 0) { s.trips++; s.loaded = false; }
+    }
+    auto = { blue: sim.ctx.score.points.blue.fuelAuto ?? 0, red: sim.ctx.score.points.red.fuelAuto ?? 0 };
+  } });
+  for (const [, s] of collected) expect(s.n).toBeGreaterThan(Math.min(s.cap, 40) * 1.1);
+  expect([...collected.values()].filter(s => s.trips >= 2).length).toBeGreaterThanOrEqual(3);
+  expect(auto.blue + auto.red).toBeGreaterThan(330);
+}, 120_000);

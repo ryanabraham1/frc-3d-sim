@@ -213,6 +213,11 @@ export interface RobotConfig {
     alignTolerance?: number;
     /** Distance between the outermost exits as a fraction of the frame width (default 0.8). */
     exitSpan?: number;
+    /**
+     * How far ahead of the robot center (m) a chassis-mounted launcher's pieces leave, where the model's shooter really
+     * throws them from. Default: 40% of the frame length for a multi-exit dumper, 18% for a single launcher.
+     */
+    exitForward?: number;
     /** 1-sigma random error (radians) applied to yaw & pitch. */
     spread: number;
     /** 1-sigma random speed error (fraction). */
@@ -383,6 +388,7 @@ export function sanitizeConfig(c: RobotConfig, maxHeight: number, maxPerimeter?:
       .map(m => ({ forward: Math.max(-out.frameLength/2,Math.min(out.frameLength/2,m.forward)), side: Math.max(-out.frameWidth/2,Math.min(out.frameWidth/2,m.side)) }));
     if (!out.launcher.mounts.length) delete out.launcher.mounts;
   }
+  if (out.launcher.exitForward !== undefined) out.launcher.exitForward = Number.isFinite(out.launcher.exitForward) ? Math.max(-out.frameLength/2,Math.min(out.frameLength/2,out.launcher.exitForward)) : undefined;
   if (out.launcher.muzzleForward !== undefined) out.launcher.muzzleForward = Number.isFinite(out.launcher.muzzleForward) ? Math.max(0,Math.min(out.frameLength/2,out.launcher.muzzleForward)) : 0;
   out.launcher.height = Math.min(out.launcher.height, out.height);
   return out;

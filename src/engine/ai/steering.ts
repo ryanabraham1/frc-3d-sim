@@ -69,7 +69,7 @@ export function routeThroughBands(from: FieldPoint, to: FieldPoint, bands: Barri
     const st = side(b, to.x);
     if (sf === st) continue;
     const margin = 0.08;
-    let best: { y: number; cost: number } | null = null;
+    let best: { y: number; cost: number; lo: number; hi: number } | null = null;
     // Already inside the band: leave by the lane we are in. Picking another lane's exit from here drove the robot
     // diagonally across the row into the structure between lanes (a HUB wall beside a BUMP).
     const current = sf === 0 ? b.gaps.find((g) => from.y > g.yMin && from.y < g.yMax &&
@@ -81,7 +81,7 @@ export function routeThroughBands(from: FieldPoint, to: FieldPoint, bands: Barri
       if (lo > hi) continue;
       const gy = centerLanes ? (lo + hi) / 2 : clamp((from.y + to.y) / 2, lo, hi);
       const cost = Math.abs(from.y - gy) + Math.abs(to.y - gy) + (g.penalty ?? 0);
-      if (!best || cost < best.cost) best = { y: gy, cost };
+      if (!best || cost < best.cost) best = { y: gy, cost, lo, hi };
     }
     if (!best) continue;
     if (sf === 0) {
@@ -90,7 +90,9 @@ export function routeThroughBands(from: FieldPoint, to: FieldPoint, bands: Barri
     }
     const nearEdge = sf < 0 ? b.xMin : b.xMax;
     const entry = { x: nearEdge + sf * 0.55, y: best.y };
-    const aligned = Math.abs(from.y - best.y) < 0.18;
+    // Lined up once the bumpers fit the lane, not only on its centre line: a robot sweeping in from the side overshot a
+    // 0.18 m window, got the entry point back, and dithered at the mouth of the lane for seconds.
+    const aligned = Math.abs(from.y - best.y) < 0.18 || from.y > best.lo && from.y < best.hi;
     const close = Math.abs(from.x - nearEdge) < 1.0;
     if (aligned && close) {
       // A target under a trench/on a bump lies INSIDE the band. Drive into its lane instead

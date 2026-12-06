@@ -1,13 +1,13 @@
 import { aroundCircles, clusterCounts, CycleBot } from '@engine/ai/cycleBot';
 import { dist, routeThroughBands, turnToward } from '@engine/ai/steering';
-import { aiOrders, TeamBrain } from '@engine/ai/team';
+import { TeamBrain } from '@engine/ai/team';
 import type { FieldPoint, FieldPose } from '@engine/coords';
-import type { AiChoice, AutoPilot, SeasonContext } from '@engine/core/season';
+import type { AiChoice, SeasonContext } from '@engine/core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
 import { clamp, wrapAngle } from '@engine/units';
 import { BANDS } from './autopilot';
 import * as C from './constants';
-import { dir, side, towerSlots } from './field';
+import { side, towerSlots } from './field';
 import type { RebuiltRules } from './rules';
 import { routeRebuiltTraffic } from './traffic';
 
@@ -99,30 +99,6 @@ const BUMP_PACE = 1.6;
 interface RebuiltPlan {
   /** Last hub state announced on the radio. */
   announced: string;
-}
-
-/** Einstein bots on a FUEL routine play AUTO with their TELEOP brain (which stays on its own half in AUTO). */
-export function eliteAuto(ctx: SeasonContext, r: Robot, routine: string): boolean {
-  const legacy = (globalThis as { __rebuiltLegacyAi?: string }).__rebuiltLegacyAi;
-  return r.controller === 'bot' && (routine === 'shoot-collect' || routine === 'shoot-depot') && r.config.intake.ground !== false &&
-    aiOrders(ctx.settings, r.alliance).skill === 'einstein' && legacy !== r.alliance && legacy !== 'both';
-}
-
-export function createRebuiltEliteAuto(ctx: SeasonContext, rules: RebuiltRules, r: Robot): AutoPilot {
-  const bot = createRebuiltBot(ctx, rules, r);
-  const half = Math.max(r.footprint.length, r.footprint.width) / 2;
-  const pilot: AutoPilot & { readonly note: string } = {
-    get note() { return bot.note; },
-    update(dt: number): RobotCommand {
-      const cmd = bot.update(dt);
-      // G403: brake so the robot can always stop with its bumpers short of the CENTER LINE, whatever it is chasing.
-      const d = dir(r.alliance), room = d * (C.CENTER_X - r.pose.x) - half - 0.12;
-      const vMax = Math.sqrt(2 * r.config.maxAccel * 0.35 * Math.max(0, room));
-      if (d * cmd.vx > vMax) cmd.vx = d * vMax;
-      return cmd;
-    },
-  };
-  return pilot;
 }
 
 export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Robot): CycleBot {

@@ -2366,7 +2366,7 @@ export class Robot {
       const throat = c.launcher.muzzleForward ?? 0;
       return { forward: mount.forward + Math.cos(yaw) * throat, side: mount.side + Math.sin(yaw) * throat, up };
     }
-    return { forward: c.frameLength * ((c.launcher.exits ?? 1) > 1 ? 0.4 : 0.18), side, up };
+    return { forward: c.launcher.exitForward ?? c.frameLength * ((c.launcher.exits ?? 1) > 1 ? 0.4 : 0.18), side, up };
   }
 
   /**

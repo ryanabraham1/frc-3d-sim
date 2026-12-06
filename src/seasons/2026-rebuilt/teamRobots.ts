@@ -354,7 +354,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       // Full-width shooter: each ball rolls forward along the floor in its lane, up the pocketed plates into the rollers.
       feed: (shot = 0) => {
         const exits = launcherExitOffsets(c), z = -exits[shot % exits.length];
-        return [new THREE.Vector3(hx + hl * 0.2, bt + 0.04 + FUEL_R, z), new THREE.Vector3(sx - 0.07, bt + 0.05 + FUEL_R, z), new THREE.Vector3(sx - 0.04, H - 0.16, z), new THREE.Vector3(sx + 0.03, H - 0.06, z)];
+        return [new THREE.Vector3(hx + hl * 0.2, bt + 0.04 + FUEL_R, z), new THREE.Vector3(sx - 0.07, bt + 0.05 + FUEL_R, z), new THREE.Vector3(sx - 0.04, H - 0.16, z), new THREE.Vector3(sx + 0.03, H - 0.06, z), new THREE.Vector3(L / 2 - 0.04, H - 0.02, z)];
       },
     },
     update(s) {
@@ -893,6 +893,10 @@ export function rebuiltTeamRobots(): TeamRobot[] {
         // Capacity from packing real-size FUEL into this hopper: 40 under the rigid rim, +22 under the stretched net. [EST]
         c.hopperExpansion = { startCount: 40, fullHeight: inch(27), slack: { count: 50, height: inch(21.7) } }; // slack net: drives under the TRENCH (21.75 in safe) up to 50 FUEL
         c.launcher.exits = 3; // [EST] wide multi-wheel shooter
+        // Photos (refs/254-2026 BQxxojQ, 72hb2vC): the shooter fills the front of the frame and FUEL leaves over its top
+        // front roller, at the front edge of the robot, in columns across most of its width.
+        c.launcher.exitForward = c.frameLength / 2 - 0.04;
+        c.launcher.exitSpan = 0.85;
       }),
     },
     {

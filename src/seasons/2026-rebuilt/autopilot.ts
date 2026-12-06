@@ -46,6 +46,13 @@ export class RebuiltAutoPilot implements AutoPilot {
   private targetPiece = -1;
   private retarget = 0;
   private readonly shootSpot: FieldPoint;
+  /**
+   * The hub-row lanes this robot crosses by: the outside robots each keep to their own side of the HUB (TRENCH and
+   * BUMP), so the three partners don't all queue for the same BUMP on the way home; the middle robot takes any.
+   */
+  private readonly lanes: BarrierBand[];
+  /** -1 / +1: the half of the field (by y) this robot collects and crosses on; 0 for the middle robot. */
+  private readonly half: number;
   private readonly routine: string;
   private previous: FieldPoint;
   private stalled = 0;
@@ -56,6 +63,8 @@ export class RebuiltAutoPilot implements AutoPilot {
   private escapeUntil = 0;
   private escape = { vx: 0, vy: 0 };
   private readonly blocked = new Map<number, number>();
+  private lastHeld = 0;
+  private lastPickup = 0;
 
   constructor(
     private readonly ctx: SeasonContext,
@@ -70,8 +79,19 @@ export class RebuiltAutoPilot implements AutoPilot {
     const p = robot.pose;
     this.previous = { x: p.x, y: p.y };
     // Starting stations at the sidelines are poor shooting stances and can sit beside a trench arm.
+    // The three spots sit on an arc 2.2 m from the HUB, 45 degrees apart: far enough apart (1.7 m) that three robots
+    // unloading at once don't keep shoving each other off their spots.
+    // Partners take the spots in the order they stand along the wall (lowest y first, mirrored for red), so nobody
+    // crosses in front of the HUB through a partner to reach theirs.
+    const along = (q: FieldPoint) => side(robot.alliance, 0, q.y).y;
+    const mates = ctx.robots.filter((o) => o.alliance === robot.alliance).map((o) => ({ o, y: along(o.pose) }))
+      .sort((a, b) => a.y - b.y || a.o.station - b.o.station);
+    const rank = mates.length === 3 ? mates.findIndex((m) => m.o === robot) : robot.station - 1;
+    const arc = (rank - 1) * Math.PI / 4;
     this.shootSpot = routine === 'shoot-only' || routine === 'none'
-      ? { x: p.x, y: p.y } : side(robot.alliance, 2.7, C.HUB_CENTER.y + (robot.station - 2) * 1.1);
+      ? { x: p.x, y: p.y } : side(robot.alliance, C.HUB_CENTER.x - 2.2 * Math.cos(arc), C.HUB_CENTER.y + 2.2 * Math.sin(arc));
+    this.half = Math.abs(this.shootSpot.y - C.HUB_CENTER.y) < 0.5 || routine === 'shoot-only' ? 0 : Math.sign(this.shootSpot.y - C.HUB_CENTER.y);
+    this.lanes = this.half === 0 ? BANDS : BANDS.map((b) => ({ ...b, gaps: b.gaps.filter((g) => Math.sign((g.yMin + g.yMax) / 2 - C.HUB_CENTER.y) === this.half) }));
     if (routine === 'none') this.phase = 'idle';
     // The NEUTRAL ZONE supply goes to whoever gets there first: run the first cycle straight away, preload aboard.
     if (this.routine === 'shoot-collect' && robot.config.intake.ground !== false) this.phase = 'collect';
@@ -100,7 +120,13 @@ export class RebuiltAutoPilot implements AutoPilot {
     if (this.phase === 'collect') {
       const back = this.returnTime();
       const unload = r.held.length / Math.max(1, r.config.launcher.rate);
-      if (r.held.length >= Math.min(64, r.config.hopperCapacity * 0.8) || tLeft < back + unload + 1.5) {
+      // Fill the hopper, but don't spend AUTO scraping up the last few stragglers: once it is mostly full and the
+      // pickups have dried up, take it home and come back for a second load.
+      if (r.held.length > this.lastHeld) { this.lastHeld = r.held.length; this.lastPickup = this.ctx.clock.elapsed; }
+      const dry = r.held.length >= r.config.hopperCapacity * 0.6 && this.ctx.clock.elapsed - this.lastPickup > 0.8;
+      // FUEL launched before the buzzer still counts while in the air (3 s grace), so the last load only has to be
+      // on its way out of the robot when AUTO ends.
+      if (r.capacityLeft <= 2 || dry || tLeft < back + unload * 0.8 + 0.5) {
         this.phase = 'return';
         return this.update(0);
       }
@@ -119,7 +145,7 @@ export class RebuiltAutoPilot implements AutoPilot {
       this.shoot(cmd);
       // Finish unloading before setting off; a second trip must also fit the return and alignment.
       if (r.held.length === 0 && this.routine === 'depot-climb') this.phase = 'climb';
-      else if (r.held.length === 0 && tLeft > this.returnTime() + 7) this.phase = 'collect';
+      else if (r.held.length === 0 && tLeft > this.returnTime() + 6) { this.phase = 'collect'; this.lastHeld = 0; this.lastPickup = this.ctx.clock.elapsed; }
       return cmd;
     }
 
@@ -179,6 +205,7 @@ export class RebuiltAutoPilot implements AutoPilot {
       if (routeThroughBands(me, f, BANDS, r.footprint.width / 2, r.clearanceHeight) !== f) time += 0.8;
       if (opps.some((o) => dist(o, f) < d * 0.6 && dist(o, f) < 2.5)) time += 3;
       if (mates.some((q) => dist(q, f) < 1.8)) time += 2.5;
+      if (this.half !== 0 && Math.sign(f.y - C.HUB_CENTER.y) !== this.half) time += 1.5; // the partner's side of the field
       const cost = time / Math.min(density[k], room, 20) ** 0.8;
       if (cost < bestCost) {
         bestCost = cost;
@@ -193,7 +220,8 @@ export class RebuiltAutoPilot implements AutoPilot {
   private returnTime(): number {
     const r = this.robot;
     const crosses = routeThroughBands(r.pose, this.shootSpot, BANDS, Math.max(r.footprint.length, r.footprint.width) / 2, r.clearanceHeight) !== this.shootSpot;
-    return dist(r.pose, this.shootSpot) / Math.max(1, r.config.maxSpeed * 0.6) + (crosses ? 3 : 1);
+    // Measured: a loaded robot gets home over a BUMP from the NEUTRAL ZONE in about 2.5 s.
+    return dist(r.pose, this.shootSpot) / Math.max(1, r.config.maxSpeed * 0.6) + (crosses ? 1.5 : 0.5);
   }
 
   private shoot(cmd: RobotCommand): void {
@@ -210,9 +238,14 @@ export class RebuiltAutoPilot implements AutoPilot {
   private steer(cmd: RobotCommand, goal: FieldPoint, face: number | null): void {
     const r = this.robot;
     const me = r.pose;
-    const wp = routeRebuiltTraffic(me, goal, BANDS, Math.max(r.footprint.width, r.footprint.length) / 2, r.clearanceHeight,
-      this.ctx.robots.filter(other => other !== r).map(other => ({ ...other.pose,
-        halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: other.speed })));
+    const wp = routeRebuiltTraffic(me, goal, this.lanes, Math.max(r.footprint.width, r.footprint.length) / 2, r.clearanceHeight,
+      this.ctx.robots.filter(other => other !== r).map(other => {
+        // A robot coming the other way through a lane holds it as surely as a parked one: two robots meeting head-on on
+        // a BUMP wedge bumper to bumper on the slope.
+        const p = other.pose, v = other.fieldVelocity;
+        const oncoming = BANDS.some((b) => p.x > b.xMin - 0.6 && p.x < b.xMax + 0.6) && v.vx * (goal.x - me.x) < -0.1;
+        return { ...p, halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: oncoming ? 0 : other.speed };
+      }));
     const v = arrive(me, wp, r.config.maxSpeed * 0.85, wp === goal ? 0.8 : 0.3);
     cmd.vx = v.vx;
     cmd.vy = v.vy;

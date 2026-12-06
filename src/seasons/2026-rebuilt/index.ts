@@ -1,6 +1,6 @@
 import { prepareHubCad } from './hubCad';
 import type { RobotConfig } from '@engine/robot/config';
-import { createRebuiltBot, createRebuiltEliteAuto, eliteAuto, REBUILT_AI_ROLES, REBUILT_AI_STRATEGIES } from './bots';
+import { createRebuiltBot, REBUILT_AI_ROLES, REBUILT_AI_STRATEGIES } from './bots';
 import type { MapShape, SeasonDefinition } from '@engine/core/season';
 import { DEFAULT_CONTROLS_HELP } from '@engine/input/input';
 import { lb } from '@engine/units';
@@ -113,7 +113,8 @@ export const rebuilt2026: SeasonDefinition = {
     return new RebuiltRules(ctx, fieldRefs);
   },
   createAutoPilot(ctx, rules, robot, routine) {
-    if (eliteAuto(ctx, robot, routine)) return createRebuiltEliteAuto(ctx, rules as RebuiltRules, robot);
+    // Every skill level runs the scripted routine in AUTO: it fills two hoppers from the NEUTRAL ZONE, where the TELEOP
+    // brain (tried for Einstein) cycled less in the same 20 s.
     return new RebuiltAutoPilot(ctx, rules as RebuiltRules, robot, routine);
   },
   botAutoRoutine(station, config, team) {
@@ -123,7 +124,9 @@ export const rebuilt2026: SeasonDefinition = {
     const climbers = (team ?? [{ station, config: config! }]).filter((m) => canClimb(m.config)).sort((a, b) => a.station - b.station).slice(0, 2).map((m) => m.station);
     if (config?.intake.ground === false) return canClimb(config) && climbers.includes(station) ? 'shoot-climb' : 'shoot-only';
     if (canClimb(config) && climbers.includes(station)) return station === 1 ? 'depot-climb' : 'shoot-climb';
-    return station === 1 ? 'shoot-depot' : 'shoot-collect';
+    // The DEPOT holds 24 FUEL shared by the alliance; the NEUTRAL ZONE fills a hopper in a few seconds, so every FUEL
+    // robot goes there for two full hoppers.
+    return 'shoot-collect';
   },
   botArchetype(difficulty, station, role) {
     const byRole: Record<string, string> = { scorer: 'ripcurrent-4414', feeder: 'limestone-1678', defender: 'kepler-1690' };
