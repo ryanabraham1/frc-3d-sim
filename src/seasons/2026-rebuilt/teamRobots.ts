@@ -856,6 +856,10 @@ export function rebuiltTeamRobots(): TeamRobot[] {
         // 25 × 32 in frame with chamfered back corners, inside the 110 in perimeter: modeled as an equal-perimeter box.
         c.frameLength = inch(24);
         c.frameWidth = inch(31);
+        // Capture zone = the drawn intake (highTideIntake.ts): rollers 87% of the frame width on a carriage that slides
+        // out 0.20 m, the outer drum about 7.3 in past the bumper face. The 24 x 6 in default caught less than it shows.
+        c.intake.width = c.frameWidth * 0.87;
+        c.intake.reach = inch(7.5);
         // FUEL under this very elastic net: 57 below the rigid rim; the slack net drapes over the binder's 85 while the
         // load still clears the TRENCH (21.7 in); stretched to about 29.5 in it holds 105 (user's figure). [EST]
         c.hopperExpansion = { startCount: 57, slack: { count: 85, height: inch(21.7) }, fullHeight: inch(29.5) };
