@@ -93,6 +93,8 @@ const STANCE_MIN = 1.8, STANCE_MAX = 3.3;
 
 /** Fresh HUB FUEL closer than this (m) turns a Hard bot's intake off (G408). 2.6 m (the stance check) cost ~65 FUEL a match. */
 const CATCH_RADIUS = 1.2;
+/** m/s along x a robot keeps while on a BUMP. Measured: every archetype high-centers on the crest at 0.5 m/s, none at 1 m/s. */
+const BUMP_PACE = 1.6;
 
 interface RebuiltPlan {
   /** Last hub state announced on the radio. */
@@ -274,6 +276,9 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
       // Stay off the HUB/BUMP/TRENCH row: fuel there is slow to reach.
       const inRow = Math.abs(fromWall(p.x) - C.HUB_CENTER.x) < C.HUB_SIZE / 2 + 0.3;
       if (!bot.hard && inTrench(p)) continue; // FUEL under a TRENCH jams robots that go in after it
+      // FUEL on a BUMP rolls off the ridge by itself. Chasing it means slowing and turning on the ramp: the robot
+      // stops across the ridge and beaches.
+      if (onBump(p)) continue;
       const mine = dist(me, p);
       if (mine > maxCost + 4) continue;
       // Value a pile by FUEL per second of driving, not by how close its nearest ball is: a big pile a few metres
@@ -322,7 +327,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
   };
   const planSweep = (allowed: (q: FieldPoint) => boolean): Sweep | null => {
     const room = Math.max(1, r.capacityLeft);
-    const pts = scanFuel().map(({ p }) => p).filter((q) => allowed(q) && !isBlocked(q) && !nearTower(q) && !driversFuel(q) && !(elite() && (onBump(q) || underExit(q))));
+    const pts = scanFuel().map(({ p }) => p).filter((q) => allowed(q) && !isBlocked(q) && !nearTower(q) && !driversFuel(q) && !onBump(q) && !(elite() && underExit(q)));
     if (pts.length < 4) return null;
     const regions = Array.from({ length: 5 }, () => [] as FieldPoint[]);
     if (elite()) for (const p of pts) regions[rowSide(p.x)].push(p);
@@ -535,7 +540,8 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     }
     // Good enough: anywhere on the ring near our stance. A chassis-aimed robot stops there and makes it its stance
     // rather than creeping the last metre with a full hopper.
-    const there = d < 0.25 || (inRing && d < (chassisAim ? 1.0 : 0.6) && fromWall(me.x) < STANCE_X + 0.5);
+    // The driver in the way to the stance: take one here rather than orbiting them with a full hopper.
+    const there = d < 0.25 || (inRing && (d < (chassisAim ? 1.0 : 0.6) || bot.passingDriver) && fromWall(me.x) < STANCE_X + 0.5);
     if (there && d >= 0.25 && chassisAim && live && r.speed < 0.8) {
       const now = ctx.clock.elapsed;
       if (![...stanceClaims].some(([id, c]) => id !== r.id && c.until > now && dist(c.p, me) < 1.05)) { myStance = { x: me.x, y: me.y }; stanceClaims.set(r.id, { p: myStance, until: now + 0.6 }); }
@@ -693,8 +699,20 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     // Telescoping hopper (1678): stay trench-height while the small load has room, extend it to keep collecting (the
     // robot then routes over a BUMP), and let it drop again once the load fits below the rim.
     if (r.manualHopper) cmd.block = r.held.length >= r.config.hopperExpansion!.startCount - 1;
-    // Einstein crosses a BUMP square and without steering: spinning the chassis on the ramps lifts a wheel and beaches it.
-    if (elite() && onBump(myPose()) && r.speed > 0.4) cmd.omega = clamp(cmd.omega, -0.8, 0.8);
+    // Cross a BUMP square and without steering: spinning the chassis on the ramps lifts a wheel, and a robot that ends
+    // up across the ridge rests its belly on it and beaches (every level did this; it cost bots 8-10 s at a time).
+    const me = myPose();
+    if (onBump(me)) {
+      cmd.omega = clamp(cmd.omega, -0.8, 0.8);
+      // Keep momentum over the ridge: below ~1 m/s every robot high-centers on the crest (measured, all archetypes)
+      // and sliding along the ridge does the same. Hold a crossing pace unless a robot is right ahead in the lane.
+      // Not routed this tick (planted, a scripted move): carry on the way it is rolling, if it is.
+      if (!bumpCrossing && Math.abs(r.fieldVelocity.vx) > 0.3) bumpCrossing = Math.sign(r.fieldVelocity.vx);
+      const ahead = ctx.robots.some((o) => o !== r && Math.abs(o.pose.y - me.y) < 0.9 &&
+        (o.pose.x - me.x) * bumpCrossing > 0 && (o.pose.x - me.x) * bumpCrossing < half + 1.2);
+      if (bumpCrossing && !ahead && cmd.vx * bumpCrossing < BUMP_PACE) cmd.vx = bumpCrossing * Math.min(BUMP_PACE, r.config.maxSpeed);
+      cmd.vy = clamp(cmd.vy, -0.6, 0.6);
+    } else bumpCrossing = 0;
     return cmd;
   };
   const decide = (dt: number): RobotCommand => {
@@ -1054,6 +1072,8 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     if (!r.hasHood || r.speed < 0.8 || !rules.nearTrenchArm(r, 1.2)) return cmd;
     return { ...cmd, shoot: false, pass: false, aim: false };
   };
+  /** Direction (+1/-1 along x) of the BUMP crossing under way, 0 when not on a BUMP. */
+  let bumpCrossing = 0;
   const bot: CycleBot = new CycleBot(ctx, r, {
     batch: Infinity,
     yieldToDriver: true,
@@ -1066,19 +1086,45 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     },
     // Touching an opponent inside its own ALLIANCE ZONE draws a strict G418 pin count: give it room.
     cautious: (o) => rules.inAllianceZone(o),
-    accepts: (_i, p) => fromWall(p.x) < C.CENTER_X,
+    accepts: (_i, p) => fromWall(p.x) < C.CENTER_X && !onBump(p),
+    // Beached on a BUMP: the ridge runs along the field, so sliding along it or spinning (the generic way out) never
+    // frees the robot. Drive straight off, square and without turning: first down the ramp the robot's center is on
+    // (from a standstill it can't climb the rest of the ridge; the route brings it back over with momentum), then the
+    // other way.
+    unstick: (attempt, want) => {
+      const me = myPose();
+      const band = onBump(me) ? BANDS.find((b) => me.x > b.xMin - 0.25 && me.x < b.xMax + 0.25) : undefined;
+      if (!band) return null;
+      const off = me.x - (band.xMin + band.xMax) / 2;
+      const downhill = Math.abs(off) > 0.05 ? Math.sign(off) : Math.sign(want.x) || 1;
+      bumpCrossing = 0;
+      return { vx: downhill * (attempt % 2 ? -1 : 1) * r.config.maxSpeed * 0.8, vy: 0, omega: 0 };
+    },
     supply: () => ({ ...side(r.alliance, 1.1, C.OUTPOST_AREA_WIDTH / 2), yaw: r.alliance === 'blue' ? 0 : Math.PI }),
     onStuck: () => { if (chase) blocked.push({ p: chase.p, until: ctx.clock.elapsed + 8 }); chase = null; },
     release: () => r.climbPhase === 'hanging' && ctx.clock.driveRemaining > 40,
     route: (goal) => {
+      const me = myPose();
+      // Once on a BUMP, finish the crossing the way we came in. A goal that changes mid-crossing (a new FUEL, the plan
+      // switching) had robots reverse on the ramp: they crawled back up, stopped across the ridge and beached on it.
+      // Only a lane closed ahead turns us back (routeRebuiltTraffic backs out of it).
+      const band = onBump(me) ? BANDS.find((b) => me.x > b.xMin - 0.25 && me.x < b.xMax + 0.25) : undefined;
+      if (!band) bumpCrossing = 0;
+      else {
+        if (!bumpCrossing) bumpCrossing = Math.abs(r.fieldVelocity.vx) > 0.3 ? Math.sign(r.fieldVelocity.vx) : Math.sign(goal.x - me.x) || 1;
+        const beyond = bumpCrossing > 0 ? band.xMax + half + 0.6 : band.xMin - half - 0.6;
+        if (Math.sign(goal.x - me.x) !== bumpCrossing || onBump(goal)) goal = { x: beyond, y: me.y };
+      }
       // Einstein doesn't thread the TRENCH with a net hopper within a finger of the arm: a stretched load goes over a BUMP.
-      const via = routeRebuiltTraffic(myPose(), goal, openBands(), half, r.clearanceHeight + (elite() && r.config.hopperExpansion ? 0.02 : 0),
+      const via = routeRebuiltTraffic(me, goal, openBands(), half, r.clearanceHeight + (elite() && r.config.hopperExpansion ? 0.02 : 0),
         ctx.robots.filter(other => other !== r).map(other => ({ ...other.pose,
-          halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: other.speed })), bot.hard,
+          halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: other.speed, driver: other.controller === 'player' })), bot.hard,
         // Einstein only treats a lane as closed by a robot stopped ON the BUMP or under the TRENCH. Robots creeping along
         // a strip beside the row, or waiting their turn at the entrance, are not parked in it (two partners that each
         // read the other as a closed lane stood at a BUMP for six seconds).
         elite() ? { speed: 0.25, reach: 0.15 - half } : undefined);
+      // Backing out of a lane closed ahead: that is the crossing now.
+      if (band && (via.x - me.x) * bumpCrossing < -0.1) bumpCrossing = -bumpCrossing;
       return via === goal ? aroundCircles(myPose(), goal, [tower]) : via;
     },
     score: () => stowNearTrench(shootingCommand(rules.hubActive(r.alliance))),

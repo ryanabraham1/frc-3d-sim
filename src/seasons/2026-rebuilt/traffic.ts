@@ -4,6 +4,8 @@ import { routeThroughBands, type BarrierBand } from '@engine/ai/steering';
 export interface CrossingTraffic extends FieldPoint {
   halfWidth: number;
   speed: number;
+  /** A human driver: parked in front of an entrance they won't move off it for us, unlike a bot waiting its turn. */
+  driver?: boolean;
 }
 
 /** A stopped robot occupies a single-file crossing, not just a repulsion circle at its bumper. */
@@ -17,11 +19,16 @@ export function routeRebuiltTraffic(
    */
   parked = { speed: 0.35, reach: 0.3 },
 ): FieldPoint {
+  const heading = Math.sign(goal.x - from.x);
   const occupied = (band: BarrierBand, gap: BarrierBand['gaps'][number]) => {
     const lo = gap.yMin + halfWidth + 0.08, hi = gap.yMax - halfWidth - 0.08;
+    // The far side is where we come down off the BUMP (or out of the TRENCH): a robot parked within a robot length of
+    // that exit leaves no room to land and turn, so the lane is shut even though nothing sits on the row itself. On
+    // our side only a robot in the entrance counts (one waiting its turn there is not in our way for long).
+    const reach = (other: CrossingTraffic, far: boolean) => far || other.driver ? other.halfWidth + halfWidth * 2 + 0.25 : halfWidth + parked.reach;
     return traffic.some(other => other.speed < parked.speed &&
-      Math.sign(goal.x - from.x) * (other.x - from.x) > -0.15 &&
-      other.x > band.xMin - halfWidth - parked.reach && other.x < band.xMax + halfWidth + parked.reach &&
+      heading * (other.x - from.x) > -0.15 &&
+      other.x > band.xMin - reach(other, heading < 0) && other.x < band.xMax + reach(other, heading > 0) &&
       // Close only when the blocker leaves no bumper-width path on either side.
       other.y - other.halfWidth - halfWidth - 0.15 < lo &&
       other.y + other.halfWidth + halfWidth + 0.15 > hi);

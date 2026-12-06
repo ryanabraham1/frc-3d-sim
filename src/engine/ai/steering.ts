@@ -70,7 +70,11 @@ export function routeThroughBands(from: FieldPoint, to: FieldPoint, bands: Barri
     if (sf === st) continue;
     const margin = 0.08;
     let best: { y: number; cost: number } | null = null;
-    for (const g of b.gaps) {
+    // Already inside the band: leave by the lane we are in. Picking another lane's exit from here drove the robot
+    // diagonally across the row into the structure between lanes (a HUB wall beside a BUMP).
+    const current = sf === 0 ? b.gaps.find((g) => from.y > g.yMin && from.y < g.yMax &&
+      (g.maxRobotHeight === undefined || robotHeight <= g.maxRobotHeight)) : undefined;
+    for (const g of current ? [current] : b.gaps) {
       if (g.maxRobotHeight !== undefined && robotHeight > g.maxRobotHeight) continue;
       const lo = g.yMin + robotHalfWidth + margin;
       const hi = g.yMax - robotHalfWidth - margin;
