@@ -6,6 +6,22 @@ import { arrive, avoid, dist, turnToward, type Circle } from './steering';
 import { SKILL, TeamBrain } from './team';
 import type { AiSkill } from '../core/season';
 
+/** How far ahead along a moving driver's line teammates keep clear (m). */
+const DRIVER_LOOKAHEAD_M = 4;
+
+/**
+ * Where a human driver is going: their stick as well as their wheels. A driver pulling away from a stop, or pushing
+ * against something, is already heading somewhere; reading only the chassis speed treated them as parked until they
+ * were on top of us. While the stick asks for more than the robot is doing, predict along the stick at a pace the
+ * robot reaches within a moment.
+ */
+export function driverMotion(o: Robot): { vx: number; vy: number; speed: number } {
+  const v = o.fieldVelocity, c = o.lastCommand, speed = Math.hypot(v.vx, v.vy), want = Math.hypot(c.vx, c.vy);
+  if (want < 0.5 || want <= speed + 0.3) return { vx: v.vx, vy: v.vy, speed };
+  const pace = Math.min(want, Math.max(speed, 1.5));
+  return { vx: c.vx / want * pace, vy: c.vy / want * pace, speed: pace };
+}
+
 export interface BotStrategy {
   /** Give the human driver a wider, predicted path through traffic. Opt in per season. */
   yieldToDriver?: boolean;
@@ -193,7 +209,7 @@ export class CycleBot implements AutoPilot {
     const r = this.robot, p = r.pose;
     for (const other of this.ctx.robots) {
       if (other === r || other.controller !== 'player' || other.alliance !== r.alliance || other.isClimbing) continue;
-      const q = other.pose, v = other.fieldVelocity, speed = Math.hypot(v.vx, v.vy);
+      const q = other.pose, v = driverMotion(other), speed = v.speed;
       const bumpers = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
       // A driver sitting still only needs room to turn; one on the move gets a wider lane ahead.
       const clearance = bumpers + (speed > 0.4 ? 0.35 : 0.15);
@@ -207,14 +223,14 @@ export class CycleBot implements AutoPilot {
       const closing = dx * vx + dy * vy;
       if (closing >= 0 && d > bumpers) continue;
       // Predict both robots. A teammate already driving clear can keep going, and a crossing teammate yields early.
-      const t = relativeSpeedSq > 0.04 ? clamp(-closing / relativeSpeedSq, 0, 0.8) : 0;
+      const t = relativeSpeedSq > 0.04 ? clamp(-closing / relativeSpeedSq, 0, 1.2) : 0;
       const miss = Math.hypot(dx + vx * t, dy + vy * t);
       if (miss >= clearance) continue;
       const lateral = dx * -v.vy + dy * v.vx;
       const side = lateral >= 0 ? 1 : -1;
       const nx = speed > 0.4 ? -v.vy / speed * side : dx / (d || 1);
       const ny = speed > 0.4 ? v.vx / speed * side : dy / (d || 1);
-      const urgency = (1 - miss / clearance) * (1 - t * 0.6);
+      const urgency = (1 - miss / clearance) * (1 - t * 0.5);
       const push = r.config.maxSpeed * this.pace * 0.75 * urgency;
       const towardLane = Math.min(0, cmd.vx * nx + cmd.vy * ny);
       const half = Math.max(r.footprint.width, r.footprint.length) / 2 + 0.04;
@@ -286,11 +302,13 @@ export class CycleBot implements AutoPilot {
     // Predict a short way along their motion so we yield to the lane they are entering.
     for (const other of this.ctx.robots) {
       if (!this.strategy.yieldToDriver || other === r || other === engage || other.controller !== 'player' || other.alliance !== r.alliance) continue;
-      const q = other.pose, velocity = other.fieldVelocity;
+      const q = other.pose, velocity = driverMotion(other);
       // Both diagonals already leave room between square bumpers: a driver standing still needs only a little more.
-      const radius = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (other.speed < 0.4 ? 0.12 : 0.3);
-      // Where the driver is now and where they will be in a moment: both have to stay clear.
-      const circles = [0, 0.35, 0.8].map((t) => ({ x: q.x + velocity.vx * t, y: q.y + velocity.vy * t, r: radius }));
+      const radius = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (velocity.speed < 0.4 ? 0.12 : 0.3);
+      // Where the driver is now and where they will be over the next second or so: all of it has to stay clear. Looking
+      // only 0.8 s ahead let a bot cut across the driver's line and still be in it when they got there.
+      const reach = Math.min(1, DRIVER_LOOKAHEAD_M / Math.max(0.01, velocity.speed * 1.3));
+      const circles = (velocity.speed < 0.4 ? [0] : [0, 0.35, 0.8, 1.3]).map((t) => ({ x: q.x + velocity.vx * t * reach, y: q.y + velocity.vy * t * reach, r: radius }));
       // A driver already beside us does not block a route that leads out of their space.
       const blocking = circles.filter((c) => dist(p, c) >= radius ||
         (waypoint.x - p.x) * (p.x - c.x) + (waypoint.y - p.y) * (p.y - c.y) < 0);
@@ -303,7 +321,7 @@ export class CycleBot implements AutoPilot {
     const near = dist(p, goal) < 0.35 && waypoint === goal;
     // Opponents it would be a foul to touch right now (protected zones) get a much wider berth.
     const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage).map((o) => ({ ...o.pose,
-      r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (o.speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
+      r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (driverMotion(o).speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
     const repulsion = avoid(p, obstacles, 0.45, r.config.maxSpeed * 0.55);
     let vx = v.vx + repulsion.vx, vy = v.vy + repulsion.vy;
     // Circulate clockwise around an approaching teammate. Radial repulsion alone leaves two robots
@@ -312,7 +330,7 @@ export class CycleBot implements AutoPilot {
       if (other === r || other === engage || other.alliance !== r.alliance || other.isClimbing) continue;
       // A driver standing still takes no part in the passing convention: the detour and repulsion above go round them.
       // Circling them as well set the two fighting and the bot dithered beside the driver instead of getting by.
-      if (other.controller === 'player' && other.speed < 0.4) continue;
+      if (other.controller === 'player' && (this.strategy.yieldToDriver ? driverMotion(other).speed : other.speed) < 0.4) continue;
       const q = other.pose, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
       const clearance = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
       if (d < 0.01 || d > clearance + 0.65 || v.vx * dx + v.vy * dy <= 0) continue;

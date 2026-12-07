@@ -43,6 +43,17 @@ it('does not reroute around a robot already behind it', () => {
   expect(route.y).toBeCloseTo(lower);
 });
 
+it('leaves a crossing to our driver heading into it from the far side, but not to one driving away', () => {
+  // The driver 2 m beyond the BUMP, driving back toward us: single file, so the bot takes the other lane.
+  const driver = { x: band.xMax + 2, y: lower, halfWidth: 0.5, speed: 3, driver: true, coming: -3 };
+  expect(routeRebuiltTraffic(from, goal, BANDS, half, 0.8, [driver]).y).toBeCloseTo(upper);
+  // Same place, driving on away from the BUMP: the lane is ours.
+  expect(routeRebuiltTraffic(from, goal, BANDS, half, 0.8, [{ ...driver, coming: 3 }]).y).toBeCloseTo(lower);
+  // A bot already on the BUMP finishes crossing rather than backing off the ramp.
+  const on = { x: band.xMin + 0.3, y: lower };
+  expect(routeRebuiltTraffic(on, goal, BANDS, half, 0.8, [driver]).x).toBeGreaterThan(on.x);
+});
+
 let R: RapierModule;
 beforeAll(async () => { R = await loadRapier(); });
 it('4414 AUTO crosses an alternate lane rather than wasting 15 seconds on a stationary 9999', () => {

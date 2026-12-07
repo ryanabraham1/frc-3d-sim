@@ -3,7 +3,8 @@
  * with a per-robot breakdown of where TELEOP time and FUEL went.
  *   EINSTEIN_BENCH=1 BENCH_SEED=1 BENCH_LEGACY=blue npx vitest run --project slow tests/slow/einstein-bench.test.ts
  * BENCH_LEGACY = blue | red | both | none: which alliance drives with the previous Einstein policy (bots.ts `legacyAi`).
- * BENCH_BLUE_SKILL / BENCH_RED_SKILL override a side's skill. Prints one `RESULT {json}` line.
+ * BENCH_BLUE_SKILL / BENCH_RED_SKILL override a side's skill. BENCH_HUMAN=1 | blind: see below; `inWay` in the result is
+ * how long (s) the driver's own partners touched it, sat in its path, or held it up. Prints one `RESULT {json}` line.
  */
 import { expect, it } from 'vitest';
 import { appendFileSync } from 'node:fs';
@@ -44,6 +45,14 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
   const sim = new MatchSim(world, season, settings, { periodChange() {}, results() {} });
   const rules = world.rules as RebuiltRules;
   const driver = human ? createRebuiltBot(world.ctx, rules, world.robots[0]) : null;
+  // BENCH_HUMAN=blind: the driver plans as if its partners weren't there (a human drives their line and expects the
+  // bots to get out of the way), so `inWay` measures how well the partners yield.
+  const blind = env.BENCH_HUMAN === 'blind';
+  const drivesBlind = <T>(think: () => T): T => {
+    const ctx = world.ctx as { robots: typeof world.robots }, all = ctx.robots;
+    ctx.robots = all.filter(o => o === world.robots[0] || o.alliance !== world.robots[0].alliance);
+    try { return think(); } finally { ctx.robots = all; }
+  };
   // Where the wall-clock goes: bot thinking per alliance vs everything else (physics, rules).
   const think = { blue: 0, red: 0 }, slowest = { t: 0, ms: 0 };
   for (const pilots of [sim.autoPilots, sim.botPilots]) for (const [id, pilot] of pilots) {
@@ -53,10 +62,11 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
   const stepMs: number[] = [];
   const stat = world.robots.map(() => ({ shoot: 0, carryOut: 0, carryIn: 0, emptyActive: 0, fullInactive: 0, still: 0, teleop: 0, heldAtOff: 0, offs: 0, active: 0 }));
   const wasActive = world.robots.map(() => false);
+  const inWay = { touch: 0, ahead: 0, heldUp: 0 };
   const t0 = Date.now();
   while (sim.state !== 'results') {
     const stepT = performance.now();
-    sim.step(sim.dt, { command: () => driver ? driver.update(sim.dt) : { ...IDLE_COMMAND }, humanPlayer: [] });
+    sim.step(sim.dt, { command: () => !driver ? { ...IDLE_COMMAND } : !blind ? driver.update(sim.dt) : drivesBlind(() => driver.update(sim.dt)), humanPlayer: [] });
     const bucket = Math.floor(world.clock.elapsed / 10);
     stepMs[bucket] = (stepMs[bucket] ?? 0) + performance.now() - stepT;
     const period = world.clock.started && !world.clock.finished ? world.clock.current.id : '';
@@ -83,6 +93,29 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
       appendFileSync(env.BENCH_TRACE, `DUMP ${pts.join(' ')}\n`);
     }
     if (!period || period === 'auto') continue;
+    if (human) {
+      // How much our own bots get in the driver's way: touching, sitting in the path ahead, or holding the driver up.
+      const d = world.robots[0], q = d.pose, c = d.lastCommand, want = Math.hypot(c.vx, c.vy);
+      const dh = Math.max(d.footprint.length, d.footprint.width) / 2;
+      let touch = false, ahead = false;
+      for (const m of world.robots) {
+        if (m === d || m.alliance !== d.alliance) continue;
+        const mh = Math.max(m.footprint.length, m.footprint.width) / 2, dx = m.pose.x - q.x, dy = m.pose.y - q.y, gap = Math.hypot(dx, dy) - dh - mh;
+        if (gap < 0.12) touch = true;
+        let mine = gap < 0.12;
+        if (want > 1) {
+          const along = (dx * c.vx + dy * c.vy) / want, lateral = Math.abs(dx * c.vy - dy * c.vx) / want;
+          if (along > 0 && along < dh + mh + 1.5 && lateral < dh + mh) { ahead = true; mine = true; }
+        }
+        if (mine && env.BENCH_INWAY_LOG && Math.floor(world.clock.elapsed / 0.25) !== Math.floor((world.clock.elapsed - sim.dt) / 0.25)) {
+          const pilot = sim.botPilots.get(m.id) as { note?: string; role?: string } | undefined;
+          appendFileSync(env.BENCH_INWAY_LOG, `${world.clock.elapsed.toFixed(2)} gap${gap.toFixed(2)} drv ${q.x.toFixed(1)},${q.y.toFixed(1)} cmd ${c.vx.toFixed(1)},${c.vy.toFixed(1)} v${d.speed.toFixed(1)} h${d.held.length} ${c.shoot ? 'S' : ''} | b${m.station} ${m.pose.x.toFixed(1)},${m.pose.y.toFixed(1)} v${m.speed.toFixed(1)} cmd ${m.lastCommand.vx.toFixed(1)},${m.lastCommand.vy.toFixed(1)} h${m.held.length} ${m.lastCommand.shoot ? 'S' : ''} ${pilot?.role ?? ''} ${pilot?.note ?? ''} act${rules.hubActive('blue') ? 1 : 0}\n`);
+        }
+      }
+      inWay.touch += touch ? sim.dt : 0;
+      inWay.ahead += ahead ? sim.dt : 0;
+      if (touch && want > 1 && d.speed < 0.5) inWay.heldUp += sim.dt;
+    }
     world.robots.forEach((r, k) => {
       const s = stat[k], dt = sim.dt, active = rules.hubActive(r.alliance), inZone = rules.inAllianceZone(r);
       s.teleop += dt;
@@ -105,6 +138,7 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
     blueFuel: (pts('blue').fuelAuto ?? 0) + (pts('blue').fuelTeleop ?? 0), redFuel: (pts('red').fuelAuto ?? 0) + (pts('red').fuelTeleop ?? 0),
     blueAuto: pts('blue').fuelAuto ?? 0, redAuto: pts('red').fuelAuto ?? 0,
     human: human ? world.score.robotCounter(world.robots[0].id, 'scored') : -1,
+    inWay: human ? Object.fromEntries(Object.entries(inWay).map(([k, v]) => [k, Math.round(v * 10) / 10])) : undefined,
     thinkBlue: Math.round(think.blue / 1000), thinkRed: Math.round(think.red / 1000), slowest: `${slowest.ms.toFixed(0)}ms@${slowest.t.toFixed(0)}`, per10s: stepMs.map(v => Math.round((v ?? 0) / 100) / 10),
     fouls: world.score.fouls.map(f => `${f.rule}@${f.alliance}`), secs: Math.round((Date.now() - t0) / 1000), robots };
   console.log('RESULT', JSON.stringify(out));

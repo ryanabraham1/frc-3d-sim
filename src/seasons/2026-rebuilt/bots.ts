@@ -1,4 +1,4 @@
-import { aroundCircles, clusterCounts, CycleBot } from '@engine/ai/cycleBot';
+import { aroundCircles, clusterCounts, CycleBot, driverMotion } from '@engine/ai/cycleBot';
 import { dist, routeThroughBands, turnToward } from '@engine/ai/steering';
 import { TeamBrain } from '@engine/ai/team';
 import type { FieldPoint, FieldPose } from '@engine/coords';
@@ -221,8 +221,18 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     if (!driverLane) return false;
     const { pose: q, vx, vy, reach } = driverLane;
     const speedSq = vx * vx + vy * vy;
-    const t = speedSq > 0.16 ? clamp(((p.x - q.x) * vx + (p.y - q.y) * vy) / speedSq, 0, 0.8) : 0;
+    // Along the line they are driving for the next ~1.5 s (at most 3 m): a teammate that heads for FUEL there meets
+    // them on it.
+    const horizon = speedSq > 0.16 ? Math.min(1.5, 3 / Math.sqrt(speedSq)) : 0;
+    const t = speedSq > 0.16 ? clamp(((p.x - q.x) * vx + (p.y - q.y) * vy) / speedSq, 0, horizon) : 0;
     return dist({ x: q.x + vx * t, y: q.y + vy * t }, p) < reach;
+  };
+  /** A straight run from `a` to `b` passes through the driver's patch or the line they are driving. */
+  const crossesDriver = (a: FieldPoint, b: FieldPoint): boolean => {
+    if (!driverLane) return false;
+    const n = Math.max(1, Math.ceil(dist(a, b) / 0.4));
+    for (let k = 0; k <= n; k++) if (driversFuel({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n })) return true;
+    return false;
   };
   // FUEL we chased without getting closer (wedged against a wall, under a robot) is skipped for a while.
   const blocked: { p: FieldPoint; until: number }[] = [];
@@ -319,6 +329,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
         const ang = k * Math.PI / 4, dir = { x: Math.cos(ang), y: Math.sin(ang) };
         const { n, far } = alongCorridor(reachable, a, dir, SWEEP_MAX);
         if (n < 3) continue;
+        if (crossesDriver(a, { x: a.x + dir.x * far, y: a.y + dir.y * far })) continue;
         const value = Math.min(n, room);
         let score = value / (tTo + far / SWEEP_SPEED + 0.4);
         for (const m of mates) if (Math.min(dist(a, m.a), dist(a, m.b)) < 1.6) score *= 0.35;
@@ -346,7 +357,9 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     let left = 0;
     if (sweepPlan) {
       left = remaining(sweepPlan);
-      if (r.capacityLeft === 0 || now - sweepPlan.since > 7 || left < 2 || (sweepPlan.started && dist(me, sweepPlan.b) < 0.7)) {
+      // The driver has come onto the rest of the strip: leave it to them rather than sweeping into them.
+      const driverOnIt = crossesDriver(sweepPlan.started ? me : sweepPlan.a, sweepPlan.b);
+      if (r.capacityLeft === 0 || now - sweepPlan.since > 7 || left < 2 || (sweepPlan.started && dist(me, sweepPlan.b) < 0.7) || driverOnIt) {
         sweepPlan = null;
         sweepClaims.delete(r.id);
       }
@@ -1057,7 +1070,8 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     tactics: (dt) => {
       poseCache = null;
       const human = driver();
-      driverLane = human ? { pose: human.pose, ...human.fieldVelocity, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 0.8 } : null;
+      const motion = human && driverMotion(human);
+      driverLane = human && motion ? { pose: human.pose, vx: motion.vx, vy: motion.vy, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 0.9 } : null;
       return stowNearTrench(clearPin() ?? think(dt));
     },
     // Touching an opponent inside its own ALLIANCE ZONE draws a strict G418 pin count: give it room.
@@ -1094,7 +1108,8 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
       // Einstein doesn't thread the TRENCH with a net hopper within a finger of the arm: a stretched load goes over a BUMP.
       const via = routeRebuiltTraffic(me, goal, openBands(), half, r.clearanceHeight + (elite() && r.config.hopperExpansion ? 0.02 : 0),
         ctx.robots.filter(other => other !== r).map(other => ({ ...other.pose,
-          halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: other.speed, driver: other.controller === 'player' })), bot.hard,
+          halfWidth: Math.max(other.footprint.length, other.footprint.width) / 2, speed: other.speed,
+          driver: other.controller === 'player', ...(other.controller === 'player' && other.alliance === r.alliance ? { coming: driverMotion(other).vx } : {}) })), bot.hard,
         // Einstein only treats a lane as closed by a robot stopped ON the BUMP or under the TRENCH. Robots creeping along
         // a strip beside the row, or waiting their turn at the entrance, are not parked in it (two partners that each
         // read the other as a closed lane stood at a BUMP for six seconds).

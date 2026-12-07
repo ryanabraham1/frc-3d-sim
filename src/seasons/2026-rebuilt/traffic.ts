@@ -6,7 +6,12 @@ export interface CrossingTraffic extends FieldPoint {
   speed: number;
   /** A human driver: parked in front of an entrance they won't move off it for us, unlike a bot waiting its turn. */
   driver?: boolean;
+  /** Our own driver's velocity along x (field m/s), where they're heading. Driving into a crossing, they own it. */
+  coming?: number;
 }
+
+/** How far (m) beyond a crossing our driver, heading into it, already claims it. */
+const ONCOMING_REACH = 3;
 
 /** A stopped robot occupies a single-file crossing, not just a repulsion circle at its bumper. */
 export function routeRebuiltTraffic(
@@ -26,9 +31,16 @@ export function routeRebuiltTraffic(
     // that exit leaves no room to land and turn, so the lane is shut even though nothing sits on the row itself. On
     // our side only a robot in the entrance counts (one waiting its turn there is not in our way for long).
     const reach = (other: CrossingTraffic, far: boolean) => far || other.driver ? other.halfWidth + halfWidth * 2 + 0.25 : halfWidth + parked.reach;
-    return traffic.some(other => other.speed < parked.speed &&
+    // Our driver heading into this crossing toward us (or already in it) gets it to themselves: a bot coming the other
+    // way meets them head-on in a single-file lane, and the driver can't back out the way a bot waiting its turn does.
+    // A bot already on the row finishes its crossing (backing off a BUMP beaches it).
+    const oncoming = (other: CrossingTraffic) => other.coming !== undefined && other.coming * heading < -0.5 &&
+      (heading > 0 ? from.x < band.xMin && other.x > band.xMin - 0.2 && other.x < band.xMax + ONCOMING_REACH
+        : from.x > band.xMax && other.x < band.xMax + 0.2 && other.x > band.xMin - ONCOMING_REACH);
+    const parkedIn = (other: CrossingTraffic) => other.speed < parked.speed &&
+      other.x > band.xMin - reach(other, heading < 0) && other.x < band.xMax + reach(other, heading > 0);
+    return traffic.some(other => (parkedIn(other) || oncoming(other)) &&
       heading * (other.x - from.x) > -0.15 &&
-      other.x > band.xMin - reach(other, heading < 0) && other.x < band.xMax + reach(other, heading > 0) &&
       // Close only when the blocker leaves no bumper-width path on either side.
       other.y - other.halfWidth - halfWidth - 0.15 < lo &&
       other.y + other.halfWidth + halfWidth + 0.15 > hi);

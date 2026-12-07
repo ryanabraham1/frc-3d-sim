@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { loadRapier, type RapierModule } from '../src/engine/physics/world';
 import { HeadlessSim } from '../src/engine/testing/headless';
-import { CycleBot } from '../src/engine/ai/cycleBot';
+import { CycleBot, driverMotion } from '../src/engine/ai/cycleBot';
 import { TeamBrain, radioFor } from '../src/engine/ai/team';
 import { IDLE_COMMAND } from '../src/engine/robot/robot';
 import { SEASONS } from '../src/seasons';
@@ -68,6 +68,38 @@ it('a parked teammate steps out of the lane its driver is about to drive through
     const command = bot.update(sim.physics.dt);
     // Sidestep to the side it's already on (above the driver's path), not into it.
     expect(command.vy).toBeGreaterThan(0.5);
+  } finally { sim.dispose(); }
+});
+
+it('reads the driver\'s stick: a parked teammate clears the line a driver is pulling away into', () => {
+  const config = season.botRobotConfig!('hard');
+  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 2, y: 4.5, yaw: 0 },
+    extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 3.4, y: 4.6, yaw: 0 } }] });
+  try {
+    const mate = sim.ctx.robots[1];
+    const bot = new CycleBot(sim.ctx, mate, { yieldToDriver: true, tactics: () => ({ ...IDLE_COMMAND }), score: () => ({ ...IDLE_COMMAND }), supply: () => ({ x: 1, y: 1, yaw: 0 }), accepts: () => true });
+    // Standing still with the stick idle: the teammate stays put.
+    expect(Math.hypot(bot.update(sim.physics.dt).vx, bot.update(sim.physics.dt).vy)).toBeLessThan(0.05);
+    // Still standing, stick full ahead (just setting off, or shoving): get out of the way now.
+    sim.robot.lastCommand = { ...IDLE_COMMAND, vx: 4 };
+    expect(driverMotion(sim.robot).vx).toBeGreaterThan(1);
+    expect(bot.update(sim.physics.dt).vy).toBeGreaterThan(0.5);
+  } finally { sim.dispose(); }
+});
+
+it('a teammate crossing ahead of a fast driver goes round their line, not through it', () => {
+  const config = season.botRobotConfig!('hard');
+  // The driver at 2 m/s along y = 4; the teammate 3.6 m ahead of them, wanting to cross their line (it would be in
+  // it about 1.3 s from now, just as they get there).
+  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 6, y: 4, yaw: 0 },
+    extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 9.6, y: 5.6, yaw: 0 } }] });
+  try {
+    const mate = sim.ctx.robots[1];
+    const bot = new CycleBot(sim.ctx, mate, { yieldToDriver: true, score: () => ({ ...IDLE_COMMAND }), supply: () => ({ x: 1, y: 1, yaw: 0 }), accepts: () => true });
+    Object.defineProperty(sim.robot, 'fieldVelocity', { get: () => ({ vx: 2, vy: 0, omega: 0 }) });
+    const cmd = bot.driveTo({ x: 9.6, y: 1.5 });
+    // Straight down would cut across the driver's line: instead it swings away from the oncoming bumper.
+    expect(cmd.vx).toBeGreaterThan(0.8);
   } finally { sim.dispose(); }
 });
 
