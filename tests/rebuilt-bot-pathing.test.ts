@@ -56,6 +56,24 @@ it('does not send a teammate to shove a stationary shooting or feeding driver', 
 });
 
 
+it('gives a driver crawling through FUEL five seconds before sending a teammate to shove them', () => {
+  const config = season.botRobotConfig!('hard');
+  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 2.5, y: 4.5, yaw: 0 },
+    extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 2.5, y: 6.8, yaw: 0 } }] });
+  try {
+    sim.ctx.settings.aiAlly = { skill: 'einstein' };
+    const team = TeamBrain.for(sim.ctx, 'blue');
+    const driver = sim.robot, mate = sim.ctx.robots[1];
+    Object.defineProperty(driver, 'traction', { get: () => 0.2 }); // wheels on FUEL
+    driver.enabled = true;
+    driver.lastCommand = { ...IDLE_COMMAND, vx: 1.5 };
+    sim.ctx.clock.start();
+    for (let i = 0; i < 45; i++) { sim.ctx.clock.advance(0.1); team.tick(); expect(team.rescueFor(mate)).toBeNull(); }
+    for (let i = 0; i < 10; i++) { sim.ctx.clock.advance(0.1); team.tick(); }
+    expect(team.rescueFor(mate)?.target).toBe(driver);
+  } finally { sim.dispose(); }
+});
+
 it('a parked teammate steps out of the lane its driver is about to drive through', () => {
   const config = season.botRobotConfig!('hard');
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 2, y: 4.5, yaw: 0 },
@@ -100,6 +118,28 @@ it('a teammate crossing ahead of a fast driver goes round their line, not throug
     const cmd = bot.driveTo({ x: 9.6, y: 1.5 });
     // Straight down would cut across the driver's line: instead it swings away from the oncoming bumper.
     expect(cmd.vx).toBeGreaterThan(0.8);
+  } finally { sim.dispose(); }
+});
+
+it('a stalled teammate never breaks free by backing into the driver behind it', () => {
+  const config = season.botRobotConfig!('hard');
+  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 6, y: 2, yaw: 0 },
+    extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 7.9, y: 2, yaw: 0 } }] });
+  try {
+    const mate = sim.ctx.robots[1];
+    mate.body.setBodyType(R.RigidBodyType.Fixed, true); // wedged: it can't move whatever it commands
+    const bot: CycleBot = new CycleBot(sim.ctx, mate, { yieldToDriver: true, tactics: () => bot.driveTo({ x: 12, y: 2 }),
+      score: () => ({ ...IDLE_COMMAND }), supply: () => ({ x: 1, y: 1, yaw: 0 }), accepts: () => true });
+    sim.ctx.clock.start();
+    let escape = null;
+    for (let i = 0; i < 200 && !escape; i++) {
+      sim.ctx.clock.advance(sim.physics.dt);
+      const cmd = bot.update(sim.physics.dt);
+      if (bot.note.includes('escape') || Math.hypot(cmd.vx, cmd.vy) > 0.5 && cmd.vx < 1) escape = cmd;
+    }
+    // The first way out is straight back, at the driver: it takes a sidestep instead.
+    expect(escape).not.toBeNull();
+    expect(escape!.vx).toBeGreaterThan(-0.3);
   } finally { sim.dispose(); }
 });
 

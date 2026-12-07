@@ -15,7 +15,7 @@ import { SEASONS } from '../../src/seasons';
 import { localSetup } from '../../src/engine/core/game';
 import { MatchWorld } from '../../src/engine/core/matchWorld';
 import { MatchSim } from '../../src/engine/core/matchSim';
-import { IDLE_COMMAND } from '../../src/engine/robot/robot';
+import { IDLE_COMMAND, type RobotCommand } from '../../src/engine/robot/robot';
 import type { AiSkill } from '../../src/engine/core/season';
 import type { RebuiltRules } from '../../src/seasons/2026-rebuilt/rules';
 import { createRebuiltBot } from '../../src/seasons/2026-rebuilt/bots';
@@ -47,7 +47,19 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
   const driver = human ? createRebuiltBot(world.ctx, rules, world.robots[0]) : null;
   // BENCH_HUMAN=blind: the driver plans as if its partners weren't there (a human drives their line and expects the
   // bots to get out of the way), so `inWay` measures how well the partners yield.
-  const blind = env.BENCH_HUMAN === 'blind';
+  // BENCH_HUMAN=erratic: blind, and every few seconds swerves off at full stick for a moment, like a person.
+  const erratic = env.BENCH_HUMAN === 'erratic';
+  const blind = env.BENCH_HUMAN === 'blind' || erratic;
+  let swerve = { until: -1, next: 3, vx: 0, vy: 0 };
+  const humanize = (c: RobotCommand): RobotCommand => {
+    if (!erratic || !world.clock.started || world.clock.current.id === 'auto') return c;
+    const now = world.clock.elapsed;
+    if (now >= swerve.next) {
+      const a = Math.random() * Math.PI * 2, s = world.robots[0].config.maxSpeed;
+      swerve = { until: now + 0.4 + Math.random() * 0.5, next: now + 2 + Math.random() * 3, vx: Math.cos(a) * s, vy: Math.sin(a) * s };
+    }
+    return now < swerve.until ? { ...c, vx: swerve.vx, vy: swerve.vy, shoot: false } : c;
+  };
   const drivesBlind = <T>(think: () => T): T => {
     const ctx = world.ctx as { robots: typeof world.robots }, all = ctx.robots;
     ctx.robots = all.filter(o => o === world.robots[0] || o.alliance !== world.robots[0].alliance);
@@ -62,11 +74,11 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
   const stepMs: number[] = [];
   const stat = world.robots.map(() => ({ shoot: 0, carryOut: 0, carryIn: 0, emptyActive: 0, fullInactive: 0, still: 0, teleop: 0, heldAtOff: 0, offs: 0, active: 0 }));
   const wasActive = world.robots.map(() => false);
-  const inWay = { touch: 0, ahead: 0, heldUp: 0 };
+  const inWay = { touch: 0, ahead: 0, heldUp: 0, rescue: 0 };
   const t0 = Date.now();
   while (sim.state !== 'results') {
     const stepT = performance.now();
-    sim.step(sim.dt, { command: () => !driver ? { ...IDLE_COMMAND } : !blind ? driver.update(sim.dt) : drivesBlind(() => driver.update(sim.dt)), humanPlayer: [] });
+    sim.step(sim.dt, { command: () => !driver ? { ...IDLE_COMMAND } : !blind ? driver.update(sim.dt) : humanize(drivesBlind(() => driver.update(sim.dt))), humanPlayer: [] });
     const bucket = Math.floor(world.clock.elapsed / 10);
     stepMs[bucket] = (stepMs[bucket] ?? 0) + performance.now() - stepT;
     const period = world.clock.started && !world.clock.finished ? world.clock.current.id : '';
@@ -112,6 +124,8 @@ it.skipIf(!env.EINSTEIN_BENCH)('Einstein A/B match', async () => {
           appendFileSync(env.BENCH_INWAY_LOG, `${world.clock.elapsed.toFixed(2)} gap${gap.toFixed(2)} drv ${q.x.toFixed(1)},${q.y.toFixed(1)} cmd ${c.vx.toFixed(1)},${c.vy.toFixed(1)} v${d.speed.toFixed(1)} h${d.held.length} ${c.shoot ? 'S' : ''} | b${m.station} ${m.pose.x.toFixed(1)},${m.pose.y.toFixed(1)} v${m.speed.toFixed(1)} cmd ${m.lastCommand.vx.toFixed(1)},${m.lastCommand.vy.toFixed(1)} h${m.held.length} ${m.lastCommand.shoot ? 'S' : ''} ${pilot?.role ?? ''} ${pilot?.note ?? ''} act${rules.hubActive('blue') ? 1 : 0}\n`);
         }
       }
+      // Teammates sent to shove the driver free (team.ts rescues): to a human that is being rammed.
+      if (world.robots.some(m => m !== d && m.alliance === d.alliance && (sim.botPilots.get(m.id) as { note?: string } | undefined)?.note === 'rescue')) inWay.rescue += sim.dt;
       inWay.touch += touch ? sim.dt : 0;
       inWay.ahead += ahead ? sim.dt : 0;
       if (touch && want > 1 && d.speed < 0.5) inWay.heldUp += sim.dt;

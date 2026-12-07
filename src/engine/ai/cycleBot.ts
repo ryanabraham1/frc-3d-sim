@@ -8,6 +8,8 @@ import type { AiSkill } from '../core/season';
 
 /** How far ahead along a moving driver's line teammates keep clear (m). */
 const DRIVER_LOOKAHEAD_M = 4;
+/** Room (m beyond bumper contact) teammates try to leave round the driver, so a sudden swerve doesn't hit them. */
+const DRIVER_SPACE_M = 1.1;
 
 /**
  * Where a human driver is going: their stick as well as their wheels. A driver pulling away from a stop, or pushing
@@ -212,7 +214,7 @@ export class CycleBot implements AutoPilot {
       const q = other.pose, v = driverMotion(other), speed = v.speed;
       const bumpers = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
       // A driver sitting still only needs room to turn; one on the move gets a wider lane ahead.
-      const clearance = bumpers + (speed > 0.4 ? 0.35 : 0.15);
+      const clearance = bumpers + (speed > 0.4 ? 0.5 : 0.15);
       const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
       // A driver standing still is an obstacle like any other: driveTo already routes and repels around it. Only make
       // room once we are actually beside them. Predicting our own approach at full speed instead read a teammate 4 m
@@ -264,7 +266,14 @@ export class CycleBot implements AutoPilot {
     this.previous = r.pose;
     if (this.stalled > 1.1) {
       const want = Math.hypot(cmd.vx, cmd.vy) > 0.1 ? Math.atan2(cmd.vy, cmd.vx) : r.pose.yaw;
-      const turn = [Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75][Math.floor(this.escapes) % 5];
+      const turns = [Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75];
+      // Never break free by driving into our driver: a blind back-off or sidestep rammed them. Skip the ways out that
+      // head at them while they are close.
+      const human = this.strategy.yieldToDriver ? this.ctx.robots.find((o) => o !== r && o.controller === 'player' && o.alliance === r.alliance && dist(o.pose, r.pose) < 2.5) : undefined;
+      const intoHuman = (a: number) => !!human && Math.cos(a) * (human.pose.x - r.pose.x) + Math.sin(a) * (human.pose.y - r.pose.y) > 0.2 * dist(human.pose, r.pose);
+      let pick = Math.floor(this.escapes);
+      for (let k = 0; k < turns.length && intoHuman(want + turns[pick % 5]); k++) pick++;
+      const turn = turns[pick % 5];
       const speed = r.config.maxSpeed * 0.7;
       const custom = this.strategy.unstick?.(Math.floor(this.escapes), { x: cmd.vx, y: cmd.vy });
       this.escape = custom ? { until: now + 0.8, x: custom.vx, y: custom.vy, spin: custom.omega }
@@ -323,6 +332,12 @@ export class CycleBot implements AutoPilot {
     const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage).map((o) => ({ ...o.pose,
       r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (driverMotion(o).speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
     const repulsion = avoid(p, obstacles, 0.45, r.config.maxSpeed * 0.55);
+    // Our driver gets room to turn and swerve, not a bumper's width: start easing off well before contact.
+    if (this.strategy.yieldToDriver) for (const o of this.ctx.robots) {
+      if (o === r || o === engage || o.controller !== 'player' || o.alliance !== r.alliance || o.isClimbing) continue;
+      const space = avoid(p, [{ ...o.pose, r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 }], DRIVER_SPACE_M, r.config.maxSpeed * 0.4);
+      repulsion.vx += space.vx; repulsion.vy += space.vy;
+    }
     let vx = v.vx + repulsion.vx, vy = v.vy + repulsion.vy;
     // Circulate clockwise around an approaching teammate. Radial repulsion alone leaves two robots
     // nose-to-nose with cancelling commands; the shared passing convention gives both a way out.

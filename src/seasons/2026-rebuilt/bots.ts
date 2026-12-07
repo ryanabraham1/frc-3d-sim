@@ -1071,7 +1071,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
       poseCache = null;
       const human = driver();
       const motion = human && driverMotion(human);
-      driverLane = human && motion ? { pose: human.pose, vx: motion.vx, vy: motion.vy, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 0.9 } : null;
+      driverLane = human && motion ? { pose: human.pose, vx: motion.vx, vy: motion.vy, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 1.2 } : null;
       return stowNearTrench(clearPin() ?? think(dt));
     },
     // Touching an opponent inside its own ALLIANCE ZONE draws a strict G418 pin count: give it room.
