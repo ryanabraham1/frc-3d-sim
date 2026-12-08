@@ -152,6 +152,72 @@ export class SupabaseSoloScoreStore implements SoloScoreStore {
   }
 }
 
+/**
+ * Short-lived memo in front of Supabase, so every open of the leaderboard doesn't cost three or four queries and
+ * popular ghosts aren't re-read from the database each time someone races them. Per process / Worker isolate; a write
+ * here drops what it changes, and another isolate's copy is at most `ttlMs` old. `mine` is never cached.
+ */
+export class CachedSoloScoreStore implements SoloScoreStore {
+  static readonly MAX_GHOSTS = 40;
+  private readonly inner: SoloScoreStore;
+  private readonly ttlMs: number;
+  private readonly ghostTtlMs: number;
+  private readonly now: () => number;
+  // Resolved values only: a Worker must not await a promise that another request's fetch started.
+  private readonly boards = new Map<string, { at: number; value: unknown }>();
+  private readonly ghosts = new Map<string, { at: number; value: string | null }>();
+  constructor(inner: SoloScoreStore, opts: { ttlMs?: number; ghostTtlMs?: number; now?: () => number } = {}) {
+    this.inner = inner;
+    this.ttlMs = opts.ttlMs ?? 30_000;
+    this.ghostTtlMs = opts.ghostTtlMs ?? 5 * 60_000;
+    this.now = opts.now ?? Date.now;
+  }
+  private async memo<T>(map: Map<string, { at: number; value: T }>, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+    const hit = map.get(key);
+    if (hit && this.now() - hit.at < ttl) return hit.value;
+    const at = this.now();
+    const value = await load();
+    map.set(key, { at, value });
+    return value;
+  }
+  private board<T>(key: string, load: () => Promise<T>): Promise<T> {
+    if (this.boards.size > 500) this.boards.clear();
+    return this.memo(this.boards as Map<string, { at: number; value: T }>, key, this.ttlMs, load);
+  }
+  top(season: string, robot: string, limit: number): Promise<SoloRow[]> {
+    return this.board(`top|${season}|${robot}|${limit}`, () => this.inner.top(season, robot, limit));
+  }
+  mine(season: string, robot: string, playerId: string): Promise<SoloRow | null> {
+    return this.inner.mine(season, robot, playerId);
+  }
+  async standing(season: string, robot: string, score: number) {
+    const { total } = await this.board(`total|${season}|${robot}`, () => this.inner.standing(season, robot, MAX_SCORE));
+    if (score >= MAX_SCORE) return { above: 0, total };
+    // A rank on the visible board comes straight from it; only a driver below the top BOARD_SIZE needs a count.
+    const top = await this.top(season, robot, BOARD_SIZE);
+    if (top.length < BOARD_SIZE || score >= top[top.length - 1].score) return { above: top.filter((r) => r.score > score).length, total };
+    return this.board(`above|${season}|${robot}|${score}`, () => this.inner.standing(season, robot, score));
+  }
+  summary(season: string): Promise<SoloSummary[]> {
+    return this.board(`summary|${season}`, () => this.inner.summary(season));
+  }
+  ghost(id: string): Promise<string | null> {
+    if (this.ghosts.size >= CachedSoloScoreStore.MAX_GHOSTS && !this.ghosts.has(id)) this.ghosts.delete(this.ghosts.keys().next().value!);
+    return this.memo(this.ghosts, id, this.ghostTtlMs, () => this.inner.ghost(id));
+  }
+  async put(row: { season: string; robot: string; playerId: string; name: string; score: number; ghost: string }): Promise<void> {
+    await this.inner.put(row);
+    const board = `|${row.season}|${row.robot}`;
+    for (const k of [...this.boards.keys()]) if (k.startsWith('summary|') || k.includes(`${board}|`) || k.endsWith(board)) this.boards.delete(k);
+    // A run keeps its id when the driver beats their best, so a cached ghost under that id may now be old.
+    this.ghosts.clear();
+  }
+  async rename(playerId: string, name: string): Promise<void> {
+    await this.inner.rename(playerId, name);
+    this.boards.clear();
+  }
+}
+
 const HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -225,5 +291,5 @@ export async function handleSoloScoreRequest(request: Request, store: SoloScoreS
 }
 
 export function createSoloScoreStore(env: Record<string, string | undefined>): SoloScoreStore {
-  return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? new SupabaseSoloScoreStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : new MemorySoloScoreStore();
+  return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? new CachedSoloScoreStore(new SupabaseSoloScoreStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)) : new MemorySoloScoreStore();
 }

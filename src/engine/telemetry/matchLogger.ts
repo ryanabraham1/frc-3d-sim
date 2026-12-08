@@ -17,8 +17,8 @@ import type { RobotArchetype } from './archetype';
 export const LOG_VERSION = 1;
 /** Physics runs at 90 Hz; a robot row every 3 steps = 30 Hz. */
 const STEPS_PER_FRAME = 3;
-/** Loose-piece keyframe every N robot frames (30 / 15 = 2 Hz). */
-const PIECE_EVERY = 15;
+/** Loose-piece keyframe every N robot frames (30 / 30 = 1 Hz): ~40% of a log's bytes at 2 Hz, so kept sparse. */
+const PIECE_EVERY = 30;
 
 /** Who produced a robot's command. Only `human` rows are demonstrations. */
 export const SRC = { human: 0, autopilot: 1, bot: 2 } as const;
@@ -54,6 +54,7 @@ export interface LogMeta {
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const r05 = (n: number) => Math.round(n * 20) / 20;
 
 export class MatchLogger {
   /** JSON lines, header first. */
@@ -173,7 +174,8 @@ export class MatchLogger {
       if (pool.state[i] !== 'field') continue;
       const p = pool.position(i);
       const f = pool.frame.toField(p);
-      out.push(r2(f.x), r2(f.y), r2(f.z));
+      // 5 cm is plenty for where a loose piece lies, and compresses far better than 1 cm.
+      out.push(r05(f.x), r05(f.y), r05(f.z));
     }
     this.lines.push(JSON.stringify({ type: 'pieces', t, p: out }));
   }

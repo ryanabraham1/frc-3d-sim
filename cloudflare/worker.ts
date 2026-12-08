@@ -7,8 +7,8 @@ import { Buffer } from 'node:buffer';
 import type { WebSocketServer } from 'ws';
 import { createRelayCore, type Relay } from '../server/relayCore';
 import { createRankedStore } from '../server/rankedStore';
-import { handleMatchLogRequest, SupabaseLogStore, UploadLimiter } from '../server/matchLogCore';
-import { handleSoloScoreRequest, SupabaseSoloScoreStore } from '../server/soloScores';
+import { UploadLimiter } from '../server/matchLogCore';
+import { CachedSoloScoreStore, handleSoloScoreRequest, SupabaseSoloScoreStore } from '../server/soloScores';
 import { MAX_FRAME_BYTES, RECONNECT_GRACE_MS } from '../src/engine/net/relayProtocol';
 
 interface Env {
@@ -81,12 +81,12 @@ export class RelayCoordinator extends DurableObject<Env> {
   private hub: WorkerSockets | null = null;
   private relay: Relay | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly uploads = new UploadLimiter();
 
   async fetch(request: Request): Promise<WorkerResponse> {
     const path = new URL(request.url).pathname;
     if (path === '/healthz') return Response.json({ ok: true, rooms: this.relay?.roomCount() ?? 0, peers: this.hub?.clients.size ?? 0, colo: await this.colo() });
-    if (path === '/api/match-logs') return this.matchLog(request);
+    // Match logs are no longer collected. Older pages still upload queued ones: acknowledge so they stop retrying.
+    if (path === '/api/match-logs') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' } });
     if (path !== '/ws') return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });
     const origin = request.headers.get('Origin');
@@ -136,20 +136,11 @@ export class RelayCoordinator extends DurableObject<Env> {
     }
     return this.coloName;
   }
-
-  /** Browsers upload finished match logs here (docs/MATCH-LOGS.md); stored in Supabase like on the Node server. */
-  private async matchLog(request: Request): Promise<WorkerResponse> {
-    const { SUPABASE_URL: url, SUPABASE_SERVICE_KEY: key } = this.env;
-    // No disk on Workers: without Supabase, refuse so the browser keeps the log queued and retries later.
-    if (!url || !key) return new Response('match log storage not configured', { status: 503, headers: { 'access-control-allow-origin': '*' } });
-    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const res = await handleMatchLogRequest(request as unknown as globalThis.Request, new SupabaseLogStore(url, key), this.uploads, ip,
-      { log: (msg) => console.log(`[match-logs] ${msg}`) });
-    return res as unknown as WorkerResponse;
-  }
 }
 
 const soloWrites = new UploadLimiter();
+/** Kept for the isolate's life, so repeat leaderboard views and ghost races are served without a Supabase query. */
+let soloStore: CachedSoloScoreStore | null = null;
 
 /**
  * Solo leaderboards (docs/LEADERBOARD.md), in the same Supabase project as ranked play. Served here rather than by the
@@ -160,7 +151,7 @@ async function soloScores(request: Request, env: Env): Promise<WorkerResponse> {
   const { SUPABASE_URL: url, SUPABASE_SERVICE_KEY: key } = env;
   if (!url || !key) return new Response('leaderboards not configured', { status: 503, headers: { 'access-control-allow-origin': '*' } });
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-  const res = await handleSoloScoreRequest(request as unknown as globalThis.Request, new SupabaseSoloScoreStore(url, key), soloWrites, ip, (msg) => console.log(`[solo-scores] ${msg}`));
+  const res = await handleSoloScoreRequest(request as unknown as globalThis.Request, soloStore ??= new CachedSoloScoreStore(new SupabaseSoloScoreStore(url, key)), soloWrites, ip, (msg) => console.log(`[solo-scores] ${msg}`));
   return res as unknown as WorkerResponse;
 }
 

@@ -1,27 +1,19 @@
 # Match logs (for imitation / RL training)
 
-Every solo or hosted match records what the **humans** did plus enough world state to rebuild what they saw.
+With `?log=1`, a solo or hosted match records what the **humans** did plus enough world state to rebuild what they saw.
 Code: `src/engine/telemetry/matchLogger.ts` (format), `store.ts` (browser storage), hooks in `Game.step` and
 `HeadlessSim.step`. Bots and autopilot rows carry poses only (context), never commands.
 
 ## Where logs go
-Every match the machine simulates is logged: solo, and online (the **host** runs the sim, so the host logs the whole
-match, including remote drivers, who count as humans). Clients and spectators never log. `?log=0` turns it off.
-1. The finished log (also a partial one if you quit after ~10 s) is saved in the browser's IndexedDB, then gzipped and
-   POSTed to the relay at `/api/match-logs` (`VITE_RELAY_URL` when the site is hosted apart from the relay).
-2. **Supabase** (production): the relay (the Cloudflare Worker, `cloudflare/worker.ts`, or the Node server) stores the file in the private `match-logs` Storage bucket and a metadata row
-   (season, mode, frames, archetype labels, final score, size) in `match_logs`. It uses the same `SUPABASE_URL` +
-   `SUPABASE_SERVICE_KEY` env vars / Worker secrets as ranked play (a Worker without them answers 503 so browsers keep
-   the log queued). **One-time setup:** run
-   `supabase/match_logs.sql` in that project's SQL editor (creates the bucket and table; RLS on, no policies, so the
-   anon key can't touch them).
-3. **No Supabase env vars** (dev, tests): the relay writes plain JSONL to `data/demos/` (gitignored).
-4. If the upload fails (offline, relay asleep, tab closed) the log stays queued and is retried the next time the game
-   starts, including logs that failed repeatedly during a storage outage. The relay rejects non-logs, caps uploads at 8 MB gzipped and 30 per IP per hour.
-- Results screen: **Download match log**. Console: `await matchLogs.list()` (shows `uploaded`), `matchLogs.flush()`,
-  `matchLogs.downloadAll()`.
-- Training data: download from the bucket (Supabase dashboard, or `storage/v1/object/match-logs/<path>` with the
-  service key), `gunzip`, and point `tools/demos_to_dataset.py` at the `.jsonl` files.
+**Off by default since Dec 2026, and no longer collected in production** (they were filling the Supabase storage
+quota). Add `?log=1` to the URL to record one: the host or solo machine logs the whole match (clients and spectators
+never log), keeps it in this browser's IndexedDB (last 10) and offers **Download match log** on the results screen.
+Console: `await matchLogs.list()`, `matchLogs.downloadAll()`.
+- The Cloudflare Worker answers `/api/match-logs` with 204 and stores nothing, so older pages with queued logs stop
+  retrying. The Node dev server still writes uploads to `data/demos/` (gitignored); nothing in the browser posts them now.
+- Old logs already in the Supabase `match-logs` bucket / `match_logs` table (`supabase/match_logs.sql`) stay there
+  until you delete them in the Supabase dashboard.
+- Training data: put downloaded logs in `data/demos/` and point `tools/demos_to_dataset.py` at the `.jsonl` files.
 
 ## How players do against the bots
 `python3 tools/analyze_match_logs.py --supabase` (with `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` set) or

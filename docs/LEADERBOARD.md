@@ -35,6 +35,8 @@ whether the current setup is ranked.
   the best run per driver in the Supabase table `solo_scores`. Drivers are the hash of the same device secret as ranked,
   so a best follows the browser. A run that couldn't be sent stays marked unsent and goes up the next time the
   Leaderboard opens. Without Supabase env vars the Node server keeps boards in memory (dev), and the Worker answers 503.
+  Reads go through `CachedSoloScoreStore`: boards, totals and the summary are kept 30 s and ghosts 5 min per Worker
+  isolate (a write there drops what it changes), so repeat views and ghost races don't each cost Supabase queries.
 - Name changes apply to every board. Names go through `cleanName`, on the way in and on the way out.
 
 ## Going live

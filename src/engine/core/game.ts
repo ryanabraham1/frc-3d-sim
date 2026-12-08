@@ -455,7 +455,8 @@ export class Game {
   }
 
   private get logging(): boolean {
-    return new URLSearchParams(location.search).get('log') !== '0';
+    // Off by default (it isn't uploaded anywhere any more); `?log=1` records one for **Download match log**.
+    return new URLSearchParams(location.search).get('log') === '1';
   }
 
   /** Run the match on this page. */

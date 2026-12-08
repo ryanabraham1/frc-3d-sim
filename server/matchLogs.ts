@@ -2,16 +2,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { corsHeaders, MAX_GZ_BYTES, MAX_TEXT_BYTES, NAME_PATTERN, storeUpload, SupabaseLogStore, UploadLimiter, type MatchLogStore } from './matchLogCore.ts';
+import { corsHeaders, MAX_GZ_BYTES, MAX_TEXT_BYTES, NAME_PATTERN, storeUpload, UploadLimiter, type MatchLogStore } from './matchLogCore.ts';
 
-export { parseLog, SupabaseLogStore, type LogMeta, type MatchLogStore } from './matchLogCore.ts';
+export { parseLog, type LogMeta, type MatchLogStore } from './matchLogCore.ts';
 
 /**
- * Match logs for imitation learning (src/engine/telemetry, docs/MATCH-LOGS.md). Browsers POST a gzipped JSONL log to
- * /api/match-logs; this stores it. Supabase (the same SUPABASE_URL + SUPABASE_SERVICE_KEY as ranked play) keeps the
- * file in the private `match-logs` Storage bucket and a metadata row in `match_logs` (supabase/match_logs.sql);
- * without those env vars logs go to ./data/demos on disk (dev, tests). The Cloudflare Worker relay serves the same
- * endpoint from server/matchLogCore.ts.
+ * Match logs for imitation learning (src/engine/telemetry, docs/MATCH-LOGS.md), dev only: the Node server writes
+ * uploads to ./data/demos. Production no longer collects them (the Worker acknowledges and drops old clients' uploads).
  * No parameter properties: `node server/index.ts` runs in strip-only mode, which rejects them.
  */
 
@@ -28,8 +25,9 @@ export class DiskLogStore implements MatchLogStore {
   }
 }
 
-export function createMatchLogStore(env: Record<string, string | undefined> = process.env): MatchLogStore {
-  return env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? new SupabaseLogStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : new DiskLogStore();
+/** Disk only: match logs are no longer sent to Supabase (storage quota). */
+export function createMatchLogStore(): MatchLogStore {
+  return new DiskLogStore();
 }
 
 export interface LogHandlerOptions {

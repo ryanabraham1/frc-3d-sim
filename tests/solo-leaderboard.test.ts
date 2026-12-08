@@ -7,7 +7,7 @@ import { Scoreboard } from '../src/engine/match/scoreboard';
 import { cloneConfig } from '../src/engine/robot/config';
 import { SEASONS } from '../src/seasons';
 import { UploadLimiter } from '../server/matchLogCore';
-import { handleSoloScoreRequest, MemorySoloScoreStore, SupabaseSoloScoreStore } from '../server/soloScores';
+import { CachedSoloScoreStore, handleSoloScoreRequest, MemorySoloScoreStore, SupabaseSoloScoreStore, type SoloScoreStore } from '../server/soloScores';
 import type { GameSettings } from '../src/engine/core/season';
 
 const SECRET = 'a'.repeat(48);
@@ -212,5 +212,71 @@ describe('/api/solo-scores', () => {
     await store.put({ season: 's', robot: 'r', playerId: 'p', name: 'n', score: 1, ghost: 'g' });
     expect(calls[1].url).toContain('on_conflict=season,robot,player_id');
     expect(JSON.parse(String(calls[1].init!.body))).toMatchObject({ player_id: 'p', score: 1, ghost: 'g' });
+  });
+});
+
+describe('CachedSoloScoreStore', () => {
+  /** Counts the calls that would reach Supabase. */
+  function counted() {
+    const inner = new MemorySoloScoreStore();
+    const calls: Record<string, number> = {};
+    const spy = new Proxy(inner, {
+      get(t, k) {
+        const v = Reflect.get(t, k);
+        return typeof v === 'function' ? (...a: unknown[]) => { calls[String(k)] = (calls[String(k)] ?? 0) + 1; return v.apply(t, a); } : v;
+      },
+    }) as SoloScoreStore;
+    return { inner, calls, spy };
+  }
+  const run = (playerId: string, score: number) => ({ season: 's', robot: 'r', playerId, name: playerId, score, ghost: `g-${playerId}-${score}` });
+
+  it('serves repeat reads from memory until the TTL runs out', async () => {
+    const { inner, calls, spy } = counted();
+    await inner.put(run('a', 10));
+    let t = 0;
+    const c = new CachedSoloScoreStore(spy, { ttlMs: 1000, now: () => t });
+    for (let i = 0; i < 5; i++) {
+      await c.top('s', 'r', 50);
+      await c.summary('s');
+      expect(await c.standing('s', 'r', 10)).toEqual({ above: 0, total: 1 });
+    }
+    expect(calls.top).toBe(1);
+    expect(calls.summary).toBe(1);
+    expect(calls.standing).toBe(1);
+    t = 1001;
+    await c.top('s', 'r', 50);
+    expect(calls.top).toBe(2);
+  });
+
+  it('a new best shows at once, and its ghost is not stale', async () => {
+    const { inner, spy } = counted();
+    await inner.put(run('a', 10));
+    const c = new CachedSoloScoreStore(spy, { now: () => 0 });
+    const id = (await c.top('s', 'r', 50))[0].id;
+    expect(await c.ghost(id)).toBe('g-a-10');
+    await c.put(run('b', 20));
+    await c.put(run('a', 30));
+    expect((await c.top('s', 'r', 50)).map((r) => r.score)).toEqual([30, 20]);
+    expect(await c.standing('s', 'r', 20)).toEqual({ above: 1, total: 2 });
+    expect((await c.summary('s'))[0].top).toBe(30);
+    expect(await c.ghost(id)).toBe('g-a-30');
+  });
+
+  it('counts the rank of a driver below the visible board', async () => {
+    const { inner, spy } = counted();
+    for (let i = 0; i < 60; i++) await inner.put(run(`p${i}`, 100 + i));
+    const c = new CachedSoloScoreStore(spy);
+    expect(await c.standing('s', 'r', 100)).toEqual({ above: 59, total: 60 });
+    expect(await c.standing('s', 'r', 150)).toEqual({ above: 9, total: 60 });
+  });
+
+  it('does not keep a failed read', async () => {
+    let fail = true;
+    const inner = new MemorySoloScoreStore();
+    const flaky = Object.assign(Object.create(inner), { summary: async (s: string) => { if (fail) throw new Error('down'); return inner.summary(s); } }) as SoloScoreStore;
+    const c = new CachedSoloScoreStore(flaky);
+    await expect(c.summary('s')).rejects.toThrow('down');
+    fail = false;
+    expect(await c.summary('s')).toEqual([]);
   });
 });

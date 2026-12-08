@@ -1,7 +1,6 @@
 /**
- * Runtime-neutral half of the match-log upload (docs/MATCH-LOGS.md): validation, rate limits and the Supabase store.
- * Shared by the Node server (server/matchLogs.ts) and the Cloudflare Worker relay (cloudflare/worker.ts), so no
- * node:fs / node:http imports here. No parameter properties: `node server/index.ts` runs in strip-only mode.
+ * Runtime-neutral half of the dev match-log upload (docs/MATCH-LOGS.md): validation and rate limits, used by the Node
+ * server (server/matchLogs.ts) and the solo leaderboard's limiter, so no node:fs / node:http imports here. No parameter properties: `node server/index.ts` runs in strip-only mode.
  */
 
 export const MAX_GZ_BYTES = 8 * 1024 * 1024;
@@ -23,38 +22,6 @@ export interface MatchLogStore {
   readonly persistent: boolean;
   /** `key` is the client's idempotency key (retries overwrite instead of duplicating). */
   save(key: string, gz: Uint8Array, meta: LogMeta): Promise<void>;
-}
-
-export class SupabaseLogStore implements MatchLogStore {
-  readonly persistent = true;
-  private readonly url: string;
-  private readonly key: string;
-  private readonly fetchImpl: typeof fetch;
-  constructor(url: string, key: string, fetchImpl: typeof fetch = fetch) {
-    this.url = url.replace(/\/$/, '');
-    this.key = key;
-    // Workers requires its native fetch receiver to be the global scope, not this store.
-    this.fetchImpl = fetchImpl.bind(globalThis);
-  }
-  async save(key: string, gz: Uint8Array, meta: LogMeta): Promise<void> {
-    const path = `${meta.season}/${key}`;
-    const auth = { apikey: this.key, authorization: `Bearer ${this.key}` };
-    const up = await this.fetchImpl(`${this.url}/storage/v1/object/match-logs/${path}`, {
-      method: 'POST',
-      headers: { ...auth, 'content-type': 'application/gzip', 'x-upsert': 'true' },
-      body: new Uint8Array(gz),
-    });
-    if (!up.ok) throw new Error(`Supabase storage ${up.status}: ${(await up.text()).slice(0, 200)}`);
-    const row = await this.fetchImpl(`${this.url}/rest/v1/match_logs?on_conflict=path`, {
-      method: 'POST',
-      headers: { ...auth, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({
-        path, season: meta.season, mode: meta.mode, seed: meta.seed, frames: meta.frames, human_robots: meta.humanRobots,
-        archetypes: meta.archetypes, totals: meta.totals ?? null, bytes: gz.length,
-      }),
-    });
-    if (!row.ok) throw new Error(`Supabase match_logs ${row.status}: ${(await row.text()).slice(0, 200)}`);
-  }
 }
 
 /** Pull the metadata out of a log, rejecting anything that isn't one of ours. */
@@ -118,41 +85,4 @@ export async function storeUpload(store: MatchLogStore, name: string, gz: Uint8A
     log?.(`match log not saved: ${(e as Error).message}`);
     return { status: 502, body: 'storage error' };
   }
-}
-
-/** Gunzip with an output cap (zip-bomb guard) using the web DecompressionStream; null when not gzip or too big. */
-export async function gunzipText(gz: Uint8Array, maxBytes = MAX_TEXT_BYTES): Promise<string | null> {
-  try {
-    const reader = new Blob([new Uint8Array(gz)]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-    const parts: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) { await reader.cancel(); return null; }
-      parts.push(value);
-    }
-    const out = new Uint8Array(total);
-    let at = 0;
-    for (const p of parts) { out.set(p, at); at += p.byteLength; }
-    return new TextDecoder().decode(out);
-  } catch {
-    return null;
-  }
-}
-
-/** POST /api/match-logs for fetch-style runtimes (the Cloudflare Worker relay). */
-export async function handleMatchLogRequest(request: Request, store: MatchLogStore, limiter: UploadLimiter, ip: string, opts: { allowOrigin?: string; log?: (msg: string) => void } = {}): Promise<Response> {
-  const end = (status: number, body = '') => new Response(status === 204 ? null : body, { status, headers: { ...corsHeaders(opts.allowOrigin), 'content-type': 'text/plain' } });
-  if (request.method === 'OPTIONS') return end(204);
-  if (request.method !== 'POST') return end(405);
-  const name = new URL(request.url).searchParams.get('name') ?? '';
-  if (!NAME_PATTERN.test(name)) return end(400, 'bad name');
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_GZ_BYTES) return end(413);
-  if (limiter.limited(ip)) return end(429, 'rate limited');
-  const gz = new Uint8Array(await request.arrayBuffer());
-  if (gz.byteLength > MAX_GZ_BYTES) return end(413);
-  const r = await storeUpload(store, name, gz, await gunzipText(gz), opts.log);
-  return end(r.status, r.body);
 }
