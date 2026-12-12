@@ -14,6 +14,8 @@ export interface RendererOptions {
   brightness?: number;
   pixelRatioCap?: number;
   minPixelRatio?: number;
+  /** Default arena lights, fog and backdrop (false: the caller builds its own venue, e.g. the broadcast studio). */
+  venue?: boolean;
 }
 
 /** Owns the Three.js renderer, scene, main camera, lights and a generic arena backdrop. */
@@ -62,6 +64,11 @@ export class Renderer {
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
     this.camera.position.set(0, 10, 12);
 
+    if (opts.venue === false) {
+      window.addEventListener('resize', this.onResize);
+      this.resize();
+      return;
+    }
     // Event venue: the field is lit, the arena around it is dark (like a real FRC event under the house lights).
     this.scene.background = new THREE.Color(look.background);
     this.scene.fog = new THREE.Fog(look.background, 28, 70);
@@ -206,7 +213,27 @@ export class Renderer {
     this.scene.add(venue);
   }
 
+  /** Fixed drawing-buffer size (broadcast output resolution); the canvas is scaled to fit the container by CSS. */
+  private fixedSize: { w: number; h: number } | null = null;
+
+  setFixedSize(w: number, h: number): void {
+    this.fixedSize = { w, h };
+    this.resize();
+  }
+
   resize(): void {
+    if (this.fixedSize) {
+      const { w, h } = this.fixedSize;
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      const el = this.renderer.domElement;
+      el.style.width = '100%';
+      el.style.height = '100%';
+      el.style.objectFit = 'contain';
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
@@ -265,6 +292,7 @@ export class Renderer {
   }
 
   private setPixelRatio(r: number): void {
+    if (this.fixedSize) return;
     this.pixelRatio = r;
     this.renderer.setPixelRatio(r);
     this.resize();

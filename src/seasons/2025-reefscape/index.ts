@@ -12,6 +12,7 @@ import { topEpaCadRobots } from './topEpaCadRobots';
 import { buildReefscapeField, type ReefscapeFieldRefs } from './field';
 import { ReefscapeHud } from './hud';
 import { ReefscapeRules } from './rules';
+import { reefscapeBroadcastDressing } from './broadcast';
 
 const fields = new WeakMap<SeasonContext, ReefscapeFieldRefs>();
 const rect = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
@@ -24,6 +25,7 @@ export const reefscape2025: SeasonDefinition = {
   fieldLength: C.FIELD_LENGTH, fieldWidth: C.FIELD_WIDTH, carpetColor: C.COLORS.carpet,
   maxRobotHeight: inch(42), maxRobotPerimeter: inch(120), maxRobotWeight: lb(135) + BATTERY_MASS /* R408: robot + bumpers, plus the battery */, foulValues: { minor: 2, major: 6 },
   timeline: TIMELINE,
+  broadcastDressing: reefscapeBroadcastDressing,
   pieceFlow: false,
   gamePiece: { name: 'CORAL + ALGAE', shape: 'tube', hollow: true, colliderInnerRadius: C.CORAL_COLLIDER_INNER, radius: C.CORAL_RADIUS, innerRadius: C.CORAL_INNER_RADIUS, length: C.CORAL_LENGTH,
     mass: 0.65, restitution: 0.15, friction: 0.35, color: C.COLORS.coral, count: C.CORAL_COUNT + C.ALGAE_COUNT,

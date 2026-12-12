@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="UTF-8">
+<title>Broadcast studio</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#e8eaef;font:13px system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+#stage canvas{display:block}
+#panel{position:fixed;top:10px;right:10px;width:300px;max-height:calc(100vh - 20px);overflow:auto;background:rgba(14,16,22,.92);border:1px solid #2b303b;border-radius:10px;padding:10px 12px;z-index:10}
+#panel h1{font-size:14px;margin:0 0 6px}
+#panel h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8d95a6;margin:12px 0 4px}
+#panel label{display:grid;grid-template-columns:96px 1fr 44px;align-items:center;gap:6px;margin:3px 0}
+#panel label output{font-variant-numeric:tabular-nums;color:#aab2c2;text-align:right}
+#panel select,#panel input[type=text]{width:100%;background:#1a1e27;color:#e8eaef;border:1px solid #333a48;border-radius:5px;padding:3px 5px}
+#panel .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+#panel button{background:#26324a;color:#fff;border:1px solid #3a4a6b;border-radius:6px;padding:6px 9px;cursor:pointer}
+#panel button.rec{background:#7a1220;border-color:#a3192c}
+#panel small{color:#8d95a6;display:block;margin-top:6px;line-height:1.35}
+#toggle{position:fixed;top:10px;right:10px;z-index:11;display:none;background:#26324a;color:#fff;border:1px solid #3a4a6b;border-radius:6px;padding:6px 9px}
+body.clean #panel{display:none}
+body.clean #toggle{display:block;opacity:.0}
+body.clean #toggle:hover{opacity:1}
+#status{position:fixed;left:10px;bottom:10px;z-index:10;color:#9aa3b5;font:12px ui-monospace,monospace;background:rgba(0,0,0,.55);padding:4px 8px;border-radius:5px}
+body.clean #status{display:none}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<button id="toggle">Controls</button>
+<div id="panel"></div>
+<div id="status">Loading…</div>
+<script type="module" src="./broadcast-studio.ts"></script>
+</body>
+</html>

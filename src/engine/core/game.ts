@@ -106,7 +106,7 @@ export function localSetup(s: GameSettings, season: SeasonDefinition): MatchSetu
     seed: s.seed,
     autoHumanPlayer: s.autoHumanPlayer,
     peers: [],
-    robots: [
+    robots: s.spectate ? [] : [
       {
         id: 0,
         slot: slotId(s.alliance, s.station),
@@ -256,6 +256,16 @@ export class Game {
   private readonly timings = { tickMs: 0, drawMs: 0, faderMs: 0, renderMs: 0 };
   private lastPerfUpdate = 0;
   private readonly frameHealth = new FrameHealth();
+  /**
+   * Replaces the camera rig, occlusion fader and renderer for each drawn frame (broadcast studio): called after every
+   * robot and piece visual is posed for the frame, with the frame's dt.
+   */
+  viewHook: { frame(dt: number): void } | null = null;
+  /** Resolves once the match is prepared and its loop has started. */
+  readonly ready: Promise<void>;
+  private resolveReady!: () => void;
+  /** Manual clock (capture): no rAF loop; `stepTo(now)` advances the match and draws one frame. */
+  private manualClock = false;
 
   constructor(
     container: HTMLElement,
@@ -266,6 +276,7 @@ export class Game {
     net?: GameNet,
     private readonly solo?: SoloRun,
   ) {
+    this.ready = new Promise<void>((resolve) => { this.resolveReady = resolve; });
     this.net = net ?? null;
     this.role = net?.role ?? 'local';
     if (this.role === 'local') this.simSpeed = clamp(Number(new URLSearchParams(location.search).get('speed')) || 1, 0.25, 3);
@@ -277,6 +288,7 @@ export class Game {
       shadows: settings.shadows && this.quality.shadows,
       lighting: settings.lighting,
       brightness: settings.brightness,
+      venue: !settings.customVenue,
       pixelRatioCap: this.quality.pixelRatioCap,
       minPixelRatio: this.quality.minPixelRatio,
     });
@@ -284,9 +296,9 @@ export class Game {
     this.autoIntake = settings.autoIntake;
 
     // Local AI fills the other stations; network matches retain their human drivers.
-    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
+    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : settings.spectate ? undefined : this.setup.robots[0];
     const self = this;
-    const worker = this.role !== 'client' && workerAllowed();
+    const worker = this.role !== 'client' && !settings.inPage && workerAllowed();
     this.world = new MatchWorld(R, season, this.setup, {
       scene: this.renderer.scene,
       playerId: mine?.id ?? null,
@@ -596,7 +608,51 @@ export class Game {
       this.offs.push(this.hud.showIntro(6));
       this.remote?.start();
       this.startLoop();
+      this.resolveReady();
     });
+  }
+
+  /**
+   * Switch to a manual clock (frame-exact capture): the rAF loop stops and the match only moves when `stepTo` is called.
+   * `now` is the virtual time (ms) the next step counts from. Local, in-page matches only.
+   */
+  useManualClock(now: number): void {
+    if (this.role !== 'local' || this.remote) throw new Error('manual clock needs a local in-page match');
+    this.manualClock = true;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.last = this.lastDraw = now;
+  }
+
+  /** Manual clock: simulate up to `now` (ms) and draw a frame there. */
+  stepTo(now: number): void {
+    if (!this.manualClock || this.disposed) return;
+    this.tick(now);
+    this.draw(now);
+  }
+
+  /**
+   * Re-pose robots and pieces at `alpha` between the last two physics steps (0 = previous step, 1 = latest), for
+   * motion-blur sub-frames. Local in-page matches only; a no-op otherwise.
+   */
+  poseAt(alpha: number): void {
+    if (this.remote || this.role === 'client') return;
+    for (const r of this.robots) r.poseAt(alpha);
+    this.pool.syncVisuals(alpha);
+  }
+
+  /** Fraction of a physics step since the latest one (the interpolation alpha the frame was drawn at). */
+  get stepAlpha(): number {
+    return clamp(this.acc / this.physics.dt, 0, 1);
+  }
+
+  /** Match state for tools (broadcast overlay, capture). */
+  get matchState(): GameState {
+    return this.state;
+  }
+
+  get countdownRemaining(): number {
+    return this.countdown;
   }
 
   private async prepareStart(): Promise<void> {
@@ -621,7 +677,7 @@ export class Game {
       this.ticker.start();
     }
     const loop = (now: number) => {
-      if (this.disposed) return;
+      if (this.disposed || this.manualClock) return;
       this.raf = requestAnimationFrame(loop);
       if (this.role === 'local') this.tick(now);
       // Render at most ~60 fps: on 120/144 Hz displays drawing every refresh doubled the CPU/GPU load for no gameplay
@@ -653,7 +709,7 @@ export class Game {
    */
   private wantsRealHopper(rs: RobotSetup, net?: GameNet): boolean {
     if (this.role === 'client' || net?.recovering) return false;
-    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
+    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.settings.spectate ? undefined : this.setup.robots[0];
     const asked = this.role === 'local' ? new URLSearchParams(location.search).get('hopper') : null;
     const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : asked === 'mech' ? 'all' : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
     if (mode === 'none') return false;
@@ -769,22 +825,25 @@ export class Game {
       for (const r of this.robots) {
         // The climber only pops up while a climb is requested; the rest of ENDGAME it stays stowed so shooting looks normal.
         r.climbReady = this.clock.started && !this.clock.finished && this.clock.current.mode === 'teleop' && this.clock.driveRemaining <= (this.season.endgameSeconds ?? 30) && r.lastCommand.climb !== null;
-        r.syncVisual(undefined, this.role === 'client' && r !== this.player ? 1 : alpha);
+        r.syncVisual(this.manualClock ? dt : undefined, this.role === 'client' && r !== this.player ? 1 : alpha);
       }
       if (predicting && this.player) this.applyPredictionOffset(this.player, dt);
       if (this.role === 'client') this.pool.advanceHandBacks(dt);
       this.pool.syncVisuals(alpha);
     }
-    const cameraRobot = this.player ?? (this.camera.spectatorView === 'follow' ? this.robots[this.spectatorRobot] : null);
-    this.camera.chaseIntakeOffset = cameraRobot?.intakeYawOffset ?? 0;
-    this.camera.update(dt, cameraRobot?.visualPose ?? null, undefined, cameraRobot?.visual.position.y ?? 0);
-    const fadeStart = performance.now();
-    this.updateFader(dt);
-    this.timings.faderMs += (performance.now() - fadeStart - this.timings.faderMs) * 0.05;
+    if (!this.viewHook) {
+      const cameraRobot = this.player ?? (this.camera.spectatorView === 'follow' ? this.robots[this.spectatorRobot] : null);
+      this.camera.chaseIntakeOffset = cameraRobot?.intakeYawOffset ?? 0;
+      this.camera.update(dt, cameraRobot?.visualPose ?? null, undefined, cameraRobot?.visual.position.y ?? 0);
+      const fadeStart = performance.now();
+      this.updateFader(dt);
+      this.timings.faderMs += (performance.now() - fadeStart - this.timings.faderMs) * 0.05;
+    }
     if (this.ghosts && this.player) this.ghosts.update(this.clock.started ? this.clock.elapsed : 0, this.score.soloScore(this.player.alliance));
     this.updateHud(dt);
     const renderStart = performance.now();
-    this.renderer.render();
+    if (this.viewHook) this.viewHook.frame(dt);
+    else this.renderer.render();
     this.timings.renderMs += (performance.now() - renderStart - this.timings.renderMs) * 0.05;
     this.timings.drawMs += (performance.now() - started - this.timings.drawMs) * 0.05;
     if (this.perfPanel && now - this.lastPerfUpdate > 500) {
@@ -800,7 +859,7 @@ export class Game {
       this.hud.setFps(fps);
       // A host capping its own frame rate for the simulation's sake isn't a slow GPU.
       const uncapped = this.role !== 'host' || this.hostFrameInterval() === 0;
-      if (uncapped) this.renderer.adaptQuality(fps);
+      if (uncapped && !this.viewHook) this.renderer.adaptQuality(fps);
       const shed = this.governor.update(this.role === 'client' ? 0 : this.simLoad, uncapped ? fps : 0);
       if (shed === 'hopper') this.shedHopperPhysics();
       else if (shed === 'shadows' && this.renderer.atMinPixelRatio) this.renderer.disableShadows();

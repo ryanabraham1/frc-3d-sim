@@ -63,6 +63,7 @@ pose from several angles in `tools/robot-gallery.html`.
   counts in 2025, not just the driver station's).
 - Keep scoring pure and unit-tested; exercise mechanisms through the real Rapier loop in `HeadlessSim`.
 - Browser smoke test: `tools/browser-smoke.mjs` (setup in its header).
+- Synthetic stream video for video scouting: `tools/broadcast-studio.html` + `tools/broadcast-capture.mjs` ([docs/BROADCAST.md](docs/BROADCAST.md)). Field visuals a season adds that move or show rule state need `userData.keepWithCad`, or the broadcast view (which draws the field from CAD) hides them.
 
 ## Never model a robot from a guess: verify before you build, and again after
 

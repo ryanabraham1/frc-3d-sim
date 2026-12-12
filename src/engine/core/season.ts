@@ -54,6 +54,25 @@ export interface GameSettings {
   aiOpponent?: AiTeamOrders;
   /** Which AI radio callouts the HUD shows (default 'all'). */
   aiRadio?: 'all' | 'team' | 'off';
+  /** No player robot: AI drives all six stations and this screen only watches (broadcast studio, capture). */
+  spectate?: boolean;
+  /** Simulate on this page instead of the worker (broadcast capture renders sub-frames between physics steps). */
+  inPage?: boolean;
+  /** The arena backdrop and lights are supplied by the caller (broadcast venue), not the default renderer. */
+  customVenue?: boolean;
+  /** Team numbers for AI robots that aren't a real team's robot, in setup order (default 9000 + index). */
+  botTeamNumbers?: number[];
+}
+
+/** Extra visuals for the broadcast view of a season's field. */
+export interface BroadcastDressing {
+  /** Signs and other set dressing, in world coordinates. */
+  group: THREE.Object3D;
+  /**
+   * LED-lit parts of the field CAD's alliance-coloured surfaces (field coords, metres): within `radius` of (x, y) and
+   * between the two heights they glow in their own colour.
+   */
+  glows: { x: number; y: number; radius: number; minHeight: number; maxHeight: number; strength: number }[];
 }
 
 export type AiSkill = 'normal' | 'hard' | 'einstein';
@@ -286,6 +305,8 @@ export interface SeasonDefinition {
   robotLimits?: { capacity: number; preload: number };
   /** Load drawn assets the field needs before a match is built on a page (e.g. field CAD). Not called in workers/Node. */
   prepareAssets?(): Promise<void>;
+  /** Broadcast view only (src/engine/broadcast): set dressing and lit surfaces the stream cameras see. */
+  broadcastDressing?(frame: FieldFrame): BroadcastDressing;
   normalizeRobotConfig?(config: RobotConfig): RobotConfig;
   robotPresets?: { id: string; label: string; description: string; config: RobotConfig }[];
   /**

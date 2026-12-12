@@ -97,6 +97,8 @@ export class HangingElement {
       { x: this.pivotWorld.x, y: this.pivotWorld.y, z: this.pivotWorld.z }, { x: anchor2.x, y: anchor2.y, z: anchor2.z }),
       physics.fixedBody(), this.body, true);
     if (spec.name) this.visual.name = spec.name;
+    // A moving element: views that draw the static field from CAD still draw this one.
+    this.visual.userData.keepWithCad = true;
     parent.add(this.visual);
     if (spec.tetherFrom) {
       this.tetherLocal = local(spec.tetherFrom);

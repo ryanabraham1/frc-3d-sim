@@ -150,6 +150,7 @@ export function buildReefscapeField(ctx: SeasonContext): ReefscapeFieldRefs {
       const algae = new THREE.Mesh(new THREE.SphereGeometry(C.ALGAE_RADIUS, 18, 12), b.material({ color: C.COLORS.algae }));
       algae.position.copy(ctx.frame.toWorld(ap.x, ap.y, C.LEVEL_HEIGHTS[high ? 3 : 2] + 0.08));
       algae.castShadow = true;
+      algae.userData.keepWithCad = true;
       b.root.add(algae);
       refs.algae[a].push(algae);
       // Staged ALGAE rests between the face's pipes and physically blocks that level's BRANCHES.
@@ -202,6 +203,7 @@ export function buildReefscapeField(ctx: SeasonContext): ReefscapeFieldRefs {
         name: `${a}-cage-${s}`,
       }));
       const light = b.box([L / 2 - 0.57, p.y, inch(62)], [0.07, 0.25, 0.08], { color, emissive: color, emissiveIntensity: 0.2, collide: false }).mesh!;
+      light.userData.keepWithCad = true;
       refs.lights[a].push(light);
     }
   }

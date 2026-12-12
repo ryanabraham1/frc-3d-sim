@@ -30,7 +30,9 @@ export function fillBotStations(setup: MatchSetup, s: GameSettings, season: Seas
         config.launcher.speedError *= AI_AIM[difficulty];
         // Real robots keep their team number unless it's already on the field.
         const real = archetype?.team;
-        config.teamNumber = real && !setup.robots.some((o) => o.config.teamNumber === real) ? real : 9000 + setup.robots.length;
+        const generic = s.botTeamNumbers?.[setup.robots.length];
+        config.teamNumber = real && !setup.robots.some((o) => o.config.teamNumber === real) ? real
+          : generic && !setup.robots.some((o) => o.config.teamNumber === generic) ? generic : 9000 + setup.robots.length;
         const dims = { length: season.fieldLength, width: season.fieldWidth, symmetry: season.mapSymmetry };
         const botFootprint = footprint(config);
         let start = season.startPose(alliance, station);

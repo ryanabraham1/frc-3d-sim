@@ -1,7 +1,6 @@
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Alliance, FieldFrame, FieldPoint, FieldPose, yawFromQuat } from '../coords';
 import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
@@ -10,7 +9,8 @@ import { Rng } from '../random';
 import { DumperStream } from './dumperStream';
 import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, netDomeShape, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
-import { bumperFabric, bumperNumber } from '../render/bumper';
+import { bumperFabric } from '../render/bumper';
+import { buildBumperLoop } from '../render/bumperCover';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
 import { fillBlock, pointIn, robotModelBuilder, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
@@ -589,38 +589,15 @@ export class Robot {
     const alu = new THREE.MeshStandardMaterial({ color: 0xa8adb5, metalness: 0.7, roughness: 0.35 });
     const bt = c.bumperThickness;
     const bh = c.bumperTop - c.bumperBottom;
-    const by = (c.bumperTop + c.bumperBottom) / 2;
     const L = this.fp.length;
     const W = this.fp.width;
 
-    // Bumpers (local +x = robot forward, local -z = robot left).
-    // Rounded segments read as fabric-covered pool-noodle bumpers; the sides run the full length so the corners wrap.
-    const mk = (sx: number, sz: number, px: number, pz: number) => {
-      const m = new THREE.Mesh(new RoundedBoxGeometry(sx, bh, sz, 3, Math.min(bh, bt) * 0.42), bumperMat);
-      m.position.set(px, by, pz);
-      m.castShadow = true;
-      this.visual.add(m);
-      this.addPart('bumpers', m);
-    };
-    mk(bt, W, L / 2 - bt / 2, 0);
-    mk(bt, W, -L / 2 + bt / 2, 0);
-    mk(L, bt, 0, W / 2 - bt / 2);
-    mk(L, bt, 0, -W / 2 + bt / 2);
-
-    // Printed numbers use tight glyph bounds and the available straight bumper face.
-    for (const side of [1, -1]) {
-      const n = bumperNumber(c.teamNumber, bh, L * .8);
-      n.position.set(0, by, side * (W / 2 + 0.002));
-      n.rotation.y = side > 0 ? 0 : Math.PI;
-      this.visual.add(n);
-      this.addPart('bumpers', n);
-    }
-    for(const end of [-1,1]) {
-      const n=bumperNumber(c.teamNumber,bh,W*.8);
-      n.position.set(end*(L/2+.002),by,0);
-      n.rotation.y=end*Math.PI/2;
-      this.visual.add(n);this.addPart('bumpers',n);
-    }
+    // Bumpers (local +x = robot forward, local -z = robot left): one cloth cover wrapped round filled corners, with the
+    // team number printed in each team's own font, size and placement (2025 manual R401-R412; render/bumperCover.ts).
+    const bumper = buildBumperLoop(c.teamNumber, this.alliance, L, W, bt, bh);
+    bumper.position.y = c.bumperBottom;
+    this.visual.add(bumper);
+    this.addPart('bumpers', bumper);
 
     // Belly pan + frame rails.
     const pan = new THREE.Mesh(new THREE.BoxGeometry(c.frameLength, 0.02, c.frameWidth), dark);
@@ -3042,6 +3019,21 @@ export class Robot {
   get visualPose(): FieldPose {
     const f = this.frame.toField(this.visual.position);
     return { x: f.x, y: f.y, yaw: yawFromQuat(this.visual.quaternion) };
+  }
+
+  /**
+   * Re-pose only the chassis between the previous and the current physics step, with no other side effects: motion-blur
+   * sub-frames of one drawn frame (broadcast studio).
+   */
+  poseAt(alpha: number): void {
+    const t = this.body.translation();
+    const r = this.body.rotation();
+    this.visual.position.set(t.x, t.y, t.z);
+    this.visual.quaternion.set(r.x, r.y, r.z, r.w);
+    if (alpha < 1 && this.hasPrevPose && this.prevPos.distanceToSquared(this.visual.position) < 1) {
+      this.visual.position.lerpVectors(this.prevPos, this.visual.position, alpha);
+      this.visual.quaternion.slerpQuaternions(this.prevQuat, this.visual.quaternion, alpha);
+    }
   }
 
   /** `alpha`: how far the clock is between the previous physics step and the latest (1 = draw the latest). */

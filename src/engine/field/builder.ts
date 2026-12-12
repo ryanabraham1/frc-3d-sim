@@ -204,6 +204,9 @@ export class FieldBuilder {
       yaw,
       roughness: 0.9,
     });
+    // Floor markings stay drawn when a view swaps the field elements for CAD (broadcast/fieldCad.ts).
+    el.mesh!.userData.keepWithCad = true;
+    el.mesh!.userData.fieldTape = true;
     return el.mesh!;
   }
 
@@ -227,7 +230,10 @@ export class FieldBuilder {
 
   label(center: Vec3, text: string, height: number, yaw: number, color = '#ffffff', background?: string): THREE.Mesh {
     const tex = makeTextTexture(text, { color, background, width: 512, height: 128 });
-    return this.panel(center, height * 4, height, tex, yaw);
+    const mesh = this.panel(center, height * 4, height, tex, yaw);
+    // Gameplay aid (not on the real field): the broadcast view hides these.
+    mesh.userData.fieldLabel = true;
+    return mesh;
   }
 
   /** Big static floor collider + carpet mesh covering the field. */
@@ -235,6 +241,7 @@ export class FieldBuilder {
     const L = this.frame.length;
     const W = this.frame.width;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L, W), this.material({ color, roughness: 1 }));
+    mesh.name = 'carpet';
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
     if (this.drawn) this.root.add(mesh);

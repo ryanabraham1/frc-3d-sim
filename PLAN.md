@@ -188,6 +188,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - [x] Multiplayer — done 2026-09-29, full design + log in `docs/MULTIPLAYER.md` (deploy: free Render web service via `render.yaml`)
 - [ ] Official CAD GLB visual overlay (`engine/field/cadOverlay.ts` is ready; needs an exported GLB)
 - [ ] Robot presets; replay recording; driver practice stats
+- [x] Broadcast studio: synthetic FRC stream video + labels for video scouting (2025 done 2026-12-11; 2026 graphics next) — `docs/BROADCAST.md`
 - [ ] Rules not enforced: G408 catching hub FUEL, contact/defense rules, extension limits (R105), HP zone rules
 - [ ] [EST] values to confirm against official field drawings: depot position, hub cup floor/net height, upright x-position, DS positions
 
@@ -250,3 +251,9 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   trusses), dark HUD panels (score bar stays white), key hint instead of the auto-opening controls panel, fps only in
   dev / `?fps`, WebAudio field cues with a pause-menu toggle. Bumpers lost the INTAKE text; the carpet capture guide
   shows only under the driver's robot.
+- 2026-12-11: Broadcast studio (`src/engine/broadcast/`, `tools/broadcast-studio.html`, `tools/broadcast-capture.mjs`,
+  docs/BROADCAST.md): all-AI match rendered as an FRC webcast (3-camera composite, lens, ISP, motion blur, bloom, AO,
+  stream graphics, venue + crowd + crew) with per-frame labels (robot boxes, AprilTag corners, camera intrinsics) and a
+  real two-generation H.264 chain. 2025 field drawn from the AdvantageScope welded CAD in that view only. Engine-wide:
+  decodable tag36h11 AprilTags (`field/tag36h11.ts`) and one wrapped bumper cover per robot with per-team number
+  styles (`render/bumperCover.ts`).
