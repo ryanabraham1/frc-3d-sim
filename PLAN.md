@@ -257,3 +257,16 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   real two-generation H.264 chain. 2025 field drawn from the AdvantageScope welded CAD in that view only. Engine-wide:
   decodable tag36h11 AprilTags (`field/tag36h11.ts`) and one wrapped bumper cover per robot with per-team number
   styles (`render/bumperCover.ts`).
+- 2026-12-12: Broadcast studio realism and speed. Look measured against real 2025 stream frames (tone, carpet, netting,
+  LED glows, soft optics, veiling glare, season dressing hook `broadcastDressing`); 2025 end cameras fitted to stream
+  landmarks. Capture speed: robot part batching with simplified copies (`broadcast/batching.ts`), static layer drawn
+  once per frame, adaptive motion-blur sub-frames (`blurStep`), in-browser H.264 transport. Numbers and what is still
+  open (people, arena background, capture not yet real time) in docs/BROADCAST.md "Capture speed".
+- 2026-12-12: Broadcast capture now faster than real time (whole 155 s match in 146 s on one page, 132 s on two, with
+  the GPU shared; 1.3-1.5x on an idle GPU for a 60 s capture). Vector motion blur replaces shutter sub-frames in
+  capture (`blur=vector`, `broadcast/motion.ts`, `pipeline.renderVector`; `blur=accumulate` is the reference), AO from
+  the frame's own depth, coarse robot stand-ins for shadows and velocity, simplified field CAD and crowd
+  (`slimStatic`). Still open: people, arena background, 2026 hub tops blown out, the ~10 s first-frame warm-up.
+- 2026-12-12: 2026 small broadcast cameras moved to where the real streams have them: guardrail corners by each
+  alliance wall, looking diagonally at the own HUB (`CORNER_CAM` in `broadcast/cameras.ts`, fitted to one 2026
+  Championship stream). The 2026 stream's split height and stone divider graphic are not reproduced yet.

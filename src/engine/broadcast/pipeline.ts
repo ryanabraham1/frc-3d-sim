@@ -3,6 +3,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BroadcastCamera } from './cameras';
 import { sourceSize } from './lens';
+import type { MotionTracker } from './motion';
 import type { BroadcastSettings } from './settings';
 import { whiteBalanceGains } from './settings';
 import * as S from './shaders';
@@ -24,7 +25,16 @@ interface ViewTargets {
   isp: THREE.WebGLRenderTarget;
   /** The frame's static layer (colour + depth), the start of every sub-frame (`layered`). Made on first use. */
   base: THREE.WebGLRenderTarget | null;
+  /** Vector motion blur: the moving layer (colour, coverage, depth), its screen motion, and the motion's tile maxima. */
+  /** The depth texture the AO pass is reading (null: it draws its own normals and depth). */
+  aoDepth: THREE.DepthTexture | null;
+  vector: { moving: THREE.WebGLRenderTarget; velocity: THREE.WebGLRenderTarget; tiles: THREE.WebGLRenderTarget; reach: THREE.WebGLRenderTarget } | null;
 }
+
+/** Vector motion blur: tile edge in velocity-image pixels (half the source resolution), taps along the streak, longest streak in source pixels. */
+const BLUR_TILE = 8;
+const BLUR_TAPS = 16;
+const BLUR_MAX_PX = 56;
 
 /** Linear exposure that puts the field's mid grey where broadcast engineers put it, before the user's ± stops. */
 const BASE_EXPOSURE = 1.4;
@@ -51,6 +61,11 @@ export class BroadcastPipeline {
    * moves (and the clear parts in front of it). Empty: every sub-frame draws everything.
    */
   staticRoots: THREE.Object3D[] = [];
+  /**
+   * Stand-ins for dense moving objects (batching.ts): where no camera looks at an object directly (shadow maps, the
+   * motion-blur velocity image) the `coarse` ones, on their own `layer`, are drawn instead of the `full` ones.
+   */
+  lod: { full: THREE.Object3D[]; coarse: THREE.Object3D[]; layer: number } | null = null;
   /** Set when the caller has just updated the scene's world matrices for the coming sub-frame. */
   worldPosed = false;
   private readonly split = { opaque: [] as THREE.Object3D[], clear: [] as THREE.Object3D[], moving: [] as THREE.Object3D[] };
@@ -86,6 +101,22 @@ export class BroadcastPipeline {
     this.mats.restore.depthTest = true;
     this.mats.restore.depthFunc = THREE.AlwaysDepth;
     this.mats.restore.depthWrite = true;
+    mk('depthSeed', S.DEPTH_SEED_FRAG, { tDepth: { value: null } });
+    this.mats.depthSeed.depthTest = true;
+    this.mats.depthSeed.depthFunc = THREE.AlwaysDepth;
+    this.mats.depthSeed.depthWrite = true;
+    this.mats.depthSeed.colorWrite = false;
+    mk('tileMax', S.TILE_MAX_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+    this.mats.tileMax.defines = { TILE: BLUR_TILE };
+    mk('tileNeighbour', S.TILE_NEIGHBOUR_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+    mk('compose', S.COMPOSE_FRAG, {
+      tStatic: { value: null }, tStaticDepth: { value: null }, tMoving: { value: null }, tMovingDepth: { value: null }, tVelocity: { value: null }, tTile: { value: null },
+      uTexel: { value: new THREE.Vector2() }, uShutter: { value: 0.5 }, uMaxPx: { value: BLUR_MAX_PX }, uSeed: { value: 0 },
+    });
+    this.mats.compose.defines = { TAPS: BLUR_TAPS };
+    this.mats.compose.depthTest = true;
+    this.mats.compose.depthFunc = THREE.AlwaysDepth;
+    this.mats.compose.depthWrite = true;
     this.seed = new THREE.Mesh(this.quad.geometry, this.mats.restore);
     this.seed.name = 'broadcast-static-seed';
     this.seed.frustumCulled = false;
@@ -141,7 +172,7 @@ export class BroadcastPipeline {
       aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
       const bloom = new UnrealBloomPass(new THREE.Vector2(Math.round(src.w / 2), Math.round(src.h / 2)), 0.3, 0.55, 1);
       const isp = this.target(r.w, r.h, THREE.UnsignedByteType);
-      return { cam, src, scene, accum, ao, aoPass, bloom, isp, base: null };
+      return { cam, src, scene, accum, ao, aoPass, bloom, isp, base: null, vector: null, aoDepth: null };
     });
   }
 
@@ -170,6 +201,11 @@ export class BroadcastPipeline {
     v.base?.depthTexture?.dispose();
     v.base?.dispose();
     v.base = null;
+    if (v.vector) {
+      v.vector.moving.depthTexture?.dispose();
+      for (const t of Object.values(v.vector)) t.dispose();
+      v.vector = null;
+    }
   }
 
   /** Sort what is visible into the static opaque layer, the clear static parts and the moving roots. */
@@ -189,6 +225,34 @@ export class BroadcastPipeline {
       if (this.staticRoots.includes(c)) walk(c);
       else if (c.visible && !(c as THREE.Light).isLight) moving.push(c);
     }
+  }
+
+  /**
+   * Draw the shadow maps from the whole scene, once for the frame: the views that follow draw parts of the scene
+   * each. (The camera of this render sees nothing; its layers are what the shadow maps draw.)
+   */
+  private primeShadows(): void {
+    const r = this.renderer;
+    if (!r.shadowMap.enabled) return;
+    r.shadowMap.needsUpdate = true;
+    const lod = this.lod;
+    this.primeCam.layers.set(0);
+    if (lod) {
+      this.primeCam.layers.enable(lod.layer);
+      for (const o of lod.full) o.visible = false;
+    }
+    r.setRenderTarget(this.primeRT);
+    r.render(this.scene, this.primeCam);
+    if (lod) for (const o of lod.full) o.visible = true;
+  }
+
+  /** Sort the scene into layers and hand `motion` the moving meshes its velocity pass will draw. */
+  collectMotion(motion: MotionTracker): void {
+    this.classify();
+    const lod = this.lod;
+    if (lod) for (const o of lod.full) o.visible = false;
+    motion.collect(this.split.moving, lod ? 1 | (1 << lod.layer) : 1);
+    if (lod) for (const o of lod.full) o.visible = true;
   }
 
   /** Render with some objects hidden, restoring them after. */
@@ -228,15 +292,11 @@ export class BroadcastPipeline {
     this.scene.matrixWorldAutoUpdate = false;
     const layered = count > 1 && this.staticRoots.length > 0;
     if (k === 0) {
+      this.vectorFrame = false;
       this.viewCounts.length = 0;
-      if (r.shadowMap.enabled) {
-        r.shadowMap.needsUpdate = true;
-        // Layered views draw partial scenes: give the shadow maps the whole scene first (this camera sees nothing).
-        if (layered) {
-          r.setRenderTarget(this.primeRT);
-          r.render(this.scene, this.primeCam);
-        }
-      }
+      // Layered views draw partial scenes: give the shadow maps the whole scene first.
+      if (layered) this.primeShadows();
+      else if (r.shadowMap.enabled) r.shadowMap.needsUpdate = true;
       if (layered) this.classify();
     }
     this.views.forEach((v, i) => {
@@ -285,6 +345,118 @@ export class BroadcastPipeline {
     r.autoClear = prevAuto;
   }
 
+  /**
+   * Render every view once for this output frame, with motion blur from each moving surface's screen velocity (where
+   * it is now against where `motion` last saw it, scaled by the `shutter` fraction): the static layer, the moving
+   * layer over the static depth, the moving layer's velocity, then the two composed with the moving layer smeared
+   * along its motion. One scene pass per layer instead of one per shutter sub-frame. What it leaves out against
+   * `renderSubframe`: the camera's own motion does not blur the static layer, a spinning part smears along a straight
+   * line, and robot shadows hold still.
+   */
+  renderVector(motion: MotionTracker, shutter: number): void {
+    const r = this.renderer;
+    const scene = this.scene;
+    const prevAuto = r.autoClear;
+    r.autoClear = true;
+    if (!this.worldPosed) scene.updateMatrixWorld();
+    this.worldPosed = false;
+    const autoMatrices = scene.matrixWorldAutoUpdate;
+    scene.matrixWorldAutoUpdate = false;
+    this.viewCounts.length = 0;
+    this.primeShadows();
+    this.collectMotion(motion);
+    const { opaque, clear, moving } = this.split;
+    const still = [...opaque, ...clear];
+    const lod = this.lod;
+    const background = scene.background;
+    const clearColour = r.getClearColor(new THREE.Color());
+    const clearAlpha = r.getClearAlpha();
+    this.frameSeed = (this.frameSeed + 0.618034) % 1;
+    this.views.forEach((v, i) => {
+      this.viewCounts[i] = 1;
+      const { w, h } = v.src;
+      if (!v.base) {
+        v.base = this.target(w, h, THREE.HalfFloatType, 4, true, THREE.NearestFilter);
+        v.base.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      }
+      if (!v.vector) {
+        const vw = Math.max(8, Math.round(w / 2)), vh = Math.max(8, Math.round(h / 2));
+        const tw = Math.ceil(vw / BLUR_TILE), th = Math.ceil(vh / BLUR_TILE);
+        const movingRT = this.target(w, h, THREE.HalfFloatType, 4, true);
+        movingRT.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+        v.vector = {
+          moving: movingRT,
+          velocity: this.target(vw, vh, THREE.HalfFloatType, 0, true, THREE.NearestFilter),
+          tiles: this.target(tw, th, THREE.HalfFloatType, 0, false, THREE.NearestFilter),
+          reach: this.target(tw, th, THREE.HalfFloatType, 0, false, THREE.NearestFilter),
+        };
+      }
+      const vec = v.vector;
+      const cam = v.cam.camera;
+      // The static opaque layer.
+      r.setRenderTarget(v.base);
+      this.renderWithout([...moving, ...clear], cam);
+      // What moves, alone on a clear ground, hidden where the static layer is nearer.
+      scene.background = null;
+      r.setClearColor(0x000000, 0);
+      this.seed.material = this.mats.depthSeed;
+      this.mats.depthSeed.uniforms.tDepth.value = v.base.depthTexture;
+      this.seed.visible = true;
+      r.setRenderTarget(vec.moving);
+      this.renderWithout(still, cam);
+      // Its screen motion over the last frame (none where the static layer hides it).
+      r.setRenderTarget(vec.velocity);
+      for (const o of still) o.visible = false;
+      if (lod) {
+        for (const o of lod.full) o.visible = false;
+        cam.layers.enable(lod.layer);
+      }
+      motion.render(r, scene, cam);
+      if (lod) {
+        for (const o of lod.full) o.visible = true;
+        cam.layers.disable(lod.layer);
+      }
+      for (const o of still) o.visible = true;
+      this.seed.visible = false;
+      scene.background = background;
+      r.setClearColor(clearColour, clearAlpha);
+      const tm = this.mats.tileMax;
+      tm.uniforms.tSrc.value = vec.velocity.texture;
+      (tm.uniforms.uTexel.value as THREE.Vector2).set(1 / vec.velocity.width, 1 / vec.velocity.height);
+      this.draw(tm, vec.tiles);
+      const tn = this.mats.tileNeighbour;
+      tn.uniforms.tSrc.value = vec.tiles.texture;
+      (tn.uniforms.uTexel.value as THREE.Vector2).set(1 / vec.tiles.width, 1 / vec.tiles.height);
+      this.draw(tn, vec.reach);
+      // The exposed frame, and the clear static parts over it.
+      const c = this.mats.compose;
+      const u = c.uniforms;
+      u.tStatic.value = v.base.texture;
+      u.tStaticDepth.value = v.base.depthTexture;
+      u.tMoving.value = vec.moving.texture;
+      u.tMovingDepth.value = vec.moving.depthTexture;
+      u.tVelocity.value = vec.velocity.texture;
+      u.tTile.value = vec.reach.texture;
+      (u.uTexel.value as THREE.Vector2).set(1 / w, 1 / h);
+      u.uShutter.value = shutter;
+      u.uSeed.value = this.frameSeed * 17;
+      this.seed.material = c;
+      this.seed.visible = true;
+      r.setRenderTarget(v.scene);
+      this.renderWithout([...moving, ...opaque], cam);
+      this.seed.visible = false;
+    });
+    this.seed.material = this.mats.restore;
+    this.vectorFrame = true;
+    scene.matrixWorldAutoUpdate = autoMatrices;
+    r.autoClear = prevAuto;
+  }
+  private frameSeed = 0;
+  /** The frame being built came from `renderVector`. */
+  private vectorFrame = false;
+  /** Vector frames take ambient occlusion from their own depth buffer. */
+  depthAO = true;
+
   /** Finish the frame: AO, bloom, ISP and detail per view, graphics, codec, present. */
   finishFrame(s: BroadcastSettings, overlay: THREE.Texture | null, t: number): void {
     const r = this.renderer;
@@ -302,7 +474,16 @@ export class BroadcastPipeline {
       let aoTex: THREE.Texture = this.white;
       if (s.ao) {
         // Only meshes that were visible are hidden and restored, so hidden ones (labels, replaced field parts) stay hidden.
-        const glass = this.visibleTransparents();
+        // A vector-blur frame already holds the opaque scene's depth (static and moving): occlusion comes from that,
+        // normals rebuilt from it, instead of drawing the scene once more per view.
+        const depth = this.depthAO && this.vectorFrame ? v.vector?.moving.depthTexture ?? null : null;
+        if (depth !== v.aoDepth) {
+          v.aoPass.setGBuffer(depth ?? undefined);
+          v.aoPass.gtaoMaterial.needsUpdate = true;
+          v.aoPass.pdMaterial.needsUpdate = true;
+          v.aoDepth = depth;
+        }
+        const glass = depth ? [] : this.visibleTransparents();
         for (const o of glass) o.visible = false;
         r.autoClear = true;
         v.aoPass.render(r, v.ao, hdr, 0, false);

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { FieldFrame } from '../src/engine/coords';
+import { SceneBatcher, slimStatic } from '../src/engine/broadcast/batching';
 import { BroadcastCamera, layoutViews, lensFor } from '../src/engine/broadcast/cameras';
 import { labelCameras, labelTags, projectToFrame } from '../src/engine/broadcast/labels';
 import { sensorToTangent, tangentToSensor } from '../src/engine/broadcast/lens';
+import { MotionTracker } from '../src/engine/broadcast/motion';
 import { formatBroadcastClock } from '../src/engine/broadcast/overlay';
 import { broadcastQuery, defaultBroadcastSettings, parseBroadcastSettings, randomizeBroadcast, whiteBalanceGains } from '../src/engine/broadcast/settings';
 
@@ -85,5 +87,79 @@ describe('broadcast labels', () => {
     expect(tr[0]).toBeGreaterThan(tl[0]);
     expect(br[1]).toBeGreaterThan(tr[1]);
     expect(bl[0]).toBeLessThan(br[0]);
+  });
+});
+
+describe('broadcast capture speed helpers', () => {
+  it('parses the motion-blur mode and keeps it in the query', () => {
+    expect(defaultBroadcastSettings().blur).toBe('vector');
+    const s = parseBroadcastSettings('blur=accumulate');
+    expect(s.blur).toBe('accumulate');
+    expect(parseBroadcastSettings(broadcastQuery(s)).blur).toBe('accumulate');
+    expect(parseBroadcastSettings('blur=nonsense').blur).toBe('vector');
+  });
+
+  it('slimStatic thins a dense mesh through its index only, within the error', async () => {
+    await SceneBatcher.ready;
+    const geometry = new THREE.SphereGeometry(1, 96, 64);
+    const before = geometry.index!.count / 3;
+    const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+    mesh.updateMatrixWorld();
+    const removed = slimStatic(mesh, 0.01);
+    expect(removed).toBeGreaterThan(before * 0.3);
+    expect(mesh.geometry).not.toBe(geometry);
+    expect(mesh.geometry.index!.count / 3).toBe(before - removed);
+    // The vertices and their attributes are the original buffers.
+    expect(mesh.geometry.getAttribute('position')).toBe(position);
+    expect(mesh.geometry.getAttribute('uv')).toBe(uv);
+    // Every remaining triangle still lies near the unit sphere. (`error` is the simplifier's own estimate, not a hard
+    // bound: a triangle's centre ends up to about 1.7 times as far off here.)
+    const index = mesh.geometry.index!, c = new THREE.Vector3(), v = new THREE.Vector3();
+    let worst = 0;
+    for (let t = 0; t < index.count; t += 3) {
+      c.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(position, index.getX(t + k)));
+      worst = Math.max(worst, Math.abs(c.multiplyScalar(1 / 3).length() - 1));
+    }
+    expect(worst).toBeLessThan(0.02);
+    // A second pass leaves it alone, and a small mesh is never touched.
+    expect(slimStatic(mesh, 0.01)).toBe(0);
+    const small = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    const box = small.geometry;
+    expect(slimStatic(small, 0.01)).toBe(0);
+    expect(small.geometry).toBe(box);
+  });
+
+  it('the motion tracker remembers where each mesh was one frame ago', () => {
+    const tracker = new MotionTracker();
+    const root = new THREE.Group();
+    const plain = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    const hidden = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    hidden.layers.set(30);
+    const pieces = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshStandardMaterial(), 4);
+    root.add(plain, hidden, pieces);
+    root.updateMatrixWorld();
+    tracker.collect([root]);
+    const drawn = (tracker as unknown as { draw: { mesh: THREE.Object3D; prevWorld: THREE.Matrix4 }[] }).draw;
+    // Only what a camera on layer 0 draws is tracked; a new mesh starts with no motion.
+    expect(drawn.map((e) => e.mesh)).toEqual([plain, pieces]);
+    expect(drawn[0].prevWorld.equals(plain.matrixWorld)).toBe(true);
+    const prev = pieces.geometry.getAttribute('prevInstanceMatrix');
+    expect(prev.count).toBe(4);
+    // The frame advances: the tracker still holds the old pose until `capture`.
+    const was = plain.matrixWorld.clone();
+    plain.position.set(1, 2, 3);
+    pieces.setMatrixAt(2, new THREE.Matrix4().makeTranslation(5, 0, 0));
+    root.updateMatrixWorld();
+    tracker.collect([root]);
+    expect(drawn[0].prevWorld.equals(was)).toBe(true);
+    expect(prev.array[2 * 16 + 12]).toBe(0);
+    tracker.capture();
+    expect(drawn[0].prevWorld.equals(plain.matrixWorld)).toBe(true);
+    expect(prev.array[2 * 16 + 12]).toBe(5);
+    // The material that drew a mesh is restored by the velocity pass's own bookkeeping: none is left swapped here.
+    expect((plain.material as THREE.Material).type).toBe('MeshStandardMaterial');
+    tracker.dispose();
   });
 });

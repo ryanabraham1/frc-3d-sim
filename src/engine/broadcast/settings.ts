@@ -69,6 +69,12 @@ export interface BroadcastSettings {
    * piece crosses during the shutter, per view, up to `blurSamples` (0 = always render `blurSamples`).
    */
   blurStep: number;
+  /**
+   * How capture makes motion blur. `vector`: one render per frame, moving parts smeared along their screen velocity
+   * (fast). `accumulate`: the match re-simulated and re-rendered at up to `blurSamples` instants of the shutter (the
+   * reference: exact for spins, shadows and camera moves). The live preview always accumulates.
+   */
+  blur: 'vector' | 'accumulate';
   bloom: number;
   ao: boolean;
   /** Atmospheric haze (stage haze, dust): lowers contrast with distance. */
@@ -135,6 +141,7 @@ export function defaultBroadcastSettings(seasonId = '2025-reefscape'): Broadcast
     shutter: 0.5,
     blurSamples: 8,
     blurStep: 3.5,
+    blur: 'vector',
     bloom: 1,
     ao: true,
     haze: 0.1,
@@ -173,6 +180,8 @@ export function parseBroadcastSettings(query: string, base = defaultBroadcastSet
   if (op === 'locked' || op === 'follow') s.operator = op;
   const skill = q.get('skill');
   if (skill === 'normal' || skill === 'hard' || skill === 'einstein') s.skill = skill;
+  const blur = q.get('blur');
+  if (blur === 'vector' || blur === 'accumulate') s.blur = blur;
   for (const k of NUMBER_KEYS) {
     const raw = q.get(k);
     if (raw === null || raw.trim() === '') continue;

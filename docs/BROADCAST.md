@@ -14,7 +14,7 @@ graphics package (brick divider, FUEL counters) is not done yet.
 
 | Real stream | Here |
 |---|---|
-| 3-camera composite. The main camera is high behind the scoring table; two small cameras on the BARGE at midfield, each looking back at one alliance (its REEF in front, CORAL STATIONS and driver stations behind) through a strongly barrel-distorted action-camera lens, split screen below | `cameras.ts` `layoutViews` (the `composite` layout; `wide` is the single main camera). Venue sets where the main camera can stand (gym balcony / hall riser / arena bowl) |
+| 3-camera composite. The main camera is high behind the scoring table; two small cameras on the BARGE at midfield, each looking back at one alliance (its REEF in front, CORAL STATIONS and driver stations behind) through a strongly barrel-distorted action-camera lens, split screen below. 2026 REBUILT streams instead put the small cameras on the scoring-table-side guardrail near each alliance-wall corner, at rail height, looking diagonally across at that alliance's HUB (`CORNER_CAM`, solved from HUB AprilTags in one Championship division stream; other events not checked) | `cameras.ts` `layoutViews` (the `composite` layout; `wide` is the single main camera). Venue sets where the main camera can stand (gym balcony / hall riser / arena bowl) |
 | Broadcast zoom lens: barrel distortion, lateral chromatic aberration, vignetting | `lens.ts`, `shaders.ts` `ISP_FRAG` (Brown k1/k2 on sensor coordinates, exact inverse for labels) |
 | 1/60 s shutter at 30p: motion blur | Capture: `blurSamples` sub-frames re-simulated across the open shutter. Live: re-posed interpolation sub-frames |
 | Camera ISP: white balance against the venue light, exposure, knee, Rec.709, pedestal, sharpening halos, sensor noise | `ISP_FRAG`, `DETAIL_FRAG` (unsharp mask with coring) |
@@ -67,23 +67,47 @@ The ones that matter most for domain randomisation:
 - The 2025 CAD processor and coral stations sit where the CAD puts them; the game's colliders for them come from the
   manual's approximate figures (constants.ts), so a robot can stop a few centimetres off a drawn wall.
 - No crowd noise or audio track; no replays, cutaways or picture-in-picture.
-- Capture speed on an RTX 3060: about 3 output frames per second with 8 blur samples × 3 views at 1080p.
+- Capture runs faster than real time on an RTX 3060 (see "Capture speed").
 
 ## Capture speed
 
-Measured on an RTX 3060 / i9-11900K, 1080p30, three views, 2025 gym, teleop (20 s captures, `tools/broadcast-capture.mjs`):
-about 0.5x real time with full motion blur (was 0.09x), 0.76x with `shutter=0`. The render is limited by three.js
-draw-call work on one CPU thread, not by the GPU or the resolution (720p is no faster).
+Measured on an RTX 3060 / i9-11900K, 1080p30, three views, 2025 gym, `tools/broadcast-capture.mjs` with its default
+settings (2026-12-12):
+
+| Capture | One page | Two pages (`--workers 2`, the default) |
+| --- | --- | --- |
+| Whole match (155 s), another job using 60-85% of the GPU | 146 s (1.06x) | 132 s (1.17x) |
+| First 60 s of a match, GPU otherwise idle | 45 s (1.32x) | 39 s (1.52x) |
+
+Add 10-17 s of page load to each. A steady frame costs about 13-17 ms on an idle GPU (render plus encode); the first
+frame of each page costs about 10 s once (building the batches, compiling shaders), which is why short captures look
+slower. Before this work the same capture ran at 0.09x. The whole-match run on an idle GPU has not been measured.
 
 What makes it that fast, and what to keep intact:
 
-- `batching.ts`: the robots' plain parts are drawn through a few `BatchedMesh`es (simplified copies, 3 mm [EST]); the
+- Vector motion blur (`blur=vector`, the capture default; `pipeline.renderVector`, `motion.ts`): one render per output
+  frame. Per view: the static opaque layer, the moving layer alone (with coverage and depth, hidden behind the static
+  depth), the moving layer's screen velocity (this frame against the last, from `MotionTracker`), then a compose pass
+  that smears the moving layer along its velocity for the shutter fraction over the static layer. `blur=accumulate` is
+  the reference: the match re-simulated and re-rendered at up to `blurSamples` shutter instants (about 2x slower). The
+  live preview always accumulates. What the vector blur leaves out [approximations]: the camera's own motion does not
+  blur the static scene, a spinning part smears along a straight line, robot shadows are not blurred, and the two
+  modes step the match differently, so the same seed plays out as a different (equally valid) match in each.
+- Ambient occlusion on vector frames reads the depth already rendered (normals rebuilt from depth) instead of drawing
+  the scene again per view (`pipeline.depthAO`).
+- `batching.ts`: the robots' plain parts are drawn through a few `BatchedMesh`es (simplified copies, 1.5 mm [EST]); the
   source meshes stay in the scene on a hidden layer. Textured, clear, skinned and shader-patched parts draw as before.
-- Layered sub-frames (`pipeline.ts`): the static opaque scene (`staticRoots`: venue, field, dressing) is drawn once per
-  output frame; each shutter sub-frame starts from its colour and depth and draws only what moves plus the clear
-  static parts. Something inside a static root that moves keeps moving, but loses its motion blur.
-- `blurStep`: sub-frames per frame follow the fastest robot or piece (one per `blurStep` output pixels, up to
-  `blurSamples`). Shadow maps are drawn once per frame.
+  Each batch has a coarse stand-in (5 mm [EST], `COARSE_LAYER`) that the shadow maps and the velocity pass draw
+  instead; no camera sees it directly.
+- `slimStatic` (batching.ts): dense static meshes get a simplified index (field CAD 2 mm, standing people 6 mm, the
+  seated crowd 20 mm [EST]); vertices, UVs and materials are untouched. Together with the above a frame draws about
+  5.7M triangles, down from 15.6M.
+- Layered rendering (`pipeline.ts`): the static opaque scene (`staticRoots`: venue, field, dressing) is drawn once per
+  view per frame. Something inside a static root that moves is still drawn where it is, but gets no motion blur.
+- Shadow maps are drawn once per frame, from the whole scene, by a camera that sees nothing (`primeShadows`).
 - Transport: frames are encoded to H.264 in the browser (WebCodecs, GPU encoder) as the live generation and re-encoded
   by ffmpeg while the capture runs. `--transport jpeg` is the old path. `CAPTURE_TIMING=1` prints where the time went.
+- Parallel pages (`--workers`): every page plays the identical match on the manual clock and skips to its segment with
+  `skipFrames` (no drawing, about 5 ms per frame); segments are whole GOPs joined in order. Checked: a page that skips
+  ends in exactly the state of one that rendered the same frames. The pages share the GPU, so the gain is small.
 - Two-sided clear materials use `forceSinglePass` (the two-pass default rebuilds shader parameters per mesh per render).

@@ -10,6 +10,8 @@ import type { BroadcastSettings, VenueKind } from './settings';
  *  - blue / red: wide cameras on the BARGE at midfield, each looking back toward one alliance wall: that alliance's
  *    REEF in the foreground, its CORAL STATIONS, driver stations and team signs behind (bottom left / bottom right of
  *    the composite; the cages are behind these cameras, not in their view).
+ *    2026 REBUILT streams put the two small cameras on the guardrail near the alliance-wall corners instead
+ *    (`CORNER_CAM`).
  * Single-camera streams (team or venue AV) are one higher, slightly tighter wide shot.
  * Positions are field metres (WPILib frame, scoring table at y < 0) fitted by eye to reference frames [EST].
  */
@@ -26,6 +28,25 @@ import type { BroadcastSettings, VenueKind } from './settings';
  *  - `tilt`: degrees below level, per venue.
  */
 const END_CAM = { past: -0.65, height: 1.95, hFov: 77, k1: 0.3, k2: 0.08, tilt: { gym: 20.5, expo: 15, arena: 10 } as Record<VenueKind, number> };
+
+/**
+ * 2026 REBUILT small cameras. Nothing stands at midfield to mount on, and the streams put them somewhere else
+ * entirely: one on the scoring-table-side guardrail near each alliance-wall corner, at rail height, looking level and
+ * diagonally across the field at that alliance's HUB (the TOWER upright at the frame's outer edge, the far guardrail
+ * and stands behind, the other HUB small at the inner edge).
+ *
+ * Fitted to a 2026 Championship division stream (Curie, qualification 37; one event only, so how much this varies
+ * between events is not known): the camera was solved from the pixel positions of eight HUB AprilTags (four on the
+ * near HUB, four on the far one) and the near HUB's floor corners in the blue window, with the TOWER upright's foot as
+ * a check. Residual 5 px rms, worst 15 px, on a 960 px wide window; the solutions spread over about ±0.3 m in
+ * position and ±2° in aim. The red window is the blue one mirrored about midfield (checked by eye, not solved).
+ *  - `fromWall`: metres from the alliance wall along the guardrail;
+ *  - `inside`: metres inside the guardrail line (the fit puts it on the rail; drawn just inside it, clear of the panel);
+ *  - `yaw`: degrees off the field's long axis, toward the far side.
+ */
+const CORNER_CAM = { fromWall: 0.7, inside: 0.12, height: 0.47, yaw: 53, tilt: 0, hFov: 72, k1: 0.12, k2: 0.02 };
+/** Seasons whose small cameras are the guardrail-corner pair instead of the midfield pair. */
+const CORNER_CAM_SEASONS = new Set(['2026-rebuilt']);
 
 export type ViewId = 'main' | 'blue' | 'red' | 'wide';
 
@@ -88,14 +109,25 @@ export function layoutViews(s: BroadcastSettings, L: number, W: number): ViewSpe
       shift: 0,
       roll: 0,
     });
-    // End cameras: on the BARGE at midfield, looking back at one alliance: its REEF large in the foreground, the
-    // alliance wall, CORAL STATIONS and driver stations behind it (blue view looks toward the blue wall).
-    // Aim along the field's centre line at the fitted tilt: a point 10 m ahead, lower by 10·tan(tilt).
-    const endX = L / 2 + END_CAM.past;
-    const drop = 10 * Math.tan((END_CAM.tilt[s.venue] * Math.PI) / 180);
-    const end = { hFov: END_CAM.hFov, k1: END_CAM.k1 * dist, k2: END_CAM.k2 * dist, shift: 0, roll: 0 };
-    out.push({ id: 'blue', region: { x: 0, y: topH, w: halfW, h: botH }, pos: [endX, W / 2, END_CAM.height], look: [endX - 10, W / 2, END_CAM.height - drop], ...end });
-    out.push({ id: 'red', region: { x: halfW, y: topH, w: halfW, h: botH }, pos: [L - endX, W / 2, END_CAM.height], look: [L - endX + 10, W / 2, END_CAM.height - drop], ...end });
+    const blueRegion = { x: 0, y: topH, w: halfW, h: botH }, redRegion = { x: halfW, y: topH, w: halfW, h: botH };
+    if (CORNER_CAM_SEASONS.has(s.seasonId)) {
+      // Guardrail-corner cameras (2026): each looks diagonally across its own alliance's end of the field.
+      const c = CORNER_CAM;
+      const yaw = (c.yaw * Math.PI) / 180, drop = 10 * Math.tan((c.tilt * Math.PI) / 180);
+      const lens = { hFov: c.hFov, k1: c.k1 * dist, k2: c.k2 * dist, shift: 0, roll: 0 };
+      const dx = 10 * Math.cos(yaw), dy = 10 * Math.sin(yaw);
+      out.push({ id: 'blue', region: blueRegion, pos: [c.fromWall, c.inside, c.height], look: [c.fromWall + dx, c.inside + dy, c.height - drop], ...lens });
+      out.push({ id: 'red', region: redRegion, pos: [L - c.fromWall, c.inside, c.height], look: [L - c.fromWall - dx, c.inside + dy, c.height - drop], ...lens });
+    } else {
+      // End cameras (2025): on the BARGE at midfield, looking back at one alliance: its REEF large in the foreground,
+      // the alliance wall, CORAL STATIONS and driver stations behind it (blue view looks toward the blue wall).
+      // Aim along the field's centre line at the fitted tilt: a point 10 m ahead, lower by 10·tan(tilt).
+      const endX = L / 2 + END_CAM.past;
+      const drop = 10 * Math.tan((END_CAM.tilt[s.venue] * Math.PI) / 180);
+      const end = { hFov: END_CAM.hFov, k1: END_CAM.k1 * dist, k2: END_CAM.k2 * dist, shift: 0, roll: 0 };
+      out.push({ id: 'blue', region: blueRegion, pos: [endX, W / 2, END_CAM.height], look: [endX - 10, W / 2, END_CAM.height - drop], ...end });
+      out.push({ id: 'red', region: redRegion, pos: [L - endX, W / 2, END_CAM.height], look: [L - endX + 10, W / 2, END_CAM.height - drop], ...end });
+    }
   } else {
     const pos: [number, number, number] = [L / 2 + s.camSide, -v.back - 2.4 - s.camBack, v.height + 1.8 + s.camHeight];
     out.push({

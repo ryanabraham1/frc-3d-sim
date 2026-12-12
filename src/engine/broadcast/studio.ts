@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { getRobotEnvironment, setRobotEnvironment } from '../robot/models';
-import { SceneBatcher } from './batching';
+import { COARSE_LAYER, SceneBatcher, slimStatic } from './batching';
 import { BroadcastCamera, layoutViews } from './cameras';
 import { labelCameras, labelRobots, labelTags, RobotBoxes, type CameraLabel, type RobotLabel, type TagLabel } from './labels';
 import { applyLedGlows, swapEnvironment, upgradeFieldMaterials, upgradePieceMaterials } from './materials';
 import { hideReplacedField, loadBroadcastFieldCad } from './fieldCad';
 import { formatBroadcastClock, OverlayPainter, type OverlayData } from './overlay';
+import { MotionTracker } from './motion';
 import { BroadcastPipeline } from './pipeline';
 import type { BroadcastSettings } from './settings';
 import { Venue } from './venue';
@@ -43,10 +44,12 @@ export class BroadcastStudio {
   private time = 0;
   private envRT: THREE.WebGLRenderTarget | null = null;
   /** Capture: sub-frame index within the output frame being built, and the count. */
-  private capture: { k: number; count: number; strides: number[] } | null = null;
+  private capture: { k: number; count: number; strides: number[]; vector?: boolean } | null = null;
   /** Draws the robots' plain parts in a few calls (batching.ts). */
   private readonly batcher = new SceneBatcher();
+  private readonly motion = new MotionTracker();
   private batchReady = false;
+  private nextSlim = 0;
   private frameIndex = 0;
   /** Live preview cap on sub-frames (each is a full render of every view). */
   liveSamples = 2;
@@ -202,9 +205,27 @@ export class BroadcastStudio {
       }
     }
     this.venue.update(this.time, this.game.robots);
+    if (this.batchReady && this.time >= this.nextSlim) {
+      // Field CAD and scenery arrive after start-up; thin whatever is new (2 mm on the field, coarser on the crowd).
+      this.nextSlim = this.time + 2;
+      if (SceneBatcher.simplify) {
+        // The seated crowd is hundreds of figures a few dozen pixels tall, far behind the field.
+        const crowd = this.venue.group.getObjectByName('people-seated');
+        if (crowd) slimStatic(crowd, 0.02);
+        slimStatic(this.venue.group, 0.006);
+        slimStatic(this.game.builder.root, 0.002);
+      }
+    }
     if (this.capture) {
       this.poseCameras(dt);
+      if (this.dry) return;
       this.syncBatches();
+      if (this.capture.vector) {
+        this.pipeline.renderVector(this.motion, this.settings.shutter);
+        this.finish();
+        this.motion.capture();
+        return;
+      }
       this.pipeline.renderSubframe(this.capture.k, this.capture.count, this.capture.strides);
       if (this.capture.k === this.capture.count - 1) this.finish();
       return;
@@ -226,7 +247,10 @@ export class BroadcastStudio {
     this.pipeline.staticRoots = this.dressing ? [this.venue.group, this.game.builder.root, this.dressing] : [this.venue.group, this.game.builder.root];
     if (!this.batchReady) return;
     const visuals = this.game.robots.map((r) => r.visual);
-    if (!this.batcher.covers(visuals)) this.batcher.build(visuals);
+    if (!this.batcher.covers(visuals)) {
+      this.batcher.build(visuals);
+      this.pipeline.lod = { full: this.batcher.full, coarse: this.batcher.coarse, layer: COARSE_LAYER };
+    }
     // World matrices: everything for a frame's first sub-frame, then only what moves between sub-frames.
     const scene = this.game.renderer.scene;
     if (this.capture && this.capture.k > 0) {
@@ -314,12 +338,40 @@ export class BroadcastStudio {
 
   // ───────────── capture ─────────────
 
-  /** Switch the match to a manual clock at virtual time `nowMs`. */
+  /** Switch the match to a manual clock at virtual time `nowMs` (once; later calls change nothing). */
   beginCapture(nowMs: number): void {
+    if (this.capturing) return;
+    this.capturing = true;
     this.game.useManualClock(nowMs);
     this.captureClock = nowMs;
   }
+  private capturing = false;
   private captureClock = 0;
+  /** Capture frames advance the match and the cameras but draw nothing (`skipFrames`). */
+  private dry = false;
+
+  /**
+   * Advance `n` output frames without drawing them, through exactly the clock steps `captureFrame` would take: the
+   * match, the camera operators and the frame counter end where a capture of those frames would have left them. This
+   * is what lets several pages render one match in parallel, each skipping to its own segment.
+   */
+  skipFrames(n: number): void {
+    this.dry = true;
+    for (let i = 0; i < n; i++) this.captureFrame();
+    this.dry = false;
+    if (n > 0 && this.vectorBlur) {
+      // The next drawn frame blurs from where things stand now.
+      this.syncBatches();
+      this.pipeline.worldPosed = false;
+      this.pipeline.collectMotion(this.motion);
+      this.motion.capture();
+    }
+  }
+
+  /** Capture with one render per frame and velocity blur (`settings.blur`), not shutter sub-frames. */
+  private get vectorBlur(): boolean {
+    return this.settings.blur === 'vector' && this.settings.shutter > 0;
+  }
 
   /**
    * Advance one output frame: up to `blurSamples` sub-steps (as many as the motion needs, `blurPlan`) spread over the
@@ -328,6 +380,17 @@ export class BroadcastStudio {
   captureFrame(): FrameRecord {
     const s = this.settings;
     const interval = 1000 / s.fps;
+    if (this.vectorBlur) {
+      this.capture = { k: 0, count: 1, strides: [], vector: true };
+      this.captureClock += interval;
+      this.game.stepTo(this.captureClock);
+      this.capture = null;
+      if (this.dry) {
+        this.frameIndex++;
+        return null as unknown as FrameRecord;
+      }
+      return this.record();
+    }
     const { count: samples, strides } = this.blurPlan();
     const open = interval * s.shutter;
     const start = this.captureClock + interval - open;
@@ -338,6 +401,10 @@ export class BroadcastStudio {
     }
     this.capture = null;
     this.captureClock += interval;
+    if (this.dry) {
+      this.frameIndex++;
+      return null as unknown as FrameRecord;
+    }
     return this.record();
   }
 
@@ -366,6 +433,7 @@ export class BroadcastStudio {
   dispose(): void {
     this.game.viewHook = null;
     this.batcher.clear();
+    this.motion.dispose();
     this.batcher.group.removeFromParent();
     this.pipeline.dispose();
     this.envRT?.dispose();

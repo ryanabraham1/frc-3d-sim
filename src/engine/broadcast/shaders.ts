@@ -332,3 +332,173 @@ void main() {
   gl_FragColor = texture2D(tSrc, vUv);
   gl_FragDepth = texture2D(tDepth, vUv).r;
 }`;
+
+// ───────────── vector motion blur (pipeline.renderVector) ─────────────
+
+/** Writes the static layer's depth only, so the moving layer is drawn hidden behind static parts. */
+export const DEPTH_SEED_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tDepth;
+varying vec2 vUv;
+void main() {
+  gl_FragColor = vec4(0.0);
+  gl_FragDepth = texture2D(tDepth, vUv).r;
+}`;
+
+/**
+ * Screen motion of every moving surface over the last frame interval, in UV units: where the vertex is now minus where
+ * the same vertex was one frame ago (its object's previous transform: per batched part, per instance, or per mesh).
+ * Drawn with this as the scene's override material; three.js adds the batching / instancing variants.
+ */
+export const VELOCITY_VERT = /* glsl */ `
+#include <common>
+#include <batching_pars_vertex>
+uniform mat4 uPrevModel;
+#ifdef USE_BATCHING
+uniform highp sampler2D uPrevBatching;
+mat4 prevBatchingMatrix(const in float i) {
+  int size = textureSize(uPrevBatching, 0).x;
+  int j = int(i) * 4;
+  int x = j % size;
+  int y = j / size;
+  return mat4(texelFetch(uPrevBatching, ivec2(x, y), 0), texelFetch(uPrevBatching, ivec2(x + 1, y), 0),
+    texelFetch(uPrevBatching, ivec2(x + 2, y), 0), texelFetch(uPrevBatching, ivec2(x + 3, y), 0));
+}
+#endif
+#ifdef MOVING_INSTANCES
+attribute mat4 prevInstanceMatrix;
+#endif
+varying vec4 vNow;
+varying vec4 vBefore;
+void main() {
+  #include <batching_vertex>
+  #include <begin_vertex>
+  #include <project_vertex>
+  vec4 before = vec4(position, 1.0);
+  #ifdef USE_BATCHING
+    before = prevBatchingMatrix(getIndirectIndex(gl_DrawID)) * before;
+  #else
+    #ifdef USE_INSTANCING
+      #ifdef MOVING_INSTANCES
+        // An instance parked at zero scale last frame (a pooled piece not yet in play) has no previous place.
+        before = (dot(prevInstanceMatrix[0].xyz, prevInstanceMatrix[0].xyz) < 1e-12 ? instanceMatrix : prevInstanceMatrix) * before;
+      #else
+        before = instanceMatrix * before;
+      #endif
+    #endif
+    before = uPrevModel * before;
+  #endif
+  vNow = gl_Position;
+  vBefore = projectionMatrix * viewMatrix * before;
+}`;
+
+export const VELOCITY_FRAG = /* glsl */ `
+precision highp float;
+uniform float uMaxUv;
+varying vec4 vNow;
+varying vec4 vBefore;
+void main() {
+  vec2 v = vec2(0.0);
+  if (vBefore.w > 0.0001 && vNow.w > 0.0001) v = (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5;
+  // A part that appeared or was moved in one jump (a piece respawned, a robot reset) has no motion to blur.
+  if (dot(v, v) > uMaxUv * uMaxUv) v = vec2(0.0);
+  gl_FragColor = vec4(v, 0.0, 1.0);
+}`;
+
+/** Largest motion vector in each tile of the velocity image. */
+export const TILE_MAX_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tSrc;
+uniform vec2 uTexel;
+varying vec2 vUv;
+void main() {
+  vec2 best = vec2(0.0);
+  float bestLen = 0.0;
+  for (int y = 0; y < TILE; y++) {
+    for (int x = 0; x < TILE; x++) {
+      vec2 v = texture2D(tSrc, vUv + (vec2(float(x), float(y)) - 0.5 * float(TILE) + 0.5) * uTexel).xy;
+      float l = dot(v, v);
+      if (l > bestLen) { bestLen = l; best = v; }
+    }
+  }
+  gl_FragColor = vec4(best, 0.0, 1.0);
+}`;
+
+/** Largest motion vector among the neighbouring tiles: a streak reaches pixels up to half its length away. */
+export const TILE_NEIGHBOUR_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tSrc;
+uniform vec2 uTexel;
+varying vec2 vUv;
+void main() {
+  vec2 best = vec2(0.0);
+  float bestLen = 0.0;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      vec2 v = texture2D(tSrc, vUv + vec2(float(x), float(y)) * uTexel).xy;
+      float l = dot(v, v);
+      if (l > bestLen) { bestLen = l; best = v; }
+    }
+  }
+  gl_FragColor = vec4(best, 0.0, 1.0);
+}`;
+
+/**
+ * The exposed frame: the moving layer smeared along its motion for the time the shutter was open, over the static
+ * layer. For each instant of the shutter (a tap along the local dominant motion), what stood at this pixel is either a
+ * moving surface whose streak reaches here, or whatever holds still here; where neither, the static layer shows. Also
+ * writes depth (static or moving, whichever is nearer) for the clear static parts drawn after it.
+ */
+export const COMPOSE_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D tStatic;
+uniform sampler2D tStaticDepth;
+uniform sampler2D tMoving;
+uniform sampler2D tMovingDepth;
+uniform sampler2D tVelocity;
+uniform sampler2D tTile;
+uniform vec2 uTexel;
+uniform float uShutter;
+uniform float uMaxPx;
+uniform float uSeed;
+varying vec2 vUv;
+// Interleaved gradient noise: neighbouring pixels take evenly spread offsets, so few taps read as a smooth streak.
+float dither(vec2 p) { return fract(52.9829189 * fract(dot(p + uSeed, vec2(0.06711056, 0.00583715)))); }
+void main() {
+  vec4 still = texture2D(tStatic, vUv);
+  float stillDepth = texture2D(tStaticDepth, vUv).r;
+  vec4 here = texture2D(tMoving, vUv);
+  float hereDepth = texture2D(tMovingDepth, vUv).r;
+  vec2 lead = texture2D(tTile, vUv).xy * uShutter;
+  float leadPx = length(lead / uTexel);
+  vec4 moving = here;
+  if (leadPx > 0.75) {
+    if (leadPx > uMaxPx) lead *= uMaxPx / leadPx;
+    vec2 own = texture2D(tVelocity, vUv).xy * uShutter;
+    float ownPx = length(own / uTexel);
+    if (ownPx > uMaxPx) own *= uMaxPx / ownPx;
+    // How much of this pixel's own surface stays put while the shutter is open.
+    float rests = 1.0 - smoothstep(0.75, 2.5, ownPx);
+    float jitter = dither(gl_FragCoord.xy);
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < TAPS; i++) {
+      float t = (float(i) + jitter) / float(TAPS) - 0.5;
+      // The fastest thing nearby: does its streak cross this pixel at this instant?
+      vec2 q = vUv + lead * t;
+      vec4 there = texture2D(tMoving, q);
+      float reachPx = abs(t) * length(texture2D(tVelocity, q).xy * uShutter / uTexel) + 1.0;
+      float distPx = length((q - vUv) / uTexel);
+      float thereDepth = texture2D(tMovingDepth, q).r;
+      bool passes = there.a > 0.003 && distPx <= reachPx
+        // not behind a static part at this pixel
+        && thereDepth <= stillDepth + 1e-5
+        // not behind a surface resting at this pixel
+        && !(rests * here.a > 0.5 && thereDepth > hereDepth + 1e-5);
+      // Otherwise this pixel's own surface, where its own motion had it at that instant.
+      sum += passes ? there : mix(texture2D(tMoving, vUv + own * t), here, rests);
+    }
+    moving = sum / float(TAPS);
+  }
+  gl_FragColor = vec4(moving.rgb + (1.0 - moving.a) * still.rgb, 1.0);
+  gl_FragDepth = here.a > 0.5 ? min(stillDepth, hereDepth) : stillDepth;
+}`;

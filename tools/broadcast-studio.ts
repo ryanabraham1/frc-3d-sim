@@ -263,6 +263,9 @@ document.getElementById('toggle')!.onclick = () => document.body.classList.remov
 
 if (!capture) renderPanel();
 await game.ready;
+// Capture: the match never runs on the wall clock, so every page given the same query plays the identical match
+// (tools/broadcast-capture.mjs renders one match on several pages at once).
+if (capture) studio.beginCapture(1000);
 
 // Status line + per-frame labels while recording.
 let frames = 0, lastFps = performance.now();
@@ -308,8 +311,10 @@ function takeEncoded(): string {
   studio,
   query: () => broadcastQuery(settings),
   state: () => ({ state: game.matchState, clock: studio.overlayData().time, started: game.clock.started, finished: game.clock.finished }),
-  begin: () => { studio.beginCapture(performance.now()); return true; },
+  begin: () => { studio.beginCapture(1000); return true; },
   skip: (ms: number) => { studio.skip(ms); return game.matchState; },
+  /** Advance `n` frames without drawing, exactly as capturing them would (see `BroadcastStudio.skipFrames`). */
+  skipFrames: (n: number) => { studio.skipFrames(n); return game.matchState; },
   frame: () => studio.captureFrame(),
   /**
    * Render the next frame and read it back in the same task. A WebGL canvas without preserveDrawingBuffer is cleared
