@@ -1,3 +1,4 @@
+import { ACTIONS, codeLabel, keybinds, type ActionId } from '../input/keybinds';
 import type { Alliance } from '../coords';
 import type { HudSlots, MatchResults, PlayerResults, ToastKind } from '../core/season';
 
@@ -22,6 +23,10 @@ export class Hud {
   private banner: HTMLElement;
   private modal: HTMLElement;
   private help: HTMLElement;
+  // Bindings can only change between matches. Escape once for use in HUD markup.
+  readonly keys = Object.fromEntries(ACTIONS.map(({ id }) =>
+    [id, esc(codeLabel(keybinds.codes(id)[0] ?? ''))],
+  )) as Record<ActionId, string>;
   private info: HTMLElement;
   private fps: HTMLElement;
   private hint: HTMLElement;
@@ -71,9 +76,13 @@ export class Hud {
     this.hint = q('hint');
     if (!this.showFps) this.fps.classList.add('hidden');
     this.slots = { red: q('rslot'), blue: q('bslot'), center: q('cslot'), player: q('player') };
+    const row = ([k, v]: [string, string]) => `<div class="hud-help-row"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`;
+    const custom = keybinds.isCustomized();
     this.help.innerHTML =
-      `<div class="hud-help-title">Controls</div>` +
-      controls.map(([k, v]) => `<div class="hud-help-row"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('');
+      `<div class="hud-help-title">Controls<button type="button" aria-label="Close controls">×</button></div>` +
+      (custom ? `<h3>Your keys</h3>${ACTIONS.map(a => row([keybinds.codes(a.id).map(codeLabel).join(' / ') || '—', a.label])).join('')}<h3>Season guide · default keys</h3>` : '') +
+      controls.map(row).join('');
+    this.help.querySelector('button')!.onclick = () => this.toggleHelp(false);
   }
 
   /** Set text only when changed (avoids layout thrash). */
@@ -112,7 +121,7 @@ export class Hud {
    * own (it would cover the field while the match starts); players open it with `?`.
    */
   showIntro(seconds: number): () => void {
-    this.hint.innerHTML = `<kbd>?</kbd> controls &nbsp;·&nbsp; <kbd>V</kbd> camera &nbsp;·&nbsp; <kbd>P</kbd> pause`;
+    this.hint.innerHTML = `<kbd>${this.keys.toggleHelp}</kbd> controls &nbsp;·&nbsp; <kbd>${this.keys.cameraNext}</kbd> camera &nbsp;·&nbsp; <kbd>${this.keys.pause}</kbd> pause`;
     this.hint.classList.remove('hidden', 'fade');
     const fade = setTimeout(() => this.hint.classList.add('fade'), seconds * 1000);
     const hide = setTimeout(() => this.hint.classList.add('hidden'), seconds * 1000 + 700);
@@ -158,7 +167,14 @@ export class Hud {
   }
 
   toggleHelp(force?: boolean): void {
-    this.help.classList.toggle('hidden', force === undefined ? undefined : !force);
+    const open = force ?? !this.helpOpen;
+    this.help.classList.toggle('hidden', !open);
+    this.modal.inert = open;
+    if (open) this.help.scrollTop = 0;
+  }
+
+  get helpOpen(): boolean {
+    return !this.help.classList.contains('hidden');
   }
 
   update(dt: number): void {
@@ -169,6 +185,7 @@ export class Hud {
   }
 
   showModal(title: string, bodyHtml: string, buttons: ModalButton[]): void {
+    this.toggleHelp(false);
     this.modal.innerHTML = `<div class="hud-modal-card"><h2>${esc(title)}</h2><div class="hud-modal-body">${bodyHtml}</div><div class="hud-modal-buttons"></div></div>`;
     const bar = this.modal.querySelector('.hud-modal-buttons')!;
     for (const b of buttons) {
@@ -182,6 +199,7 @@ export class Hud {
   }
 
   hideModal(): void {
+    this.toggleHelp(false);
     this.modal.classList.add('hidden');
   }
 

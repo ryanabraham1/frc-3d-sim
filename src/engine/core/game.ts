@@ -597,6 +597,12 @@ export class Game {
       this.offs.push(this.hud.showIntro(6));
       this.remote?.start();
       this.startLoop();
+      if (this.role === 'local') {
+        const pauseIfHidden = () => { if (document.hidden) this.pause(); };
+        document.addEventListener('visibilitychange', pauseIfHidden);
+        this.offs.push(() => document.removeEventListener('visibilitychange', pauseIfHidden));
+        pauseIfHidden();
+      }
     });
   }
 
@@ -845,11 +851,12 @@ export class Game {
       this.hud.toast(`Camera: ${this.camera.label}`);
     }
     if (inp.pause) {
-      if (this.role === 'client') this.toggleClientMenu();
+      if (this.hud.helpOpen) this.hud.toggleHelp(false);
+      else if (this.role === 'client') this.toggleClientMenu();
       else if (this.state === 'paused') this.resume();
       else if (this.state === 'running' || this.state === 'countdown' || this.state === 'waiting') this.pause();
     }
-    if (inp.restart && (this.state === 'paused' || this.state === 'results')) {
+    if (inp.restart && !this.hud.helpOpen && (this.state === 'paused' || this.state === 'results')) {
       if (this.role === 'local') this.callbacks.onRestart(this.settings);
       else if (this.role === 'host') this.callbacks.onPlayAgain?.();
     }
@@ -1165,6 +1172,7 @@ export class Game {
     if (this.clientModal !== 'none') return;
     this.clientModal = 'local';
     this.hud.showModal('Menu', '<p>The match keeps running — only the host can pause.</p>', [
+      this.controlsButton(),
       { label: 'Back to match', primary: true, onClick: () => this.toggleClientMenu() },
       { label: 'Leave room', onClick: () => this.callbacks.onExit() },
     ]);
@@ -1202,27 +1210,28 @@ export class Game {
     const link = this.net?.client.reconnecting ? 'Reconnecting…' :
       this.clientSync && performance.now() - this.clientSync.lastReceivedAt > 1000 ? 'Waiting for host…' : '';
     const net = this.role === 'local' ? '' : `<div>${this.role === 'host' ? 'Hosting' : 'Online'} · room <b>${this.net!.client.room || '—'}</b>${link ? ` · ${link}` : ''}</div>`;
+    const keys = this.hud.keys;
     if (p) {
       const rs = this.robotSetups.get(p.id)!;
       this.hud.setInfo(
         `<div><b>${p.config.teamNumber}</b> · ${p.alliance.toUpperCase()} ${p.station}</div>` +
           (p.tippedTime > 0.5 ? `<div class="bad">${p.tippedOver ? 'TIPPED OVER' : 'STUCK'} · upright in ${Math.ceil(p.rightingIn)} s</div>` : '') +
           net +
-          `<div>Camera: ${this.camera.label} <span class="dim">(V${this.camera.mode === 'chase' ? ' · T flips' : ''})</span></div>` +
+          `<div>Camera: ${this.camera.label} <span class="dim">(${keys.cameraNext}${this.camera.mode === 'chase' ? ` · ${keys.cameraFlip} flips` : ''})</span></div>` +
           `<div>AUTO: ${rs.manualAuto ? 'you drive' : 'routine'}</div>` +
-          `<div>Intake: ${this.autoIntake ? 'auto' : 'manual (J)'} <span class="dim">(I)</span></div>` +
-          (this.season.id === '2025-reefscape' ? `<div>Mode: ${this.algaeMode ? 'ALGAE' : 'CORAL'} <span class="dim">(L)</span></div>` : '') + +
-          (p.manualHopper ? `<div>Hopper: ${p.hopperRaised ? 'UP' : 'down'} · ${p.held.length}/${p.hopperCapacity} FUEL <span class="dim">(F)</span></div>` : '') +
-          (p.config.shotBlocker ? `<div>Shot blocker: ${this.blockerUp ? (p.blockerDeploy < 1 && p.overheadLimit < Infinity ? 'held down by TRENCH' : 'UP · intake off') : 'down'} <span class="dim">(F)</span></div>` : '') +
+          `<div>Intake: ${this.autoIntake ? 'auto' : `manual (${keys.intake})`} <span class="dim">(${keys.toggleIntake})</span></div>` +
+          (this.season.id === '2025-reefscape' ? `<div>Mode: ${this.algaeMode ? 'ALGAE' : 'CORAL'} <span class="dim">(${keys.toggleAlgaeMode})</span></div>` : '') +
+          (p.manualHopper ? `<div>Hopper: ${p.hopperRaised ? 'UP' : 'down'} · ${p.held.length}/${p.hopperCapacity} FUEL <span class="dim">(${keys.toggleBlocker})</span></div>` : '') +
+          (p.config.shotBlocker ? `<div>Shot blocker: ${this.blockerUp ? (p.blockerDeploy < 1 && p.overheadLimit < Infinity ? 'held down by TRENCH' : 'UP · intake off') : 'down'} <span class="dim">(${keys.toggleBlocker})</span></div>` : '') +
           (this.season.maxScoringLevel
-            ? `<div>Reef target: L${this.scoringLevel} <span class="dim">(1-4)</span></div><div>Cage: ${this.season.climberLabels?.[p.config.climber.maxLevel] ?? 'Deep'} <span class="dim">(C)</span></div>`
+            ? `<div>Reef target: L${this.scoringLevel} <span class="dim">(1-4)</span></div><div>Cage: ${this.season.climberLabels?.[p.config.climber.maxLevel] ?? 'Deep'} <span class="dim">(${keys.climb})</span></div>`
             : this.season.climberLabels
-              ? `<div>Climber: ${this.season.climberLabels[p.config.climber.maxLevel] ?? 'None'} <span class="dim">(C)</span></div>`
+              ? `<div>Climber: ${this.season.climberLabels[p.config.climber.maxLevel] ?? 'None'} <span class="dim">(${keys.climb})</span></div>`
               : `<div>Climb target: L${this.climbLevel} <span class="dim">(1-${this.season.maxClimbLevel})</span></div>`) +
-          `<div class="dim">? for controls</div>`,
+          `<div class="dim">${keys.toggleHelp} for controls</div>`,
       );
     } else {
-      this.hud.setInfo(`<div><b>Spectating</b></div>${net}<div>Camera: ${this.camera.label} <span class="dim">(V)</span></div>`);
+      this.hud.setInfo(`<div><b>Spectating</b></div>${net}<div>Camera: ${this.camera.label} <span class="dim">(${keys.cameraNext})</span></div>`);
     }
     this.seasonHud.update();
   }
@@ -1239,10 +1248,15 @@ export class Game {
     return { label: `Sound: ${this.sfx.muted ? 'off' : 'on'}`, onClick: () => { this.sfx.muted = !this.sfx.muted; reopen(); } };
   }
 
+  private controlsButton() {
+    return { label: 'Controls', onClick: () => this.hud.toggleHelp(true) };
+  }
+
   private showPauseMenu(): void {
     if (this.role === 'host') {
       this.hud.showModal('Paused', `<p>Match is paused for everyone.</p>`, [
         { label: 'Resume', primary: true, onClick: () => this.resume() },
+        this.controlsButton(),
         { label: 'Restart match', onClick: () => this.callbacks.onPlayAgain?.() },
         { label: 'Back to lobby', onClick: () => this.callbacks.onBackToLobby?.() },
         { label: 'Leave room', onClick: () => this.callbacks.onExit() },
@@ -1250,8 +1264,9 @@ export class Game {
       ]);
       return;
     }
-    this.hud.showModal('Paused', `<p>Match is paused.</p>`, [
+    this.hud.showModal('Paused', `<p>${this.season.name} · ${this.camera.label} · ${this.settings.aiOpponents === false ? 'Solo practice' : '3 vs 3 AI'}</p>`, [
       { label: 'Resume', primary: true, onClick: () => this.resume() },
+      this.controlsButton(),
       { label: 'Restart match', onClick: () => this.callbacks.onRestart(this.settings) },
       { label: 'Main menu', onClick: () => this.callbacks.onExit() },
       this.soundButton(() => this.showPauseMenu()),
