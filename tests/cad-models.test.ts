@@ -109,6 +109,10 @@ describe('imported 2026 CAD models', () => {
     expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.20);
     setCadAnimationEnabled(true);
     model.update(idle);
+    // Spinning the wheel must not orbit the ball path around the shaft.
+    const throat = model.flow!.feed!(0).at(-1)!;
+    model.update({ ...idle, enabled: true, aiming: true, dt: .035 });
+    expect(model.flow!.feed!(0).at(-1)!.distanceTo(throat)).toBeLessThan(1e-6);
     const intake = root.getObjectByName('cad-intake-pivot')!;
     if (id === 'toploader-604') {
       const rotor = root.getObjectByName('cad-serializer-pivot')!, turretPivot = root.getObjectByName('cad-turret-pivot')!;

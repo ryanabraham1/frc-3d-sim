@@ -209,7 +209,25 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
   // 1323's 2026 robot briefly shared the 2025 model id; saved picks would otherwise draw the REEFSCAPE elevator.
   if (c.model === 'madtown-1323') c.model = 'madtown-2026-1323';
   if (c.model === 'madtown-2026-1323' && c.shotBlocker) c.shotBlocker.mechanism = 'lift';
-  if (c.model === 'madtown-2026-1323' && !c.launcher.mounts?.length) c.launcher.mounts = [{forward:0,side:0}];
+  // Bearing center in chassis coordinates and horizontal travel to the last feed
+  // point in turret coordinates, measured from the posed models (meters).
+  // Normalize saved robots too, keeping the shot solver independent of loaded CAD.
+  if (c.launcher.turret) {
+    let bearing: number | undefined;
+    let throat = 0.08;
+    switch (c.model) {
+      case 'ripcurrent-4414': bearing = 0; throat = 0.148; break;
+      case 'toploader-604': bearing = 0.0254; throat = 0.09944; break;
+      case 'madtown-2026-1323': bearing = 0; break;
+      case 'hailstorm-1778': bearing = c.frameLength * 0.27; break;
+      case 'enigma-9483': bearing = c.frameLength * 0.18; break;
+      case 'motomoto-4946': bearing = (c.frameLength - c.frameWidth) / 2; break;
+    }
+    if (bearing !== undefined) {
+      c.launcher.mounts ??= [{ forward: bearing, side: 0 }];
+      c.launcher.muzzleForward ??= throat;
+    }
+  }
   // Kepler's bearing sits at the right corner opposite its back intake (TBA 2026 photos).
   // Side is positive left in the launch configuration, opposite the model's +Z axis.
   if (c.model === 'kepler-1690' && !c.launcher.mounts?.length) {

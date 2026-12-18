@@ -15,8 +15,8 @@ import type { Robot } from '../robot/robot';
 export const NODE_STRIDE = 11;
 /** Per material: color (3), emissive (3), emissive intensity, opacity, visible. */
 export const MAT_STRIDE = 9;
-/** Per piece token: position (3), quaternion (4), scale (1). */
-export const TOKEN_STRIDE = 8;
+/** Per piece token: position (3), quaternion (4), scale (1), token lifetime ID (1). */
+export const TOKEN_STRIDE = 9;
 
 export interface InstanceFrame {
   /** Index into the robot's instanced meshes. */
@@ -116,6 +116,7 @@ export class RobotMirror {
       tokens[j] = o.position.x; tokens[j + 1] = o.position.y; tokens[j + 2] = o.position.z;
       tokens[j + 3] = o.quaternion.x; tokens[j + 4] = o.quaternion.y; tokens[j + 5] = o.quaternion.z; tokens[j + 6] = o.quaternion.w;
       tokens[j + 7] = o.scale.x;
+      tokens[j + 8] = o.userData.flowId;
     }
     const geometry: RobotVisualFrame['geometry'] = [];
     for (let k = 0; k < this.deforming.length; k++) {
@@ -214,10 +215,17 @@ export class RobotMirror {
     }
   }
 
-  /** Show the newest frame's travelling pieces, blending each from the older frame's token in the same slot. */
+  private readonly nextToken = new Map<number, number>();
+
+  /** Keep the same possession boundary as drawPieces. Compacting the visible list changes slot numbers. */
   applyTokens(a: Float32Array, b: Float32Array, k: number): void {
     if (!this.makeToken) return;
-    const n = b.length / TOKEN_STRIDE, na = a.length / TOKEN_STRIDE;
+    const frame = k < 1 ? a : b;
+    const n = frame.length / TOKEN_STRIDE;
+    this.nextToken.clear();
+    if (frame !== b) {
+      for (let j = 0; j < b.length; j += TOKEN_STRIDE) this.nextToken.set(b[j + 8], j);
+    }
     while (this.tokenPool.length < n) {
       const o = this.makeToken();
       o.userData.mirrorToken = true;
@@ -226,24 +234,19 @@ export class RobotMirror {
     }
     for (let i = 0; i < this.tokenPool.length; i++) {
       const o = this.tokenPool[i];
-      if (i >= n) { o.visible = false; continue; }
+      o.visible = i < n;
+      if (!o.visible) continue;
       const j = i * TOKEN_STRIDE;
-      let t = 1;
-      if (i < na && k < 1) {
-        const dx = b[j] - a[j], dy = b[j + 1] - a[j + 1], dz = b[j + 2] - a[j + 2];
-        if (dx * dx + dy * dy + dz * dz < 0.04) t = k;
+      o.position.fromArray(frame, j);
+      o.quaternion.fromArray(frame, j + 3);
+      o.scale.setScalar(frame[j + 7]);
+      const next = this.nextToken.get(frame[j + 8]);
+      if (next === undefined) continue;
+      const dx = b[next] - o.position.x, dy = b[next + 1] - o.position.y, dz = b[next + 2] - o.position.z;
+      if (dx * dx + dy * dy + dz * dz < 0.04) {
+        o.position.set(o.position.x + dx * k, o.position.y + dy * k, o.position.z + dz * k);
+        o.quaternion.slerp(this.qb.fromArray(b, next + 3), k);
       }
-      if (t < 1) {
-        o.position.set(a[j] + (b[j] - a[j]) * t, a[j + 1] + (b[j + 1] - a[j + 1]) * t, a[j + 2] + (b[j + 2] - a[j + 2]) * t);
-        this.qa.set(a[j + 3], a[j + 4], a[j + 5], a[j + 6]);
-        this.qb.set(b[j + 3], b[j + 4], b[j + 5], b[j + 6]);
-        o.quaternion.slerpQuaternions(this.qa, this.qb, t);
-      } else {
-        o.position.set(b[j], b[j + 1], b[j + 2]);
-        o.quaternion.set(b[j + 3], b[j + 4], b[j + 5], b[j + 6]);
-      }
-      o.scale.setScalar(b[j + 7]);
-      o.visible = true;
     }
   }
 }

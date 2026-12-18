@@ -685,12 +685,36 @@ export class Robot {
       this.buildDumper(dark, alu);
     } else {
       this.turret.position.set(c.frameLength * 0.18, Math.max(c.launcher.height, c.height) - 0.02, 0);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.06, 20), dark);
-      this.turret.add(base);
-      const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.14), alu);
-      barrel.position.set(0.06, 0.07, 0);
-      barrel.rotation.z = c.launcher.angle * 0.6;
-      this.turret.add(barrel);
+      if (c.launcher.exitInside && !c.model) {
+        // Leave a clear bore through the bearing and between the two wheels.
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(.109, .014, 10, 32), dark);
+        ring.rotation.x = Math.PI / 2;
+        this.turret.add(ring);
+        const wheel = new THREE.CylinderGeometry(.043, .043, .054, 20);
+        // Two fixed rails carry the bearing over the open hopper.
+        const mountHeight = Math.max(.01, this.turret.position.y - c.bumperTop - hopperH);
+        const span = c.frameWidth * .425 - .11;
+        for (const sign of [-1, 1]) {
+          const support = new THREE.Mesh(new THREE.BoxGeometry(.025, .025, span + .025), alu);
+          support.position.set(this.turret.position.x, c.bumperTop + hopperH, sign * (.11 + span / 2));
+          this.visual.add(support);
+          this.addPart('launcher', support);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(.025, mountHeight, .025), alu);
+          rail.position.set(this.turret.position.x, this.turret.position.y - mountHeight / 2, sign * .11);
+          this.visual.add(rail);
+          this.addPart('launcher', rail);
+          const roller = new THREE.Mesh(wheel, dark);
+          roller.position.set(0, -.01, sign * .122);
+          this.turret.add(roller);
+        }
+      } else {
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.06, 20), dark);
+        this.turret.add(base);
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.14), alu);
+        barrel.position.set(0.06, 0.07, 0);
+        barrel.rotation.z = c.launcher.angle * 0.6;
+        this.turret.add(barrel);
+      }
     }
     if (c.launcher.enabled) this.buildGenericHood(alu);
     this.addPart('launcher', ...this.turret.children);
@@ -712,6 +736,7 @@ export class Robot {
       new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0xff8800, emissiveIntensity: 1 }),
     );
     this.statusLight.position.set(...(this.model?.lightAt ?? ([-L / 2 + 0.1, c.height + 0.02, 0] as const)));
+    if (!c.model && c.launcher.exitInside) this.statusLight.position.set(-c.frameLength * .45, c.bumperTop + hopperH + .02, c.frameWidth * .425);
     this.visual.add(this.statusLight);
 
     this.visual.traverse((o) => {
@@ -2306,9 +2331,14 @@ export class Robot {
     const hinge = new THREE.Group();
     // Parked, the plate lies just above the frame top (so it never adds travel height); it swings up from there.
     hinge.position.set(wide ? -0.14 : -0.04, c.height - 0.002 - this.turret.position.y, 0);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, width), alu);
-    plate.position.x = 0.11;
-    hinge.add(plate);
+    // A solid plate across the generic turret hid the ball as it left the shooter.
+    const open = c.launcher.exitInside && !c.model && !wide;
+    const plate = new THREE.BoxGeometry(0.22, 0.012, open ? .026 : width);
+    for (const z of open ? [-.11, .11] : [0]) {
+      const rail = new THREE.Mesh(plate, alu);
+      rail.position.set(.11, 0, z);
+      hinge.add(rail);
+    }
     hinge.userData.hood = true;
     this.turret.add(hinge);
     this.genericHood = hinge;
@@ -2619,6 +2649,7 @@ export class Robot {
     // The drawn feed lane nearest where the ball actually left.
     this.lastShotExit = ballSide === null ? this.exitIndex % offsets.length
       : offsets.reduce((best, o, k) => (Math.abs(o - ballSide!) < Math.abs(offsets[best] - ballSide!) ? k : best), 0);
+    if (!this.mech) this.flow?.noteShot(this.lastShotExit);
     // A wide drum empties as one rope of side-by-side clumps (DumperStream); other shooters take single balls.
     const rope = c.unevenFeed && !c.turret && offsets.length > 1;
     if (rope && this.burstTime <= 0) this.dumperStream.reset();

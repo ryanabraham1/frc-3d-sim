@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { ModelKit, RobotModel, RobotModelBuilder } from './models';
-import { getRobotEnvironment } from './models';
+import { flowAt, getRobotEnvironment } from './models';
 import { buildReefscapeCad } from './reefscapeCadModels';
 import { buildCrescendoCad } from './crescendoCadModels';
 import { buildHeroCad } from './heroCadModels';
@@ -130,6 +130,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   const intake = pivot('intake', intakePivot);
   const flywheelCenter: [number, number, number] = isToploader ? [.02608,.5969,-.07444] : isLimestone ? [.2881,.4768,.00947] : [.28575,.47625,0];
   const flywheel = pivot('flywheel', flywheelCenter);
+  flywheel.userData.flowSpinAxis = isToploader ? 'x' : 'z';
   // Rubble's hood plate has concentric circular faces and its bearing bore at the drum shaft.
   const hood = pivot('hood', flywheelCenter);
   const turret = isToploader ? pivot('turret', [.0254,.5588,0]) : undefined;
@@ -162,8 +163,8 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
       feed: (shot = 0) => {
         const z = isToploader ? 0 : ((shot % 4) - 1.5) * .145;
         return [new THREE.Vector3(-.22,.3,z), new THREE.Vector3(.05,.32,z),
-          isToploader ? point(flywheel,0,.035,.06) : point(flywheel,-.06,.035,z),
-          isToploader ? point(flywheel,0,.07,-.025) : point(flywheel,.02,.07,z)];
+          isToploader ? flowAt(k, flywheel,0,.035,.06) : flowAt(k, flywheel,-.06,.035,z),
+          isToploader ? flowAt(k, flywheel,0,.07,-.025) : flowAt(k, flywheel,.02,.07,z)];
       },
     },
     update(s) {

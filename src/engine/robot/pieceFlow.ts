@@ -70,6 +70,9 @@ export class PieceFlow {
   private readonly live: Token[] = [];
   private readonly captures: THREE.Vector3[] = [];
   private lastHeld = -1;
+  private nextTokenId = 1;
+  private readonly shotLanes: number[] = [];
+
   private readonly tmp = new THREE.Vector3();
   private readonly contactPosition = new Float32Array(3);
   private readonly contactVelocity = new Float32Array(3);
@@ -89,6 +92,22 @@ export class PieceFlow {
     /** FUEL roller transport: integrate motor pull and gravity, then collide with the robot surfaces. */
     private readonly contacts?: FuelContacts,
   ) {}
+
+  /** A successful launch, even if an intake replaces it before the next visual update. */
+  noteShot(lane: number): void {
+    if (this.paths.feed) this.shotLanes.push(lane);
+  }
+
+  private acquire(): THREE.Object3D {
+    const obj = this.free.pop() ?? this.make();
+    // The worker may reuse a mesh for a different ball between two snapshots.
+    obj.userData.flowToken = true;
+    obj.userData.flowId = this.nextTokenId++;
+    if (!obj.parent) this.visual.add(obj);
+    obj.visible = true;
+    obj.rotation.set(0, 0, 0);
+    return obj;
+  }
 
   /** A piece was captured at this world position (call when it is pushed onto `robot.held`). */
   noteCapture(world: { x: number; y: number; z: number }): void {
@@ -120,6 +139,7 @@ export class PieceFlow {
     this.lanes.length = 0;
     this.idleFor = 0;
     this.sinceShot = Infinity;
+    this.shotLanes.length = 0;
     this.captures.length = 0;
     this.lastHeld = held;
   }
@@ -133,7 +153,14 @@ export class PieceFlow {
    */
   update(dt: number, held: number, fireInterval: number, replica = false, feeding = false): void {
     if (this.lastHeld < 0) this.lastHeld = held;
-    const delta = held - this.lastHeld;
+    // The host knows each actual exit, including repeated shots from a single drum lane.
+    // Replicas only receive changes in inventory and still infer their shots below.
+    const delta = held - this.lastHeld + this.shotLanes.length;
+    if (this.shotLanes.length) {
+      for (const lane of this.shotLanes) this.shoot(lane);
+      this.shotLanes.length = 0;
+      this.sinceShot = 0;
+    }
     this.lastHeld = held;
     if (delta > 0) {
       this.visual.updateMatrixWorld();
@@ -143,7 +170,7 @@ export class PieceFlow {
         else if (replica) this.spawnIntake(null);
       }
     } else if (delta < 0) {
-      for (let k = 0; k < -delta; k++) this.shoot(-delta - 1 - k);
+      for (let k = 0; k < -delta; k++) this.shoot(this.shotLane(-delta - 1 - k));
       this.sinceShot = 0;
     }
     // A robot that is firing is feeding, even if no shoot command reached this client.
@@ -223,9 +250,9 @@ export class PieceFlow {
   }
 
   /** A piece left the robot: the lead piece of its lane goes into the shooter, the rest step up one slot. */
-  private shoot(back: number): void {
+  private shoot(exit: number): void {
     if (!this.paths.feed || !this.lanes.length) return;
-    let lane = this.lanes[this.shotLane(back)];
+    let lane = this.lanes[exit];
     if (!lane?.length) {
       // That lane was still loading: the piece came from whichever lane had one closest to the shooter.
       lane = this.lanes.reduce<Staged[] | undefined>((best, l) => l.length && (!best || l[0].s > best[0].s) ? l : best, undefined) ?? [];
@@ -279,11 +306,7 @@ export class PieceFlow {
         if (p.length >= 2 && lane.length < slots && (!tail || tail.s - tail.approach >= pitch)) {
           const source = this.paths.take?.(p[0]);
           if (source !== null) {
-            const obj = this.free.pop() ?? this.make();
-            obj.userData.flowToken = true;
-            if (!obj.parent) this.visual.add(obj);
-            obj.visible = true;
-            obj.rotation.set(0, 0, 0);
+            const obj = this.acquire();
             obj.position.copy(source?.position ?? p[0]);
             lane.push({ obj, s: 0, slot: lane.length, source: source ?? undefined, approach: source?.position.distanceTo(p[0]) ?? 0 });
           }
@@ -351,12 +374,8 @@ export class PieceFlow {
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     const len = cum[cum.length - 1];
-    const obj = this.free.pop() ?? this.make();
-    obj.userData.flowToken = true;
-    if (!obj.parent) this.visual.add(obj);
-    obj.visible = true;
+    const obj = this.acquire();
     obj.position.copy(pts[0]);
-    obj.rotation.set(0, 0, 0);
     const tok: Token = {
       velocity: new THREE.Vector3(),
       obj, pts, cum, t: 0, kind,

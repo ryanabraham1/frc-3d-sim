@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { SEASONS } from '../src/seasons';
 import { cloneConfig } from '../src/engine/robot/config';
 import { HeadlessSim } from '../src/engine/testing/headless';
+import type { RobotModel } from '../src/engine/robot/models';
 import { IDLE_COMMAND } from '../src/engine/robot/robot';
 import { CAD_MODEL_IDS, decodeCadModel, setCadModelsEnabled } from '../src/engine/robot/cadModels';
 import { hubShotAngle, REBUILT_ACCURACY_RANGE } from '../src/seasons/2026-rebuilt/config';
@@ -120,6 +121,24 @@ describe('imported CAD hoods', () => {
     setCadModelsEnabled(true);
   });
   afterAll(() => setCadModelsEnabled(false));
+
+  it.each([4414, 604, 1323, 1778, 4946, 9483])('team %s releases above the moving feed throat even when aiming backwards', team => {
+    for (const yaw of [0, 1.6, 2.8]) {
+      const s = sim(team, 3);
+      const r = s.robot;
+      r.resetTo({ ...r.pose, yaw });
+      r.held.length = 0;
+      for (let i = 0; i < 150; i++) {
+        s.step({ ...IDLE_COMMAND, shoot: true });
+        r.syncVisual(s.physics.dt);
+      }
+      const { model } = r as unknown as { model: RobotModel };
+      const throat = model.flow!.feed!(0).at(-1)!;
+      const exit = r.launcherExit();
+      const gap = Math.hypot(exit.forward - throat.x, exit.side + throat.z);
+      expect(gap, `team ${team}, heading ${yaw}`).toBeLessThan(.025);
+    }
+  });
 
   /** Rotation of the robot's hood pivot once it has settled on a shot from `dx` metres out. */
   function hoodPose(team: number, dx: number): number {

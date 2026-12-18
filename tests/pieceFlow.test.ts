@@ -155,3 +155,22 @@ it('hands intake tokens to the pile at their exact final point, once per ball', 
   expect(delivered[0].distanceTo(end)).toBeLessThan(1e-8);
   expect(flow.inTransit).toBe(0);
 });
+
+it('two shots in one lane still advance it when simultaneous pickups hide the inventory change', () => {
+  const visual = new THREE.Group();
+  const flow = new PieceFlow(visual, () => new THREE.Object3D(), {
+    intake: () => [new THREE.Vector3(-.4, .15, 0)],
+    feed: lane => [new THREE.Vector3(-.3, .15, lane * .2), new THREE.Vector3(.2, .4, lane * .2)],
+    lanes: 2,
+  }, true);
+  for (let i = 0; i < 90; i++) flow.update(1 / 60, 20, 1 / 15, false, true);
+  const count = (z: number) => visual.children.filter(c => c.visible && Math.abs(c.position.z - z) < 1e-6).length;
+  const left = count(0), right = count(.2);
+  for (let i = 0; i < 2; i++) {
+    flow.noteShot(1);
+    flow.noteCapture({ x: -.6, y: .075, z: -.2 });
+  }
+  flow.update(0, 20, 1 / 15, false, true);
+  expect(flow.inTransit).toBe(2);
+  expect([count(0), count(.2)]).toEqual([left, right - 2]);
+});
