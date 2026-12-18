@@ -161,7 +161,7 @@ function numFields(season: SeasonDefinition): Record<string, NumField> {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 function opt(attrs: string, label: string, on: boolean, extra = '', lead = ''): string {
-  return `<button class="opt ${on ? 'on' : ''} ${extra}" ${attrs}>${lead}<span>${esc(label)}</span></button>`;
+  return `<button class="opt ${on ? 'on' : ''} ${extra}" aria-pressed="${on}" ${attrs}>${lead}<span>${esc(label)}</span></button>`;
 }
 
 function group(label: string, body: string, hint = '', cls = ''): string {
@@ -238,7 +238,14 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     rememberRobot();
     const teamNumber = s.robot.teamNumber;
     season = getSeason(id);
-    s = { ...defaultSettings(season), alliance: s.alliance, station: s.station, camera: s.camera, aiOpponents: s.aiOpponents, aiDifficulty: s.aiDifficulty, aiAlly: { skill: s.aiAlly?.skill }, aiRadio: s.aiRadio };
+    s = {
+      ...defaultSettings(season),
+      shadows: s.shadows, lighting: s.lighting, brightness: s.brightness,
+      autoIntake: s.autoIntake, manualAuto: s.manualAuto,
+      alliance: s.alliance, station: s.station, camera: s.camera,
+      aiOpponents: s.aiOpponents, aiDifficulty: s.aiDifficulty,
+      aiAlly: { skill: s.aiAlly?.skill }, aiRadio: s.aiRadio,
+    };
     const remembered = seasonRobots[season.id];
     if (remembered) s.robot = cloneConfig(remembered);
     else s.robot.teamNumber = teamNumber;
@@ -444,35 +451,43 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     const resume = act && act.page !== 'home'
       ? `<div class="resume"><span class="mp-dot on"></span><div><b>You're in ${esc(act.detail)}</b><span>Your spot is saved while you look around.</span></div><button class="bbtn primary" data-page="${act.page}">Return</button></div>`
       : '';
-    const r=s.robot;
+    const r = s.robot;
+    const camera = CAMERAS.find(([mode]) => mode === s.camera)?.[1] ?? s.camera;
+    const summary = season.robotSummary?.(r);
     return `
       <div class="home">
         ${resume}
         <section class="home-stage">
           <div class="home-intro">
+            <div class="home-season">${season.label ? esc(season.label) : `${season.year} season`}<span>·</span>${formatClock(matchLength())} match</div>
             <h1>${esc(season.name)}</h1>
             <div class="home-start">
-              <button class="bbtn primary" data-page="solo">${icon.gamepad(22)} Play solo</button>
-              <button class="link" data-k="quick" title="Start with your last settings">Quick start ↗</button>
+              <button class="bbtn primary" data-k="quick">${icon.play(20)} Quick start <kbd>Enter</kbd></button>
+              <button class="bbtn" data-page="solo">${icon.sliders(18)} Solo setup</button>
             </div>
-            <div class="home-other-modes">
-              <button data-page="multiplayer">${icon.users(20)}<span><b>Play online</b><small>Join friends or find a room</small></span><i>↗</i></button>
-              <button data-page="ranked">${icon.flag(20)}<span><b>Play ranked</b><small>Robot draft · rated matches</small></span><i>↗</i></button>
-            </div>
+            <div class="home-summary"><i class="${s.alliance}"></i>${s.alliance === 'blue' ? 'Blue' : 'Red'} ${s.station} · ${s.aiOpponents === false ? 'Solo practice' : '3 vs 3 AI'} · ${esc(camera)}</div>
+            ${lobby ? `<div class="home-other-modes">
+              <button data-page="multiplayer">${icon.users(22)}<span><b>Play online</b><small>Join friends or find a room</small></span><i>→</i></button>
+              <button data-page="ranked">${icon.flag(22)}<span><b>Play ranked</b><small>Draft robots and compete for rating</small></span><i>→</i></button>
+            </div>` : ''}
           </div>
           <div class="home-showcase">
             <div class="home-robot-view" data-live aria-label="Rotating preview of your selected robot"></div>
             <div class="home-robot-caption">
-              <div><span>Your robot · Team ${r.teamNumber}</span><h2>${esc(robotName())}</h2></div>
+              <div><span>Team ${r.teamNumber}</span><h2>${esc(robotName())}</h2></div>
               <button class="bbtn" data-page="garage">${icon.sliders(18)} Change robot</button>
             </div>
-            <div class="home-robot-specs"><span>${toInch(r.frameLength).toFixed(0)} × ${toInch(r.frameWidth).toFixed(0)} in</span><span>${(r.maxSpeed / FT).toFixed(1)} ft/s</span>${season.robotSummary?.(r) ? `<span>${esc(season.robotSummary(r)!)}</span>` : ''}</div>
+            <div class="home-robot-specs">
+              <span>${icon.ruler(16)} ${toInch(r.frameLength).toFixed(0)} × ${toInch(r.frameWidth).toFixed(0)} in</span>
+              <span>${icon.gauge(16)} ${(r.maxSpeed / FT).toFixed(1)} ft/s</span>
+              ${summary ? `<span>${esc(summary)}</span>` : ''}
+            </div>
           </div>
         </section>
         <div class="home-guide">
-          <span>First time driving?</span>
-          <button class="link" data-page="controls">Controls &amp; key bindings ↗</button>
-          <button class="link" data-page="rules">${esc(season.name)} rules ↗</button>
+          <button class="link" data-page="controls">${icon.gamepad()} Controls &amp; key bindings</button>
+          <button class="link" data-page="rules">${icon.book()} ${esc(season.name)} rules</button>
+          <button class="link" data-sound="${soundMuted() ? 'on' : 'off'}">Sound ${soundMuted() ? 'off' : 'on'}</button>
         </div>
       </div>`;
   };
@@ -490,7 +505,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
         <div class="panel-head"><span>Match setup</span><span class="dim">${esc(seasonLabel(season))} · ${formatClock(matchLength())} match</span></div>
         <div class="settings-grid">
           ${group('Alliance', `<div class="seg">${opt('data-alliance="blue"', 'Blue', s.alliance === 'blue', 'solid blue', '<span class="dot"></span>')}${opt('data-alliance="red"', 'Red', s.alliance === 'red', 'solid red', '<span class="dot"></span>')}</div>`)}
-          ${group('AI opponents', `<div class="seg">${opt('data-ai="1"', '3 vs 3', s.aiOpponents !== false)}${opt('data-ai="0"', 'Solo practice', s.aiOpponents === false)}</div>`, s.aiOpponents !== false ? '3 vs 3 adds two AI teammates and three opponents who collect and score.' : boardRobotFor(season, s.robot) ? 'Your score goes on this robot\u2019s leaderboard.' : 'Only real team robots are ranked: pick one in the Garage to go on the leaderboard.')}
+          ${group('Match type', `<div class="seg">${opt('data-ai="1"', '3 vs 3', s.aiOpponents !== false)}${opt('data-ai="0"', 'Solo practice', s.aiOpponents === false)}</div>`, s.aiOpponents !== false ? 'Two AI teammates and three AI opponents.' : boardRobotFor(season, s.robot) ? 'Your score goes on this robot\u2019s leaderboard.' : 'Only real team robots are ranked: pick one in the Garage to go on the leaderboard.')}
           ${group('Camera', `<div class="seg">${CAMERAS.map(([id, label]) => opt(`data-camera="${id}"`, label, s.camera === id)).join('')}</div>`, '', 'wide')}
           ${group('Human player', `<div class="seg">${opt('data-hp="1"', 'Auto', s.autoHumanPlayer)}${opt('data-hp="0"', 'Manual (H)', !s.autoHumanPlayer)}</div>`, hpHint, 'wide')}
           ${group('Practice options', `<div class="seg">${opt('data-toggle="manualAuto"', 'Drive in AUTO', s.manualAuto)}${opt('data-toggle="autoIntake"', 'Auto-intake', s.autoIntake)}${opt('data-toggle="shadows"', 'Shadows', s.shadows)}</div>`, 'None of these change scoring.', 'wide')}
@@ -658,6 +673,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     capturing = null;
     leavePrompt = false;
     pendingRace = undefined;
+    if (p === 'solo' && page === 'home') playTab = 'match';
     if (p === 'leaderboard') invalidateLeaderboard();
     page = p;
     render();
@@ -730,7 +746,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     if (lobby && lobby.status === 'lobby' && lobby.lobby && !lobby.lobby.ranked && page !== 'multiplayer') lobby.syncMine();
     const titles: Record<Page, { h1: string; sub: string }> = {
       home: { h1: '', sub: '' },
-      solo: { h1: 'Solo match', sub: 'Set up your match, then press Start.' },
+      solo: { h1: 'Solo match', sub: '' },
       leaderboard: { h1: 'Leaderboard', sub: `Best Solo practice scores in ${season.name}, one board per team robot. Race anyone's ghost.` },
       garage: { h1: 'Garage', sub: 'Build the robot you drive.' },
       controls: { h1: 'Controls', sub: 'Driving is field-oriented from your driver station. Press V in a match to switch cameras.' },
@@ -748,8 +764,13 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     // innerHTML below rebuilds the scroll container; keep the user's place when changing a setting on the same page.
     const pageKey = page === 'solo' ? `solo:${playTab}` : page;
     const prevPage = el.dataset.page;
+    const focused = document.activeElement;
+    const option = focused instanceof HTMLButtonElement && el.contains(focused) && focused.matches(':focus-visible:is(.opt, .keycap)')
+      ? Array.from(focused.attributes).filter(a => a.name.startsWith('data-'))
+          .map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('')
+      : '';
     const scrollTop = el.querySelector<HTMLElement>('.main')?.scrollTop ?? 0;
-    const playTabs = `<div class="subtabs" role="tablist">${([['match', 'Match'], ...(s.aiOpponents !== false ? [['ai', 'AI']] : [])] as [PlayTab, string][]).map(([id, label]) => `<button class="subtab ${playTab === id ? 'on' : ''}" role="tab" aria-selected="${playTab === id}" data-ptab="${id}">${label}</button>`).join('')}</div>`;
+    const playTabs = `<div class="subtabs" role="tablist">${([['match', 'Match'], ...(s.aiOpponents !== false ? [['ai', 'AI teams']] : [])] as [PlayTab, string][]).map(([id, label]) => `<button class="subtab ${playTab === id ? 'on' : ''}" role="tab" aria-selected="${playTab === id}" data-ptab="${id}">${label}</button>`).join('')}</div>`;
     const locked = !!forced;
     const nav = (p: Page, label: string, extra = '') => `<button class="nav-btn ${page === p ? 'on' : ''}" data-page="${p}" ${locked && page !== p ? 'disabled' : ''} ${page === p ? 'aria-current="page"' : ''}>${label}${extra}</button>`;
     // Lobbies, spectating and Ranked are one area: Online. The two pages are tabs inside it.
@@ -774,12 +795,12 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
             : `<button class="bbtn" data-page="${backTo}"><kbd>Esc</kbd>${esc(backLabel)}</button><span class="spacer"></span>`;
     el.innerHTML = `
       <header class="topbar">
-        <button class="brand" data-page="home" ${locked ? 'disabled' : ''} aria-label="FRC Sim home">FRC Sim</button><span class="brand-sep"></span>
+        <button class="brand" data-page="home" ${locked ? 'disabled' : ''} aria-label="FRC Sim home">${icon.logo(25)} FRC Sim</button><span class="brand-sep"></span>
         <label class="season-pick"><select data-k="season" aria-label="Game season" ${lobby?.lobby && (!lobby.isHost || lobby.lobby.inMatch || lobby.lobby.ranked) ? 'disabled' : ''}>${SEASONS.map((x) => `<option value="${x.id}" ${x.id === season.id ? 'selected' : ''}>${esc(seasonLabel(x))}</option>`).join('')}</select></label>
         <nav class="nav" aria-label="Main">${modeNav}<span class="nav-sep"></span>${nav('controls', 'Controls')}${nav('rules', 'Rules')}${nav('settings', 'Settings')}</nav>
         ${act && act.page !== page ? `<button class="live-chip" data-page="${act.page}"><span class="mp-dot on"></span>${esc(act.label)}</button>` : ''}
         ${presenceMarkup()}
-        <button class="team-chip" data-page="garage" ${locked ? 'disabled' : ''} title="Change your robot in the Garage"><i>${esc(String(s.robot.teamNumber).slice(0, 1))}</i><span>Team ${s.robot.teamNumber}<small>${esc(robotName())}</small></span></button>
+        <button class="team-chip" data-page="garage" ${locked ? 'disabled' : ''} title="Change your robot in the Garage"><i>${icon.user(18)}</i><span>Team ${s.robot.teamNumber}<small>${esc(robotName())}</small></span></button>
       </header>
       <main class="main ${page === 'home' ? 'is-home' : ''}">
         ${page === 'home' ? '' : `<div class="titlebar"><h1 class="title">${esc(t.h1)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</h1>${page === 'solo' ? (s.aiOpponents !== false ? playTabs : '') : onlineTabs}</div>`}
@@ -791,6 +812,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     if (prevPage === pageKey) {
       const main = el.querySelector<HTMLElement>('.main');
       if (main) main.scrollTop = scrollTop;
+      if (option) el.querySelector<HTMLElement>(option)?.focus({ preventScroll: true });
     }
     bind();
     mountPreviews();
@@ -829,7 +851,11 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
       if (tag === 'INPUT' || tag === 'SELECT') return void (e.target as HTMLElement).blur();
       if (forcedPage() || page === 'home') return;
       go(SIDE_PAGES.includes(page) ? backTo : 'home');
-    } else if (e.key === 'Enter' && page === 'solo' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'BUTTON') start();
+    } else if (e.key === 'Enter' && !e.repeat && (page === 'solo' || page === 'home') &&
+      (e.target === document.body || e.target === document.documentElement)) {
+      e.preventDefault();
+      start();
+    }
   };
   document.addEventListener('keydown', onKey);
 
