@@ -22,7 +22,7 @@ import {
 
 const SHAPE_OPACITY: Record<MapShape['kind'], number> = { zone: 0.07, hub: 0.28, bump: 0.16, trench: 0.12, tower: 0.1, depot: 0.08, outpost: 0.1 };
 const COLOR = { red: '#ef4444', blue: '#4f8cff' } as const;
-const ACCENT = '#a48bff';
+const ACCENT = '#ffd21f';
 /** Default footprint when a driver's robot size isn't known yet. */
 const FALLBACK = { length: 0.9, width: 0.9 };
 
@@ -154,7 +154,7 @@ function robotSvg(season: SeasonDefinition, r: PlacedRobot): string {
   const label = `<text x="${p.x}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="0.42" fill="#fff" style="pointer-events:none">${r.label}</text>`;
   const tick = r.ready ? `<text x="${p.x}" y="${cy - Math.max(fl, fw) / 2 - 0.18}" text-anchor="middle" font-size="0.5" fill="#34d399" style="pointer-events:none">✓</text>` : '';
   return `<g class="${r.mine ? 'place-me' : ''}" ${r.mine ? 'data-robot="1"' : ''}><g transform="translate(${p.x} ${cy}) rotate(${deg})">
-      <rect x="${-fl / 2}" y="${-fw / 2}" width="${fl}" height="${fw}" rx="0.06" fill="${r.invalid ? '#ff4d4d' : r.mine ? '#8b6cf6' : col}" fill-opacity="${fillOp}" stroke="${stroke}" stroke-width="2.5" vector-effect="non-scaling-stroke">${r.title ? `<title>${r.title}</title>` : ''}</rect>
+      <rect x="${-fl / 2}" y="${-fw / 2}" width="${fl}" height="${fw}" fill="${r.invalid ? '#ff4d4d' : col}" fill-opacity="${fillOp}" stroke="${stroke}" stroke-width="2.5" vector-effect="non-scaling-stroke">${r.title ? `<title>${r.title}</title>` : ''}</rect>
       <polygon points="${fl / 2 + 0.3},0 ${fl / 2 + 0.04},-0.16 ${fl / 2 + 0.04},0.16" fill="${stroke}"/>${intake}${knob}
     </g>${label}${tick}</g>`;
 }

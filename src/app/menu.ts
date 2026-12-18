@@ -180,7 +180,7 @@ const CAMERAS: [CameraMode, string][] = [
  * the opposite near (lower-left) edge when the intake is on the back — and the other way round for a front intake.
  */
 function robotArt(alliance: 'red' | 'blue', team: number, groundSide: 'front' | 'back' = 'back'): string {
-  const c = alliance === 'red' ? '#ef4444' : '#4f8cff';
+  const c = alliance === 'red' ? '#ff3b30' : '#2f7bff';
   const back = groundSide !== 'front';
   // Near edge (lower-left) and far edge (upper-right) of the base diamond, offset outward by the roller thickness.
   const near = '<line x1="33" y1="103" x2="101" y2="137" stroke="#ff7a1a" stroke-width="8" stroke-linecap="round"/><line x1="33" y1="101" x2="101" y2="135" stroke="#ffb066" stroke-width="2" stroke-linecap="round"/>';
@@ -193,9 +193,9 @@ function robotArt(alliance: 'red' | 'blue', team: number, groundSide: 'front' | 
     <polygon points="105,74 156,98 105,122 54,98" fill="#0c0c10"/>
     <polygon points="38,96 105,130 105,138 38,104" fill="${c}" opacity=".6"/>
     <polygon points="172,96 105,130 105,138 172,104" fill="${c}" opacity=".4"/>
-    <polygon points="105,30 130,42 130,84 105,96 80,84 80,42" fill="#8b6cf6"/>
-    <polygon points="105,30 130,42 105,54 80,42" fill="#a48bff"/>
-    <polygon points="105,54 130,42 130,84 105,96" fill="#6c4fd8"/>
+    <polygon points="105,30 130,42 130,84 105,96 80,84 80,42" fill="#4a4f58"/>
+    <polygon points="105,30 130,42 105,54 80,42" fill="#6b717c"/>
+    <polygon points="105,54 130,42 130,84 105,96" fill="#353941"/>
     <polygon points="118,36 150,52 150,60 118,44" fill="#d9d9e8"/>
     <polygon points="150,52 156,55 156,63 150,60" fill="#8f8fa6"/>
     ${back ? near : far}
@@ -454,34 +454,39 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     const r = s.robot;
     const camera = CAMERAS.find(([mode]) => mode === s.camera)?.[1] ?? s.camera;
     const summary = season.robotSummary?.(r);
+    // Numbered play menu: Quick match runs the saved solo setup, the rest open their page.
+    const mode = (n: number, attrs: string, title: string, sub: string, key = '', cls = '') =>
+      `<button class="home-mode ${cls}" ${attrs}><span class="hm-n">${String(n).padStart(2, '0')}</span><span class="hm-text"><b>${esc(title)}</b><small>${sub}</small></span>${key ? `<kbd>${key}</kbd>` : '<i aria-hidden="true">→</i>'}</button>`;
+    const modes = [
+      mode(1, 'data-k="quick"', 'Quick match', `<span class="home-summary"><i class="${s.alliance}"></i>${s.alliance === 'blue' ? 'Blue' : 'Red'} ${s.station} · ${s.aiOpponents === false ? 'Solo practice' : '3 vs 3 AI'} · ${esc(camera)}</span>`, 'Enter', 'primary'),
+      mode(2, 'data-page="solo"', 'Solo setup', 'Start spot, auto routine, AI teams, camera'),
+      ...(lobby ? [
+        mode(3, 'data-page="multiplayer"', 'Play online', 'Join friends or find a room'),
+        mode(4, 'data-page="ranked"', 'Ranked', 'Draft robots and compete for rating'),
+      ] : []),
+    ].join('');
+    const spec = (k: string, v: string, u = '') => `<div><dt>${k}</dt><dd>${esc(v)}${u ? `<small>${u}</small>` : ''}</dd></div>`;
     return `
       <div class="home">
         ${resume}
         <section class="home-stage">
           <div class="home-intro">
-            <div class="home-season">${season.label ? esc(season.label) : `${season.year} season`}<span>·</span>${formatClock(matchLength())} match</div>
+            <div class="home-season">${season.label ? esc(season.label) : `${season.year} season`} / ${formatClock(matchLength())} match</div>
             <h1>${esc(season.name)}</h1>
-            <div class="home-start">
-              <button class="bbtn primary" data-k="quick">${icon.play(20)} Quick start <kbd>Enter</kbd></button>
-              <button class="bbtn" data-page="solo">${icon.sliders(18)} Solo setup</button>
-            </div>
-            <div class="home-summary"><i class="${s.alliance}"></i>${s.alliance === 'blue' ? 'Blue' : 'Red'} ${s.station} · ${s.aiOpponents === false ? 'Solo practice' : '3 vs 3 AI'} · ${esc(camera)}</div>
-            ${lobby ? `<div class="home-other-modes">
-              <button data-page="multiplayer">${icon.users(22)}<span><b>Play online</b><small>Join friends or find a room</small></span><i>→</i></button>
-              <button data-page="ranked">${icon.flag(22)}<span><b>Play ranked</b><small>Draft robots and compete for rating</small></span><i>→</i></button>
-            </div>` : ''}
+            <nav class="home-modes home-start" aria-label="Play">${modes}</nav>
           </div>
           <div class="home-showcase">
-            <div class="home-robot-view" data-live aria-label="Rotating preview of your selected robot"></div>
             <div class="home-robot-caption">
-              <div><span>Team ${r.teamNumber}</span><h2>${esc(robotName())}</h2></div>
-              <button class="bbtn" data-page="garage">${icon.sliders(18)} Change robot</button>
+              <div><span>Your robot · Team ${r.teamNumber}</span><h2>${esc(robotName())}</h2></div>
+              <button class="bbtn" data-page="garage">Change robot <i aria-hidden="true">→</i></button>
             </div>
-            <div class="home-robot-specs">
-              <span>${icon.ruler(16)} ${toInch(r.frameLength).toFixed(0)} × ${toInch(r.frameWidth).toFixed(0)} in</span>
-              <span>${icon.gauge(16)} ${(r.maxSpeed / FT).toFixed(1)} ft/s</span>
-              ${summary ? `<span>${esc(summary)}</span>` : ''}
-            </div>
+            <div class="home-robot-view" data-live aria-label="Rotating preview of your selected robot"></div>
+            <dl class="home-robot-specs">
+              ${spec('Frame', `${toInch(r.frameLength).toFixed(0)} × ${toInch(r.frameWidth).toFixed(0)}`, 'in')}
+              ${spec('Speed', (r.maxSpeed / FT).toFixed(1), 'ft/s')}
+              ${spec('Weight', String(Math.round(r.mass / lb(1))), 'lb')}
+              ${summary ? spec('Build', summary) : ''}
+            </dl>
           </div>
         </section>
         <div class="home-guide">
@@ -795,7 +800,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
             : `<button class="bbtn" data-page="${backTo}"><kbd>Esc</kbd>${esc(backLabel)}</button><span class="spacer"></span>`;
     el.innerHTML = `
       <header class="topbar">
-        <button class="brand" data-page="home" ${locked ? 'disabled' : ''} aria-label="FRC Sim home">${icon.logo(25)} FRC Sim</button><span class="brand-sep"></span>
+        <button class="brand" data-page="home" ${locked ? 'disabled' : ''} aria-label="FRC Sim home"><svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20"/><rect x="7" y="7" width="8" height="8"/></svg> FRC Sim</button><span class="brand-sep"></span>
         <label class="season-pick"><select data-k="season" aria-label="Game season" ${lobby?.lobby && (!lobby.isHost || lobby.lobby.inMatch || lobby.lobby.ranked) ? 'disabled' : ''}>${SEASONS.map((x) => `<option value="${x.id}" ${x.id === season.id ? 'selected' : ''}>${esc(seasonLabel(x))}</option>`).join('')}</select></label>
         <nav class="nav" aria-label="Main">${modeNav}<span class="nav-sep"></span>${nav('controls', 'Controls')}${nav('rules', 'Rules')}${nav('settings', 'Settings')}</nav>
         ${act && act.page !== page ? `<button class="live-chip" data-page="${act.page}"><span class="mp-dot on"></span>${esc(act.label)}</button>` : ''}
