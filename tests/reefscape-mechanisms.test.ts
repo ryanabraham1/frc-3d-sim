@@ -414,3 +414,31 @@ describe('2025 physical piece storage', () => {
     });
   }
 });
+
+for (const alliance of ['blue', 'red'] as const) for (const side of [-1, 1]) {
+  it(`${alliance} SubZero side ${side} keeps the branch under its offset claw through release`, () => {
+    const spot = season.testing!.scoringSpots(alliance)[0];
+    const face = C.nearestFace(alliance, spot);
+    const yaw = C.coralApproach(alliance, face, 0, 4).faceYaw + Math.PI - side * Math.PI / 2;
+    const probe = make(alliance, { ...spot, yaw }, subZero());
+    // The chassis center is closer to the opposite branch at this alignment.
+    const branch = side === 1 ? 0 : 1;
+    const pose = rulesOf(probe).alignPose(probe.robot, 4, { face, branch })!;
+    const sim = make(alliance, pose, subZero());
+    teleop(sim);
+    load(sim, 0);
+    const rules = rulesOf(sim);
+    expect(rules.placementTarget(sim.robot, 4)).toMatchObject({ face, branch, side });
+    const m = rules.mechanisms.get(sim.robot.id)!;
+    let ejecting = false;
+    run(sim, 3, () => {
+      if (m.eject) {
+        ejecting = true;
+        return { ...IDLE_COMMAND, vx: 3, vy: 3, omega: 4, scoringLevel: 1 };
+      }
+      return { ...IDLE_COMMAND, shoot: holdingCoral(sim), scoringLevel: 4 };
+    });
+    expect(ejecting).toBe(true);
+    expect(rules.placements).toContainEqual(expect.objectContaining({ alliance, face, branch, level: 4 }));
+  });
+}

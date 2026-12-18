@@ -34,3 +34,32 @@ it('an older CORAL eject pose stays in its original parent even after a newer he
   expect(view.coral.parent).toBe(view.gripper);
   expect(view.coral.visible).toBe(false);
 });
+
+it('a shot keeps its lane until release and other balls follow their own trajectories', () => {
+  const visual = new THREE.Group(), screen = new THREE.Group();
+  const worker = new RobotMirror({ visual } as Robot);
+  const view = new RobotMirror({ visual: screen } as Robot, () => new THREE.Object3D());
+  const first = new THREE.Object3D(), second = new THREE.Object3D();
+  visual.add(first, second);
+  first.userData = { flowToken: true, flowId: 1 };
+  second.userData = { flowToken: true, flowId: 2 };
+  second.position.z = .15;
+  const a = worker.capture().tokens;
+  first.visible = false;
+  second.position.z = .17;
+  const b = worker.capture().tokens;
+  const visible = () => screen.children.filter(o => o.visible).map(o => o.position.z);
+  view.applyTokens(a, b, .5);
+  expect(visible()).toHaveLength(2);
+  expect(visible()[0]).toBe(0);
+  expect(visible()[1]).toBeCloseTo(.16);
+  view.applyTokens(a, b, 1);
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0]).toBeCloseTo(.17);
+  // Reusing the first mesh for a new pickup cannot pull its previous ball backwards.
+  first.visible = true;
+  first.userData.flowId = 3;
+  first.position.z = -.1;
+  view.applyTokens(a, worker.capture().tokens, .5);
+  expect(visible()[0]).toBe(0);
+});

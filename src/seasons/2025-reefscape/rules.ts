@@ -229,7 +229,10 @@ export class ReefscapeRules implements SeasonRules {
     // A side scorer reaches out of whichever side faces the REEF face.
     const side = this.sideToward(robot, C.coralApproach(a, face, 0, level).faceYaw + Math.PI);
     const p = robot.pose, f = m?.forward ?? this.halfDepth(robot), dir = p.yaw + side * Math.PI / 2;
-    const ee = { x: p.x + Math.cos(dir) * f, y: p.y + Math.sin(dir) * f };
+    // Choose with the same tool center used by alignPose and ejectCoral. On a side
+    // scorer the claw can sit more than half a branch spacing behind the chassis center.
+    const lat = this.toolLateral(robot, side);
+    const ee = { x: p.x + Math.cos(dir) * f - Math.sin(dir) * lat, y: p.y + Math.sin(dir) * f + Math.cos(dir) * lat };
     const options = (selected ? [selected.branch] : [0, 1]).map((branch) => ({ branch, approach: C.coralApproach(a, face, branch, level) }))
       // L1: the less-filled half of the trough; BRANCHES: an open, unblocked one.
       .map((o) => ({ ...o, d: Math.hypot(o.approach.pos.x - ee.x, o.approach.pos.y - ee.y), bad: level === 1 ? this.troughCount(a, face, o.branch) : Number(this.occupied(a, level, face, o.branch) || this.blocked(a, level, face)) }))
@@ -332,6 +335,9 @@ export class ReefscapeRules implements SeasonRules {
   adjustCommand(robot: Robot, cmd: RobotCommand, _dt: number): RobotCommand {
     const m = this.mechanisms.get(robot.id);
     if (!m) return cmd;
+    // Once the rollers engage, finish this assisted release before accepting a new
+    // level or drive command. Manual placement still inherits the driver's motion.
+    if (robot.config.autoAlign && (m.eject ?? 0) > 0) return { ...cmd, vx: 0, vy: 0, omega: 0 };
     m.aligned = false;
     const coral = this.held(robot, false);
     const reef = C.reefCenter(robot.alliance);

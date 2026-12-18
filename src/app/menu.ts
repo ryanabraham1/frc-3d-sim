@@ -912,6 +912,15 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     applyTeamFilter();
     all('[data-opt]').forEach((b) => (b.onclick = () => {
       // A real team's robot is a fixed build: changing a mechanism makes it a custom robot with the generic model.
+      if (s.robot.model && season.id === '2026-rebuilt') {
+        // The custom shooter has its own bearing and chute layout.
+        delete s.robot.launcher.mounts;
+        delete s.robot.launcher.muzzleForward;
+        delete s.robot.launcher.exitForward;
+        delete s.robot.launcher.exitSpan;
+        delete s.robot.launcher.reversed;
+      }
+      if (s.robot.model && season.id === '2025-reefscape' && s.robot.placement) delete s.robot.placement.toolOffset;
       delete s.robot.model;
       season.robotOptions?.find((o) => o.id === b.dataset.opt)?.set(s.robot, b.dataset.choice!);
       render();
