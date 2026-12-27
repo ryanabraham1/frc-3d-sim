@@ -55,7 +55,7 @@ const DIRECT_FROM_GUEST = new Set(['cmd', 'ready', 'resync', 'hp']);
 const DIRECT_FROM_HOST = new Set(['toast', 'cue']);
 
 /** A guest's seat in a running match, kept over a page reload (same tab only). */
-export interface SavedSeat { url: string; room: string; token: string; peerId: string; at: number }
+export interface SavedSeat { url: string; room: string; token: string; peerId: string; at: number; commandSeq: number }
 const SEAT_KEY = 'frc-sim-seat';
 
 /** The relay's ICE endpoint (TURN credentials when configured): wss://relay/ws → https://relay/ice. */
@@ -161,7 +161,7 @@ export class NetClient extends Emitter<NetClientEvents> {
     return this.connected || (!!this.room && (this.isHost ? this.direct.peers.length > 0 : this.direct.isOpen(this.hostId)));
   }
 
-  /** Driver-command numbers never restart while this connection lives: the host ignores any that aren't newer. */
+  /** Driver-command numbers never restart while this seat is held, even over a page reload: the host ignores any that aren't newer. */
   private commandSeq = 0;
   nextCommandSeq(): number { return ++this.commandSeq; }
 
@@ -249,7 +249,7 @@ export class NetClient extends Emitter<NetClientEvents> {
   private saveSeat(): boolean {
     if (this.isHost || !this.room || !this.token) return false; // a host's simulation dies with its page
     try {
-      sessionStorage.setItem(SEAT_KEY, JSON.stringify({ url: this.url, room: this.room, token: this.token, peerId: this.peerId, at: Date.now() } satisfies SavedSeat));
+      sessionStorage.setItem(SEAT_KEY, JSON.stringify({ url: this.url, room: this.room, token: this.token, peerId: this.peerId, at: Date.now(), commandSeq: this.commandSeq } satisfies SavedSeat));
       return true;
     } catch {
       return false;
@@ -277,6 +277,7 @@ export class NetClient extends Emitter<NetClientEvents> {
     this.peerId = ev.peerId;
     this.hostId = ev.hostId;
     this.token = ev.token;
+    this.commandSeq = seat.commandSeq ?? 0;
     this.askForDirect();
   }
 

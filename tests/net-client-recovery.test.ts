@@ -45,6 +45,31 @@ async function seated() {
 }
 
 describe('connection recovery', () => {
+  it('keeps counting driver commands after a guest reloads the page: the host ignores lower numbers', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    client = new NetClient();
+    const ws = await open();
+    const joining = client.join('ABCD', 'Guest');
+    ws.message({ op: 'joined', room: 'ABCD', peerId: 'guest', hostId: 'host', token: 'secret', peers: [] });
+    await joining;
+    for (let i = 0; i < 500; i++) client.nextCommandSeq();
+    client.keepSeatOnReload = true;
+    page.dispatchEvent(new Event('pagehide'));
+
+    const reloaded = new NetClient();
+    const resuming = reloaded.resumeSeat(NetClient.takeSavedSeat()!);
+    const again = Socket.instances.at(-1)!;
+    again.open();
+    await vi.advanceTimersByTimeAsync(0);
+    again.message({ op: 'joined', room: 'ABCD', peerId: 'guest', hostId: 'host', token: 'secret', peers: [] });
+    await resuming;
+    expect(reloaded.nextCommandSeq()).toBe(501);
+    reloaded.close();
+  });
+
   it('closes a socket that never opens instead of leaving a late connection alive', async () => {
     const connecting = client.connect('ws://test/ws', 100);
     const rejected = expect(connecting).rejects.toThrow('Could not reach relay');
