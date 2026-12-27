@@ -26,7 +26,7 @@ import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAP
  *    static hood, twin top intake rollers; 15–16 BPS sustained, 20–25 initial (CD reveal Q&A); capacity 45 following user tuning.
  */
 
-const FUEL = 0xf2c200;
+const FUEL = 0xf7cd1c;
 const FUEL_R = inch(5.91) / 2;
 const clearMat = () => mat(0xdde5f0, { opacity: 0.2, rough: 0.2, metal: 0 });
 const smokeMat = (o = 0.45) => mat(0x2a2e34, { opacity: o, rough: 0.3, metal: 0.1 });

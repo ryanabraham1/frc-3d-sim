@@ -498,7 +498,7 @@ export function fillBlock(parent: THREE.Object3D, bin: { x: number; y0: number; 
   };
   // One spare particle lets an uncovered hopper attempt pickup at the brim. It is not stored capacity.
   slots.push({ x: o.x, y: o.y0 + o.height + r, z: 0, s: 1, key: Infinity, sy: .94 });
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 12, 8), mat(o.color, { rough: 0.85, metal: 0 }), count + 1);
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 18, 12), mat(0xffffff, { rough: 0.65, metal: 0 }), count + 1); // coloured per ball;
   mesh.name = 'hopper-fuel-pile';
   mesh.userData.fuelBin = { x: o.x, y0: o.y0, length: o.length, width: o.width, height: o.height };
   mesh.userData.fuelSlots = count; // how many real-size FUEL this bin physically holds

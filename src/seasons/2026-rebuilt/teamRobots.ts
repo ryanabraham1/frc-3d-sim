@@ -8,6 +8,9 @@ import { cadRebuiltTeamRobots } from './cadTeamRobots';
 import { cadBatchRebuiltTeamRobots } from './cadBatchTeamRobots';
 import { additionalRebuiltTeamRobots } from './additionalTeamRobots';
 import { moreRebuiltTeamRobots } from './moreTeamRobots';
+import { dyeFeed, flywheelSpeed, FUEL, FUEL_R, latchDeploy } from './rebuiltParts';
+import './madtown1323';
+import './overload254';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, decal, deployableIntake, drivebase, fillBlock, hoodShell, hopperWalls, INTAKE_RUBBER, lattice, mat, pivot, plate, registerRobotModel, roller, spin, tubeMat, bumperRing, darkTubeMat, type ModelKit, type RobotAnimState, type HopperMechanism, columnFeed, dyeRotor, flowAt, hopperStow, jitter, overBumperIntake } from '@engine/robot/models';
@@ -22,26 +25,6 @@ import { build, INTAKE_RATE_BONUS, INTAKE_RATE_BOOST, MIN_INTAKE_RATE, normalize
  * Real 2026 REBUILT robots (docs/ROBOT-ARCHETYPES.md "Real team robots"). Capabilities come from each team's tech
  * binder / Chief Delphi thread; values the teams didn't publish are marked [EST]. Models are simplified.
  */
-
-const FUEL = 0xf2c200;
-/** Dye-rotor feed: round the plate, along the spiral, up the tower and into the turret's shooter wheel. */
-function dyeFeed(k: ModelKit, dye: { feed(r: number): THREE.Vector3[] }, wheel: THREE.Object3D): () => THREE.Vector3[] {
-  return () => [...dye.feed(FUEL_R), flowAt(k, wheel, -0.06, 0, 0), flowAt(k, wheel, 0.03, 0.03, 0)];
-}
-
-/** FUEL radius (5.91 in ball) for piece-flow paths. */
-const FUEL_R = inch(5.91) / 2;
-
-
-/** Intakes that latch down at the start of the match (and stay down) — 4414 and 1690 both deploy once. */
-function latchDeploy(state: { v: number }, s: RobotAnimState): number {
-  state.v = approach(state.v, s.enabled || state.v > 0.95 ? 1 : 0, 4, s.dt);
-  return state.v;
-}
-
-function flywheelSpeed(s: RobotAnimState): number {
-  return s.enabled ? 45 + 45 * s.firing : 0;
-}
 
 // ── 4414 HighTide RIPCURRENT. Verification checklist (CLAUDE.md "Never model a robot from a guess"):
 //    Sources: TBA 2026 match photos refs/4414-2026 (0DqbRg6: fixed-end corner, mYDBhBN: fixed end straight on);
@@ -179,201 +162,6 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       rotorRate = approach(rotorRate, !s.enabled ? 0 : s.aiming || s.firing > 0 ? -3 : 0, 6, s.dt);
       dye.update(rotorRate, s.dt);
       sh.update(s);
-    },
-  };
-});
-
-// ── 1323 MadTown (match photos, 2026 Champs): squared-off black hopper box with sponsor panels (WE BELIEVE,
-//    fabworks…), a black slatted cage on top, a turret over a dye rotor like 4414's, and a black slatted SHOT BLOCKER
-//    hinged on the top edge of the intake side that swings out and up over a neighbouring trench robot's shooter ──
-registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const blue = mat(0x2d6fe0, { metal: 0.5, rough: 0.4 });
-  const black = mat(0x131417, { metal: 0.3, rough: 0.55 });
-  const blackTube = darkTubeMat(0x17181b);
-  const smoke = mat(0x1d1f23, { opacity: 0.62, metal: 0.1, rough: 0.3 });
-  const side = k.groundSide;
-  const db = drivebase(k, { motorRing: 0x2d6fe0 });
-  const hopH = H - bt - 0.04;
-  hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: 0, y0: bt, length: L * 0.96, width: W * 0.96, height: hopH, m: smoke });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(k.visual, [sx * L * 0.48, bt, sz * W * 0.48], [sx * L * 0.48, H - 0.02, sz * W * 0.48], 0.022, blackTube);
-  // Slatted black cage around the top of the hopper.
-  for (const sz of [-1, 1]) lattice(k.visual, [-L * 0.48, H - 0.1, sz * W * 0.48], [L * 0.96, 0, 0], [0, 0.08, 0], { cells: 7, w: 0.012, m: black });
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI;
-    const z = sz * (W * 0.48 + 0.006);
-    decal(k.visual, 'WE BELIEVE', { w: 0.16, h: 0.035, x: -L * 0.22, y: H - 0.15, z, rotY });
-    decal(k.visual, 'fabworks', { w: 0.14, h: 0.03, x: -L * 0.22, y: bt + hopH * 0.35, z, rotY });
-    decal(k.visual, 'AT', { w: 0.07, h: 0.05, x: 0, y: H - 0.15, z, rotY });
-    decal(k.visual, 'MADTOWN', { w: 0.15, h: 0.035, x: L * 0.22, y: H - 0.16, z, rotY });
-  }
-  // The net roof stretches over the load: FUEL past the rigid box rides up into its dome.
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.97, width: W * 0.97, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, inside: (x,z) => Math.hypot(x,z) > .095, ceiling: hopperNetCeiling(c) });
-  // Concentric floor rotor, feed column and turret bearing at the center of the chassis.
-  const tx = 0;
-  const rr = Math.min(L, W) * 0.42;
-  const dye = dyeRotor(k.visual, { x: 0, y0: bt + 0.02, R: rr, wallH: 0.09, towerX: tx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: blue, motors: 2, motorSide: 1 });
-  const cadColumn = adaptedRotorColumn(k.visual, { x: tx, y0: bt + .02, top: H - .08, radius: .085, color: 0x2d6fe0 });
-  if (cadColumn) dye.tower.visible = false;
-  const t = k.turret;
-  t.position.set(tx, H - 0.07, 0);
-  const sh = adaptedTurretShooter(t, { width: .20, topY: .06, color: 0x2d6fe0 }) ?? turretShooter(t, { width: Math.max(0.19, 0.15 + 0.04), wheel: mat(0x2b2d31, { rough: 0.7 }), plate: black, accent: blue, height: 0.15, topY: 0.06 });
-  // Photo reference: horizontal slotted shield carried by an upright lifting frame.
-  const b = c.shotBlocker!;
-  const len = b.reach;
-  const hinge = pivot(k.visual, side * L / 2, H);
-  hinge.name = 'madtown-blocker-lift';
-  const panel = new THREE.Group();
-  panel.name = 'madtown-blocker-shield';
-  hinge.add(panel);
-  for (const z of [-b.width / 2, b.width / 2]) bar(panel, [0, 0, z], [len, 0, z], 0.02, blackTube);
-  for (let i = 0; i <= 4; i++) bar(panel, [(len * i) / 4, 0, -b.width / 2], [(len * i) / 4, 0, b.width / 2], 0.015, black);
-  for (let i = 1; i < 8; i++) box(panel, len, 0.006, 0.012, black, len / 2, 0.005, -b.width / 2 + (b.width * i) / 8);
-  const liftPosts: THREE.Mesh[] = [];
-  const blockerWall = box(k.visual,.008,1,b.width,black,side*L/2,H,0);
-  blockerWall.name = 'madtown-blocker-wall';
-  for (const z of [-b.width*.42,b.width*.42]) {
-    bar(k.visual,[side*(L/2-.025),bt,z],[side*(L/2-.025),H-.025,z],.026,blackTube);
-    const post = box(k.visual,.018,1,.018,k.mats.alu,side*(L/2-.025),H,z);
-    liftPosts.push(post);
-    roller(k.visual,.027,.026,black,side*(L/2-.025),H-.05,z);
-  }
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: blackTube });
-  const slide = slidingHopper(k);
-  const deploy = { v: 0 };
-  let rotorRate = 0;
-  const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [side * L * 0.4, H - 0.01, W * 0.4],
-    flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow, feed: dyeFeed(k, dye, sh.flywheel) },
-    update(s) {
-      db.update(s);
-      pile.setFill(s.fill);
-      { const dv = latchDeploy(deploy, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      fill.set(s.fill);
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 8 : -1.2, 6, s.dt);
-      spin(dye.floor, rotorRate, s.dt, 'y');
-      for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
-      sh.update(s);
-      cadColumn?.update(s);
-      hinge.position.set(side*L/2,H+b.rise*s.blocker,0);
-      // Pack the slotted shield into the intake-side bay so the centered hood can turn while stowed.
-      const shieldLength = .55+.45*s.blocker;
-      panel.position.x = side*b.reach*(s.blocker-1)*shieldLength;
-      panel.scale.x = side*shieldLength;
-      blockerWall.visible = s.blocker>.02;
-      blockerWall.scale.y = Math.max(.001,b.rise*s.blocker);
-      blockerWall.position.y = H+b.rise*s.blocker/2;
-      for (const post of liftPosts) {
-        post.scale.y = .03+b.rise*s.blocker;
-        post.position.y = H-.015+b.rise*s.blocker/2;
-      }
-    },
-  };
-});
-
-// ── 254 Overload (photo: Chief Delphi "Team 254 Presents: Overload"): a low black smoked hopper box covered in sponsor
-//    decals and the NASA logo, a full-width wall of black pocketed shooter plates with long rollers at the front, and
-//    an intake that slides out the back on blue triangulated truss rails ──
-registerRobotModel('overload-254', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const black = mat(0x141518, { metal: 0.35, rough: 0.5 });
-  const blue = mat(0x1f5fd0, { metal: 0.6, rough: 0.35 });
-  const blueTube = tubeMat(0x1f5fd0);
-  const smoke = mat(0x1e2024, { opacity: 0.6, metal: 0.1, rough: 0.25 });
-  const side = k.groundSide;
-  const db = drivebase(k, { motorRing: 0x1f5fd0 });
-  // Closed smoked hopper box behind the shooter with a light lid.
-  const hx = -L * 0.12;
-  const hl = L * 0.72;
-  const hopH = H - bt - 0.03;
-  hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: hx, y0: bt, length: hl, width: W * 0.98, height: hopH, m: smoke });
-  // Flexible net roof is drawn by Robot from hopperExpansion, following actual load.
-  const fill = fillBlock(k.visual, { x: hx, y0: bt + 0.03, length: hl * 0.97, width: W * 0.97, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI;
-    const z = sz * (W * 0.49 + 0.006);
-    let y = H - 0.08;
-    for (const name of ['Greg & Gloria Shean', 'VIVIDHOSTING    LinkedIn', 'BOEING    THE GO FAMILY', 'Johnson&Johnson MedTech']) {
-      decal(k.visual, name, { w: hl * 0.62, h: 0.03, x: hx - hl * 0.12, y, z, rotY });
-      y -= 0.055;
-    }
-    decal(k.visual, 'NASA', { w: 0.11, h: 0.11, round: true, background: '#1d4fa3', x: hx + hl * 0.36, y: H - 0.13, z, rotY });
-  }
-  const legacyShooter = new THREE.Group(); k.visual.add(legacyShooter);
-  // Shooter across the full width at the front: a wall of pocketed black plates, long rollers along the top.
-  const sx = L / 2 - 0.09;
-  const shooterPts: [number, number][] = [[-0.08, bt], [0.08, bt], [0.08, H - 0.12], [0.02, H - 0.02], [-0.08, H - 0.02]];
-  const wheels: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) {
-    const z = -W * 0.45 + (i * W * 0.9) / 3;
-    const p = plate(legacyShooter, shooterPts, 0.008, black, z, [[0, bt + 0.08, 0.03], [0, (bt + H) / 2, 0.035], [0.02, H - 0.1, 0.025]]);
-    p.position.x = sx;
-  }
-  wheels.push(roller(legacyShooter, 0.045, W * 0.92, black, sx + 0.02, H - 0.08), roller(legacyShooter, 0.035, W * 0.92, black, sx - 0.07, H - 0.04));
-  const flywheel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 24), mat(0x8a9099, { metal: 0.8, rough: 0.3 }));
-  flywheel.rotation.x = Math.PI / 2;
-  flywheel.position.set(sx - 0.01, (bt + H) / 2, W * 0.47);
-  legacyShooter.add(flywheel);
-  for (const sz of [-1, 1]) bar(legacyShooter, [sx - 0.08, H - 0.015, sz * W * 0.47], [sx + 0.08, H - 0.015, sz * W * 0.47], 0.02, blueTube);
-  bar(legacyShooter, [sx - 0.08, H - 0.015, -W * 0.47], [sx - 0.08, H - 0.015, W * 0.47], 0.02, blueTube);
-  box(legacyShooter, 0.2, 0.015, W * 0.9, black, sx - 0.03, H - 0.14, 0);
-  const hood = pivot(legacyShooter, sx + 0.04, H - 0.06);
-  hoodShell(hood, 0.05, W * 0.9, black);
-  const cadShooter = adaptedDumper(k.visual, { x: sx + .02, y: H - .065, width: W * .92, color: 0x141518 });
-  legacyShooter.visible = !cadShooter;
-  // Intake slides out the back on blue truss rails.
-  const slide = new THREE.Group();
-  k.visual.add(slide);
-  for (const sz of [-1, 1]) lattice(slide, [side * (L / 2 - 0.25), bt - 0.02, sz * (W / 2 - 0.03)], [side * 0.36, 0, 0], [0, 0.07, 0], { cells: 5, w: 0.016, m: blue, zig: true });
-  const rollers = [roller(slide, 0.03, W * 0.9, INTAKE_RUBBER(), side * (L / 2 + 0.1), bt - 0.03), roller(slide, 0.025, W * 0.9, INTAKE_RUBBER(), side * (L / 2 + 0.05), bt + 0.03)];
-  const hop = slidingHopper(k);
-  let out = 0;
-  let beltSpin = 0;
-  let hoodAng = 0;
-  const pile = hopperStow({ x: hx, y0: bt + 0.03, length: hl * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [hx, H - 0.02, 0],
-    flow: {
-      // Under the low roller, over the upper one and straight into the back of the hopper.
-      intake: () => {
-        const z = jitter(W * 0.6);
-        return [flowAt(k, rollers[0], -side * 0.02, 0.03, z), flowAt(k, rollers[1], -side * 0.03, 0.04, z), new THREE.Vector3(side * (L / 2 - 0.12), bt + 0.05 + FUEL_R, z * 0.8)];
-      },
-      stow: pile.stow,
-      // Full-width shooter: each ball rolls forward along the floor in its lane, up the pocketed plates into the rollers.
-      feed: (shot = 0) => {
-        const exits = launcherExitOffsets(c), z = -exits[shot % exits.length];
-        return [new THREE.Vector3(hx + hl * 0.2, bt + 0.04 + FUEL_R, z), new THREE.Vector3(sx - 0.07, bt + 0.05 + FUEL_R, z), new THREE.Vector3(sx - 0.04, H - 0.16, z), new THREE.Vector3(sx + 0.03, H - 0.06, z), new THREE.Vector3(L / 2 - 0.04, H - 0.02, z)];
-      },
-    },
-    update(s) {
-      db.update(s);
-      pile.setFill(s.fill);
-      // Out to collect; pulled back in while shooting so it squeezes FUEL toward the shooter.
-      out = approach(out, !(s.enabled || s.deployed) ? 0 : s.firing > 0 ? 0.3 : 1, 5, s.dt);
-      slide.position.x = side * (out - 1) * 0.12;
-      hop.set(out, s.fill);
-      beltSpin = s.enabled && (s.intaking || s.firing > 0) ? 24 : 0;
-      for (const r of rollers) spin(r, -side * beltSpin, s.dt);
-      fill.set(s.fill);
-      const fs = flywheelSpeed(s);
-      for (const r of wheels) spin(r, -fs, s.dt);
-      spin(flywheel, fs, s.dt, 'y');
-      // Dumper hood: lies flat until the driver shoots, then lifts to the solved angle (range-dependent).
-      hoodAng = scoringApproach(hoodAng, s.aiming || s.firing > 0 ? 0.15 + hoodFor(s.hood) * 0.8 : -0.25, 5, s.dt);
-      hood.rotation.z = hoodAng;
-      cadShooter?.update(s);
     },
   };
 });

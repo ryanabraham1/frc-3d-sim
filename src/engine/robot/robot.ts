@@ -620,7 +620,7 @@ export class Robot {
     this.addPart('hopper', hopper);
     this.hopperFill = new THREE.Mesh(
       new THREE.BoxGeometry(c.frameLength * 0.68, hopperH, c.frameWidth * 0.83),
-      new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0xf7cd1c, roughness: 0.7 }),
     );
     this.hopperFill.position.set(-c.frameLength * 0.1, c.bumperTop, 0);
     this.hopperFill.scale.y = 0.001;
@@ -1466,7 +1466,7 @@ export class Robot {
     lip.position.set(0.06, -0.05, 0);
     this.turret.add(lip);
     // One glowing chute mouth per exit, where its stream of FUEL leaves.
-    const mouthMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, emissive: 0xf2c200, emissiveIntensity: 0.45, roughness: 0.6 });
+    const mouthMat = new THREE.MeshStandardMaterial({ color: 0xf7cd1c, emissive: 0xf7cd1c, emissiveIntensity: 0.45, roughness: 0.6 });
     for (const side of offsets) {
       const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.13), mouthMat);
       mouth.position.set(0.055, 0.0, -side);

@@ -12,7 +12,7 @@ import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, stretchNe
  * rigs live in src/engine/robot/<name>CadModel.ts; these individual builders are the lightweight fallbacks (headless
  * runs, "Previous models", or an unavailable asset). Checklists are in each rig's header comment.
  */
-const FUEL = 0xf2c200, FUEL_R = inch(5.91) / 2;
+const FUEL = 0xf7cd1c, FUEL_R = inch(5.91) / 2;
 
 /** Latch the intake down once the match is enabled. */
 function latch(state: { v: number }, enabled: boolean, dt: number): number {
