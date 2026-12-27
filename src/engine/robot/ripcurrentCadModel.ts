@@ -88,9 +88,9 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
       hoodAngle=scoringEase(hoodAngle,desired,s.dt);// [EST] Register the supplied export zero by 1 degree; actuator travel remains the code's 0..40 degrees.
       hood.node.quaternion.setFromAxisAngle(hood.axis,-hoodAngle-Math.PI/180);
       hood.node.userData.hoodParked=hoodAngle>39.5*Math.PI/180;
-      // Linear rack: latch deployed after enabling, retract partially only on an explicit squeeze.
+      // Linear rack: latch deployed after enabling.
       deploy=scoringEase(deploy,s.enabled||s.deployed||s.fill>.5?1:0,s.dt);
-      const retract=(1-deploy)*.31+(s.squeeze??0)*.10;
+      const retract=(1-deploy)*.31;
       slide.node.position.set(retract,retract*Math.sin(10.8*Math.PI/180),0);
       k.visual.userData.hopperNetProfile.area={cx:-.13+retract/2,sx:.48-retract/2,sz:.43};
       const hemPositions=hem.geometry.getAttribute('position') as THREE.BufferAttribute;

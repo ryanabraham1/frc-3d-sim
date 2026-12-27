@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 import { buildConstantineCad } from './heroConstantineCad';
@@ -14,13 +15,7 @@ export function buildHeroCad(_id: string, root: THREE.Group, k: ModelKit, animat
   if (_id === 'hero-nomad-6995') return buildNomadCad(root, k, animated);
   if (_id === 'hero-poofs-254') return buildPoofs254Cad(root, k, animated);
   if (_id === 'hero-sentinel-1923') return buildSentinel1923Cad(root, k, animated);
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number,number,number], parts: string[], parent: THREE.Object3D = root) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at); parent.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o=get(part); if(o)g.attach(o); }
-    return g;
-  };
+  const { get, pivot } = cadRig(root);
   const fold = pivot('fold',[.3048,.6223,0],['magazine','shooter','turret','hood','flywheel']);
   const turret = pivot('turret',[.155,.6501,0],['turret','hood','flywheel']);
   fold.attach(turret);

@@ -129,11 +129,6 @@ export class ClientSync {
     for (const r of target.robots) this.robotsById.set(r.id, r);
   }
 
-  /** Sequence number of the last command sent. */
-  get commandSeq(): number {
-    return this.seq;
-  }
-
   /** Loading and reconnects can lose the first ready message. Retry until authority confirms startup. */
   maintainReady(localMs: number): void {
     if (!this.client.gameLinked || (this.gotKeyframe && this.netState !== 'waiting')) return;

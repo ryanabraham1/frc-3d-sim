@@ -65,11 +65,6 @@ export interface RobotAnimState {
   upy?: number;
   upz?: number;
   /**
-   * 0–1: how far the intake / sliding hopper is pulled in to squeeze the last FUEL toward the indexer while shooting
-   * a nearly empty hopper (see Robot.animateModel). Models with a retracting intake fold it by this much.
-   */
-  squeeze?: number;
-  /**
    * The robot has been enabled this match: a deployed intake / extended hopper stays out while it is disabled between
    * periods (motors stop, mechanisms don't fold). False before the match starts, so robots set up stowed.
    */
@@ -624,11 +619,6 @@ export function sidePlates(parent: THREE.Object3D, pts: [number, number][], half
     });
     parent.add(bolts);
   }
-}
-
-/** Vertical post / standoff from y0 to y1. */
-export function post(parent: THREE.Object3D, x: number, z: number, y0: number, y1: number, m: THREE.Material, w = 0.025): THREE.Mesh {
-  return box(parent, w, Math.max(0.001, y1 - y0), w, m, x, (y0 + y1) / 2, z);
 }
 
 const WHEEL = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });

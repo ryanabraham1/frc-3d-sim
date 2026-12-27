@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 
@@ -24,13 +25,7 @@ export const HELD_SLOTS: [number, number, number][] = [
 const BUBBLE_R = .0889;
 
 export function buildMystic498Cad(_id: string, root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number, number, number], parts: string[]) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at); root.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o = get(part); if (o) g.attach(o); }
-    return g;
-  };
+  const { pivot } = cadRig(root);
   const intake = pivot('intake', INTAKE_PIVOT, ['intake-rollers']);
   const turret = pivot('turret', TURRET_PIVOT, ['turret', 'hood', 'flywheel']);
   const hood = pivot('hood', FLYWHEEL_PIVOT, ['hood']); turret.attach(hood);

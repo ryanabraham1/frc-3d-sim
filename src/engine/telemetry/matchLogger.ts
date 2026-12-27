@@ -102,7 +102,6 @@ export class MatchLogger {
   }
 
   get frameCount(): number { return this.frames; }
-  get done(): boolean { return this.ended; }
 
   /** Call once per physics step, after `physics.step()`. */
   step(): void {

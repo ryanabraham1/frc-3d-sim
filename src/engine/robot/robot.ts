@@ -825,8 +825,6 @@ export class Robot {
   get modelAlgaeGripThroat(): boolean { return this.model?.algaeGripThroat ?? false; }
   get modelAlgaeAnchor(): THREE.Object3D | undefined { return this.model?.algaeAnchor; }
 
-  get modelClimbAnchor(): THREE.Object3D | undefined { return this.model?.climbAnchor; }
-
   get modelCoralAxis(): [number,number,number] | undefined { return this.model?.coralAxis; }
 
   get modelHeldAnchor(): THREE.Object3D | undefined {
@@ -893,9 +891,6 @@ export class Robot {
     pool.bays.set(this.id, this.bay);
   }
 
-  /** Legacy animation channel, held at zero: the indexer now draws FUEL without folding the intake. */
-  get squeeze(): number { return this.anim.squeeze ?? 0; }
-
   /**
    * Go back to the visual-only particle pile (what multiplayer replicas draw) while keeping every held FUEL held; the
    * pile is filled from the held count on the next visual sync.
@@ -913,19 +908,6 @@ export class Robot {
     this.detachPool(pool);
     // The full pile would first pour its load again around the drawn mechanisms: slow, and it heaps balls over an open rim.
     this.setLightweight(true);
-  }
-
-  /** A scripted preload belongs below its bin's local roof, including fixed mechanism plates above the hopper. */
-  fuelPlacementFits(position: THREE.Vector3, radius: number): boolean {
-    const local = new THREE.Vector3();
-    return this.fuelPiles.some(pile => {
-      const b = pile.userData.fuelBin;
-      if (!b) return false;
-      local.copy(position).applyMatrix4(this.relativeMatrix(pile).invert());
-      if (Math.abs(local.x - b.x) > b.length / 2 - radius || Math.abs(local.z) > b.width / 2 - radius) return false;
-      const ceiling = Math.min(b.y0 + b.height, pile.userData.fuelCeiling?.(local.x, local.z) ?? Infinity);
-      return local.y + radius <= ceiling && local.y >= b.y0 + radius - .05;
-    });
   }
 
   /** Which end of the robot the intake delivers to (the hopper mouth): -1 back, +1 front. */
@@ -1311,12 +1293,12 @@ export class Robot {
       { vx: 2, omega: 1.5 }, { vz: 2, omega: -1.5 },
       { place: { height: 1.7, forward: 0.6, level: 4, side: 0 } }, { place: { height: 1.2, forward: 0.5, level: 3, side: 1 } },
       { place: { height: 1.2, forward: 0.5, level: 3, side: -1 } }, { place: { height: 1.0, forward: 0.5, level: 2, side: 2 } },
-      { place: { height: 0.45, forward: 0.3, level: 1, handoff: 0.5 } }, { aiming: true, squeeze: 1 }, { enabled: false },
+      { place: { height: 0.45, forward: 0.3, level: 1, handoff: 0.5 } }, { aiming: true }, { enabled: false },
     ];
     const moved = new Set<THREE.Object3D>();
     for (const p of probes) {
       for (let i = 0; i < 12; i++) {
-        Object.assign(s, { enabled: true, intaking: false, firing: 0, passing: false, aiming: false, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0, fill: 0, squeeze: 0 }, p);
+        Object.assign(s, { enabled: true, intaking: false, firing: 0, passing: false, aiming: false, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0, fill: 0 }, p);
         s.time += s.dt;
         model.update(s);
       }
@@ -1414,8 +1396,6 @@ export class Robot {
     a.firing = Math.max(0, a.firing - a.dt / 0.35);
     a.hood = this.shooterPitch;
     a.fill = clamp((this.held.length - this.piecesInTransit) / Math.max(1, this.config.hopperCapacity), 0, 1);
-    // The indexer draws directly from the hopper; shooting never retracts or pulses the intake.
-    a.squeeze = 0;
     const progress = this.netAct !== null ? (this.replicaClimbProgress ?? this.climbProgress) : this.climbProgress;
     const target = this.climbPhase === 'none' ? (this.climbReady && this.config.model !== 'spectre-2910' && this.config.climber.maxLevel > 0 ? 1 : 0)
       : this.climbPhase === 'align' ? 1 : this.climbPhase === 'rise' ? 1 - .75 * progress
@@ -3083,12 +3063,6 @@ export class Robot {
     const lm = this.statusLight.material as THREE.MeshStandardMaterial;
     lm.emissiveIntensity = this.enabled ? 1.6 : 0.1;
     this.animateModel(frameDt);
-  }
-
-  dispose(scene: THREE.Scene): void {
-    this.releaseGrip();
-    scene.remove(this.visual);
-    this.physics.world.removeRigidBody(this.body);
   }
 }
 

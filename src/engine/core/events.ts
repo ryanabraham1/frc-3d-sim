@@ -17,8 +17,4 @@ export class Emitter<Events extends { [K in keyof Events]: unknown }> {
     if (!set) return;
     for (const fn of set) (fn as (p: Events[K]) => void)(payload);
   }
-
-  clear(): void {
-    this.handlers.clear();
-  }
 }

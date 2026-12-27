@@ -252,11 +252,4 @@ export class NetSheet {
     }
     attr.needsUpdate = true;
   }
-
-  /** Authority recovery: the bulge is cosmetic; restore flat. */
-  reset(): void {
-    this.d.fill(0);
-    this.w.fill(0);
-    this.awake = false;
-  }
 }

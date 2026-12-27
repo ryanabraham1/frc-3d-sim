@@ -48,7 +48,6 @@ it('six loaded multiplayer robots use no hopper bodies, keep field physics and c
       if (n % 2 === 0) world.robots.forEach(r => r.syncVisual(1 / 45));
     }
     expect(world.robots.reduce((n, r) => n + r.held.length, 0)).toBeLessThan(before);
-    expect(world.robots.every(r => r.squeeze === 0)).toBe(true);
     expect(piles.every(p => p.clearance === undefined && p.moving.length === 0)).toBe(true);
     // Concurrent solo piles retain their own full visual solver budget.
     const solo = new FuelPile({ x: 0, y0: 0, length: 1, width: 1, height: 1 }, [], .075);

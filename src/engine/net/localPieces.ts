@@ -87,10 +87,6 @@ export class LocalPieces {
   private readonly adoptedMs: Float64Array;
   private histHead = 0;
   private reconciledAt = -1;
-  /** Total distance local pieces were moved toward the host's copies (m). */
-  reconciled = 0;
-  /** Local pieces given back because they ended up far from the host's copy. */
-  runaways = 0;
   private readonly sample: HostPieceSample = { x: 0, y: 0, z: 0, t: 0, vx: 0, vy: 0, vz: 0 };
   private readonly radius: number;
   private readonly fp: { length: number; width: number };
@@ -341,7 +337,6 @@ export class LocalPieces {
         if (e > RUNAWAY) {
           pool.releaseLocal(i);
           this.corrections++;
-          this.runaways++;
           continue;
         }
         const move = Math.min(RECONCILE_MAX, e * RECONCILE) / e;
@@ -351,7 +346,6 @@ export class LocalPieces {
         // Never toward (or into) our own bumpers: the host's copy may still be where we have already driven.
         if (this.gap(to) < 0.03 && this.gap(to) <= this.gap(t)) continue;
         b.setTranslation(to, true);
-        this.reconciled += Math.hypot(ex, ez);
         // The comparison points move with it, or the same difference would be taken out again.
         for (let k = 0, o = i * HISTORY * 2; k < HISTORY; k++, o += 2) { hist[o] += ex; hist[o + 1] += ez; }
       }

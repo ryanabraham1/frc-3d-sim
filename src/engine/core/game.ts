@@ -19,7 +19,6 @@ import { slotId } from '../net/protocol';
 import { Ticker } from '../net/ticker';
 import { downloadText, installConsoleHelpers, logFileName, saveLog } from '../telemetry/store';
 import type { PhysicsWorld, RapierModule } from '../physics/world';
-import type { Rng } from '../random';
 import { OcclusionFader } from '../render/occlusionFader';
 import { Renderer } from '../render/renderer';
 import { footprint } from '../robot/config';
@@ -160,7 +159,6 @@ export class Game {
   get robots(): Robot[] { return this.world.robots; }
   get clock(): MatchClock { return this.world.clock; }
   get score(): Scoreboard { return this.world.score; }
-  get rng(): Rng { return this.world.rng; }
   get rules(): SeasonRules { return this.world.rules; }
   get ctx(): SeasonContext { return this.world.ctx; }
   private get robotSetups(): Map<number, RobotSetup> { return this.world.robotSetups; }

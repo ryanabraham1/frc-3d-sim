@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 
@@ -8,13 +9,7 @@ import { scoringEase } from './scoringReadiness';
  * Joint centers are read from the assembly; travel and angles are fitted [EST].
  */
 export function buildConstantineCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number,number,number], parts: string[]) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at); root.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o = get(part); if (o) g.attach(o); }
-    return g;
-  };
+  const { get, pivot } = cadRig(root);
   // Shooter wheels and hood share the flywheel axle (hood arc gear is centred on it).
   const hood = pivot('hood', [-.07,.56,0], ['hood']);
   const flywheel = pivot('flywheel', [-.07,.56,0], ['flywheel']);

@@ -79,15 +79,10 @@ export class StowBay {
   private lastPos = new THREE.Vector3();
   private lastQuat = new THREE.Quaternion();
   private hasLast = false;
-  /** Triangles across all model colliders: a CAD robot has hundreds of thousands, only those near the hopper are used. */
-  static readonly TRIANGLE_BUDGET = 120000;
   static MAX_HULLS = 48;
   static MAX_PART = 0.32;
-  trianglesInUse = 0;
   /** Diagnostics: balls released over the rim / out of the cavity, intake pulls that timed out. */
   readonly stats = { released: 0, timeouts: 0, captured: 0 };
-  /** Experiment switches (benchmarks). */
-  static useCad = true;
   private walls: RAPIER.Collider[] = [];
   private key = '';
   private cavity: Cavity | null = null;
@@ -788,13 +783,10 @@ export class StowBay {
       this.cad.push({ mesh: c.mesh, built: c.rel.clone(), inverse: c.rel.clone().invert(), now: c.rel.clone(), collider });
       count++;
     }
-    const budget = StowBay.TRIANGLE_BUDGET - count;
-    this.trianglesInUse = StowBay.TRIANGLE_BUDGET - budget;
   }
 
   /** Re-pose model colliders whose node moved (deployed intake, lifted frame, turret). */
   private syncCad(cav: Cavity): void {
-    if (!StowBay.useCad) return;
     if (!this.cad) { this.buildCad(cav); return; }
     if (++this.tick % 3) return;
     const delta = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 
@@ -19,13 +20,7 @@ const STOWED_PIVOT_Y = 1.65 - .90;
 const PIVOT = { intake: [-.0065, .19, 0], turret: [-.0365, .54, 0], claw: [.1885, 1.65, 0] } as const;
 
 export function buildPoofs254Cad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: readonly [number, number, number], parts: string[], parent: THREE.Object3D = root) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.set(at[0], at[1], at[2]); parent.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o = get(part); if (o) g.attach(o); }
-    return g;
-  };
+  const { get, pivot } = cadRig(root);
   // Rigid groups that ride the elevator: stage 2 (half travel), stage 3 with the claw base and suction pad (full travel).
   const stage2 = get('stage2'), stage3 = get('stage3'), pad = get('pad'), clawBase = get('claw-base');
   const lifted = [stage3, pad, clawBase];

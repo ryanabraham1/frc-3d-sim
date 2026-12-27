@@ -555,12 +555,6 @@ export class GamePiecePool {
     b.wakeUp();
   }
 
-  /** Latest interpolated host position, independent of a local collision proxy. */
-  replicaPosition(i: number): { x: number; y: number; z: number } {
-    const k = i * 7;
-    return { x: this.replicaPose[k], y: this.replicaPose[k + 1], z: this.replicaPose[k + 2] };
-  }
-
   /** Where a replica piece is drawn right now: its local simulation, a hand-back glide, or the host's pose. */
   drawnPosition(i: number): { x: number; y: number; z: number } {
     if (this.localSim[i]) { const t = this.bodies[i].translation(); return { x: t.x, y: t.y, z: t.z }; }
