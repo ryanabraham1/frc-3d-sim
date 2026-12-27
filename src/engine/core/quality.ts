@@ -124,6 +124,9 @@ export function resolveTier(pref: QualityPref = qualityPref()): QualityTier {
  * between representations is what players see as glitches.
  */
 export class QualityGovernor {
+  /** `hotLoad`: share of the time spent simulating that counts as overloaded. The page also has to draw; the simulation
+   *  worker has a thread to itself, so it only gives work up when it is about to fall behind real time. */
+  constructor(private readonly hotLoad = 0.6) {}
   private simHot = 0;
   private fpsLow = 0;
   private cooldown = 0;
@@ -131,7 +134,7 @@ export class QualityGovernor {
   /** Call every ~0.5 s. `fps` is the real frame rate (0 = unknown). Returns what to shed now, if anything. */
   update(simLoad: number, fps: number, dtSec = 0.5): 'hopper' | 'shadows' | null {
     this.cooldown = Math.max(0, this.cooldown - dtSec);
-    this.simHot = simLoad > 0.6 ? this.simHot + dtSec : Math.max(0, this.simHot - dtSec);
+    this.simHot = simLoad > this.hotLoad ? this.simHot + dtSec : Math.max(0, this.simHot - dtSec);
     this.fpsLow = fps > 0 && fps < 40 ? this.fpsLow + dtSec : Math.max(0, this.fpsLow - dtSec);
     if (this.cooldown > 0) return null;
     if (this.simHot >= 2) {

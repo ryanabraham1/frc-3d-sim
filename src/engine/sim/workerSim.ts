@@ -7,11 +7,10 @@ import type { SimRecovery } from '../core/matchSim';
 import type { HostSimLink } from '../net/hostSync';
 import type { MatchSetup, NetGameState } from '../net/protocol';
 import type { RobotCommand } from '../robot/robot';
+import { FrameClock } from './frameClock';
 import { RobotMirror, type RobotVisualFrame } from './robotMirror';
 import { PIECE_STRIDE, type FromWorker, type HopperPhysics, type SimEvent, type SimFrame, type ToWorker } from './protocol';
 
-/** How far behind the newest frame the page draws (s): about two physics steps, so there is nearly always a frame either side. */
-const RENDER_DELAY = 0.024;
 /** Frames kept for blending. */
 const RING = 8;
 const STATES = ['field', 'held', 'reserve'] as const;
@@ -58,10 +57,7 @@ export class WorkerSim implements HostSimLink {
   readonly mirrors: RobotMirror[];
   private readonly worker: Worker;
   private readonly ring: Kept[] = [];
-  private rt = -1;
-  /** Smoothed sim time between frames (s). */
-  private frameGap = 0;
-  private lastNow = 0;
+  private readonly clock: FrameClock;
   private ready: Promise<void>;
   private logWaiter: ((r: { text: string; frames: number }) => void) | null = null;
   private disposed = false;
@@ -80,7 +76,7 @@ export class WorkerSim implements HostSimLink {
   ) {
     if (host) this.state = 'waiting';
     this.mirrors = world.robots.map((r) => new RobotMirror(r, makeToken));
-    this.speed = init.speed;
+    this.clock = new FrameClock(init.speed);
     this.worker = takeSimulationWorker();
     this.ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('simulation worker did not start in 60 s')), 60000);
@@ -105,7 +101,6 @@ export class WorkerSim implements HostSimLink {
     }, (err: Error) => this.fail(err.message));
     this.send({ t: 'init', ...init });
   }
-  private readonly speed: number;
 
   get started(): Promise<void> { return this.ready; }
   start(): void { this.send({ t: 'start' }); }
@@ -198,9 +193,7 @@ export class WorkerSim implements HostSimLink {
     }
     for (const e of f.events) this.onEvent(e);
     const last = this.ring[this.ring.length - 1];
-    // A host's worker sends frames less often than it steps (and half as often when it is busy): stay far enough behind
-    // the newest one that there are always two to blend.
-    if (last && f.time > last.time) this.frameGap += (Math.min(0.1, f.time - last.time) - this.frameGap) * 0.1;
+    this.clock.arrived(f.time, performance.now() / 1000);
     if (last && f.time < last.time) this.ring.length = 0; // a new match on the same worker
     if (last && f.time === last.time) this.ring[this.ring.length - 1] = { time: f.time, visuals: f.visuals, pieces: f.pieces };
     else this.ring.push({ time: f.time, visuals: f.visuals, pieces: f.pieces });
@@ -211,21 +204,11 @@ export class WorkerSim implements HostSimLink {
   draw(now: number): void {
     const ring = this.ring;
     if (!ring.length) return;
-    const newest = ring[ring.length - 1];
-    const target = newest.time - Math.max(RENDER_DELAY, this.frameGap * 1.5);
-    const dt = this.lastNow ? (now - this.lastNow) / 1000 : 0;
-    this.lastNow = now;
-    if (this.rt < 0 || Math.abs(target - this.rt) > 0.25) this.rt = target;
-    else {
-      // Advance with the page clock and drift toward the target, so uneven frame arrival never shows as uneven motion.
-      if (this.state === 'running' || this.state === 'countdown') this.rt += dt * this.speed;
-      this.rt += (target - this.rt) * 0.1;
-    }
-    if (this.rt > newest.time) this.rt = newest.time;
+    const time = this.clock.draw(now / 1000, this.state === 'running' || this.state === 'countdown');
     let b = ring.length - 1;
-    while (b > 0 && ring[b - 1].time >= this.rt) b--;
+    while (b > 0 && ring[b - 1].time >= time) b--;
     const fb = ring[b], fa = ring[Math.max(0, b - 1)];
-    const k = fb === fa || fb.time <= fa.time ? 1 : Math.min(1, Math.max(0, (this.rt - fa.time) / (fb.time - fa.time)));
+    const k = fb === fa || fb.time <= fa.time ? 1 : Math.min(1, Math.max(0, (time - fa.time) / (fb.time - fa.time)));
     for (let i = 0; i < this.mirrors.length; i++) {
       const va = fa.visuals[i], vb = fb.visuals[i];
       if (!vb) continue;
