@@ -4,6 +4,7 @@ import { SEASONS } from '../src/seasons';
 import { HeadlessSim } from '../src/engine/testing/headless';
 import { cloneConfig } from '../src/engine/robot/config';
 import { IDLE_COMMAND } from '../src/engine/robot/robot';
+import { MatchWorld } from '../src/engine/core/matchWorld';
 import { classifyDevice, QualityGovernor, QUALITY, multiplayerQuality } from '../src/engine/core/quality';
 
 it('classifies devices by cores, memory, touch and GPU', () => {
@@ -28,6 +29,18 @@ it('governor sheds hoppers after sustained sim load, shadows after sustained low
   expect(shed).toBe('shadows');
   const calm = new QualityGovernor();
   for (let i = 0; i < 40; i++) expect(calm.update(0.2, 60)).toBeNull();
+});
+
+it('the simulation worker only sheds hoppers close to falling behind, the farthest robot first and the driver last', () => {
+  const g = new QualityGovernor(0.92);
+  for (let i = 0; i < 20; i++) expect(g.update(0.9, 0)).toBeNull();
+  expect([1, 2, 3, 4].map(() => g.update(0.95, 0)).at(-1)).toBe('hopper');
+
+  const shed: number[] = [];
+  const robots = [0, 5, 2, 9].map((x, id) => ({ id, pose: { x, y: 0 }, bay: {} as object | null, shedHopper() { this.bay = null; shed.push(id); } }));
+  const world = { player: robots[0], robots, pool: null } as unknown as MatchWorld;
+  for (let i = 0; i < 5; i++) MatchWorld.prototype.shedHopper.call(world);
+  expect(shed).toEqual([3, 1, 2, 0]);
 });
 
 it('a full hopper can be shed to the particle pile mid-match without losing a ball', async () => {
