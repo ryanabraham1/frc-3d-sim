@@ -224,9 +224,10 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   }
 
   // ── Dye rotor and the column that lifts FUEL into the bearing.
-  const tx = 0, rr = Math.min(L, W) * .42;
-  const dye = dyeRotor(k.visual, { x: 0, y0: bt + .02, R: rr, wallH: .09, towerX: tx, towerR: .085, towerTop: H - .12, plate: black, accent: blue, motors: 2, motorSide: 1 });
-  const column = adaptedRotorColumn(k.visual, { x: tx, y0: bt + .02, top: H - .12, radius: .085, color: 0x1d45d8 });
+  // The plate lies low between the swerve modules, just over the belly pan. [EST height]
+  const tx = 0, rr = Math.min(L, W) * .41, dyeY = .105;
+  const dye = dyeRotor(k.visual, { x: 0, y0: dyeY, R: rr, wallH: .09, towerX: tx, towerR: .085, towerTop: H - .12, plate: black, accent: blue, motors: 0 });
+  const column = adaptedRotorColumn(dye.floor, { x: tx, y0: 0, top: H - .12 - dyeY, radius: .085, color: 0x1d45d8, entry: Math.PI * 1.3 });
   if (column) dye.tower.visible = false;
   k.turret.position.set(tx, H - .07, 0);
   const sh = ladderShooter(k.turret, .062, blue, black);
@@ -317,6 +318,7 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [front * L * .43, H + .006, hz * .6],
+    floorRotor: dye.rotor,
     flow: {
       intake: () => { const z = jitter(W * .6); return [flowAt(k, mainRoller, side * .02, -.06, z), flowAt(k, tip, 0, .03, z), new THREE.Vector3(side * (L / 2 - .05), bt + .09 + FUEL_R, z * .8)]; },
       stow: pile.stow,

@@ -18,7 +18,7 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //    - Pedestals: silver riveted lattice boxes with cameras, wiring and an inspection sticker, black rings on top.
 //    - Heads: silver lattice arms, big gray flywheel disc, green wheels, blue shaft, black belts; black cable chain.
 //    - The shooting core in each head (hood + drum) is 971's CAD, close in layout; the lattice around it is 5940's.
-//    - [EST]: capacity 33 + 17 under the net, 16 FUEL/s, turret spacing, everything under the hopper and any lettering on
+//    - [EST]: capacity 33 + 10 under the net, 16 FUEL/s, turret spacing, everything under the hopper and any lettering on
 //      the end panel (hidden in the photo, so left blank).
 registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, f = -side, xb = (x: number) => f * x;
@@ -36,7 +36,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
     // Gray triangular brace: vertical over the pedestal, raked back to the pulleys at the rim.
     roundPlate(shell, [[xb(-0.215), top + 0.004], [xb(-0.085), top + 0.004], [xb(-0.045), top - 0.05], [xb(0.02), pedTop - 0.006], [xb(-0.05), pedTop - 0.09], [xb(-0.075), pedTop - 0.01], [xb(-0.2), top - 0.055]], 0.01, 0.005, gray, z + s * 0.002);
     rivets(shell, [[-0.095, top - 0.01], [-0.075, top - 0.03], [-0.02, pedTop + 0.01], [0.0, pedTop - 0.0], [-0.05, pedTop - 0.06], [-0.035, pedTop - 0.02]].map(([x, y]) => [xb(x), y, z + s * 0.006] as P3), 'z', steel, 0.005);
-    for (const x of [-0.212, -0.115]) { cyl(shell, 0.0225, 0.014, rubber, xb(x), top - 0.004, z + s * 0.01, 'z', 24); cyl(shell, 0.013, 0.016, gray, xb(x), top - 0.004, z + s * 0.01, 'z', 18); cyl(shell, 0.005, 0.02, black, xb(x), top - 0.004, z + s * 0.01, 'z', 8); }
+    for (const x of [-0.212, -0.115]) { cyl(shell, 0.0225, 0.014, rubber, xb(x), top - 0.0115, z + s * 0.01, 'z', 24); cyl(shell, 0.013, 0.016, gray, xb(x), top - 0.0115, z + s * 0.01, 'z', 18); cyl(shell, 0.005, 0.02, black, xb(x), top - 0.0115, z + s * 0.01, 'z', 8); }
     hw.camera(shell, xb(-0.165), bt + 0.17, z - s * 0.012, s > 0 ? -Math.PI / 2 : Math.PI / 2, 0.8);
     bar(shell, [xb(-0.165), bt + 0.15, z - s * 0.005], [xb(-0.06), bt + 0.05, z - s * 0.005], 0.008, alu);
     // Silver lattice rack guide at the bumper, black floor pulley inside.
@@ -126,14 +126,14 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
 
   // ── FUEL: only the smoked half stores it ──
   const cx = (front + rear) / 2, h = top - bt;
-  const fill = fillBlock(k.visual, { x: cx, y0: bt + 0.03, length: len * 0.98, width: W * 0.92, height: h * 0.95, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
+  const fill = fillBlock(k.visual, { x: cx, y0: bt + 0.03, length: len * 0.98, width: W * 0.92, height: (c.hopperExpansion?.fullHeight ?? H) - bt - 0.04, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
   const pile = hopperStow({ x: cx, y0: bt + 0.03, length: len * 0.9, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [p1 - xb(0.03), bt + 0.0, 0],
     flow: {
       intake: it.intake, stow: pile.stow,
-      feed: (shot = 0) => { const t = turrets[shot % 2], z = t.g.position.z; return [new THREE.Vector3(cx, bt + 0.04 + FUEL_R, z), new THREE.Vector3(tx - 0.12, bt + 0.05 + FUEL_R, z), flowAt(k, t.sh.flywheel, -0.09, -0.02, 0), flowAt(k, t.sh.flywheel, 0.02, 0.04, 0)]; },
+      feed: (shot = 0) => { const t = turrets[shot % 2], z = t.g.position.z; return [new THREE.Vector3(tx - 0.12, bt + 0.05 + FUEL_R, z), flowAt(k, t.sh.flywheel, -0.09, -0.02, 0), flowAt(k, t.sh.flywheel, 0.02, 0.04, 0)]; },
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill); it.update(s, latchDeploy(d, s));

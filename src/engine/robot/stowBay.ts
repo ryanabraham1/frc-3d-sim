@@ -3,6 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { GROUPS } from '../physics/world';
 import { GamePiecePool } from '../gamepiece/pool';
 import type { Robot } from './robot';
+import { FUEL_PACK_RADIUS } from './config';
 import { spawnClearance } from './spawnClearance';
 import { clearFuelOutline, clearFuelKeepouts, clearHopperChamfer, type HopperChamfer, type FuelKeepout } from './fuelKeepouts';
 
@@ -21,10 +22,20 @@ const PULL = 4.5;
 const FEED_TIMEOUT = 1.2;
 /** Surface speed of a driven hopper floor (roller floor / indexer belts) carrying FUEL to the indexer (m/s) [EST]. */
 const FLOOR_SPEED = 1.2;
-/** Rim speed of a dye rotor / spindexer floor (m/s) [EST: a ~0.3 m plate at ~150 rpm]. */
-const ROTOR_SPEED = 6;
-/** Rim speed of a dye rotor turning slowly backwards while idle to agitate the load (m/s) [EST]. */
-const AGITATE_SPEED = 0.5;
+/** Speed of a rotor floor the model doesn't draw (rad/s): 4414's published 120 rpm (DyeRotorConstants). */
+const HIDDEN_ROTOR = 4 * Math.PI;
+/** How much of the plate's surface speed FUEL riding on it takes on (pockets and fins drag it, it still slips) [EST]. */
+const ROTOR_GRIP = 0.8;
+/** Height of the live layer's floor over the buried balls' centres (ball radii): how deep it sits between them. */
+const BURIED_SEAT = 0.45;
+/** Share of a rigid hopper's bins FUEL may fill before it is squashed harder (mechanisms take part of the rest). */
+const TIGHT_PACK = 0.48;
+/** FUEL under a stretched net keeps nearly its full size and fills the net [EST]. */
+const NET_PACK = 0.965;
+/** A rotor's throat waits this long for the plate to bring it a ball before one is drawn from across the hopper (s). */
+const THROAT_WAIT = 0.25;
+/** How near the throat (in ball radii) a ball counts as brought there. */
+const THROAT_REACH = 2.6;
 /** How long one "wants to fire" keeps the floor rollers running (s): covers the gaps between shots. */
 const FEED_HOLD = 0.25;
 /** Compliant intake tread: how far past the rigid roller a ball is still gripped (m). */
@@ -127,9 +138,17 @@ export class StowBay {
   // Netted hoppers hold their load at the packing their model declares (`mech.packRadius`: 4414's binder capacity needs
   // the foam squashed to FUEL_PACK_RADIUS), otherwise at full size so the load fills the net; the drawn balls stay full size.
   private get ballScale(): number {
-    const c = this.robot.config;
-    if (c.hopperExpansion?.mechanism === 'telescoping' || !c.hopperExpansion) return GamePiecePool.STOWED_SCALE;
-    return this.robot.packRadius ?? 1;
+    const c = this.robot.config, rigid = c.hopperExpansion?.mechanism === 'telescoping' || !c.hopperExpansion;
+    return rigid ? (this.pack ??= this.packing()) : this.robot.packRadius ?? (this.share() > TIGHT_PACK ? NET_PACK : 1);
+  }
+  private pack: number | undefined;
+  /** Share of the bins the load fills decides how far its foam is squashed: a hopper near random packing squeezes it, as a real one does. */
+  private packing(): number {
+    return this.share() > TIGHT_PACK ? FUEL_PACK_RADIUS : GamePiecePool.STOWED_SCALE;
+  }
+  private share(): number {
+    const volume = this.robot.hopperVolume;
+    return volume > 0 ? this.robot.config.hopperCapacity * 4 / 3 * Math.PI * this.radius ** 3 / volume : 0;
   }
   /** Collider radius of the balls in this hopper (m). */
   get ballRadius(): number { return this.radius * this.ballScale; }
@@ -183,6 +202,7 @@ export class StowBay {
     // Packed from the indexer's end, the way a team stages a preload: the first balls sit at the entry.
     const flip = this.entry(cav, this.w).x > (cav.min.x + cav.max.x) / 2;
     let slot = 0, valid=0;
+    const over = (cav.keepouts ?? []).map(k => cav.open ? { ...k, radius: Math.max(k.radius, k.radiusTop ?? 0), radiusTop: undefined, top: Infinity } : k);
     // Skip mechanism space while packing; never preload a ball inside the shooter.
     for (;;) {
     const layer = Math.floor(slot / perLayer), k = slot % perLayer;
@@ -198,7 +218,8 @@ export class StowBay {
     );
     if (flip) this.v.x = cav.min.x + cav.max.x - this.v.x;
     const probe = this.v.clone();
-    if (!clearFuelKeepouts(probe, rc, cav.keepouts ?? []) && !clearHopperChamfer(probe,rc,cav.chamfer) && !clearFuelOutline(probe,rc,cav.outline) && valid++===this.stowed.size) break;
+    // Nor on top of it: a load is tipped in beside the turret.
+    if (!clearFuelKeepouts(probe, rc, over) && !clearHopperChamfer(probe,rc,cav.chamfer) && !clearFuelOutline(probe,rc,cav.outline) && valid++===this.stowed.size) break;
     slot++;
     }
     this.place(i, this.v);
@@ -235,6 +256,9 @@ export class StowBay {
     this.floorLift = 0;
     for (const w of this.walls) this.robot.physics.world.removeCollider(w, false);
     this.walls = [];
+    for (const c of this.solids) this.robot.physics.world.removeCollider(c, false);
+    this.solids = [];
+    this.key = this.solidKey = '';
     if (this.cad) for (const c of this.cad) this.robot.physics.world.removeCollider(c.collider, false);
     this.cad = null;
   }
@@ -271,7 +295,7 @@ export class StowBay {
         body.setLinvel({ x: 0, y: 0, z: 0 }, false);
         body.setEnabled(false);
       }
-      this.floorLift = Math.max(this.floorLift, this.buriedTop() + r * 0.7 - (this.cavity?.min.y ?? 0));
+      this.floorLift = Math.max(this.floorLift, this.buriedTop() + r * BURIED_SEAT - (this.cavity?.min.y ?? 0));
     } else if (this.stowed.size < StowBay.ACTIVE_MIN && this.buried.size) {
       this.wakeLayer();
     }
@@ -300,7 +324,7 @@ export class StowBay {
       body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       this.stowed.add(i);
     }
-    this.floorLift = this.buried.size ? this.buriedTop() + r * 0.7 - (this.cavity?.min.y ?? 0) : 0;
+    this.floorLift = this.buried.size ? this.buriedTop() + r * BURIED_SEAT - (this.cavity?.min.y ?? 0) : 0;
   }
 
   /** The buried layers move with the chassis exactly (their bodies are off, so nothing else moves them). */
@@ -334,6 +358,8 @@ export class StowBay {
     }
   }
 
+  /** When a rotor's throat last took a ball the plate had brought to it. */
+  private lastFeed = -Infinity;
   /** Stable ball identities currently drawn by the indexer instead of by the pool. */
   private readonly staging = new Set<number>();
 
@@ -344,6 +370,9 @@ export class StowBay {
     const idx = this.nearestForFeed(entry);
     if (idx < 0) return null;
     const position = this.toLocal(this.pool.bodies[idx].translation(), new THREE.Vector3());
+    if (this.robot.hasFloorRotor && position.distanceTo(entry) > this.radius * THROAT_REACH) {
+      if (this.time - this.lastFeed < THROAT_WAIT) return null; // the plate is still bringing one round
+    } else this.lastFeed = this.time;
     this.staging.add(idx);
     this.pool.drawnElsewhere.add(idx);
     // Conveyor motion is bounded animation; the hidden duplicate does not need ball-to-ball physics.
@@ -432,6 +461,7 @@ export class StowBay {
     if (!cav) return;
     this.cavity = cav;
     this.syncWalls(cav);
+    this.syncSolids(cav);
     this.syncCad(cav);
     this.carryBuried();
     // A hit, a hard start or stop, or a turn sloshes the whole pile: wake the buried layers at once, and don't bury
@@ -445,7 +475,7 @@ export class StowBay {
     if (++this.lastCheck >= 10) {
       this.lastCheck = 0;
       // A dye rotor keeps its load moving (agitating or feeding), so nothing in it is ever buried.
-      if (this.time - this.calmSince > 1.5 && !this.feedingIndexer && !this.robot.floorRotor()) this.rebalance();
+      if (this.time - this.calmSince > 1.5 && !this.feedingIndexer && !this.robot.hasFloorRotor) this.rebalance();
     }
     // Feeding moves the bottom of the pile (the balls on the floor rollers and at the indexer): it all has to be live.
     if (this.feedingIndexer && this.buried.size) this.wakeLayer(true);
@@ -495,7 +525,7 @@ export class StowBay {
     }
     this.dampRelative(dt);
     if (this.feedingIndexer) this.driveFloor(cav);
-    else if (this.robot.floorRotor()) this.driveFloor(cav, true);
+    else if (this.robot.hasFloorRotor) this.driveFloor(cav, true);
     // A ball that is over a wall's top edge (open hopper) is an ordinary field ball again. A ball that is merely outside
     // the walls below the rim was left there by a wall that moved in (retracting extension, lowered roof): it is pushed
     // back inside, never dropped.
@@ -514,7 +544,13 @@ export class StowBay {
     // A single-lane feeder with no declared floor is a spindexer / rotor hopper (the REBUILT single-lane pattern): its
     // floor turns about the hopper centre.
     const entry = this.entry(cav, new THREE.Vector3()), span = this.robot.drivenFloorSpan();
-    const rotor = this.robot.floorRotor() ?? (!wide && !span ? { x: (cav.min.x + cav.max.x) / 2, z: (cav.min.z + cav.max.z) / 2, radius: Math.max(cav.max.x - cav.min.x, cav.max.z - cav.min.z) / 2 } : null);
+    const rotors = this.robot.floorRotors();
+    if (!rotors.length && !wide && !span) {
+      const radius = Math.max(cav.max.x - cav.min.x, cav.max.z - cav.min.z) / 2;
+      rotors.push({ x: (cav.min.x + cav.max.x) / 2, z: (cav.min.z + cav.max.z) / 2, radius, rate: HIDDEN_ROTOR, inward: radius / 4 });
+    }
+    // One throat per feed lane; a ball heads for the one on its own rotor.
+    const throats = rotors.length > 1 ? rotors.map((_, k) => this.robot.feedEntry(k) ?? entry) : [entry];
     const lo = span ? span[0] - r : -Infinity, hi = span ? span[1] + r : Infinity;
     const p = new THREE.Vector3(), rel = new THREE.Vector3(), want = new THREE.Vector3();
     const lin = this.robot.body.linvel(), base = new THREE.Vector3(lin.x, lin.y, lin.z).applyQuaternion(this.qi);
@@ -529,23 +565,25 @@ export class StowBay {
       // single one (converging every ball on one point only wedges the floor layer).
       // Real rollers are never perfectly square: a slight skew (alternating per ball) lets a ball pushed head-on into a
       // post slide round it instead of balancing there.
-      want.set(entry.x - p.x, 0, wide ? Math.abs(entry.x - p.x) * (i % 2 ? 0.15 : -0.15) : entry.z - p.z);
-      const d = want.length();
-      if (d < r * 0.5) continue;
-      want.divideScalar(d);
-      // A dye rotor carries the balls on it round its centre (the spiral fin walks them toward the throat as they go), so
-      // a ball behind the centre column comes round to the throat instead of being shoved into the column.
-      const onRotor = !!rotor && Math.hypot(p.x - rotor.x, p.z - rotor.z) < rotor.radius + r;
-      if (onRotor && rotor) {
-        const tx = -(p.z - rotor.z), tz = p.x - rotor.x, tl = Math.hypot(tx, tz) || 1;
-        // Near the throat the fin's spiral funnels the ball into it.
-        const pull = d < 0.3 ? 1.6 : 0.5;
-        want.x = want.x * pull + tx / tl; want.z = want.z * pull + tz / tl;
-        want.normalize();
+      const ri = rotors.findIndex(q => Math.hypot(p.x - q.x, p.z - q.z) < q.radius + r * 0.5), rotor = rotors[ri];
+      const throat = throats[Math.max(0, ri)] ?? entry;
+      if (rotor) {
+        // The plate carries what lies on it at its own speed, the way it is drawn turning; the guide or fin walks the
+        // ball in toward the throat as it goes round (out again when the plate runs backwards to agitate the load).
+        const dx = p.x - rotor.x, dz = p.z - rotor.z, out = Math.hypot(dx, dz) || 1e-6, w = rotor.rate * ROTOR_GRIP;
+        const walk = -rotor.inward * w / out;
+        want.set(w * dz + walk * dx, 0, -w * dx + walk * dz);
+        // The throat's own wheels grab a ball the plate has brought to it.
+        const tx = throat.x - p.x, tz = throat.z - p.z, near = Math.hypot(tx, tz);
+        if (!agitate && near < r * THROAT_REACH && near > 1e-3) { want.x += tx / near; want.z += tz / near; }
+        if (want.lengthSq() < 1e-4) continue;
+      } else if (agitate) continue;
+      else want.set(entry.x - p.x, 0, wide ? Math.abs(entry.x - p.x) * (i % 2 ? 0.15 : -0.15) : entry.z - p.z);
+      if (!rotor) {
+        const d = want.length();
+        if (d < r * 0.5) continue;
+        want.multiplyScalar(FLOOR_SPEED / d);
       }
-      want.multiplyScalar(onRotor ? ROTOR_SPEED * Math.min(1, Math.hypot(p.x - rotor!.x, p.z - rotor!.z) / rotor!.radius + 0.35) : FLOOR_SPEED);
-      // Idle, a dye rotor turns slowly backwards to agitate the load (4414's binder): the pile levels instead of heaping.
-      if (agitate) { if (!onRotor) continue; want.set(p.z - rotor!.z, 0, -(p.x - rotor!.x)).normalize().multiplyScalar(AGITATE_SPEED); }
       const v = body.linvel();
       rel.set(v.x, v.y, v.z).applyQuaternion(this.qi).sub(base);
       rel.x += (want.x - rel.x) * 0.3; rel.z += (want.z - rel.z) * 0.3;
@@ -713,9 +751,18 @@ export class StowBay {
       // Only the motion into the faces it was put back on stops (relative to the chassis); the rest of the slosh stays.
       const v = body.linvel(), rel = this.w.set(v.x - lin.x, v.y - lin.y, v.z - lin.z).applyQuaternion(this.qi);
       const push = old.sub(p); // from the face back to where the ball had got to: the outward direction per axis
-      if (push.x * rel.x > 0) rel.x = 0;
+      if (blocked && !outX && !outZ) {
+        // Round and slanted faces (a rotor's centre column, a chamfer): the ball slides on along them.
+        const into = Math.hypot(push.x, push.z);
+        if (into > 1e-6) {
+          const nx = push.x / into, nz = push.z / into, vn = nx * rel.x + nz * rel.z;
+          if (vn > 0) { rel.x -= nx * vn; rel.z -= nz * vn; }
+        }
+      } else {
+        if (push.x * rel.x > 0) rel.x = 0;
+        if (push.z * rel.z > 0) rel.z = 0;
+      }
       if (push.y * rel.y > 0) rel.y = 0;
-      if (push.z * rel.z > 0) rel.z = 0;
       rel.applyQuaternion(this.q);
       body.setLinvel({ x: lin.x + rel.x, y: lin.y + rel.y, z: lin.z + rel.z }, true);
     }
@@ -761,6 +808,8 @@ export class StowBay {
       const bounds = g.boundingBox!.clone().applyMatrix4(rel);
       if (!bounds.intersectsBox(zone)) return;
       const centre = bounds.getCenter(new THREE.Vector3());
+      // Parts of a column that is already solid as a whole.
+      if (cav.keepouts?.some(k => Math.hypot(centre.x - k.x, centre.z - k.z) < k.radius && centre.y > k.bottom - 0.05 && centre.y < k.top + 0.05)) return;
       candidates.push({ mesh, rel, d: centre.distanceTo(zone.getCenter(new THREE.Vector3())), tris: g.index ? g.index.count / 3 : pos.count / 3 });
     });
     candidates.sort((a, b) => a.d - b.d);
@@ -805,6 +854,51 @@ export class StowBay {
     const m = new THREE.Matrix4(), t = new THREE.Matrix4();
     for (let p: THREE.Object3D | null = o; p && p !== this.robot.visual; p = p.parent) m.premultiply(p.matrixAutoUpdate ? t.compose(p.position, p.quaternion, p.scale) : p.matrix);
     return m;
+  }
+
+  private solids: RAPIER.Collider[] = [];
+  private solidKey = '';
+  /**
+   * Turret columns, chamfered corners and curved walls as solid colliders: FUEL rests on and rolls off them.
+   * (`contain` only catches what a hard hit pushed through.)
+   */
+  private syncSolids(cav: Cavity): void {
+    const key = JSON.stringify([cav.keepouts, cav.outline, cav.chamfer], (_, v) => typeof v === 'number' ? Math.round(v * 200) / 200 : v)
+      + [cav.min.x, cav.max.x, cav.min.y, cav.max.y].map(n => n.toFixed(2)).join();
+    if (key === this.solidKey) return;
+    this.solidKey = key;
+    const R = this.robot.physics.R, world = this.robot.physics.world;
+    for (const c of this.solids) world.removeCollider(c, false);
+    this.solids = [];
+    const add = (desc: RAPIER.ColliderDesc | null) => {
+      if (desc) this.solids.push(world.createCollider(desc.setMass(0).setFriction(0.3).setRestitution(0.12).setCollisionGroups(GROUPS.stowWall), this.robot.body));
+    };
+    for (const k of cav.keepouts ?? []) {
+      const pts: number[] = [], top = k.radiusTop ?? k.radius;
+      for (let i = 0; i < 20; i++) {
+        const c = Math.cos(i * Math.PI / 10), s = Math.sin(i * Math.PI / 10);
+        pts.push(k.x + c * k.radius, k.bottom, k.z + s * k.radius, k.x + c * top, k.top, k.z + s * top);
+      }
+      // Domed, so a ball dropped on a column rolls off it.
+      pts.push(k.x, k.top + top * 0.35, k.z);
+      add(R.ColliderDesc.convexHull(new Float32Array(pts)));
+    }
+    const wall = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number) => {
+      const len = Math.hypot(bx - ax, bz - az); if (len < 1e-3) return;
+      const half = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(bz - az, bx - ax));
+      const h = (cav.max.y - cav.min.y) / 2 + WALL / 2;
+      add(R.ColliderDesc.cuboid(len / 2 + 0.01, h, WALL / 2).setRotation({ x: half.x, y: half.y, z: half.z, w: half.w })
+        .setTranslation((ax + bx) / 2 + nx * WALL / 2, cav.max.y - h, (az + bz) / 2 + nz * WALL / 2));
+    };
+    const o = cav.outline ?? [];
+    let area = 0;
+    for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    for (let i = 0; i < o.length; i++) {
+      const a = o[i], b = o[(i + 1) % o.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = Math.sign(area);
+      wall(a[0], a[1], b[0], b[1], s * (b[1] - a[1]) / len, -s * (b[0] - a[0]) / len);
+    }
+    const c = cav.chamfer;
+    if (c) for (const s of [-1, 1]) wall(c.fixedSide * c.hx, s * (c.hz - c.cut), c.fixedSide * (c.hx - c.cut), s * c.hz, c.fixedSide * Math.SQRT1_2, s * Math.SQRT1_2);
   }
 
   /** Floor, sides and roof follow the live hopper bounds. */

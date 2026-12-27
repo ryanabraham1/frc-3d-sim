@@ -53,6 +53,8 @@ function geometrySignature(root: THREE.Object3D): number[] {
   const v = new THREE.Vector3();
   root.traverseVisible((o) => {
     const m = o as THREE.Mesh;
+    // The hopper net is cloth: it sways on its own from step to step, so only its presence is compared.
+    if (m.userData.mirrorGeometry) { sum[6]++; return; }
     if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
     const pos = m.geometry.attributes.position;
     const idx = m.geometry.index?.array;

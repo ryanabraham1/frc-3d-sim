@@ -30,8 +30,8 @@ export function scoringActuator(from: number, to: number, rate: number, dt: numb
  * to keep FUEL moving, stops when disabled. `dir` flips the rotor for a robot whose floor turns the other way.
  */
 export function dyeRotorRate(cur: number, s: { enabled: boolean; firing: number; dt: number }, fire = 8, dir: 1 | -1 = 1): number {
-  const target = !s.enabled ? 0 : s.firing > 0 ? fire : -1.2;
-  return (target + (cur - target) * Math.exp(-6 * s.dt)) * dir;
+  const target = (!s.enabled ? 0 : s.firing > 0 ? fire : -1.2) * dir;
+  return target + (cur - target) * Math.exp(-6 * s.dt);
 }
 
 /**

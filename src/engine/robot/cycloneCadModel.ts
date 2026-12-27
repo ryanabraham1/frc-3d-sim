@@ -47,10 +47,11 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   let deploy = 1, spin = 0, feed = 0, lift = 0, rotorRate = 0;
   return {
     replaces, lightAt: [-.25, .56, .3], intakeAnchor: tip,
+    floorRotor: { node: rotor, radius: .27, inward: -.08 },
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.50, .22, 0), new THREE.Vector3(-.36, .2, 0), new THREE.Vector3(-.2, .18, 0)],
       stow: pile.stow,
-      feed: () => [point(k, rotor, -.15, .08), point(k, rotor, -.06, .2), new THREE.Vector3(AXIS_X, .40, 0), point(k, flywheel, .06, .02), point(k, flywheel, -.02, .11)],
+      feed: () => [...[[2.35, .18, .19], [2.7, .14, .19], [2.8, .06, .25]].map(([a, d, y]) => new THREE.Vector3(AXIS_X + Math.cos(a + rotor.rotation.y) * d, y, -Math.sin(a + rotor.rotation.y) * d)), new THREE.Vector3(AXIS_X, .40, 0), point(k, flywheel, .06, .02), point(k, flywheel, -.02, .11)],
     },
     update(s) {
       deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? 1 : 0, s.dt);
@@ -60,7 +61,8 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       // The simulated aim is about the launcher's +X heading; remove the export heading first.
       turret.rotation.y = k.turret.rotation.y - CYCLONE_EXPORT_YAW;
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
-      feed = scoringEase(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
+      // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
+      feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
       flywheel.rotation.z += 60 * spin * s.dt;
       rotorRate = dyeRotorRate(rotorRate, s, 8);
       rotor.rotation.y -= rotorRate * s.dt; // 1987's rotor turns the opposite way to the other dye rotors

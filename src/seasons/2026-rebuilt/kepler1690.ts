@@ -283,7 +283,7 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
       intake: it.intake,
       stow: () => { const p = pile.stow(); if (!inHopper(p.x, p.z)) p.x = Math.min(p.x, x0 - 0.08, tx - 0.24); return p; },
       // The floor rollers bring FUEL forward into the lane, the lane carries it sideways to the tower, the green wheels lift it.
-      feed: () => [new THREE.Vector3(x0 - 0.13, laneY, -W * 0.14), new THREE.Vector3(laneX, laneY, -W * 0.12), new THREE.Vector3(tx, laneY + 0.03, tz), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => [new THREE.Vector3(laneX, laneY, -W * 0.12), new THREE.Vector3(tx, laneY + 0.03, tz), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); pile.setFill(s.fill); const v = latchDeploy(deploy, s); it.update(s, v); hd.position.x -= side * 0.036 * (1 - v); hook.rotation.z = side * 2.1 * (1 - Math.min(1, v * 2.2)); fill.set(s.fill); core.update(s);

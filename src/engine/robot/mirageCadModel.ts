@@ -50,12 +50,13 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   let deploy = 1, spin = 0, feed = 0, rotorRate = 0;
   return {
     replaces, lightAt: [-.2, .56, .33], intakeAnchor: tip,
+    floorRotor: sides.map(h => ({ node: h.rotor, radius: .17 })),
     flow: {
       intake: () => [point(k, tip, 0, .02), point(k, rollers[1], .04, -.02), new THREE.Vector3(-.33, .26, 0), new THREE.Vector3(-.2, .24, 0)],
       stow: pile.stow,
       feed: (shot = 0) => {
         const head = sides[shot % 2];
-        return [point(k, head.rotor, .12, .09), point(k, head.turret, 0, .02), point(k, head.wheels, -.09, -.02), point(k, head.wheels, .02, .06)];
+        return [new THREE.Vector3(.0315, .25, head.rotor.position.z), point(k, head.turret, 0, .02), point(k, head.wheels, -.09, -.02), point(k, head.wheels, .02, .06)];
       },
     },
     update(s) {
@@ -64,7 +65,8 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       if (!isAnimated()) return;
       intake.position.x = (1 - deploy) * MIRAGE_TRAVEL;
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
-      feed = scoringEase(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
+      // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
+      feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
       rotorRate = dyeRotorRate(rotorRate, s, 9);
       for (const h of sides) {
         // Both heads share the simulated aim; remove each head's own export yaw first.

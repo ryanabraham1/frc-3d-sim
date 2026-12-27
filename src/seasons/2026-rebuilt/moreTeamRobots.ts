@@ -1,14 +1,14 @@
+import './tripleThreat9128';
 import './croquembouche5940';
 import './hailstorm1778';
 import { scoringApproach, hoodLive } from '@engine/robot/scoringReadiness';
-import { adaptedTurretShooter } from '@engine/robot/adaptedCadParts';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, dyeRotor, decal, deployableIntake, drivebase, fillBlock, flowAt, fourBarIntake, hopperStow, hopperWalls, jitter, lattice, mat, overBumperIntake, pivot, plate, registerRobotModel, roller, spin, wheelShaft, tubeMat, hoodShell, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { hoodFor, turretShooter } from '@engine/robot/turretShooter';
 import { inch } from '@engine/units';
 import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
-import { FINE_NET, KNOTTED_NET, fabricHandle, type FabricStyle } from '@engine/robot/fabricNet';
+import { KNOTTED_NET, fabricHandle, type FabricStyle } from '@engine/robot/fabricNet';
 import { motor } from '@engine/robot/mechanicalDetail';
 import { slidingHopper } from '@engine/robot/slidingHopper';
 import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAPACITY, chunkCad, romanII, stretchNet } from './config';
@@ -37,40 +37,6 @@ const smokeMat = (o = 0.45) => mat(0x2a2e34, { opacity: o, rough: 0.3, metal: 0.
 function latch(state: { v: number }, s: RobotAnimState): number {
   state.v = approach(state.v, s.enabled || state.v > 0.95 ? 1 : 0, 4, s.dt);
   return state.v;
-}
-
-/**
- * Spindexer bowl: a spinning floor disc with radial ribs and a centre cone inside a clear circular fence, FUEL
- * thrown to the rim by the spin and carried round to the open tower in the middle.
- */
-function spindexer(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; coneH: number; plate: THREE.Material; rib: THREE.Material; cone: THREE.Material; rim: THREE.Material }): { floor: THREE.Group } {
-  const g = new THREE.Group();
-  g.position.set(o.x, o.y0, 0);
-  parent.add(g);
-  const fence = new THREE.Mesh(new THREE.CylinderGeometry(o.R, o.R, o.wallH, 40, 1, true), mat(0xdde5f0, { opacity: 0.22, rough: 0.2 }));
-  (fence.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  fence.position.y = o.wallH / 2;
-  g.add(fence);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(o.R, 0.009, 8, 48), o.rim);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = o.wallH;
-  g.add(rim);
-  const floor = new THREE.Group();
-  g.add(floor);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(o.R * 0.98, o.R * 0.98, 0.012, 40), o.plate);
-  disc.position.y = 0.012;
-  floor.add(disc);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(o.R * 0.8, 0.02, 0.014), o.rib);
-    rib.position.set(Math.cos(a) * o.R * 0.5, 0.028, Math.sin(a) * o.R * 0.5);
-    rib.rotation.y = -a;
-    floor.add(rib);
-  }
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.075, o.coneH, 20), o.cone);
-  cone.position.y = 0.018 + o.coneH / 2;
-  floor.add(cone);
-  return { floor };
 }
 
 /** A net lid tied across the top of the hopper (simulated cloth, see fabricNet.ts). */
@@ -204,62 +170,6 @@ registerRobotModel('chunk-7769', (k: ModelKit) => {
       for (const r of rollers) spin(r, -side * (s.enabled && (s.intaking || s.firing > 0) ? 24 : 0), s.dt);
       const fs = s.enabled ? 45 + 45 * s.firing : 0;
       for (const w of wheels) spin(w, -fs, s.dt);
-    },
-  };
-});
-
-// ── 9128 TRIPLE THREAT (TBA 2026 photos): a black box with SOLID black side and back panels (hex cut-outs), a domed
-//    black hex-pattern net lid, two long black grip-wrapped rollers side by side at the intake end on swing arms, an
-//    orange status light, and three fixed shooter lanes with a static hood at the other end ──
-registerRobotModel('triple-threat-9128', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide;
-  const black = mat(0x14161a, { metal: 0.35, rough: 0.5 }), blackTube = tubeMat(0x20242a), gray = mat(0x8c939c, { metal: 0.6, rough: 0.4 });
-  const db = drivebase(k, { tube: blackTube, motorRing: 0x2a5be0 });
-  const hx = -L * 0.06, hl = L * 0.8;
-  const sh0 = shell(k, { x: hx, lengthK: 0.8, wall: mat(0x101215, { opacity: 0.94, rough: 0.5 }), frame: blackTube });
-  // Hex cut-outs in the side panels: two staggered rows of dark hexagons.
-  const hexMat = mat(0x2a2e35, { rough: 0.6 });
-  for (const sz of [-1, 1]) for (let row = 0; row < 2; row++) for (let i = 0; i < 6; i++) {
-    const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 6), hexMat);
-    hex.rotation.x = Math.PI / 2;
-    hex.position.set(hx - hl * 0.4 + i * (hl * 0.16) + (row ? hl * 0.08 : 0), bt + 0.09 + row * 0.055, sz * (W * 0.48 + 0.006));
-    k.visual.add(hex);
-  }
-  const fill = fillBlock(k.visual, { x: hx, y0: bt + 0.03, length: hl * 0.98, width: W * 0.96, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
-  if (!c.hopperExpansion) netRoof(k.visual, { x: hx, y: H - 0.03, length: hl, width: W * 0.96 });
-  // Three fixed lanes at the front: dividers, a tubing-wrapped roller per lane and one static hood across all three.
-  const sx = L / 2 - 0.09, rolls: THREE.Group[] = [];
-  for (const z of [-W * 0.46, -W * 0.15, W * 0.15, W * 0.46]) plate(k.visual, [[sx - 0.09, bt], [sx + 0.08, bt], [sx + 0.08, H - 0.12], [sx + 0.02, H - 0.04], [sx - 0.09, H - 0.04]], 0.008, black, z);
-  for (const z of [-W * 0.3, 0, W * 0.3]) rolls.push(roller(k.visual, 0.045, W * 0.26, mat(0x2b2f36, { rough: 0.9 }), sx + 0.01, H - 0.1, z));
-  const hood = new THREE.Group();
-  hood.position.set(sx + 0.05, H - 0.06, 0);
-  k.visual.add(hood);
-  hoodShell(hood, 0.05, W * 0.92, gray);
-  box(k.visual, 0.24, 0.012, W * 0.9, black, sx - 0.03, bt + 0.07, 0);
-  for (const sz of [-1, 1]) decal(k.visual, 'TRIPLE THREAT', { w: 0.3, h: 0.04, color: '#cbd5ee', x: hx, y: bt + 0.2, z: sz * (W / 2 + 0.004), rotY: sz > 0 ? 0 : Math.PI });
-  const light = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), mat(0xff9a1a, { emissive: 0xff7a00 }));
-  light.position.set(hx, bt + 0.12, side * (0) + W * 0.2);
-  k.visual.add(light);
-  // Two long, black foam-wrapped intake rollers side by side on swing arms (the intake is the top roller pair).
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: black, rollerMaterial: mat(0x1d2025, { rough: 0.95 }) });
-  const slide = slidingHopper(k);
-  const d = { v: 0 };
-  // Static hood (no actuator): fixed at the configured launch angle; range comes from wheel speed.
-  hood.rotation.z = 0.15 + hoodFor(c.launcher.angle) * 0.8;
-  const pile = hopperStow({ x: hx, y0: bt + 0.03, length: hl * 0.9, width: W * 0.88, height: sh0.h * 0.9, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [hx, H - 0.02, 0],
-    flow: {
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: pile.stow,
-      feed: (shot = 0) => { const lane = [-W * 0.3, 0, W * 0.3][shot % 3]; return [new THREE.Vector3(hx + hl * 0.2, bt + 0.04 + FUEL_R, lane), new THREE.Vector3(sx - 0.07, bt + 0.05 + FUEL_R, lane), new THREE.Vector3(sx - 0.03, H - 0.14, lane), new THREE.Vector3(sx + 0.03, H - 0.09, lane)]; },
-    },
-    update(s) {
-      db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      { const dv = latch(d, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      const fs = s.enabled ? 45 + 45 * s.firing : 0;
-      for (const r of rolls) spin(r, -fs, s.dt);
     },
   };
 });
@@ -426,6 +336,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * 0.38, H + 0.03, -W * 0.38],
+    floorRotor: dye.rotor,
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow, feed: () => [...dye.feed(FUEL_R), flowAt(k, sh.flywheel, -0.06, 0, 0), flowAt(k, sh.flywheel, 0.03, 0.03, 0)] },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
@@ -471,7 +382,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',
       description: '5940 BREAD. Their pre-DCMP DOUBLE TURRET robot: two independent turrets over a floor conveyor, black net roof. Twice the stream but power-hungry (brownouts, so they rebuilt into a drum shooter for DCMP). Both turrets share one simulated aim. Holds about 33 FUEL packed around the two turrets (user-reported ~30); rate is an estimate.',
       source: 'Chief Delphi "5940 BREAD 2026 Double Turret CAD Release" (Croquembouche, Q&A on brownouts)',
-      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 17); /* The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .12, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = .08; setRebuiltAccuracy(c, 84); }) },
+      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 10); /* [EST] what its half-length hopper holds under the stretched net. The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .12, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = .08; setRebuiltAccuracy(c, 84); }) },
     { id: 'chunk-7769', team: 7769, name: 'CHUNK',
       description: '7769 The CREW (5 blue banners). Wide fixed shooter on 4 in Stealth wheels with a compliant-wheel feeder; the hood swings up around the flywheel shaft to shoot and drops for the TRENCH. Black sponsor-plated polycarb hopper under a net; the intake rides out on independently driven racks and shuffles while firing to prevent jams. Loads the public CAD. Under-trench box, so it holds about 37 FUEL [EST: packed into the modeled box; the team quotes almost 70, but a non-expanding trench-height hopper holds far less]. Its L1 climb arm is modeled but, like every stock 2026 robot, it starts without a climb. Rate and speed are estimates.',
       source: 'Onshape public "Full Robot" (assembly "Chunk") https://ostcse.onshape.com/documents/692fc43a78732f76f6a7fc01; Chief Delphi "FRC 7769 - CAD & Tech Slides : CHUNK" and Q&A',

@@ -285,7 +285,7 @@ corrections take precedence: 2910 uses 40, 604 uses 85, 9128 uses 45, and 1678 u
 | 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |
 | 2910 / 971 / 9470 / 1114 | | | 40 [user tuning] / 35 / 62 [extension + net] / 55 |
 | 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 47 / 33 / 37 / 45 [user tuning] |
-| 604 / 9483 / 4946 / 3476 / 1690 | | | 85 [user tuning] / 86 / 88 / 70 / 39 |
+| 604 / 9483 / 4946 / 3476 / 1690 | | | 85 [user tuning] / 66 / 76 / 70 / 39 |
 
 ### Flexible hopper nets and loaded clearance
 

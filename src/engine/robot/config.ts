@@ -237,6 +237,8 @@ export interface RobotConfig {
    * everything the robot can do still comes from the rest of this config. Unset = the generic robot.
    */
   model?: string;
+  /** Registered model drawn when no team's is picked: the season's own archetype robot, built from this config ('' = bare box). */
+  bodyModel?: string;
 
   /** Optional elevator/placement mechanism; level heights are defined by the season. */
   placement?: {
@@ -387,7 +389,7 @@ export function sanitizeConfig(c: RobotConfig, maxHeight: number, maxPerimeter?:
     if (!out.launcher.mounts.length) delete out.launcher.mounts;
   }
   if (out.launcher.exitForward !== undefined) out.launcher.exitForward = Number.isFinite(out.launcher.exitForward) ? Math.max(-out.frameLength/2,Math.min(out.frameLength/2,out.launcher.exitForward)) : undefined;
-  if (out.launcher.muzzleForward !== undefined) out.launcher.muzzleForward = Number.isFinite(out.launcher.muzzleForward) ? Math.max(0,Math.min(out.frameLength/2,out.launcher.muzzleForward)) : 0;
+  if (out.launcher.muzzleForward !== undefined) out.launcher.muzzleForward = Number.isFinite(out.launcher.muzzleForward) ? Math.max(-out.frameLength / 4, Math.min(out.frameLength / 2, out.launcher.muzzleForward)) : 0;
   out.launcher.height = Math.min(out.launcher.height, out.height);
   return out;
 }

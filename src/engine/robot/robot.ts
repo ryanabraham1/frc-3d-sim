@@ -14,7 +14,7 @@ import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, w
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
-import { fillBlock, pointIn, robotModelBuilder, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
+import { fillBlock, pointIn, robotModelBuilder, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
 import { PieceFlow } from './pieceFlow';
 import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
@@ -681,11 +681,14 @@ export class Robot {
     this.buildModel({ dark, alu, bumper: bumperMat });
     this.gatherHood();
 
-    // Status light (on = enabled)
+    // Robot signal light (on = enabled): the small amber lens on a black base every FRC robot carries.
     this.statusLight = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.03, 0.05),
-      new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0xff8800, emissiveIntensity: 1 }),
+      new THREE.CylinderGeometry(0.017, 0.02, 0.034, 18),
+      new THREE.MeshStandardMaterial({ color: 0xe8780c, emissive: 0xff6a00, emissiveIntensity: 1, roughness: 0.35 }),
     );
+    const lightBase = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.014, 18), dark);
+    lightBase.position.y = -0.023;
+    this.statusLight.add(lightBase);
     this.statusLight.position.set(...(this.model?.lightAt ?? ([-L / 2 + 0.1, c.height + 0.02, 0] as const)));
     if (!c.model && c.launcher.exitInside) this.statusLight.position.set(-c.frameLength * .45, c.bumperTop + hopperH + .02, c.frameWidth * .425);
     this.visual.add(this.statusLight);
@@ -817,7 +820,7 @@ export class Robot {
 
   /** Build the config's team model (if registered) and hide the generic parts it replaces. */
   private buildModel(mats: { dark: THREE.Material; alu: THREE.Material; bumper: THREE.Material }): void {
-    const build = robotModelBuilder(this.config.model);
+    const build = (robotModelBuilder(this.config.model) ?? robotModelBuilder(this.config.bodyModel));
     if (!build) return;
     const c = this.config;
     this.anim.hood = c.launcher.angle;
@@ -972,12 +975,35 @@ export class Robot {
   /** Collider radius of held FUEL as a fraction of the real ball, when the model declares one (`mech.packRadius`). */
   get packRadius(): number | undefined { const m = this.model?.mech; return m ? m.packRadius ?? FUEL_PACK_RADIUS : undefined; }
 
-  /** Robot-frame centre (x, z) and radius of the model's dye rotor floor, or null. */
-  floorRotor(): { x: number; z: number; radius: number } | null {
-    const rotor = this.model?.mech?.rotor ?? this.model?.floorRotor;
-    if (!rotor) return null;
-    const v = new THREE.Vector3().applyMatrix4(this.liveMatrix(rotor.node));
-    return { x: v.x, z: v.z, radius: rotor.radius };
+  /**
+   * The model's spinning hopper floors in the robot frame: centre, radius and how fast the drawn plate is turning about
+   * the vertical right now (rad/s, + = counter-clockwise from above). Empty when it has none.
+   */
+  floorRotors(): { x: number; z: number; radius: number; rate: number; inward: number }[] {
+    return this.rotorSpecs.map((rotor, i) => {
+      const v = new THREE.Vector3().applyMatrix4(this.liveMatrix(rotor.node));
+      return { x: v.x, z: v.z, radius: rotor.radius, rate: this.rotorRates[i] ?? 0, inward: rotor.inward ?? 0 };
+    });
+  }
+  get hasFloorRotor(): boolean { return this.rotorSpecs.length > 0; }
+
+  private get rotorSpecs(): FloorRotor[] {
+    const spec = this.model?.mech?.rotor ?? this.model?.floorRotor;
+    return !spec ? [] : Array.isArray(spec) ? spec : [spec];
+  }
+  private readonly rotorRates: number[] = [];
+  private readonly rotorPose: THREE.Matrix4[] = [];
+
+  /** Measure how fast each drawn rotor turned over the last animation step: that is what carries the FUEL on it. */
+  private trackRotors(dt: number): void {
+    this.rotorSpecs.forEach((rotor, i) => {
+      const now = this.liveMatrix(rotor.node), last = this.rotorPose[i];
+      if (last && dt > 0) {
+        const e = now.clone().multiply(last.clone().invert()).elements;
+        this.rotorRates[i] = Math.atan2(e[8], e[0]) / dt;
+      }
+      if (!last || dt > 0) this.rotorPose[i] = now;
+    });
   }
 
   /**
@@ -1064,6 +1090,11 @@ export class Robot {
     };
   }
 
+  /** Volume of every hopper bin the model declares, slides out (m³). */
+  get hopperVolume(): number {
+    return this.fuelPiles.reduce((sum, p) => { const b = p.userData.fuelBin as { length: number; width: number; height: number } | undefined; return b ? sum + b.length * b.width * b.height : sum; }, 0);
+  }
+
   /** Box in the robot frame that the active FUEL bins (main plus deployed extensions) enclose. */
   fuelCavity(): Cavity | null {
     const active = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0);
@@ -1081,6 +1112,7 @@ export class Robot {
     }
     // Covered net loads use the same count-dependent roof as their drawn net and clearance collider.
     // A stretching net lets the load rise to the net's full stretch; the balls decide how far it actually bulges.
+    for (const rotor of this.rotorSpecs) if (rotor.deck !== undefined) min.y = Math.max(min.y, this.liveMatrix(rotor.node).elements[13] + rotor.deck);
     if (this.hopperNet) max.y = Math.min(max.y, (this.config.hopperExpansion?.fullHeight ?? max.y) - .006);
     return Number.isFinite(min.x) ? { min, max, open: this.openHopper, keepouts: this.visual.userData.fuelKeepouts, chamfer:this.visual.userData.hopperChamfer, outline:this.visual.userData.fuelOutline } : null;
   }
@@ -1235,7 +1267,7 @@ export class Robot {
 
   /** Build a second copy of the team model, animate it through every state, and mark the real nodes that move. */
   private probeModelDynamics(dynamic: Set<THREE.Object3D>): boolean {
-    const build = robotModelBuilder(this.config.model);
+    const build = (robotModelBuilder(this.config.model) ?? robotModelBuilder(this.config.bodyModel));
     if (!build || !this.modelMats) return false;
     const c = this.config;
     const visual = new THREE.Group();
@@ -1402,6 +1434,7 @@ export class Robot {
     else if (this.hoodLatched) a.hood = this.hoodLatchPitch; // hood already up against the arm: it stays where it is
     if (simulation) this.scoringModelReady = collectScoringReadiness(() => model?.update(a));
     else model?.update(a);
+    if (this.bay) this.trackRotors(a.dt);
     if (!simulation) {
       this.distributeFuel();
       for (const animate of this.fuelAnimations) animate(a);
@@ -2057,6 +2090,8 @@ export class Robot {
     return { ...cmd, omega };
   }
 
+  /** Yaw the turret is tracking (rad, world); with two turrets, for the point midway between them. */
+  private turretAim = 0;
   /** Point turret at a world target (visual + used for launches). */
   aimTurretAt(target: AimTarget | null, dt: number): void {
     const yaw = this.pose.yaw;
@@ -2066,10 +2101,13 @@ export class Robot {
     const c = this.config;
     if (target && (c.launcher.turret ? aiming : this.lastCommand.shoot || this.lastCommand.pass) && c.launcher.enabled && c.aimAssist !== 'off' && this.climbPhase === 'none') {
       if (c.launcher.turret) {
-        const offsets = launcherExitOffsets(c);
-        const ex = this.launcherExit(offsets[this.exitIndex % offsets.length]);
+        // Two turrets: the drawn yaw follows the point midway between them, and each head adds its own small toe-in when
+        // it fires (`tryLaunch`). Following whichever head was next made both swing back and forth between shots.
+        const heads = launcherExitOffsets(c).map(o => this.launcherExit(o)), mean = (k: 'forward' | 'up' | 'side') => heads.reduce((s, h) => s + h[k], 0) / heads.length;
+        const ex = { forward: mean('forward'), up: mean('up'), side: mean('side') };
         const sol = this.solveMovingShot(this.localToWorld(ex.forward, ex.up, -ex.side, this.aimTmp), target);
         this.lastShotAngle = sol.angle;
+        this.turretAim = sol.yaw;
         if (c.aimAssist === 'full') desired = sol.yaw;
       } else {
         this.aimSolveIn -= dt;
@@ -2568,9 +2606,10 @@ export class Robot {
       theta = sol.angle;
       this.lastShotClear = sol.clear;
       if (this.config.aimAssist === 'full' && c.turret) {
-        aimYaw = sol.yaw;
+        const toe = offsets.length > 1 ? wrapAngle(sol.yaw - this.turretAim) : 0;
+        aimYaw = sol.yaw - toe;
         if (!this.shootWhileTracking && Math.abs(wrapAngle(aimYaw-this.turretYaw)) > (c.alignTolerance ?? .05)) return null;
-        aimYaw = this.turretYaw;
+        aimYaw = this.turretYaw + toe;
       }
     }
     if (!this.shootWhileTracking && (Math.abs(theta-this.shooterPitch) > .035 || !this.scoringMechanismReady)) return null;
@@ -3109,7 +3148,7 @@ export class Robot {
     this.climberArm.scale.y = armLen;
     this.climberArm.position.y = this.config.bumperTop + armLen / 2;
     const lm = this.statusLight.material as THREE.MeshStandardMaterial;
-    lm.emissiveIntensity = this.enabled ? 1.6 : 0.1;
+    lm.emissiveIntensity = this.enabled ? 1.1 : 0.08;
     this.animateModel(frameDt);
   }
 }

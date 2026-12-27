@@ -167,7 +167,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
       // Lanes across the width: along the spiky floor, up the face of the stacked rollers, over the drum.
       feed: (shot = 0) => {
         const exits = launcherExitOffsets(c), z = -exits[shot % exits.length];
-        return [new THREE.Vector3(hx, bt + 0.04 + FUEL_R, z), new THREE.Vector3(xb(sx - 0.16), bt + 0.05 + FUEL_R, z), new THREE.Vector3(xb(sx - 0.142), H - 0.22, z), new THREE.Vector3(xb(sx), H - 0.1, z)];
+        return [new THREE.Vector3(xb(sx - 0.16), bt + 0.05 + FUEL_R, z), new THREE.Vector3(xb(sx - 0.142), H - 0.22, z), new THREE.Vector3(xb(sx), H - 0.1, z)];
       },
     },
     update(s) {

@@ -189,12 +189,12 @@ export const inset = (pts: P2[], by: number): P2[] => {
  * Intake that rides out on racks, as on every robot built here: `head` carries rollers, racks and the hopper extension,
  * sliding `travel` out and `drop` down; the FUEL in the extension rides with it. A swing bar (`bar`) folds down in front.
  */
-export function rackIntake(k: ModelKit, o: { name: string; travel?: number; drop?: number; extHeight?: number }) {
+export function rackIntake(k: ModelKit, o: { name: string; travel?: number; drop?: number; extHeight?: number; /** End wall of the extension, inside the frame edge. */ extEnd?: number }) {
   const c = k.config, side = k.groundSide, L = c.frameLength, W = c.frameWidth, travel = o.travel ?? 0.2, drop = o.drop ?? 0.07;
   const head = new THREE.Group(); head.name = `${o.name}-intake-carriage`; k.visual.add(head);
   const hop = new THREE.Group(); hop.name = 'sliding-hopper'; k.visual.add(hop);
   const len = 0.24, h = o.extHeight ?? (c.height - c.bumperTop - 0.04) * 0.82;
-  const pile = fillBlock(hop, { x: side * (L / 2 - len / 2 - 0.01), y0: c.bumperTop + 0.03, length: len * 0.96, width: W * 0.86, height: h * 0.95, color: FUEL, capacity: 12 });
+  const pile = fillBlock(hop, { x: side * (L / 2 - len / 2 - (o.extEnd ?? 0.01)), y0: c.bumperTop + 0.03, length: len * 0.96, width: W * 0.86, height: h * 0.95, color: FUEL, capacity: 12 });
   const spinning: { o: THREE.Object3D; rate: number }[] = [];
   let swing: { g: THREE.Group; stow: number; out: number } | null = null, speed = 0;
   const tip = pivot(head, side * (L / 2 - 0.05), c.bumperTop + 0.03);

@@ -52,8 +52,9 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * .3, H - .01, W * .38],
+    floorRotor: rotors.map(node => ({ node, radius: .17 })),
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: (shot = 0) => { const t = turrets[shot % 2], r = rotors[shot % 2]; return [flowAt(k, r, .1, .08), flowAt(k, t.g, 0, -.05), flowAt(k, t.sh.flywheel, -.08, 0, 0), flowAt(k, t.sh.flywheel, .02, .04, 0)]; } },
+      feed: (shot = 0) => { const t = turrets[shot % 2], r = rotors[shot % 2].position; return [new THREE.Vector3(r.x + .1, r.y + .08, r.z), flowAt(k, t.g, 0, -.05), flowAt(k, t.sh.flywheel, -.08, 0, 0), flowAt(k, t.sh.flywheel, .02, .04, 0)]; } },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       const dv = latch(d, s.enabled, s.dt); intake.update(s, dv);
@@ -94,8 +95,9 @@ registerRobotModel('cyclone-1987', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * .3, H - .01, W * .38],
+    floorRotor: { node: rotor, radius: .27, inward: -.08 },
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: () => [flowAt(k, rotor, -.12, .08), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
+      feed: () => [new THREE.Vector3(rotor.position.x - .12, rotor.position.y + .08, 0), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       intake.update(s, latch(d, s.enabled, s.dt));
@@ -159,8 +161,9 @@ registerRobotModel('aimbot-3256', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * .3, H - .01, W * .38],
+    floorRotor: { node: rotor, radius: .2 },
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: () => [flowAt(k, rotor, .12, .06, .1), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
+      feed: () => [new THREE.Vector3(rotor.position.x + .12, rotor.position.y + .06, .1), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       intake.update(s, latch(d, s.enabled, s.dt));

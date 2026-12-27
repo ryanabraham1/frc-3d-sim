@@ -85,7 +85,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
     for (const n of N) tube(v, [...n, s * (W / 2 - 0.02)] as V3, [...n, s * (W / 2 - 0.095)] as V3, 0.003, black);
     beltLoop(v, [IX, IY, s * (W / 2 - 0.01)], [-0.1, IY + 0.055, s * (W / 2 - 0.01)], 0.034, 0.018, 0.007, black, 0.004);
     beltLoop(v, [IX, IY, s * (W / 2 - 0.108)], [-0.1, IY + 0.0, s * (W / 2 - 0.108)], 0.034, 0.018, 0.007, black, 0.004);
-    for (const z of [0.01, 0.108]) gear(v, [IX, IY, s * (W / 2 - z)], 0.035, 0.006, black, { teeth: 30, pockets: 6, bore: 0.016 });
+    for (const z of [0.01, 0.108]) gear(v, [IX, IY, s * (W / 2 - z)], 0.035, 0.006, black, { teeth: 22, pockets: 5, bore: 0.016 });
     gear(v, [-0.1, IY + 0.055, s * (W / 2 - 0.06)], 0.034, 0.01, tan); gear(v, [-0.125, IY - 0.0, s * (W / 2 - 0.055)], 0.04, 0.01, tan);
     kraken(v, [-0.17, deck + 0.055, s * (W / 2 - 0.14)], 'z', s, true); cyl(v, 0.013, 0.004, steel, [IX, IY, s * (W / 2 - 0.003)], 'z', 14);
   }
@@ -161,8 +161,8 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
   kraken(carriage, [0.01, -0.185, -0.005], 'z', 1); kraken(carriage, [0.008, -0.29, 0], 'z', -1, true); kraken(carriage, [0.008, -0.375, 0], 'z', 1, true);
   sheet(frame(carriage, [0.034, -0.2, 0.02], [0, 0, 1], [0, 1, 0]), [[-0.03, -0.07], [0.02, -0.07], [0.045, -0.045], [0.045, 0.1], [-0.03, 0.1]], 0.003, clear);
   const diff = pivot(carriage, 0, 0); // pitch
-  const bevels = [-1, 1].map((s) => { const g = new THREE.Group(); carriage.add(g); cyl(g, 0.03, 0.022, print, [0, 0, s * 0.036], 'z', 24, 0.03); gear(g, [0, 0, s * 0.047], 0.046, 0.01, print, { teeth: 36, pockets: 0 }); return g; });
-  gear(diff, [0, 0, -0.012], 0.036, 0.008, tan, { teeth: 32, pockets: 5 }); cyl(diff, 0.012, 0.13, steel, [0, 0, 0], 'z', 14);
+  const bevels = [-1, 1].map((s) => { const g = new THREE.Group(); carriage.add(g); cyl(g, 0.03, 0.022, print, [0, 0, s * 0.036], 'z', 24, 0.03); gear(g, [0, 0, s * 0.047], 0.046, 0.01, print, { teeth: 26, pockets: 0 }); return g; });
+  gear(diff, [0, 0, -0.012], 0.036, 0.008, tan, { teeth: 24, pockets: 5 }); cyl(diff, 0.012, 0.13, steel, [0, 0, 0], 'z', 14);
   // Billet yoke: cheeks off the pitch axis carrying the 3.5 in output bearing.
   for (const s of [-1, 1]) sheet(diff, [[-0.018, -0.018], [0.018, -0.018], [0.075, -0.046], [0.082, -0.046], [0.082, 0.046], [0.075, 0.046], [0.018, 0.018], [-0.018, 0.018]], 0.007, black, s * 0.078, [[[0.03, -0.014], [0.066, -0.032], [0.066, -0.004]], [[0.03, 0.014], [0.066, 0.004], [0.066, 0.032]]], [[0, 0, 0.012]]);
   for (const s of [-1, 1]) cyl(diff, 0.015, 0.006, steel, [0, 0, s * 0.083], 'z', 16);
@@ -206,7 +206,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
     const z = s * (hw + 0.012);
     sheet(coral, [[-0.04, -0.03], [0.03, -0.045], [0.25, -0.075], [0.4, -0.095], [0.435, -0.06], [0.42, 0.015], [0.455, 0.075], [0.4, 0.092], [0.27, 0.06], [0.14, 0.035], [0.02, 0.045], [-0.035, 0.03]], 0.0065, black, z, [], [[0, 0, 0.019]]);
     sheet(coral, [[-0.03, -0.028], [0.06, -0.034], [0.19, -0.032], [0.19, 0.02], [0.06, 0.034], [-0.03, 0.028]], 0.008, print, z - s * 0.008, [[[0.05, -0.02], [0.1, -0.021], [0.05, 0.018]], [[0.115, -0.021], [0.17, -0.02], [0.17, 0.01], [0.07, 0.022]]], [[0, 0, 0.019]]);
-    gear(coral, [0, 0, z + s * 0.012], 0.036, 0.007, black, { teeth: 28, pockets: 6, bore: 0.016 });
+    gear(coral, [0, 0, z + s * 0.012], 0.036, 0.007, black, { teeth: 22, pockets: 5, bore: 0.016 });
     bolts(coral, [[0.05, 0.0], [0.18, -0.03], [0.18, 0.02], [0.3, -0.06], [0.39, 0.06]], z + s * 0.005, 0.005);
     cyl(coral, 0.012, 0.006, steel, [CL - 0.01, -0.062, z + s * 0.005], 'z', 14); cyl(coral, 0.012, 0.006, steel, [CL + 0.0, 0.066, z + s * 0.005], 'z', 14);
     beltLoop(coral, [0, 0, z + s * 0.02], [CL - 0.01, -0.062, z + s * 0.02], 0.016, 0.014, 0.008);
@@ -226,7 +226,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
   for (const s of [-1, 1] as const) {
     const z = s * (ahw + 0.022);
     sheet(algae, [[-0.035, -0.03], [0.02, -0.04], [0.12, -0.01], [0.2, 0.012], [0.33, -0.028], [0.355, -0.018], [0.36, 0.015], [0.34, 0.03], [0.2, 0.075], [0.1, 0.045], [-0.02, 0.035]], 0.0085, print, z, [[[0.05, -0.005], [0.11, 0.012], [0.05, 0.022]], [[0.13, 0.016], [0.19, 0.03], [0.19, 0.056], [0.09, 0.028]], [[0.21, 0.028], [0.3, 0.0], [0.3, 0.02], [0.21, 0.055]]], [[0, 0, 0.019]]);
-    gear(algae, [0, 0, z - s * 0.01], 0.038, 0.007, black, { teeth: 30, pockets: 6, bore: 0.016 }); cyl(algae, 0.014, 0.006, steel, [AL, 0, z + s * 0.006], 'z', 14);
+    gear(algae, [0, 0, z - s * 0.01], 0.038, 0.007, black, { teeth: 22, pockets: 5, bore: 0.016 }); cyl(algae, 0.014, 0.006, steel, [AL, 0, z + s * 0.006], 'z', 14);
     beltLoop(algae, [0, 0, z + s * 0.012], [AL, 0, z + s * 0.012], 0.014, 0.014, 0.008);
   }
   const roller = drum(algae, [AL, 0, 0], 0.0254, 2 * ahw, clear, black); cyl(roller, 0.0262, 1.35 * ahw, grip, [0, 0, 0], 'z', 22);

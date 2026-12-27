@@ -142,7 +142,7 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   roundPlate(head, [[-0.085, 0.045], [-0.06, 0.045], [-0.055, 0.1], [-0.072, 0.108], [-0.092, 0.1]], 0.006, 0.006, black, -hz + 0.012, [[[-0.076, 0.06], [-0.068, 0.06], [-0.068, 0.072], [-0.076, 0.072]]]);
   hw.cable(head, [[-0.05, 0.0, hz + 0.078], [-0.1, -0.01, hz + 0.05], [-0.11, -0.045, hz + 0.01], [-0.085, -0.05, hz - 0.01]], wires.black, 0.0075); hw.cable(head, [[-0.04, 0.012, hz + 0.076], [-0.08, 0.02, hz + 0.06], [-0.1, -0.02, hz + 0.02]], wires.red, 0.0035);
   const core = wrapHead(head, 'hailstorm', {
-    F, wheelR: 0.045, flywheel: fly, feeders: feeds, exitX: 0.08,
+    F, wheelR: 0.045, flywheel: fly, feeders: feeds, exitX: 0.08, stow: 2.56,
     hood(g, r) {
       arcSheet(g, r, 0.006, 0.02, 1.15, 2 * hz - 0.03, cream, 0, 20); arcSheet(g, r + 0.006, 0.003, 0.06, 1.1, 2 * hz - 0.05, white, 0, 18);
       // Slim link from the flywheel axle to each edge of the hood sheet.
@@ -204,10 +204,10 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [xb(L / 2 - 0.09), bt + 0.0, -W * 0.36],
-    floorRotor: { node: rotor, radius: R },
+    floorRotor: { node: rotor, radius: R, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
-      feed: () => [new THREE.Vector3(cx - xb(R * 0.75), bt + 0.04 + FUEL_R, 0), new THREE.Vector3(tx - 0.16, bt + 0.05 + FUEL_R, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => [new THREE.Vector3(tx - 0.16, bt + 0.05 + FUEL_R, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);

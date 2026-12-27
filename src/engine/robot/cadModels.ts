@@ -154,6 +154,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   return {
     replaces: ['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     lightAt: [0,.65,k.config.frameWidth*.35], intakeAnchor: intakeTip,
+    floorRotor: serializer ? { node: serializer, radius: .29, inward: .08 } : undefined,
     flow: {
       intake: () => isLimestone
         ? [new THREE.Vector3(-.65,.17,0),new THREE.Vector3(-.52,.30,0),new THREE.Vector3(-.40,.46,0),new THREE.Vector3(-.26,.59,0),new THREE.Vector3(-.13,.49,0)]
@@ -161,10 +162,16 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         : [point(intakeTip,0,.075), new THREE.Vector3(-.28,.3,0)],
       stow: hopper.stow,
       feed: (shot = 0) => {
-        const z = isToploader ? 0 : ((shot % 4) - 1.5) * .145;
+        // 604: the infeed roller rides on the serializer plate (CAD: -45 degrees at export), sweeps through the load and
+        // turns each ball in under the column, which lifts it.
+        if (isToploader) {
+          const turn = serializer!.rotation.y;
+          const at = (a: number, d: number, y: number) => new THREE.Vector3(.0254 + Math.cos(a + turn) * d, y, -Math.sin(a + turn) * d);
+          return [at(-.55, .18, .24), at(-.72, .15, .24), at(-.785, .07, .25), at(0, 0, .3), at(0, 0, .5), flowAt(k, flywheel,0,.035,.06), flowAt(k, flywheel,0,.07,-.025)];
+        }
+        const z = ((shot % 4) - 1.5) * .145;
         return [new THREE.Vector3(-.22,.3,z), new THREE.Vector3(.05,.32,z),
-          isToploader ? flowAt(k, flywheel,0,.035,.06) : flowAt(k, flywheel,-.06,.035,z),
-          isToploader ? flowAt(k, flywheel,0,.07,-.025) : flowAt(k, flywheel,.02,.07,z)];
+          flowAt(k, flywheel,-.06,.035,z), flowAt(k, flywheel,.02,.07,z)];
       },
     },
     update(s) {
@@ -175,7 +182,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         intake.rotation.z = -(1-deploy)*1.9;
         if (slider) slider.position.x = (1-deploy)*.23;
         if (turret) turret.rotation.y = k.turret.rotation.y - Math.PI/2;
-        if (serializer) serializer.rotation.y += (s.enabled ? s.firing > 0 ? 8 : 1.5 : 0)*s.dt;
+        if (serializer) serializer.rotation.y += (s.enabled ? s.firing > 0 ? 8 : -1.2 : 0)*s.dt;
       } else if (isLimestone) {
         // The lower 0409 shaft is the intake hinge; 1507 is an upper roller shaft.
         // Deploy toward the floor around the fixed hinge, independently of the hopper slide.

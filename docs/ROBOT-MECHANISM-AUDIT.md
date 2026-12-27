@@ -95,3 +95,18 @@ pitch the animation follows) and has HUB deep-shot and close-lob options.
   for 1 s before it is back in the CHUTE's stock [EST].
 - `tests/piece-continuity.test.ts` runs pickups, handoffs, shots and scoring and fails on any piece that jumps between two
   frames. Add new scoring actions there.
+
+## FUEL in the hopper and the indexer (2026)
+
+- **Solid mechanisms.** Turret columns (`fuelKeepouts`), curved walls (`fuelOutline`) and cut corners (`hopperChamfer`) are
+  real colliders in `StowBay.syncSolids`. Before, balls were only moved back out of them, so they stood in stacks and sank
+  into each other. The solids replace the hulls of the parts inside them, which also made a full hopper cheaper to simulate.
+- **Drawn rotors drive the balls.** `floorRotor` / `mech.rotor` names the plate. `Robot.trackRotors` measures how fast it is
+  drawn turning and `StowBay.driveFloor` carries FUEL at that speed and direction. Always give `deck` (plate top above the
+  node): without it the hopper floor can lie inside the plate. Spiral guides and infeed columns that ride on the plate are
+  children of it (604, 1987, 1323, 4946), and `flow.feed` starts at their opening, wherever the plate has carried it.
+- **Feeders never use `scoringEase`.** It holds fire until its value settles, and a feeder only spins once a shot is fired.
+- **Two turrets** (971, 1706, 5940) track the point midway between the heads; each shot adds its own toe-in. They used to
+  swing back and forth between shots and fired at half rate.
+- **Capacity.** A load has to fit: `tests/hopper-load.test.ts` fills every robot and checks for balls in walls, in the turret
+  column, sunk into each other or stacked high. FUEL that heaps over an open rim rolls off and falls out.

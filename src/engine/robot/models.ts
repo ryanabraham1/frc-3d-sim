@@ -89,10 +89,21 @@ export interface MechRoller {
 }
 
 /** Which drawn parts move held FUEL, for the real-body hopper (StowBay). */
+/**
+ * A spinning hopper floor. FUEL lying on it is carried by the drawn plate at the plate's own speed and direction.
+ * `node` is the plate (turning about the vertical through its origin). `inward`: metres a ball is walked toward the
+ * centre per radian the plate turns the positive way (by the spiral fin on it): negative when the
+ * plate feeds turning the other way, 0 for a plain spindexer that just carries FUEL round to the feeder.
+ *
+ * `deck`: height of the plate's top face over the node's origin; the load then rests on the plate, not on whatever
+ * floor the hopper bin has under it.
+ */
+export interface FloorRotor { node: THREE.Object3D; radius: number; inward?: number; deck?: number }
+
 export interface HopperMechanism {
   rollers: MechRoller[];
   /** A dye rotor: the spinning plate `node`, a driven floor `radius` wide. */
-  rotor?: { node: THREE.Object3D; radius: number };
+  rotor?: FloorRotor;
   /** Collider radius of held FUEL as a fraction of the real ball (default FUEL_PACK_RADIUS, foam squash under load). */
   packRadius?: number;
 }
@@ -134,10 +145,10 @@ export interface RobotModel {
   /** Status light position (robot frame), on top of the model's structure. */
   lightAt?: [number, number, number];
   /**
-   * A spinning hopper floor (spindexer / dye rotor) for the real-ball hopper: the drawn plate (turning about its local y,
-   * centred on its origin) and its radius. Models with `mech.rotor` don't need it.
+   * The spinning hopper floor (spindexer / dye rotor) the real-ball hopper drives FUEL with; one per rotor on a robot
+   * with several. Models with `mech.rotor` don't need it.
    */
-  floorRotor?: { node: THREE.Object3D; radius: number };
+  floorRotor?: FloorRotor | FloorRotor[];
   /** Where the drawn mechanisms move held FUEL (see StowBay). */
   mech?: HopperMechanism;
   /**
@@ -1137,13 +1148,13 @@ export function columnFeed(k: ModelKit, colX: number, wheel: THREE.Object3D, rot
 
 /**
  * Dye rotor (2026 REBUILT indexer, as on 4414 / 1323 / 4946): a spinning pocketed floor plate inside a stationary
- * circular fence with a bolted top flange and standoffs; a curved guide wall lined with small vertical feed rollers
- * spirals the FUEL inward into an open, ring-framed tower that lifts it to the turret; Kraken motors drive the plate
+ * circular fence with a bolted top flange and standoffs; a spiral fin on the plate walks the FUEL inward to an open,
+ * ring-framed tower that lifts it to the turret; Kraken motors drive the plate
  * from outside the fence. Positioned in `parent` with the plate center at (x, y0, z = 0) and the tower at `towerX`.
- * `floor` spins about y (positive = the direction FUEL travels along the spiral); `feed(r)` is the path a ball of
- * radius r takes from the rim, along the spiral wall and up the tower.
+ * `floor` spins about y (positive = feeding); `feed(r)` is the path a ball of
+ * radius r takes from the tower's open side into it and up it; \`rotor\` lets the plate carry the hopper's FUEL.
  */
-export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; feed(r: number): THREE.Vector3[] } {
+export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; rotor: FloorRotor; feed(r: number): THREE.Vector3[] } {
   const { x, y0, R, wallH } = o;
   const pocketM = o.pocket ?? mat(0x34373d, { metal: 0.3, rough: 0.55 });
   const accent = o.accent ?? mat(0x24272c, { metal: 0.4, rough: 0.45 });
@@ -1193,37 +1204,25 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     post.position.set(Math.cos(a) * (R + 0.024), wallH / 2, Math.sin(a) * (R + 0.024));
     g.add(post);
   }
-  // Spiral guide wall from the rim in to the tower, with a row of vertical feed rollers on its inner face.
+  // The spiral fin is part of the plate: turning the feeding way (+) it works as a screw, walking every ball on the plate
+  // in from the rim to the tower's open side. [4414's binder and 604's CAD: the ramp turns with the plate; pitch EST]
   const tx = o.towerX - x;
-  // The spiral winds in from the plate center (u = 0) to the tower center (u = 1).
-  const pt = (a: number, rad: number, y: number, u = 0) => new THREE.Vector3(tx * u + Math.cos(a) * rad, y, -Math.sin(a) * rad);
-  const a0 = Math.PI * 0.15;
-  const sweep = Math.PI * 1.15;
-  const rStart = R - 0.005;
-  const rEnd = o.towerR + 0.02;
-  const spiralR = (u: number) => rStart + (rEnd - rStart) * u;
+  const entry = Math.PI * 1.3; // side of the tower that is open to the plate
   const wallM = mat(0x22252a, { rough: 0.45 });
-  const SEG = 18;
-  for (let i = 0; i < (o.guide === false ? 0 : SEG); i++) {
-    const p0 = pt(a0 + sweep * (i / SEG), spiralR(i / SEG), wallH / 2, i / SEG);
-    const p1 = pt(a0 + sweep * ((i + 1) / SEG), spiralR((i + 1) / SEG), wallH / 2, (i + 1) / SEG);
-    const seg = box(g, p0.distanceTo(p1) + 0.004, wallH * 0.95, 0.006, wallM, (p0.x + p1.x) / 2, wallH / 2, (p0.z + p1.z) / 2);
-    seg.rotation.y = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
+  const FIN = o.guide === false ? 0 : 40, finR = (u: number) => o.towerR + 0.012 + (R - 0.012 - o.towerR) * u;
+  for (let i = 0; i < FIN; i++) {
+    const a = (i / FIN) * Math.PI * 2, b = ((i + 1) / FIN) * Math.PI * 2, r0 = finR(i / FIN), r1 = finR((i + 1) / FIN);
+    const p = new THREE.Vector3(Math.cos(a) * r0, 0, -Math.sin(a) * r0), q = new THREE.Vector3(Math.cos(b) * r1, 0, -Math.sin(b) * r1);
+    box(floor, p.distanceTo(q) + 0.003, 0.02, 0.006, accent, (p.x + q.x) / 2, 0.014, (p.z + q.z) / 2).rotation.y = Math.atan2(p.z - q.z, q.x - p.x);
   }
   const rollers: THREE.Object3D[] = [];
   const rollerM = mat(0x111214, { rough: 0.8 });
-  for (let i = 0; i < (o.guide === false ? 0 : 7); i++) {
-    const u = 0.55 + i * 0.065;
-    const p = pt(a0 + sweep * u, spiralR(u) - 0.016, wallH * 0.48, u);
-    const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, wallH * 0.8, 10), rollerM);
-    rl.position.copy(p);
-    g.add(rl);
-    rollers.push(rl);
-  }
   // Open tower: ring plates joined by standoffs, a partial sheet wall (open toward the spiral) and lift rollers.
   const tower = new THREE.Group();
+  // On a dye rotor the infeed column rides on the plate and sweeps round with it. [604, 1987 and 4414 CAD]
   tower.position.set(tx, 0, 0);
-  g.add(tower);
+  tower.userData.fuelNoContact = true; // the model's keepout is the column: its posts must not catch FUEL going round
+  (o.guide === false ? g : floor).add(tower);
   const th = o.towerTop - y0;
   for (const y of [0.01, th * 0.5, th - 0.01]) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(o.towerR, o.towerR + 0.022, 32), accent);
@@ -1238,7 +1237,6 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     p.position.set(Math.cos(a) * (o.towerR + 0.011), th / 2, Math.sin(a) * (o.towerR + 0.011));
     tower.add(p);
   }
-  const entry = a0 + sweep; // the spiral ends here: leave the sheet open on that side
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, th * 0.62, 32, 1, true, entry + Math.PI / 2 + 0.9, Math.PI * 1.3), wallM);
   (sheet.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
   sheet.position.y = th * 0.62 / 2 + th * 0.2;
@@ -1267,17 +1265,14 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     floor,
     tower,
     rollers,
+    rotor: { node: floor, radius: R, inward: R / (Math.PI * 2), deck: 0.005 },
     feed(r) {
-      const pts: THREE.Vector3[] = [];
-      // Picked up on the outer pocket ring, carried round to the start of the spiral, then along its inner face. One fixed
-      // lane: the indexer stages FUEL nose to tail along it.
-      const start = a0 - Math.PI * 0.2;
-      pts.push(pt(start, rStart - r - 0.02, r + 0.006), pt((start + a0) / 2, rStart - r - 0.02, r + 0.006));
-      for (let i = 0; i <= 6; i++) {
-        const u = i / 6;
-        pts.push(pt(a0 + sweep * u, Math.max(o.towerR * 0.4, spiralR(u) - r - 0.01), r + 0.006, u));
-      }
-      pts.push(pt(entry, 0, r + 0.01, 1), pt(entry, 0, th - r - 0.02, 1));
+      // The plate itself carries FUEL round and in to the tower (StowBay drives the real balls with it); the lane starts
+      // where a ball reaches the tower's open side, turns in and is lifted from there.
+      const turn = floor.rotation.y; // the opening is wherever the plate has carried it
+      const pt = (a: number, rad: number, y: number) => new THREE.Vector3(tx + Math.cos(a + turn) * rad, y, -Math.sin(a + turn) * rad);
+      const y = r + 0.006, by = o.towerR + r;
+      const pts = [pt(entry + 0.35, by, y), pt(entry + 0.1, by - 0.02, y), pt(entry, by * 0.5, r + 0.01), pt(entry, 0, r + 0.035), pt(entry, 0, th - r - 0.02)];
       return pts.map((p) => p.add(g.position));
     },
   };

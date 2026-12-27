@@ -167,6 +167,7 @@ export const HOOD_SEAT: Record<string, number> = {
 /** R104/R107 size limits plus defaults for mechanism options added after configs were first saved. */
 export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
   const c = sanitizeConfig(config, C.MAX_ROBOT_HEIGHT, C.MAX_ROBOT_PERIMETER);
+  c.bodyModel ??= 'archetype-2026';
   c.launcher.exitInside = true; // FUEL leaves from the real shooter height, not from above the hopper roof
   // These former defaults measured the raised CAD hood, rather than the compact travel pose.
   if ((c.model === 'mixtape-971' && Math.abs(c.height - 0.638352) < 1e-6)
@@ -218,7 +219,7 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
     switch (c.model) {
       case 'ripcurrent-4414': bearing = 0; throat = 0.148; break;
       case 'toploader-604': bearing = 0.0254; throat = 0.09944; break;
-      case 'madtown-2026-1323': bearing = 0; break;
+      case 'madtown-2026-1323': bearing = 0; throat = -0.0457; break;
       case 'hailstorm-1778': bearing = c.frameLength * 0.27; break;
       case 'enigma-9483': bearing = c.frameLength * 0.18; break;
       case 'motomoto-4946': bearing = (c.frameLength - c.frameWidth) / 2; break;

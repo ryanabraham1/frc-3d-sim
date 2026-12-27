@@ -80,18 +80,19 @@ export function adaptedDumper(parent: THREE.Object3D, o: { x: number; y: number;
 }
 
 /** 604's ramps, chains, pocketed cheeks and feed rollers; shorten only the vertical travel. */
-export function adaptedRotorColumn(parent: THREE.Object3D, o: { x: number; y0: number; top: number; radius: number; color: number }) {
+export function adaptedRotorColumn(parent: THREE.Object3D, o: { x: number; y0: number; top: number; radius: number; color: number; entry?: number }) {
   const base = new THREE.Vector3(.0254,.1524,0);
   const scale = new THREE.Vector3(o.radius/.116,o.top>o.y0 ? (o.top-o.y0)/.371475 : 1,o.radius/.116);
   const root = assembly('rotor-604-donor',['frame','rotor','infeed','upfeed'],base,scale,o.color);
   if (!root) return;
+  root.userData.fuelNoContact = true; // the model's round keepout stands for it: its rollers pass FUEL on
   root.position.set(o.x,o.y0,0); parent.add(root);
-  const rotor = hinge(root,'rotor',new THREE.Vector3(0,0,0));
+  // The donor's infeed roller stands at -45 degrees: turn the column so it meets FUEL at `entry` (radians).
+  if (o.entry !== undefined) root.rotation.y = o.entry + Math.PI / 4;
   const infeed = hinge(root,'infeed',new THREE.Vector3(.115097,.235538,.09127).sub(base));
   const upfeed = hinge(root,'upfeed',new THREE.Vector3(.115925,.315912,-.00402).sub(base));
   return {root,update(s: RobotAnimState) {
     const speed = s.enabled ? s.aiming || s.firing>0 ? 8 : 1.2 : 0;
-    rotor.rotation.y += speed*s.dt;
     infeed.rotation.y += speed*4*s.dt;
     upfeed.rotation.z += speed*4*s.dt;
   }};

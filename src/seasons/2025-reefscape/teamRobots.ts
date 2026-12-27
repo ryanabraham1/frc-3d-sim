@@ -8,6 +8,7 @@ import { approach, box, drivebase, lattice, ledStrip, mat, pivot, registerRobotM
 import { inch, lb } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
 import { subZero1778 } from './subZero1778';
+import './archetypeRobots';
 import './undertow254';
 import './madtown1323';
 

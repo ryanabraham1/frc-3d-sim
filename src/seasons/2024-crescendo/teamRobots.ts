@@ -7,6 +7,7 @@ import { approach, bar, battery, box, controller, drivebase, hook, mat, pivot, p
 import { inch, lb } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
 import { lowKey2056 } from './lowKey2056';
+import './archetypeRobots';
 import './axl4522';
 import './vortex254';
 

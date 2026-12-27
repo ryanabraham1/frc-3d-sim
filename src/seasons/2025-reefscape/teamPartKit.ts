@@ -84,7 +84,7 @@ const AXIS: Record<'x' | 'y' | 'z', V3> = { x: [0, 0, -Math.PI / 2], y: [0, 0, 0
 type Axis = keyof typeof AXIS;
 /** Cylinder along a robot axis. */
 export function cyl(parent: THREE.Object3D, r: number, len: number, m: M, p: V3, axis: Axis = 'z', seg = 16, r2 = r): THREE.Mesh {
-  const c = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, len, r < 0.0075 ? Math.min(seg, 8) : r < 0.016 ? Math.min(seg, 12) : seg), m);
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, len, r < 0.0075 ? Math.min(seg, 7) : r < 0.016 ? Math.min(seg, 10) : seg), m);
   c.rotation.set(...AXIS[axis]); c.position.set(...p);
   parent.add(c);
   return c;
@@ -108,7 +108,7 @@ export function kraken(parent: THREE.Object3D, p: V3, axis: Axis = 'z', dir: 1 |
 
 /** Spur gear / sprocket: toothed rim, hub and round or spoked lightening. Spin it about its axis. */
 export function gear(parent: THREE.Object3D, p: V3, r: number, w: number, m: M, o: { teeth?: number; axis?: Axis; pockets?: number; bore?: number } = {}): THREE.Group {
-  const n = o.teeth ?? Math.max(12, Math.round(r * 520)), pts: [number, number][] = [], h = Math.min(0.005, r * 0.14);
+  const n = o.teeth ?? Math.max(12, Math.round(r * 400)), pts: [number, number][] = [], h = Math.min(0.005, r * 0.14);
   for (let i = 0; i < n; i++) for (const [f, rr] of [[-0.3, r - h], [-0.14, r], [0.14, r], [0.3, r - h]] as const) {
     const a = ((i + f) / n) * Math.PI * 2; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
   }
@@ -143,8 +143,8 @@ const RINGS = new Map<string, THREE.BufferGeometry>();
 function ring(r: number, inner: number, w: number): THREE.BufferGeometry {
   const key = `${r}|${inner}|${w}`; let g = RINGS.get(key);
   if (!g) {
-    const pts = [[inner, -w / 2], [r - 0.003, -w / 2], [r, -w / 2 + 0.003], [r, w / 2 - 0.003], [r - 0.003, w / 2], [inner, w / 2], [inner, -w / 2]].map(([x, y]) => new THREE.Vector2(x, y));
-    g = new THREE.LatheGeometry(pts, r < 0.03 ? 14 : 20); g.rotateX(Math.PI / 2); RINGS.set(key, g);
+    const hub = r < 0.016, pts = (hub ? [[inner, -w / 2], [r, -w / 2], [r, w / 2], [inner, w / 2]] : [[inner, -w / 2], [r - 0.003, -w / 2], [r, -w / 2 + 0.003], [r, w / 2 - 0.003], [r - 0.003, w / 2], [inner, w / 2], [inner, -w / 2]]).map(([x, y]) => new THREE.Vector2(x, y));
+    g = new THREE.LatheGeometry(pts, hub ? 10 : r < 0.03 ? 14 : 20); g.rotateX(Math.PI / 2); RINGS.set(key, g);
   }
   return g;
 }

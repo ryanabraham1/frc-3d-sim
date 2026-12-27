@@ -53,10 +53,11 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
   let deploy = 1, spin = 0, lift = 0, rotorRate = 0;
   return {
     replaces, lightAt: [.17, .5, .36], intakeAnchor: tip,
+    floorRotor: { node: rotor, radius: .2 },
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.46, .2, 0), new THREE.Vector3(-.3, .19, 0), new THREE.Vector3(-.15, .18, .05)],
       stow: pile.stow,
-      feed: () => [point(k, rotor, .12, .06, .1), point(k, rotor, .14, .06, .15), new THREE.Vector3(.145, .38, .15), point(k, turret, 0, .03, 0),
+      feed: () => [new THREE.Vector3(.05, .23, .1), new THREE.Vector3(.07, .23, .15), new THREE.Vector3(.145, .38, .15), point(k, turret, 0, .03, 0),
         point(k, flywheel, -.05, .07, 0), point(k, flywheel, .07, .09, 0)],
     },
     update(s) {

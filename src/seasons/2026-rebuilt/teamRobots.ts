@@ -1,26 +1,25 @@
+import './archetypeRobots';
+import './enigma9483';
+import './motomoto4946';
 import { bumperNumber } from '@engine/render/bumper';
 import { HIGHTIDE_CHAMFER, highTideHopper } from './highTideHopper';
-import { highTideShooter, keplerShooter, pocketPlate, xTruss } from './teamShooterDetail';
+import { highTideShooter } from './teamShooterDetail';
 import { highTideIntake } from './highTideIntake';
 import { highTideRotor } from './highTideRotor';
-import { dyeRotorRate, scoringApproach } from '@engine/robot/scoringReadiness';
 import { cadRebuiltTeamRobots } from './cadTeamRobots';
 import { cadBatchRebuiltTeamRobots } from './cadBatchTeamRobots';
 import { additionalRebuiltTeamRobots } from './additionalTeamRobots';
 import { moreRebuiltTeamRobots } from './moreTeamRobots';
-import { dyeFeed, flywheelSpeed, FUEL, FUEL_R, latchDeploy } from './rebuiltParts';
+import { FUEL, FUEL_R, latchDeploy } from './rebuiltParts';
 import './madtown1323';
 import './overload254';
 import './kepler1690';
 import './sandspit3476';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, decal, deployableIntake, drivebase, fillBlock, hoodShell, hopperWalls, INTAKE_RUBBER, lattice, mat, pivot, plate, registerRobotModel, roller, spin, tubeMat, bumperRing, darkTubeMat, type ModelKit, type RobotAnimState, type HopperMechanism, columnFeed, dyeRotor, flowAt, hopperStow, jitter, overBumperIntake } from '@engine/robot/models';
-import { adaptedDumper, adaptedRotorColumn, adaptedTurretShooter } from '@engine/robot/adaptedCadParts';
-import { hoodFor, turretShooter } from '@engine/robot/turretShooter';
+import { approach, box, drivebase, fillBlock, mat, registerRobotModel, bumperRing, type ModelKit, type HopperMechanism, flowAt, hopperStow } from '@engine/robot/models';
 import { inch } from '@engine/units';
-import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
-import { slidingHopper } from '@engine/robot/slidingHopper';
+import { hopperNetCeiling } from '@engine/robot/config';
 import { build, INTAKE_RATE_BONUS, INTAKE_RATE_BOOST, MIN_INTAKE_RATE, normalizeRebuiltConfig, setRebuiltAccuracy } from './config';
 
 /**
@@ -135,7 +134,7 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       ...intake.rollers.map((node, i) => ({ node, axis: 'z' as const, run: 'intake' as const, capture: i < 2 })),
       ...dye.lift.map(node => ({ node, axis: 'z' as const, run: 'feed' as const })),
     ],
-    rotor: { node: dye.floor, radius: dye.radius + .01 },
+    rotor: dye.rotor,
   };
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -153,188 +152,9 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       trayFill.set(d > .35 ? s.fill : 0);
       fill.set(s.fill);
       // Slowly turns back to agitate; spins hard to feed while firing, the way that screws the fin's spiral inward.
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.aiming || s.firing > 0 ? -3 : 0, 6, s.dt);
+      // 120 rpm feeding, 30 rpm back at idle: the team's own DyeRotorConstants.
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -4 * Math.PI : Math.PI, 6, s.dt);
       dye.update(rotorRate, s.dt);
-      sh.update(s);
-    },
-  };
-});
-
-// ── 9483 Overcharge "Enigma" (photo: The Blue Alliance 2026 media; Chief Delphi "Team 9483 Presents: Enigma"): too
-//    tall for the TRENCH, a giant black hopper box with big white team numbers and silver corner extrusions, a
-//    spindexer bowl with a grip-taped cone for a floor, a turret shooter on 3 Kraken X60s, intake on silver arms ──
-registerRobotModel('enigma-9483', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const black = mat(0x141518, { rough: 0.45 });
-  const smoke = mat(0x1a1b1f, { opacity: 0.72, rough: 0.3 });
-  const silverTube = tubeMat(0xc9ced5);
-  const silver = mat(0xc9ced5, { metal: 0.7, rough: 0.3 });
-  const db = drivebase(k, { motorRing: 0x2f6fd6 });
-  const hopH = H - bt - 0.04;
-  hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: 0, y0: bt, length: L * 0.97, width: W * 0.97, height: hopH, m: smoke });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(k.visual, [sx * L * 0.485, bt, sz * W * 0.485], [sx * L * 0.485, H - 0.04, sz * W * 0.485], 0.03, silverTube);
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI;
-    const z = sz * (W * 0.485 + 0.006);
-    decal(k.visual, '9483', { w: 0.3, h: 0.11, x: 0, y: bt + hopH * 0.55, z, rotY });
-    decal(k.visual, 'BOEING   Altinbas   OVERCHARGE', { w: 0.42, h: 0.03, x: 0, y: bt + hopH * 0.85, z, rotY });
-    decal(k.visual, 'ROBOTICS · ISTANBUL', { w: 0.3, h: 0.025, x: 0, y: bt + hopH * 0.25, z, rotY });
-  }
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.97, width: W * 0.97, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity });
-  // Spindexer bowl: a wide grippy disc floor with a center cone, spinning.
-  const spindex = new THREE.Group();
-  spindex.position.set(0, bt + 0.02, 0);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(L, W) * 0.44, Math.min(L, W) * 0.4, 0.02, 36), mat(0x26282c, { rough: 0.95 }));
-  spindex.add(bowl);
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 20), mat(0x2b2d31, { rough: 0.95 }));
-  cone.position.y = 0.07;
-  spindex.add(cone);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    box(spindex, 0.2, 0.02, 0.01, silver, Math.cos(a) * 0.17, 0.02, -Math.sin(a) * 0.17).rotation.y = a;
-  }
-  k.visual.add(spindex);
-  // Turret on top, toward the front.
-  const t = k.turret;
-  t.position.set(L * 0.18, H - 0.06, 0);
-  box(k.visual, 0.24, 0.035, W * 0.95, silver, L * 0.18, H - 0.06 - 0.19 - 0.083, 0);
-  const colH = H - 0.06 - 0.19 - 0.1 - bt; // up to the support beam under the turret plate
-  const feedColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, colH, 16), black);
-  feedColumn.position.set(L * 0.18, bt + colH / 2, 0);
-  k.visual.add(feedColumn);
-  const sh = turretShooter(t, { width: Math.max(0.19, 0.16 + 0.04), wheel: mat(0x8a9099, { metal: 0.6 }), plate: black, accent: silver, height: 0.15, topY: 0.06 });
-  // Intake on silver arms with a silver roller.
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: silver });
-  const slide = slidingHopper(k);
-  const deploy = { v: 0 };
-  let rate = 0;
-  const pile = hopperStow({ x: 0, y0: bt + 0.05, length: L * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [-L * 0.45, H - 0.02, W * 0.4],
-    flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow, feed: columnFeed(k, L * 0.18, sh.flywheel, Math.min(L, W) * 0.36, FUEL_R) },
-    update(s) {
-      db.update(s);
-      pile.setFill(s.fill);
-      { const dv = latchDeploy(deploy, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      fill.set(s.fill);
-      rate = dyeRotorRate(rate, s, 8);
-      spin(spindex, rate, s.dt, 'y');
-      sh.update(s);
-    },
-  };
-});
-
-// ── 4946 The Alpha Dogs "Moto Moto" (photos + 2026 Engineering Report, Chief Delphi): an over-the-BUMP "roomba" —
-//    a half-circle robot (16.375 in radius, 30 in flat edge) about 30 in tall; a 35 in round clear hopper around a
-//    dye rotor that feeds an 11 in turret on a center column; silver perforated goalpost over the intake on the flat
-//    side, whose bottom piece rides up over the BUMP on omni wheels ──
-registerRobotModel('motomoto-4946', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const R = W / 2;
-  const side = k.groundSide; // flat edge = intake face
-  const flatX = side * (L / 2);
-  const centerX = flatX - side * (L - R); // semicircle center
-  const silverTube = tubeMat(0xc9ced5);
-  const black = mat(0x141518, { rough: 0.5 });
-  const gray = mat(0x5d6168, { metal: 0.3, rough: 0.6 });
-  const clear = mat(0xdde8f0, { opacity: 0.42, metal: 0, rough: 0.12 });
-  // D-shaped frame outline (flat edge on the intake face, semicircle opposite) and its bumper.
-  const outline: [number, number][] = [[flatX, -R], [flatX, R]];
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI / 2 - (i / 24) * Math.PI; // +90° → −90°: the arc bulging away from the flat edge
-    outline.push([centerX - side * R * Math.cos(a), R * Math.sin(a)]);
-  }
-  const db = drivebase(k, { motorRing: 0x8a8f96, outline, modulePositions: [
-    [flatX - side * 0.09, -R * 0.72], [flatX - side * 0.09, R * 0.72],
-    [centerX - side * R * 0.52, -R * 0.48], [centerX - side * R * 0.52, R * 0.48],
-  ] });
-  bumperRing(k, outline, c.bumperThickness);
-  for (const sz of [-1, 1]) {
-    const radial = R + c.bumperThickness + 0.008;
-    const n=bumperNumber(c.teamNumber,c.bumperTop-c.bumperBottom,R*.8);
-    n.position.set(centerX-side*radial*Math.SQRT1_2,(c.bumperTop+c.bumperBottom)/2,sz*radial*Math.SQRT1_2);
-    n.rotation.y=Math.atan2(-side,sz);k.visual.add(n);
-  }
-  // Round clear hopper wall following the semicircle, straight clear walls to the flat edge.
-  const hopH = H - bt - 0.05;
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.02, R + 0.02, hopH, 40, 1, true, side > 0 ? Math.PI : 0, Math.PI), clear);
-  wall.position.set(centerX, bt + hopH / 2, 0);
-  k.visual.add(wall);
-  for (const sz of [-1, 1]) box(k.visual, Math.abs(flatX - centerX), hopH, 0.006, clear, (flatX + centerX) / 2, bt + hopH / 2, sz * (R + 0.02));
-  for (const y of [bt + 0.015, H - 0.045]) {
-    outline.forEach(([x, z], i) => {
-      const next = outline[(i + 1) % outline.length];
-      bar(k.visual, [x, y, z], [next[0], y, next[1]], 0.018, gray);
-    });
-  }
-  for (const i of [2, 8, 14, 20, 26]) {
-    const [x, z] = outline[Math.min(i, outline.length - 1)];
-    bar(k.visual, [x, bt, z], [x, H - 0.045, z], 0.014, gray);
-  }
-  k.visual.userData.fuelOutline=outline.map(p=>[...p]);
-  const funnelH = Math.max(.12,H-bt-.19);
-  k.visual.userData.fuelKeepouts=[{x:centerX,z:0,radius:.075,radiusTop:.16,bottom:bt+.1,top:bt+.1+funnelH}];
-  // Keep the round pieces inside the curved half of the hopper.
-  // The round hopper: FUEL packs the whole D-shaped footprint (semicircle plus the straight run to the flat edge).
-  const fill = fillBlock(k.visual, {
-    x: (flatX + centerX - side * R) / 2, y0: bt + 0.03, length: Math.abs(flatX - centerX) + R, width: W * 0.97, height: hopH * 0.97,
-    color: FUEL, capacity: c.hopperCapacity, allowAboveRim:true, outline, keepouts:k.visual.userData.fuelKeepouts,
-    inside: (x, z) => (side * (x - centerX) > 0 || Math.hypot(x - centerX, z) < R - .078) && side * (flatX - x) > .078,
-  });
-  // Dye rotor filling the round hopper, its tower rising to the 11 in turret ring at the top.
-  const dye = dyeRotor(k.visual, { x: centerX, y0: bt + 0.02, R: R * 0.86, wallH: 0.1, towerX: centerX, towerR: 0.11, towerTop: H - 0.07, plate: gray, accent: black, motors: 2, motorSide: side > 0 ? 1 : -1 });
-  // Spectrum row 57 / MOTO MOTO, Houston finalist build: the tall tapered feed funnel is a defining silhouette.
-  // https://cad.onshape.com/documents/705d953d40f0cc3373a8313b/w/deefd59a3b22618d064531b8/e/eec4de188759a18321ec20c9
-  // Turret, D-frame and same flat-side intake; clear curved hopper, black funnel, silver portal. Rates [EST].
-  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(.16,.075,funnelH,28,1,true),black);
-  funnel.position.set(centerX,bt+.1+funnelH/2,0);k.visual.add(funnel);
-  const seam = new THREE.Mesh(new THREE.TorusGeometry(.12,.008,6,28),gray);
-  seam.rotation.x=Math.PI/2;seam.position.set(centerX,bt+.1+funnelH*.55,0);k.visual.add(seam);
-  const t = k.turret;
-  t.position.set(centerX, H - 0.06, 0);
-  const sh = turretShooter(t, { width: Math.max(0.19, 0.15 + 0.04), wheel: mat(0x2f6fd6, { metal: 0.3 }), plate: black, accent: mat(0xc62828, { metal: 0.2 }), height: 0.15, topY: 0.06 });
-  // Silver perforated goalpost over the intake on the flat side.
-  const gx = flatX - side * 0.03;
-  for (const sz of [-1, 1]) bar(k.visual, [gx, bt, sz * (R - 0.03)], [gx, H - 0.01, sz * (R - 0.03)], 0.025, silverTube);
-  bar(k.visual, [gx, H - 0.01, -(R - 0.03)], [gx, H - 0.01, R - 0.03], 0.025, silverTube);
-  for (const sz of [-1, 1]) bar(k.visual, [gx, H - 0.01, sz * (R - 0.03)], [centerX, H - 0.05, sz * 0.15], 0.02, silverTube);
-  // Intake on the flat side: silver frame, green compliant wheels.
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 3, frame: silverTube, width: W * 0.9, rollerMaterial: mat(0x388d3c) });
-  const slide = slidingHopper(k);
-  const deploy = { v: 0 };
-  let rotorRate = 0;
-  let load = 0;
-  return {
-    replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [gx, H + 0.01, 0],
-    flow: {
-      // Under the goalpost, in over the flat edge and onto the pile in the round hopper.
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: () => {
-        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (R - 0.08);
-        return new THREE.Vector3(centerX + Math.cos(a) * d, bt + 0.03 + FUEL_R + hopH * Math.min(0.92, load) * 0.9, Math.sin(a) * d);
-      },
-      feed: dyeFeed(k, dye, sh.flywheel),
-    },
-    update(s) {
-      db.update(s);
-      load = s.fill;
-      { const dv = latchDeploy(deploy, s); intake.update(s, dv); slide.set(dv, s.fill);
-        k.visual.userData.fuelOutline[0][0]=k.visual.userData.fuelOutline[1][0]=flatX+side*dv*.2;
-      }
-      fill.set(s.fill);
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 10 : -1.2, 6, s.dt);
-      spin(dye.floor, rotorRate, s.dt, 'y');
-      for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
     },
   };
@@ -429,7 +249,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '9483 Overcharge — an over-the-BUMP robot (too tall for the TRENCH). A giant hopper over a grip-taped spindexer bowl, turret shooter on three Kraken X60s, intake on silver arms; went 12-0 as the #1 seed at Istanbul.',
       source: 'Chief Delphi "Team 9483 Presents: Enigma"; "What 1678\'s Robot Reveal Reveals About REBUILT"; The Blue Alliance 2026 media',
       config: teamConfig(9483, 'enigma-9483', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
-        c.hopperCapacity = 86; // [EST] "giant hopper": real-size FUEL packed into the modeled box
+        c.hopperCapacity = 66; // [EST] "giant hopper": what the modeled box holds level with its rim around the turret
       }),
     },
     {
@@ -437,7 +257,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '4946 The Alpha Dogs — an over-the-BUMP "roomba": a half-circle robot about 30 in tall with a 35 in round hopper, a dye rotor feeding an 11 in turret on a center column (~14 FUEL/s single stream, shoots on the fly), and an intake whose bottom piece rides up over the BUMP on omni wheels.',
       source: '4946 2026 Engineering Report; Chief Delphi "4946 The Alpha Dogs 2026 Robot: Moto Moto" and CAD/documentation release',
       config: teamConfig(4946, 'motomoto-4946', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
-        c.hopperCapacity = 88; // [EST] real-size FUEL packed into the 35 in round hopper
+        c.hopperCapacity = 76; // [EST] what the 35 in round hopper holds above its rotor, about level with the rim
         // Half circle of 16.375 in radius with a 30 in flat edge: modeled as a 30 × 25 in box (110 in perimeter).
         c.frameWidth = inch(30);
         c.frameLength = inch(25);

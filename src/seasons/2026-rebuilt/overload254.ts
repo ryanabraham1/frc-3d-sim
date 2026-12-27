@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { approach, bar, box, darkTubeMat, decal, drivebase, fillBlock, flowAt, hopperStow, jitter, mat, pivot, registerRobotModel, spin, tube, wire, type ModelKit } from '@engine/robot/models';
 import { belt, fasteners, motor } from '@engine/robot/mechanicalDetail';
-import { hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
+import { HOOD_SHOT_MAX, hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
 import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
 import { pocketPlate, webPlate } from './teamShooterDetail';
 import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebuiltParts';
@@ -103,7 +103,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   wire(shooter, [[hx - .03, bt + .02, -.2], [hx - .02, bt + .09, -.16], [hx - .024, bt + .06, -.05], [hx - .02, bt + .12, .05], [hx - .03, bt + .03, .2]], 0xc21f26, .003);
   wire(shooter, [[hx - .03, bt + .03, -.22], [hx - .018, bt + .13, -.1], [hx - .022, bt + .05, .1], [hx - .03, bt + .02, .24]], 0x111214, .0045);
   // Hood: the long roller behind the lane and a second below it, on arms that turn about the drum.
-  const hood = new THREE.Group(); hood.name = 'overload-hood'; hood.userData.hood = true; hood.userData.hoodRotor = hood; hood.position.set(D[0], D[1], 0); shooter.add(hood);
+  const hood = new THREE.Group(); hood.name = 'overload-hood-pivot'; hood.userData.hood = true; hood.userData.hoodRotor = hood; hood.position.set(D[0], D[1], 0); shooter.add(hood);
   const track = drumR + 2 * FUEL_R - .014 + .016, at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
   const lipRoll = knurled(hood, .017, W - .07, drumM, knurl, ...at(0, track)), backRoll = knurled(hood, .012, W - .07, drumM, knurl, ...at(.3, track));
   for (const sz of [-1, 1]) {
@@ -217,7 +217,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       slideFill.set(out > .35 ? s.fill : 0);
       const speed = flywheelSpeed(s);
       spin(fly, -speed, s.dt); spin(drum, -speed, s.dt);
-      lip = scoringEase(lip, hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, .5, 1.3) : STOW, s.dt);
+      lip = scoringEase(lip, hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, .5, HOOD_SHOT_MAX) : STOW, s.dt);
       hood.rotation.z = lip;
       spin(lipRoll, speed, s.dt); spin(backRoll, speed, s.dt);
     },

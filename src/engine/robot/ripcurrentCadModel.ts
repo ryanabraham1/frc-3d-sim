@@ -69,6 +69,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   return {
     replaces: ['bumpers','chassis','launcher','hopper','intakeRollers','climber','funnel'],
     lightAt: [0,.48,.32], intakeAnchor: tip,
+    floorRotor: { node: joints.get('dye-rotor')!.node, radius: .3, inward: .3 / (Math.PI * 2) },
     flow: {
       intake: () => {k.visual.updateMatrixWorld(true);return [k.visual.worldToLocal(tip.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(-.28,.22,0)];},
       stow: () => new THREE.Vector3(-.25,.27,0),
@@ -98,7 +99,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
       for(let i=0;i<hemPositions.count;i++){const x=original[i*3];hemPositions.setX(i,x+retract*THREE.MathUtils.clamp((.18-x)/.79,0,1));}
       hemPositions.needsUpdate=true;hem.geometry.computeBoundingSphere();
       // Hook RPMs from DyeRotorConstants; index wheels and flywheel only run while commanded.
-      rotorSpeed=scoringEase(rotorSpeed,!s.enabled?0:s.firing>0?120*Math.PI/30:-30*Math.PI/30,s.dt);
+      {const want=!s.enabled?0:s.firing>0?120*Math.PI/30:-30*Math.PI/30;rotorSpeed=want+(rotorSpeed-want)*Math.exp(-10*s.dt);} // never a gate on the shot
       const rotor=joints.get('dye-rotor')!;
       spin(rotor,rotorSpeed,s.dt);
       for(const j of joints.values()){

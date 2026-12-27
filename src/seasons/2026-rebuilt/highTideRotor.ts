@@ -67,13 +67,15 @@ export function highTideRotor(parent: THREE.Object3D, x: number, y0: number, rad
     floor:rotor.floor,
     /** The open throat column (origin on its axis, at the rotor floor) and its lift wheels on the open side. */
     tower, lift: rollers, height, fin, radius,
+    /** The fin turns with the plate: one turn the feeding way (clockwise from above) walks a ball from the rim to the throat. */
+    rotor: { node: rotor.floor, radius: radius + .01, inward: -radius / (Math.PI * 2), deck: .005 },
     // Lift wheels sit on the column's -x side: their +x faces run upward while the rotor feeds.
-    update(rate:number,dt:number) { spin(rotor.floor,rate,dt,'y'); for(const roller of rollers) spin(roller,rate*4,dt,'z'); for(const roller of rotor.rollers) spin(roller,rate*4,dt,'y'); },
+    update(rate:number,dt:number) { spin(rotor.floor,rate,dt,'y'); for(const roller of rollers) spin(roller,-rate*3,dt,'z'); for(const roller of rotor.rollers) spin(roller,rate*4,dt,'y'); },
+    /** Out of the fin's last stretch into the open side of the throat, then up between the lift wheels and the wrap. */
     feed(r:number) {
-      const points=rotor.feed(r);
-      // Bend through the open roller mouth before climbing the centre throat.
-      points.splice(-2,2,new THREE.Vector3(x-.08,y0+r+.01,0),new THREE.Vector3(x,y0+height-r-.02,0));
-      return points;
+      const at=(a:number,d:number,y:number)=>new THREE.Vector3(x+Math.cos(a)*d,y0+y,-Math.sin(a)*d);
+      const open=-Math.PI*2/3, lane=.047;
+      return [at(open+.7,.075+r,r+.006),at(open+.3,.055+r,r+.006),at(open,lane,r+.02),at(open,lane,height-r-.06),at(open,.01,height-.02)];
     },
   };
 }

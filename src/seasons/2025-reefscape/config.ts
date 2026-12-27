@@ -77,6 +77,7 @@ export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
     'zuma-581':'rollers','wildstang-111':'rollers','quixilver-604-2025':'rollers'};
   if(c.model && cageGripStyles[c.model])c.climber.grip ??= cageGripStyles[c.model];
   // Older configs flagged NET scoring with the launcher; NET scoring is now the elevator outtake.
+  c.bodyModel ??= 'archetype-2025';
   c.options = { ...d.options, ...c.options, net: !!(c.options?.net ?? c.launcher.enabled) };
   c.launcher.enabled = false;
   c.placement = { ...d.placement!, ...c.placement };

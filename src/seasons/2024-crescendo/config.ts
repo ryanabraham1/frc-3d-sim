@@ -59,6 +59,7 @@ export function crescendoRobotDefaults(): RobotConfig {
 /** Enforce R104 (4 ft, 120 in perimeter) and G409 (one NOTE). */
 export function normalizeCrescendoConfig(config: RobotConfig): RobotConfig {
   const c = sanitizeConfig(config, C.MAX_ROBOT_HEIGHT, C.MAX_PERIMETER);
+  c.bodyModel ??= 'archetype-2024';
   c.hopperCapacity = 1;
   c.preload = Math.min(1, Math.max(0, c.preload));
   c.climber.maxLevel = Math.round(Math.min(2, Math.max(0, c.climber.maxLevel)));
