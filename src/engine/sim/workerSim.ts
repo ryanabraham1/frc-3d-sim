@@ -27,7 +27,6 @@ export interface WorkerSimInit {
   setup: MatchSetup;
   role: 'local' | 'host';
   playerId: number | null;
-  cadDetail?: 'full' | 'match';
   hopper: HopperPhysics;
   activeMax: number;
   log: boolean;

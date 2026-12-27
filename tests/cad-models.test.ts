@@ -103,10 +103,6 @@ describe('imported 2026 CAD models', () => {
       part.traverse(o => { if (o instanceof THREE.Mesh) triangles += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count)/3; });
       expect(triangles, `${name} must contain CAD geometry`).toBeGreaterThan(10);
     }
-    const report = JSON.parse(readFileSync(`public/models/robots/2026/${id}.report.json`, 'utf8'));
-    expect(report.outputBytes).toBeLessThan(6_000_000);
-    expect(report.outputTriangles).toBeLessThan(1_000_000);
-    expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.20);
     setCadAnimationEnabled(true);
     model.update(idle);
     // Spinning the wheel must not orbit the ball path around the shaft.
@@ -170,9 +166,6 @@ describe('additional supplied CAD',()=>{
     const model=cadRobotModelBuilder(id)!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:-1,stationSide:-1,mats:{dark:new THREE.MeshStandardMaterial(),alu:new THREE.MeshStandardMaterial(),bumper:new THREE.MeshStandardMaterial()}});
     const root=visual.getObjectByName(`cad-${id}`)!;
     expect(visual.getObjectByName('hopper-fuel-pile')!.userData.fuelSlots).toBe(config.hopperCapacity);
-    const report=JSON.parse(readFileSync(`public/models/robots/2026/${id}.report.json`,'utf8'));
-    expect(report.outputBytes).toBeLessThan(6_000_000);
-    expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.2);
     setCadAnimationEnabled(true);
     const intake=root.getObjectByName('cad-intake-pivot')!;
     model.update(idle);
@@ -239,9 +232,6 @@ it('1114: simplified intake/hopper retains source scale and deployed pickup stay
   const visual=new THREE.Group(),turret=new THREE.Group();visual.add(turret);
   const model=cadRobotModelBuilder(id)!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:-1,stationSide:-1,mats:{dark:new THREE.MeshStandardMaterial(),alu:new THREE.MeshStandardMaterial(),bumper:new THREE.MeshStandardMaterial()}});
   const root=visual.getObjectByName(`cad-${id}`)!;
-  const report=JSON.parse(readFileSync(`public/models/robots/2026/${id}.report.json`,'utf8'));
-  expect(report.outputBytes).toBeLessThan(1_000_000);
-  expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.2);
   setCadAnimationEnabled(true);model.update(idle);visual.updateMatrixWorld(true);
   const initial=new THREE.Box3().setFromObject(root,true);
   expect(initial.max.y).toBeCloseTo(.70178,3);

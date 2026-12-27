@@ -137,14 +137,12 @@ these triangles without a further reduction pass.
 | 581 Zuma | 4 | [Team release](https://github.com/team581/2025-beta/tree/e1fd64a762dad24e16b70b866b2e6bffdb9c2989/ascope_assets/Robot_Zuma) |
 | 118 Firefly | 15 | [Original STEP release](https://www.118robonauts.org/robots) |
 
-Run `node tools/restore-reefscape-tubes.mjs <model-id> <source-directory>` for
-1678/190/581/118, and `tools/restore-quixilver-tubes.mjs` for 604. Source filenames
-and pinned revisions are recorded in the tools. Firefly's original STEP is first
-converted with `tools/prepare-step-cad.py`; its broad chassis panel is excluded
-from tube replacement. Regenerate the matching asset with
-`node tools/prepare-match-cad.mjs <model-id>`. Gameplay physics and mechanism
-setpoints are unchanged. Tube count, detail, bounds and motion-group parity are
-checked by `node --test tools/reefscape-tube-assets.test.mjs`.
+The one-off scripts that did this (`tools/restore-reefscape-tubes.mjs`,
+`tools/restore-quixilver-tubes.mjs`) were removed after use; they are in git history at `4b4a11a`,
+with source filenames and pinned revisions. Firefly's original STEP is first
+converted with `tools/prepare-step-cad.py`; its broad chassis panel was excluded
+from tube replacement. Gameplay physics and mechanism
+setpoints are unchanged.
 
 Original geometry has **not** yet been recovered for 111, 422, 1690, 1706, 1778,
 2910, 3005 or 5940. Their earlier normal repairs must not be described as tube
@@ -389,7 +387,7 @@ Measured (robot m): turret ring centre `(.145, .495, .145)` (so the roster mount
 
 ## Match geometry and 2025 finishes
 
-Matches and menu previews load the `match/` variants of the supplied robot assets. The workshop keeps the original assemblies. Regenerate match variants after changing the original GLBs with `npm run cad:match` (or append a model ID to regenerate that model). `tools/prepare-match-cad.mjs` preserves articulation groups and materials, simplifies with a 1 mm absolute error bound, and keeps floating-point positions. The checked-in report records triangle counts and byte sizes. Current triangle reductions by season are 54% (2024), 0% additional reduction (2025), 58% (2026), and 61% (Hero Heist). Physics field colliders and robot capability/rate settings are unchanged. Static batches retain indexed vertices instead of expanding each triangle. `?cadDetail=full` selects original CAD for comparisons.
+There is one asset per robot, used by matches, menu previews and the workshop. `npm run cad:prepare` writes the full-detail import to `cad-full/` (git-ignored); `npm run cad:match` (append a model ID for just that one) turns it into the shipped `public/models/robots/<year>/<id>.glb`: `tools/prepare-match-cad.mjs` preserves articulation groups and materials, simplifies with a 1 mm absolute error bound, and `tools/compact-cad.mjs` stores positions within 0.1 mm. The full-detail assets that used to be checked in are in git history at `4b4a11a`. Current triangle reductions by season are 54% (2024), 0% additional reduction (2025), 58% (2026), and 61% (Hero Heist). Physics field colliders and robot capability/rate settings are unchanged. Static batches retain indexed vertices instead of expanding each triangle.
 
 `reefscapeCadFinishes.ts` preserves the previous aluminum finish and fits Citrus's dark arm and clear polycarbonate tool and Robonauts' intentionally white coatings to the local competition-photo references. Colored wheels, black parts and already-transparent sheets retain their source colors. SubLime's Poof arm folds inward; Spectre's parked shoulder uses a 10 degree clearance pose so the wrist housing stays above the carpet.
 

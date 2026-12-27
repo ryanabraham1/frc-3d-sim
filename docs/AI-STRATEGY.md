@@ -268,9 +268,9 @@ replans only when it is spent. No stat of any robot is changed. `tests/slow/rebu
 
 ### Einstein rewrite: cycle economics, HUB-exit piles and lobbing home (2026-11-15)
 
-No robot stat changed. Method: `tests/slow/einstein-bench.test.ts` plays whole matches through the production `MatchSim`
-with one alliance on the previous Einstein policy (`BENCH_LEGACY=blue`), traces every robot twice a second and prints
-where TELEOP time and FUEL went. `einstein-shotmap` and `einstein-passmap` measure hit rate and FEED landing spots.
+No robot stat changed. Method: whole matches through the production `MatchSim`
+with one alliance on the previous Einstein policy, tracing every robot twice a second for where TELEOP time and FUEL
+went, plus hit-rate and FEED landing maps (one-off scripts, since removed; `tests/ai-bench.test.ts` compares plans now).
 
 What the traces showed the old Einstein doing, and what replaced it (`decideElite` in `bots.ts`):
 

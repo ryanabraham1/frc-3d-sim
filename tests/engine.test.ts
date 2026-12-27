@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FieldFrame, yawFromQuat, quatFromYaw } from '../src/engine/coords';
+import { FieldFrame, yawFromQuat } from '../src/engine/coords';
 import { routeThroughBands } from '../src/engine/ai/steering';
 import { formatClock, wrapAngle } from '../src/engine/units';
 import { tagPoses } from '../src/engine/field/apriltags';
@@ -17,7 +17,7 @@ describe('coordinate frames', () => {
     const a = f.toWorld(0, 0);
     const b = f.toWorld(0, 1);
     expect(b.z - a.z).toBeCloseTo(-1);
-    expect(yawFromQuat(quatFromYaw(1.2))).toBeCloseTo(1.2);
+    expect(yawFromQuat({ x: 0, y: Math.sin(0.6), z: 0, w: Math.cos(0.6) })).toBeCloseTo(1.2);
   });
 });
 

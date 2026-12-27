@@ -5,10 +5,8 @@ Team 4414's `ripcurrent-4414` now loads the user's **Top Assembly.glb**, a clone
 Assets:
 
 - `public/models/robots/2026/ripcurrent-4414.glb`
-- `public/models/robots/2026/match/ripcurrent-4414.glb`
-- `public/models/robots/2026/ripcurrent-4414.report.json`
 
-Rebuild using `node --max-old-space-size=8192 tools/prepare-4414-cad.mjs '/path/to/Top Assembly.glb'`. The source is not committed. Both assets use lossless meshopt compression supported by the game's existing GLTF loader. The match conversion script preserves this asset without simplification.
+Rebuild using `node --max-old-space-size=8192 tools/prepare-4414-cad.mjs '/path/to/Top Assembly.glb'`. The source is not committed. It keeps every triangle; `tools/compact-cad.mjs` stores positions within 0.1 mm.
 
 The supplied source is 168.2 MB; the output is 32.5 MB and about 4 million triangles, so it costs more to download and render than the simplified robots. Positions map from CAD `(X,Y,Z)` to game `(Y,Z+0.0127,X)`, placing the wheel contact surface on the ground and the intake at the back. The import writes physically based team materials in linear color space; runtime bypasses the usual extra CAD color darkening. The bumper fabric has its own material so alliance tint never affects other dark parts.
 

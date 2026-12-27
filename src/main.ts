@@ -11,7 +11,7 @@ import { startPresence } from './app/presence';
 import { MatchChat } from './app/matchChat';
 import { autoBestGhost, localGhost, recordRun } from './app/soloScores';
 import { showRunOutcome } from './app/leaderboard';
-import { prepareCadModels } from '@engine/robot/cadModels';
+import { prefetchCadModels, prepareCadModels } from '@engine/robot/cadModels';
 import { discardSimulationWorker, warmSimulationWorker } from '@engine/sim/workerBoot';
 import { startUpdateCheck } from './app/updateCheck';
 import { inject } from '@vercel/analytics';
@@ -76,13 +76,25 @@ function loadEngineModules(): Promise<EngineModules> {
 }
 
 /** Fetch the engine in the background while the player is on the menu, so pressing Play doesn't wait for ~6 MB of code + WASM. */
+const savesData = () => !!(navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData;
 function warmEngine(): void {
-  const conn = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData) return;
+  if (savesData()) return;
   const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
   const run = () => void loadEngineModules().catch(() => {});
   if (idle) idle(run, { timeout: 4000 });
   else setTimeout(run, 1500);
+}
+
+let planTimer: ReturnType<typeof setTimeout> | undefined;
+/** The player is setting up a match: fetch its field and robots now (in a room, only their own robot is certain). */
+function warmMatch(s: GameSettings, solo: boolean): void {
+  if (savesData()) return;
+  clearTimeout(planTimer);
+  planTimer = setTimeout(() => void loadEngineModules().then(async ({ localSetup, getSeason }) => {
+    const season = getSeason(s.seasonId);
+    await season.prepareAssets?.();
+    if (!game) await prefetchCadModels(solo ? localSetup(s, season).robots.map((r) => r.config.model) : [s.robot.model]);
+  }).catch(() => {}), 700);
 }
 
 /** Longest the match start waits on the network before giving up and offering a retry. */
@@ -234,7 +246,7 @@ async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery
 
 function menu(page?: 'multiplayer' | 'ranked'): void {
   stopGame();
-  showMenu(app, (s, ghosts) => void startGame(s, ghosts), { lobby, page });
+  showMenu(app, (s, ghosts) => void startGame(s, ghosts), { lobby, page, onPlan: warmMatch });
 }
 
 lobby.hasLiveMatch = (setup) => liveSeed === setup.seed;

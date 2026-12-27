@@ -211,7 +211,7 @@ function dropPlanner(s: GameSettings & { autoPlan?: unknown }, season: SeasonDef
   if (s.autoRoutine === 'custom' || !season.autoRoutines.some((x) => x.id === s.autoRoutine)) s.autoRoutine = season.autoRoutines[0]?.id ?? 'none';
 }
 
-export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghosts?: GhostRace[]) => void, opts: { lobby?: LobbyController; page?: Page } = {}): void {
+export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghosts?: GhostRace[]) => void, opts: { lobby?: LobbyController; page?: Page; onPlan?: (s: GameSettings, solo: boolean) => void } = {}): void {
   const stored = load();
   let season = getSeason(stored?.seasonId ?? SEASONS[0].id);
   let s: GameSettings = { ...defaultSettings(season), ...(stored ?? {}) };
@@ -733,6 +733,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     sanitizeSpot();
     rememberRobot();
     if (lobby) lobby.settings = s;
+    if (page === 'solo' || lobby?.lobby) opts.onPlan?.(s, page === 'solo');
     // A relay wake/status update can arrive while the user is typing. Keep the form draft and focus.
     const online = page === 'multiplayer' || page === 'ranked';
     const draft = online ? {

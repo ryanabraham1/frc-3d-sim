@@ -11,7 +11,7 @@ export function warmSimulationWorker(models: readonly (string | undefined)[]): v
   discardSimulationWorker();
   try {
     prepared = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    prepared.postMessage({ t: 'warm', models, ...(new URLSearchParams(location.search).get('cadDetail') === 'full' ? { cadDetail: 'full' } : {}) });
+    prepared.postMessage({ t: 'warm', models });
   } catch {
     prepared = null;
   }

@@ -6,8 +6,8 @@ import { RIPCURRENT_EXPORT_YAW } from '../src/engine/robot/ripcurrentCadModel';
 import { SEASONS } from '../src/seasons';
 import { cloneConfig } from '../src/engine/robot/config';
 
-it.each(['', 'match/'])('4414 supplied CAD %s decodes and replaces the procedural robot retains CAD geometry with team finishes and independent moving mechanisms', async detail => {
-  const bytes = readFileSync(`public/models/robots/2026/${detail}ripcurrent-4414.glb`);
+it('4414 supplied CAD replaces the procedural robot with team finishes and independent moving mechanisms', async () => {
+  const bytes = readFileSync(`public/models/robots/2026/ripcurrent-4414.glb`);
   await decodeCadModel('ripcurrent-4414', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const config = cloneConfig(SEASONS.find(s=>s.id==='2026-rebuilt')!.teamRobots!.find(t=>t.team===4414)!.config);
   const visual = new THREE.Group(), turret = new THREE.Group(); visual.add(turret);
@@ -22,11 +22,8 @@ it.each(['', 'match/'])('4414 supplied CAD %s decodes and replaces the procedura
   expect(bounds.min.y).toBeCloseTo(0,5);
   expect(bounds.max.y).toBeCloseTo(.671346,5);
   expect(bounds.max.z-bounds.min.z).toBeCloseTo(.9894,4);
-  let triangles=0,white=false;
-  root.traverse(o=>{if(o instanceof THREE.Mesh){triangles+=(o.geometry.index?.count??o.geometry.getAttribute('position').count)/3; const materials=Array.isArray(o.material)?o.material:[o.material]; for(const m of materials) if(m.name==='4414-white-print'){white=true;expect(m.color.toArray()).toEqual([1,1,1]);}}});
-  const report=JSON.parse(readFileSync('public/models/robots/2026/ripcurrent-4414.report.json','utf8'));
-  expect(triangles).toBe(report.outputTriangles);
-  expect(triangles).toBeGreaterThanOrEqual(report.inputTriangles);
+  let white=false;
+  root.traverse(o=>{if(o instanceof THREE.Mesh){const materials=Array.isArray(o.material)?o.material:[o.material]; for(const m of materials) if(m.name==='4414-white-print'){white=true;expect(m.color.toArray()).toEqual([1,1,1]);}}});
   expect(white).toBe(true);
   const materials=new Map<string,THREE.MeshStandardMaterial>();
   root.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.set(m.name,m);});

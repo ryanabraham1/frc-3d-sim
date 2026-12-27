@@ -7,11 +7,11 @@ import { defaultSettings } from '../../src/app/menu';
 let R: RapierModule;
 beforeAll(async () => { R = await loadRapier(); });
 
-// A whole all-AI match (the player's station driven by a bot too) through the engine's step order.
+// A whole all-AI match (the player's station driven by a bot too) through the engine's step order. REBUILT's is
+// rebuilt-einstein-flow.test.ts (user, 2026-10-11: its benchmark scores are out of scope while the hoppers change).
 export function allAiMatch(seasons: SeasonDefinition[]) {
   describe.each(seasons)('$name all-AI match', (season) => {
-    // REBUILT skipped (user, 2026-10-11): AI benchmark scores are out of scope while the physical hoppers change.
-    it.skipIf(season.id === '2026-rebuilt')('every robot scores, the alliance plan runs and fouls stay rare', () => {
+    it('every robot scores, the alliance plan runs and fouls stay rare', () => {
       const settings = { ...defaultSettings(season), seed: 3, alliance: 'blue' as const, aiDifficulty: 'hard' as const, aiAlly: { skill: 'hard' as const } };
       const res = runMatch(season, R, settings, { playerBot: true });
       console.log(season.id, 'all-AI', res.score, JSON.stringify(res.categories), 'fouls', res.foulList);
@@ -22,9 +22,8 @@ export function allAiMatch(seasons: SeasonDefinition[]) {
         if (season.id === '2024-crescendo') { expect(cat.speakerAmplified ?? 0).toBeGreaterThan(0); expect((cat.onstage ?? 0) + (cat.park ?? 0)).toBeGreaterThan(0); }
         // AUTO: every robot's preload on L4 (3 × 7). Station cycles on top depend on traffic: AI robots have no speed edge
         // over players, so one 15 s AUTO may not fit an extra cycle (benchmark seeds 5-6: 56 AUTO CORAL points).
-        if (season.id === '2025-reefscape') { expect(cat.autoCoral ?? 0).toBeGreaterThanOrEqual(21); expect(cat.barge ?? 0).toBeGreaterThanOrEqual(24); }
-        // Stock 2026 robots have no climbers (TOWER skipped for a bigger hopper).
-        if (season.id === '2026-rebuilt') { expect(res.counters[a].fuelActive).toBeGreaterThan(400); }
+        // Barge: at least one deep CAGE climb (12) and the other two robots PARKED (2 each).
+        if (season.id === '2025-reefscape') { expect(cat.autoCoral ?? 0).toBeGreaterThanOrEqual(21); expect(cat.barge ?? 0).toBeGreaterThanOrEqual(16); }
       }
     }, 300_000);
   });

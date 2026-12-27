@@ -216,7 +216,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - 2026-09-29 (round 3): Fixed tall robots missing the HUB (balls spawned inside own collider), rim/drag-aware
   aim solver, traction only with ground contact (robots wedging under TRENCH), trench arm overhang. Added
   HeadlessSim + tests/physics.test.ts (runs for every season). Mid-air ball collisions kept (user: real
-  physics). Details + remaining items: docs/BUGFIX-HANDOFF.md.
+  physics).
 - 2026-09-30: **Robots tilt and tip over.** The chassis rotation lock is gone: each wheel (a 5 cm sphere swept
   down, following the tilt) that touches the field gives full grip, one on a game piece `Robot.PIECE_GRIP` (35%,
   [EST]), and drive force is applied at those contact points. Mass split re-weighted so the CoM is realistic

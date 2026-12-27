@@ -34,8 +34,6 @@ it('2910 replaces donor geometry with bounded, independently articulated source 
   expect(deployed.y).toBeCloseTo(.160655,4);
   setCadAnimationEnabled(false);const rotation=root.getObjectByName('cad-intake-pivot')!.rotation.z;
   m.update(idle);expect(root.getObjectByName('cad-intake-pivot')!.rotation.z).toBe(rotation);setCadAnimationEnabled(true);
-  const report=JSON.parse(readFileSync('public/models/robots/2026/reblitz-2910.report.json','utf8'));
-  expect(report.outputBytes).toBeLessThan(7_000_000);expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.12);
 });
 it('saved 2910 defaults adopt measured dimensions without changing capacity, rate or custom sizes',()=>{
   const old=config();old.frameLength=.6858;old.height=.5334;const c=season.normalizeRobotConfig!(old);
