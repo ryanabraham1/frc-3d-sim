@@ -1,6 +1,6 @@
 import { fitCoralInTool } from '../src/seasons/2025-reefscape/coralVisual';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { arenaEnvironment } from '../src/engine/render/arenaEnvironment';
 import { SEASONS } from '../src/seasons';
 import { PhysicsWorld, loadRapier } from '../src/engine/physics/world';
 import { Robot, IDLE_COMMAND } from '../src/engine/robot/robot';
@@ -17,13 +17,13 @@ const R = await loadRapier();
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.setScissorTest(true);
 renderer.domElement.style.width = '100vw';
 renderer.domElement.style.height = '100vh';
 document.body.append(renderer.domElement);
 const pmrem = new THREE.PMREMGenerator(renderer);
-setRobotEnvironment(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
+setRobotEnvironment(pmrem.fromScene(arenaEnvironment(), 0.04).texture);
 pmrem.dispose();
 const seasonSelect = document.querySelector<HTMLSelectElement>('#season')!;
 for (const s of SEASONS) seasonSelect.add(new Option(s.label ?? `${s.year} ${s.name}`, s.id));
@@ -74,7 +74,13 @@ function build() {
   const detailedIds: readonly string[] = [...HERO_CAD_MODEL_IDS,...CAD_MODEL_IDS,...CAD_2024_MODEL_IDS,...CAD_2025_MODEL_IDS,...ADAPTED_CAD_MODEL_IDS];
   const configs = [...(s.teamRobots ?? []).filter(t => !new URLSearchParams(location.search).has('cad') || detailedIds.includes(t.config.model ?? '')).map(t => ({ name: `${t.team} · ${t.name}`, config: t.config }))];
   // Standalone games without real robots (WCP CADathon) show their derived archetype presets.
+  // `?presets=1` shows them for any season.
+  const presets = new URLSearchParams(location.search).has('presets');
+  if (presets) configs.length = 0;
   if (!configs.length) configs.push(...(s.robotPresets ?? []).map(p => ({ name: p.label, config: p.config })));
+  // `?only=254,1323` builds just the robots whose name contains one of these.
+  const only = new URLSearchParams(location.search).get('only')?.split(',');
+  if (only) configs.splice(0, configs.length, ...configs.filter(c => only.some(o => c.name.includes(o))));
   for (const [index, entry] of configs.entries()) {
     const el = document.createElement('div'); el.className = 'card';
     const label = document.createElement('div'); label.className = 'label'; label.textContent = entry.name;
@@ -82,10 +88,10 @@ function build() {
     el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', entry.name);
     el.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); el.click(); } };
     el.onclick = () => { focus = focus === index ? -1 : index; items.forEach((i, n) => { i.el.style.display = focus < 0 || focus === n ? '' : 'none'; i.el.classList.toggle('focus', focus === n); }); };
-    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe4e6ee);
-    scene.add(new THREE.HemisphereLight(0xe7efff, 0x7a7468, 2));
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc3c8d1);
+    scene.add(new THREE.HemisphereLight(0xe6edff, 0x55524c, 1.2));
     const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(2, 5, 3); scene.add(sun);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:0xd7dbe3,roughness:0.95})); floor.rotation.x = -Math.PI/2; floor.position.y=-0.006; scene.add(floor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:0x8b9099,roughness:0.95})); floor.rotation.x = -Math.PI/2; floor.position.y=-0.006; scene.add(floor);
     const physics = new PhysicsWorld(R);
     const robot = new Robot(physics, scene, new FieldFrame(0,0), cloneConfig(entry.config), red ? 'red' : 'blue', index, 1, {x:0,y:0,yaw:0});
     let adapted = false; robot.visual.traverse(o => { if(o.userData.cadDonor) adapted = true; });

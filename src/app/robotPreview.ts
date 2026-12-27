@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { arenaEnvironment, disposeEnvironment } from '@engine/render/arenaEnvironment';
 import type { SeasonDefinition } from '@engine/core/season';
 import { FieldFrame } from '@engine/coords';
 import { PhysicsWorld, loadRapier } from '@engine/physics/world';
@@ -39,12 +39,12 @@ async function initialize(): Promise<void> {
   if (!thumbRenderer) {
     thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
-    thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    thumbRenderer.toneMapping = THREE.NeutralToneMapping;
     thumbRenderer.setClearColor(0x000000, 0);
     const pmrem = new THREE.PMREMGenerator(thumbRenderer);
-    const room = new RoomEnvironment();
+    const room = arenaEnvironment();
     env = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
+    disposeEnvironment(room);
     pmrem.dispose();
   }
   setRobotEnvironment(env);
@@ -153,7 +153,7 @@ export function createRotatingPreviews(season: SeasonDefinition, cards: {host:HT
       await Promise.all([init(),prepareCadModels([record.config.model])]);
       if(disposed||!record.visible||!record.host.isConnected)return;
       renderer??=new THREE.WebGLRenderer({antialias:true,alpha:true});
-      renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
+      renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;
       renderer.setClearColor(0,0);renderer.setSize(300,200,false);
       record.built=build(season,record.config,record.alliance);
       const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;canvas.className='robot-turntable';
@@ -218,7 +218,7 @@ export function createLivePreview(season: SeasonDefinition, config: RobotConfig,
     if (disposed) return;
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.setClearColor(0x000000, 0);
     renderer.domElement.className = 'robot-live';
     host?.replaceChildren(renderer.domElement);
