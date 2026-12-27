@@ -67,7 +67,7 @@ export type PieceState = 'field' | 'held' | 'reserve';
 const HAND_BACK_SPEED = 1.5;
 const HAND_BACK_MIN_S = 0.2;
 const HAND_BACK_MAX_S = 0.8;
-const HAND_BACK_MAX = 3;
+const HAND_BACK_MAX = 4;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Sea-level air density (kg/m³) at ≈ 20 °C. */

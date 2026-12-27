@@ -128,6 +128,7 @@ export function build(b: Build): RobotConfig {
   c.intake.station = b.intake === 'funnel' || b.intake === 'both';
   c.intake.secondary = b.algae !== 'none';
   c.options = { ...c.options, algaeGround: b.algae === 'reefGround' };
+  if (b.algae === 'reefGround') c.intake.algaeGroundSide = 'front'; // the claw on the scoring side reaches down for it
   c.processor!.enabled = b.algaeScore === 'processor' || b.algaeScore === 'both';
   c.options = { ...c.options, net: b.algaeScore === 'net' || b.algaeScore === 'both' };
   c.climber.maxLevel = b.climb;
@@ -144,7 +145,7 @@ export function reefscapeRobotPresets() {
   return [
     { id: 'funnel-l4', label: 'Funnel-fed L4 cycler', description: 'Elevator + CORAL end effector fed by a CORAL STATION funnel (no ground intake), reef auto-align, knocks ALGAE off with the elevator, deep climb. The most common competitive design.', config: build({ coral: 'l4', intake: 'funnel', algae: 'none', algaeScore: 'none', climb: 2, align: true, speed: 4.6, weight: 122 }) },
     { id: 'all-rounder', label: 'Ground-intake all-rounder', description: 'CORAL ground intake + funnel, L1–L4, reef and floor ALGAE into NET and PROCESSOR, auto-align, deep climb. The elite do-everything build: all those mechanisms make it the heaviest and slowest to drive and place.', config: build({ coral: 'l4', intake: 'both', algae: 'reefGround', algaeScore: 'both', climb: 2, align: true, speed: 4.1, weight: 135, cycle: 0.75 }) },
-    { id: 'mid-elevator', label: 'L2–L3 elevator', description: 'Single-stage elevator: funnel-fed CORAL on L1–L3, reef ALGAE to the PROCESSOR, shallow climb. A common mid-tier build: the short elevator is light, quick and places fast.', config: build({ coral: 'l3', intake: 'funnel', algae: 'reef', algaeScore: 'processor', climb: 1, align: true, speed: 4.8, weight: 115, cycle: 0.5 }) },
+    { id: 'mid-elevator', label: 'L2–L3 elevator', description: 'Short elevator: funnel-fed CORAL on L1–L3, reef ALGAE to the PROCESSOR, shallow climb. A common mid-tier build: the short elevator is light, quick and places fast.', config: build({ coral: 'l3', intake: 'funnel', algae: 'reef', algaeScore: 'processor', climb: 1, align: true, speed: 4.8, weight: 115, cycle: 0.5 }) },
     { id: 'trough', label: 'L1 trough bot', description: 'Low, simple robot: CORAL ground intake scoring only the L1 trough, floor ALGAE to the PROCESSOR, shallow climb, no auto-align (kit-bot style).', config: build({ coral: 'l1', intake: 'ground', algae: 'reefGround', algaeScore: 'processor', climb: 1, align: false, speed: 4.9, weight: 110 }) },
     { id: 'algae', label: 'ALGAE specialist', description: 'No CORAL scoring: removes reef ALGAE and collects it from the floor, outtakes into the NET from its raised elevator and feeds the PROCESSOR, deep climb.', config: build({ coral: 'none', intake: 'none', algae: 'reefGround', algaeScore: 'both', climb: 2, align: true, speed: 4.7, weight: 118 }) },
   ];

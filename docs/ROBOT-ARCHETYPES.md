@@ -115,7 +115,8 @@ ratios and sequences are [EST].
 | `maxLevel` 1 and no lift needed | low flipper that carries the CORAL lying across and tips it over the bumper | L1 is 0.6 m up: an elevator would only add weight |
 | `scoreSide: front` | short arm in the elevator's gap; it swings out before the lift rises | parked, the open-ended roller tool lies on the funnel's 35 deg slope, the angle L2 and L3 need too |
 | `scoreSide: sides` / `ends` | arm plane turned across the robot / elevator on the left with the arm swinging over the top | the CORAL leaves on either face without turning the chassis |
-| `intake.station` | sloped clear tray with side walls down to the parked tool | the station drops CORAL from 0.95 m |
+| under 0.85 m tall with an elevator | open-topped lift with rear braces, arm pivot further forward | the parked tool fills the gap where the cross tubes would be |
+| `intake.station` | sloped clear tray with side walls down to the parked tool | the station drops CORAL from 0.95 m. With `scoreSide: ends` it is two guide wings, because the arm swings through the middle |
 | `intake.ground` | over-the-bumper roller intake that folds past upright inside the frame; the wrist tips back to take the CORAL | starts inside the frame perimeter and reaches past the bumper |
 | both, under 0.8 m tall | no separate tray: the folded floor intake is the catcher | there is no room for a tray above it |
 | `intake.secondary` ALGAE | roller claw in two halves with a free lane between them | the CORAL arm passes through the lane, so both tools share one lift |
