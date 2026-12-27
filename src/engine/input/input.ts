@@ -53,6 +53,8 @@ export class InputManager {
   private padEdges = new Set<number>();
   enabled = true;
   private typing = false;
+  /** Called as soon as a key goes down or up, for input that shouldn't wait for the next rendered frame. */
+  onKey: (() => void) | null = null;
 
   /** Release held controls when a chat field takes focus; never resume a stale drive/shoot key. */
   setTyping(active: boolean): void {
@@ -75,12 +77,14 @@ export class InputManager {
     if (!this.enabled || this.typing) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-    if (!this.keys.has(e.code)) this.pressed.add(e.code);
+    const fresh = !this.keys.has(e.code);
+    if (fresh) this.pressed.add(e.code);
     this.keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    if (fresh) this.onKey?.();
   };
   private readonly up = (e: KeyboardEvent) => {
-    this.keys.delete(e.code);
+    if (this.keys.delete(e.code)) this.onKey?.();
   };
   private readonly blur = () => this.keys.clear();
 

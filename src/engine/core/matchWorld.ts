@@ -116,6 +116,14 @@ export class MatchWorld {
     this.rules = season.createRules(this.ctx);
   }
 
+  /** The machine can't keep up: turn one simulated hopper into a drawn pile, the farthest from the player first and theirs last. */
+  shedHopper(): void {
+    const p = this.player?.pose;
+    const cost = (r: Robot) => r === this.player ? -1 : p ? Math.hypot(r.pose.x - p.x, r.pose.y - p.y) : 0;
+    const live = this.robots.filter((r) => r.bay).sort((a, b) => cost(b) - cost(a));
+    live[0]?.shedHopper(this.pool);
+  }
+
   robot(id: number): Robot | undefined {
     return this.robots.find((r) => r.id === id);
   }

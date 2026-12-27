@@ -336,18 +336,44 @@ export class Renderer {
   }
 
   /**
-   * Compile every material's shader before the first frame, including what that frame can't see. Otherwise WebGL
-   * compiles each one the first time it's drawn: a 300-500 ms freeze on the first frame and more hitches as robots come
-   * into view. Resolves when the driver has finished (parallel compile), or after `timeoutMs` whatever happens.
+   * Compile every shader the match will use, then draw one frame, all behind the loading screen. WebGL otherwise
+   * compiles each one the first time it's drawn: a 300-500 ms freeze on the first frame and 50-100 ms hitches later (on a
+   * host, those also held up every guest's snapshots). Waits for the driver (parallel compile) at most `timeoutMs`.
    */
-  prewarm(timeoutMs = 4000): Promise<void> {
+  async prewarm(timeoutMs = 4000): Promise<void> {
+    // Game pieces are instanced on the field but drawn one by one while they move through a robot: a separate shader.
+    const singles = new THREE.Group();
+    const seen = new Set<THREE.Material>();
+    this.scene.traverse((o) => {
+      const m = o as THREE.InstancedMesh;
+      if (!m.isInstancedMesh || Array.isArray(m.material) || seen.has(m.material)) return;
+      seen.add(m.material);
+      const single = new THREE.Mesh(m.geometry, m.material);
+      single.castShadow = m.castShadow;
+      single.receiveShadow = m.receiveShadow;
+      single.scale.setScalar(1e-6);
+      singles.add(single);
+    });
+    this.scene.add(singles);
     this.scene.updateMatrixWorld();
     if (this.batcher) this.syncBatches(this.batcher);
     const done = this.renderer.compileAsync(this.scene, this.camera).then(() => undefined, () => undefined);
-    return Promise.race([done, new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))]);
+    await Promise.race([done, new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))]);
+    if (this.disposed) return;
+    // compileAsync doesn't upload geometry and textures or prepare the shadow pass: draw everything once, in view or not.
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    this.render();
+    for (const o of culled) o.frustumCulled = true;
+    // The first use of a shader reads its variables back from the driver, which waits for it.
+    for (const p of this.renderer.info.programs ?? []) p.getUniforms();
+    this.scene.remove(singles);
   }
 
+  private disposed = false;
+
   dispose(): void {
+    this.disposed = true;
     window.removeEventListener('resize', this.onResize);
     this.batcher?.dispose();
     this.batcher = null;

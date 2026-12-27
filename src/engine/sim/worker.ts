@@ -15,6 +15,7 @@ import { MatchWorld } from '../core/matchWorld';
 import { MatchSim, botSettings } from '../core/matchSim';
 import { radioFor } from '../ai/team';
 import { compressCheckpoint } from '../net/recovery';
+import { QualityGovernor } from '../core/quality';
 import { RobotMirror } from './robotMirror';
 import { HostStream } from './hostStream';
 import { syncWorldVisuals } from './worldVisuals';
@@ -48,13 +49,15 @@ const MAX_FRAMES_IN_FLIGHT = 3;
 /** Host: bots re-plan at 30 Hz, the rate remote drivers' commands arrive at (see MatchSim.botEvery). */
 const HOST_BOT_EVERY = 3;
 /**
- * Host: shortest gap between frames for its own screen (ms): 60 Hz, or 30 Hz while the loop is busy more than half the
- * time. Capturing six robots and every piece after each of the 90 steps a second cost a third as much as the physics,
- * and every guest's match runs at the speed of this loop. The page blends between frames (WorkerSim.draw).
+ * Physics steps per frame sent to this screen. Capturing six robots and every piece costs a third as much as the step
+ * before it, so the loop sends every step's only while it has time to spare: the page draws closer behind the match the
+ * more often they come (FrameClock), but a loop that falls behind slows the match for everyone in it.
  */
-const HOST_FRAME_MS = 1000 / 60 - 2;
-const HOST_FRAME_BUSY_MS = 1000 / 30 - 2;
-const HOST_BUSY_LOAD = 0.5;
+function stepsPerFrame(): number {
+  return load < 0.7 ? 1 : load < 0.85 ? 2 : 3;
+}
+/** Gives up simulated hoppers when the loop is about to fall behind real time. */
+const governor = new QualityGovernor(0.92);
 /** Sent while the world was still loading: the page doesn't wait for `ready` before it talks. */
 let early: ToWorker[] | null = [];
 
@@ -214,25 +217,33 @@ function loop(): void {
   pendingVisual += steps * dt;
   // Keep the page in step while nothing moves (paused, results) at a low rate; every batch of steps otherwise.
   const urgent = events.length > 0 || sim.state !== lastState;
-  const due = !stream || now - lastFrameAt >= (load > HOST_BUSY_LOAD ? HOST_FRAME_BUSY_MS : HOST_FRAME_MS);
-  if ((urgent || (steps > 0 && due) || now - lastFrameAt > 250) && (!stream || framesInFlight < MAX_FRAMES_IN_FLIGHT)) {
+  const due = pendingVisual > (stepsPerFrame() - 0.5) * dt;
+  if ((urgent || due || now - lastFrameAt > 250) && (!stream || framesInFlight < MAX_FRAMES_IN_FLIGHT)) {
     sendFrame(pendingVisual, now);
     pendingVisual = 0;
   }
-  noteTick(now, performance.now() - now);
-  setTimeout(loop, 1);
+  const busy = performance.now() - now;
+  noteTick(now, busy, steps > 0);
+  // Browsers hold repeated timers back to 4 ms or more: with a step due before that, a loop that waited could never catch up.
+  if (sim.stepping && ((dt - acc) / speed) * 1000 - busy < 1) again.port2.postMessage(0);
+  else setTimeout(loop, 1);
 }
+
+/** Runs the loop again without a timer; messages from the page still get their turn first. */
+const again = new MessageChannel();
+again.port1.onmessage = loop;
 
 /** Time the visuals still have to catch up on (a host can skip frames while its page is busy). */
 let pendingVisual = 0;
 
-function noteTick(now: number, ms: number): void {
-  tickMs += (ms - tickMs) * 0.05;
+function noteTick(now: number, ms: number, stepped: boolean): void {
+  if (stepped) tickMs += (ms - tickMs) * 0.05;
   windowBusy += ms;
   if (ms > windowMax) windowMax = ms;
   if (now - windowStart < 500) return;
   load = windowStart ? windowBusy / (now - windowStart) : 0;
   tickMaxMs = windowMax;
+  if (sim?.stepping && governor.update(load, 0) === 'hopper') world?.shedHopper();
   windowBusy = windowMax = 0;
   windowStart = now;
 }

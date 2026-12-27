@@ -614,9 +614,7 @@ export class Game {
     // Worker loads overlap the page's assets. Keep setup outside the visible countdown.
     await Promise.all([this.renderer.prewarm(), this.remote?.started.catch(() => {})]);
     if (this.disposed) return;
-    // compileAsync does not upload geometry/textures or warm the shadow pass. Do that behind
-    // the loading screen, then yield so the browser can present it before starting the clock.
-    this.renderer.render();
+    // Let the browser present the first frame before starting the clock.
     // A hidden tab gets no animation frames: waiting for one kept everybody's match from starting (or resuming).
     await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); setTimeout(resolve, 250); });
     if (new URLSearchParams(location.search).has('perf')) console.info(`[startup] match ready in ${Math.round(performance.now() - began)} ms (${this.remote ? 'worker' : 'page'})`);
@@ -631,6 +629,8 @@ export class Game {
       this.ticker = new Ticker((now) => !this.disposed && this.tick(now));
       this.ticker.start();
     }
+    // The simulation worker steps between this page's frames: hand it a key press at once, not on the next frame.
+    if (this.role === 'local' && this.remote) this.input.onKey = () => { if (!this.disposed) this.tick(performance.now()); };
     const loop = (now: number) => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
@@ -670,15 +670,6 @@ export class Game {
     if (mode === 'none') return false;
     if (this.role === 'host' && rs.peerId && rs.peerId !== net!.client.peerId) return false;
     return mode === 'all' || rs.id === mine?.id;
-  }
-
-  /** The machine can't keep up: turn the farthest-from-the-player real hoppers into particle piles, the player's last. */
-  private shedHopperPhysics(): boolean {
-    const live = this.robots.filter((r) => r.bay);
-    const victim = live.find((r) => r !== this.player) ?? live[0];
-    if (!victim) return false;
-    victim.shedHopper(this.pool);
-    return true;
   }
 
   /** Input + simulation (host/local) or input + command send (client). */
@@ -813,7 +804,7 @@ export class Game {
       const uncapped = this.role !== 'host' || this.hostFrameInterval() === 0;
       if (uncapped) this.renderer.adaptQuality(fps);
       const shed = this.governor.update(this.role === 'client' ? 0 : this.simLoad, uncapped ? fps : 0);
-      if (shed === 'hopper') this.shedHopperPhysics();
+      if (shed === 'hopper') this.world.shedHopper();
       else if (shed === 'shadows' && this.renderer.atMinPixelRatio) this.renderer.disableShadows();
       this.fpsAcc = 0;
       this.fpsFrames = 0;
