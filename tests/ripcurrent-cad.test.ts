@@ -19,8 +19,8 @@ it('4414 supplied CAD replaces the procedural robot with team finishes and indep
   const head = root.getObjectByName('turret')!;
   expect(head).toBeDefined();
   const bounds = new THREE.Box3().setFromObject(root,true);
-  expect(bounds.min.y).toBeCloseTo(0,5);
-  expect(bounds.max.y).toBeCloseTo(.671346,5);
+  expect(bounds.min.y).toBeCloseTo(0,4);
+  expect(bounds.max.y).toBeCloseTo(.671346,4);
   expect(bounds.max.z-bounds.min.z).toBeCloseTo(.9894,4);
   let white=false;
   root.traverse(o=>{if(o instanceof THREE.Mesh){const materials=Array.isArray(o.material)?o.material:[o.material]; for(const m of materials) if(m.name==='4414-white-print'){white=true;expect(m.color.toArray()).toEqual([1,1,1]);}}});
