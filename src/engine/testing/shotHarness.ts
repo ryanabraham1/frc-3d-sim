@@ -31,8 +31,6 @@ export interface ShotResult {
   entered: number;
   /** Every shot had a trajectory that clears the goal geometry (solver said so). */
   allClear: boolean;
-  /** Minimum clearance between each launched piece and the firing robot's collider at spawn (m). */
-  spawnGap: number;
   /** Final field positions of pieces that did not enter the goal (for debugging). */
   misses: { x: number; y: number; z: number }[];
 }
@@ -64,7 +62,7 @@ export function runShotTrial(season: SeasonDefinition, R: RapierModule, trial: S
   sim.run(trial.settle ?? 3);
   const entered = testing.goalCount(sim.ctx, trial.alliance) - before;
   const misses = sim.pool.indices('field').map((i) => sim.frame.toField(sim.pool.position(i)));
-  const out = { label: trial.label, fired: sim.fired, entered, allClear: sim.allClear, spawnGap: sim.spawnGap, misses };
+  const out = { label: trial.label, fired: sim.fired, entered, allClear: sim.allClear, misses };
   sim.dispose();
   return out;
 }
