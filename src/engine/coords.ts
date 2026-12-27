@@ -47,7 +47,3 @@ export class FieldFrame {
 export function yawFromQuat(q: { x: number; y: number; z: number; w: number }): number {
   return Math.atan2(2 * (q.w * q.y - q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
 }
-
-export function quatFromYaw(yaw: number): { x: number; y: number; z: number; w: number } {
-  return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
-}

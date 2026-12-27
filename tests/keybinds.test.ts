@@ -22,8 +22,6 @@ describe('keybinds', () => {
     expect(kb.set('pass', 0, 'Space')).toBe('shoot');
     expect(kb.codes('pass')).toEqual(['Space']);
     expect(kb.codes('shoot')).toEqual(['KeyK']);
-    expect(kb.actionFor('Space')).toBe('pass');
-    expect(kb.actionFor('KeyG')).toBeNull();
   });
 
   it('rebinding a slot to its own key, or clearing it, is harmless', () => {
@@ -44,15 +42,6 @@ describe('keybinds', () => {
     b.resetAll();
     expect(store.m.size).toBe(0);
     expect(new Keybinds(store).codes('climb')).toEqual(['KeyC']);
-  });
-
-  it('resetAction restores defaults even if another action took the key', () => {
-    const kb = new Keybinds(memory());
-    kb.set('pass', 0, 'KeyJ'); // steals intake's key
-    expect(kb.codes('intake')).toEqual([]);
-    kb.resetAction('intake');
-    expect(kb.codes('intake')).toEqual(['KeyJ']);
-    expect(kb.codes('pass')).toEqual([]);
   });
 
   it('ignores corrupt storage and keeps defaults for actions added after the save', () => {

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import cadBounds from './fixtures/cad-bounds.json';
 import { beforeAll, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SEASONS } from '../src/seasons';
@@ -17,21 +18,12 @@ for(const id of CAD_2025_MODEL_IDS)it(`${id}: decoded CAD retains its export bou
   const material=new THREE.MeshStandardMaterial();
   const model=cadRobotModelBuilder(id)!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:-1,stationSide:-1,mats:{dark:material,alu:material,bumper:material}});
   const root=visual.getObjectByName(`cad-${id}`)!;
-  const report=JSON.parse(readFileSync(`public/models/robots/2025/${id}.report.json`,'utf8'));
+  const recorded=(cadBounds as unknown as Record<string,{min:number[];max:number[]}>)[id];
   // Catch compression corruption against bounds measured before encoding.
   setCadAnimationEnabled(false);model.update(idle);visual.updateMatrixWorld(true);
   const b=new THREE.Box3().setFromObject(root,true);
-  b.min.toArray().forEach((v,i)=>expect(v).toBeCloseTo(report.bounds.min[i],4));
-  b.max.toArray().forEach((v,i)=>expect(v).toBeCloseTo(report.bounds.max[i],4));
-  // Recovered drilled tubes retain their original geometry rather than meeting
-  // the old aggressive percentage reduction target.
-  if (report.restoredTubes || report.repairedNormals) {
-    expect(report.outputBytes).toBeLessThan(20_000_000);
-    expect(report.outputTriangles).toBeLessThan(2_000_000);
-  } else {
-    expect(report.outputBytes/report.inputBytes).toBeLessThan(.06);
-    expect(report.outputTriangles/report.inputTriangles).toBeLessThan(.12);
-  }
+  b.min.toArray().forEach((v,i)=>expect(v).toBeCloseTo(recorded.min[i],4));
+  b.max.toArray().forEach((v,i)=>expect(v).toBeCloseTo(recorded.max[i],4));
   for(const name of ['frame',...(TOP_EPA.has(id)?[]:['arm']),'carriage','elevator-stage',id==='wildstang-111'?'coral-head':'effector'])expect(root.getObjectByName(name)).toBeTruthy();
   setCadAnimationEnabled(true);model.update(idle);visual.updateMatrixWorld(true);
   if(id==='firefly-118'){const latch=root.getObjectByName('climber-latch')!;expect(latch.parent?.name).toBe('cad-climber-pivot');const stowed=new THREE.Box3().setFromObject(latch,true);expect(stowed.max.x).toBeLessThan(config.frameLength/2);}

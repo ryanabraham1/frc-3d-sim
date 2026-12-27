@@ -47,23 +47,43 @@ export async function decodeCadModel(id: string, data: ArrayBuffer): Promise<voi
   setAsset(id, gltf.scene);
 }
 
+const CAD_ASSET_IDS: readonly string[] = [...HERO_CAD_MODEL_IDS.filter(id => !(id in CAD_ALIASES)),...CAD_MODEL_IDS,...CAD_2024_MODEL_IDS,...CAD_2025_MODEL_IDS,'intake-581-donor','shooter-581-donor','rotor-604-donor'];
+/** The CAD files these robots need (their own, and any whose parts they borrow). */
+function cadFiles(ids: readonly (string | undefined)[]): string[] {
+  const requested = ids.flatMap(id => id ? [CAD_ALIASES[id] ?? id,...(CAD_DONOR_DEPENDENCIES[id] ?? [])] : []);
+  return [...new Set(requested)].filter(id => CAD_ASSET_IDS.includes(id));
+}
+function cadUrl(id: string): string {
+  const has = (list: readonly string[]) => list.includes(id);
+  const dir = has(HERO_CAD_MODEL_IDS) ? 'wcp-hero-heist' : has(CAD_2024_MODEL_IDS) ? 2024 : has(CAD_2025_MODEL_IDS) ? 2025 : 2026;
+  return `${import.meta.env.BASE_URL}models/robots/${dir}/${id}.glb`;
+}
+
+const fetched = new Set<string>();
+/** Download robots into the browser's cache while the player is still in the menu, so the match doesn't wait for them. */
+export async function prefetchCadModels(ids: readonly (string | undefined)[]): Promise<void> {
+  for (const id of cadFiles(ids)) {
+    if (assets.has(id) || pending.has(id) || fetched.has(id)) continue;
+    fetched.add(id);
+    // One at a time and at low priority: this must not slow down the menu or a room's connection.
+    try { await (await fetch(cadUrl(id), { priority: 'low' } as RequestInit)).arrayBuffer(); } catch { fetched.delete(id); }
+  }
+}
+
 /** Preload before constructing robots; headless simulation retains lightweight procedural models. */
 export async function prepareCadModels(
   ids: readonly (string | undefined)[] = [...HERO_CAD_MODEL_IDS,...CAD_MODEL_IDS,...CAD_2024_MODEL_IDS,...CAD_2025_MODEL_IDS,...ADAPTED_CAD_MODEL_IDS],
-  opts: { timeoutMs?: number; onProgress?: (done: number, total: number) => void; detail?: 'full' | 'match' } = {},
+  opts: { timeoutMs?: number; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<void> {
   if (typeof document === 'undefined') return;
-  const requested = ids.flatMap(id => id ? [CAD_ALIASES[id] ?? id,...(CAD_DONOR_DEPENDENCIES[id] ?? [])] : []);
-  const assetIds: readonly string[] = [...HERO_CAD_MODEL_IDS.filter(id => !(id in CAD_ALIASES)),...CAD_MODEL_IDS,...CAD_2024_MODEL_IDS,...CAD_2025_MODEL_IDS,'intake-581-donor','shooter-581-donor','rotor-604-donor'];
-  const wanted = [...new Set(requested)].filter(id => assetIds.includes(id));
-  const detail = opts.detail ?? (typeof location !== 'undefined' && new URLSearchParams(location.search).get('cadDetail') === 'full' ? 'full' : 'match');
+  const wanted = cadFiles(ids);
   let done = 0;
   opts.onProgress?.(0, wanted.length);
   const all = Promise.all(wanted.map(id => {
     if (assets.has(id)) { opts.onProgress?.(++done, wanted.length); return Promise.resolve(); }
     let request = pending.get(id);
     if (!request) {
-      request = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/robots/${(HERO_CAD_MODEL_IDS as readonly string[]).includes(id) ? 'wcp-hero-heist' : (CAD_2024_MODEL_IDS as readonly string[]).includes(id) ? 2024 : (CAD_2025_MODEL_IDS as readonly string[]).includes(id) ? 2025 : 2026}/${detail === 'full' ? '' : 'match/'}${id}.glb`)
+      request = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(cadUrl(id))
         .then(gltf => { setAsset(id, gltf.scene); })
         .catch(error => { console.warn(`CAD model ${id} unavailable; using procedural model.`, error); })
         .finally(() => { pending.delete(id); });

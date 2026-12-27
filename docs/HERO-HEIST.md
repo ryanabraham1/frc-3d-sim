@@ -2,7 +2,7 @@
 
 Standalone game (id `wcp-hero-heist`, module `src/seasons/wcp-hero-heist/`). It is **not** an FRC season: menus and
 lobbies show `WCP CADathon: Hero Heist` (`SeasonDefinition.label`); the `year` field (2025) is only the manual's date.
-Build status, measurements and the work log live in [HERO-HEIST-IMPLEMENTATION-PLAN.md](HERO-HEIST-IMPLEMENTATION-PLAN.md).
+Sources and measurements for its robots are in the `HERO-HEIST-<robot>.md` files next to this one.
 
 ## Sources
 
@@ -16,7 +16,6 @@ Build status, measurements and the work log live in [HERO-HEIST-IMPLEMENTATION-P
 `node tools/prepare-hero-heist-cad.mjs [dir]` rebuilds `public/assets/hero-heist/{field,bubble,panel}.glb` and
 `cad-manifest.json` from the originals (removes the 40 staged piece copies, batches 10,045 primitives into 190, keeps
 the 80 LED indicators and 8 FOOTHILL baskets addressable, and gives the polycarbonate a clear material).
-`tools/hero-heist-cad.html` is a CAD inspector (`cad.look(eye, target)` in the console).
 
 ## Manual page map
 

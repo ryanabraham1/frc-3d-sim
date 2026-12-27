@@ -1,5 +1,6 @@
 /** Lossless geometry import of the supplied 4414 clone, with team finishes and articulated mechanisms. */
 import fs from 'node:fs/promises';
+import { compactCad } from './compact-cad.mjs';
 import {createRipcurrentRig} from './ripcurrent-cad-rig.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
@@ -55,8 +56,8 @@ for(const [name,at,yaw] of [ ['left',[-.055,.1143,.4947],0],['right',[-.055,.114
 // Consolidate each rigid group without simplifying any CAD surfaces.
 await doc.transform(prune(),dedup(),weld(),join(),weld(),prune(),reorder({encoder:MeshoptEncoder,target:'size'}));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.FILTER});
+// Shipped as is: prepare-match-cad.mjs would only recompress it.
 const out='public/models/robots/2026/ripcurrent-4414.glb';
-await io.write(out,doc);
-await fs.copyFile(out,'public/models/robots/2026/match/ripcurrent-4414.glb');
-const report={id:'ripcurrent-4414',sourceFile:'Top Assembly.glb',inputBytes:(await fs.stat(source)).size,outputBytes:(await fs.stat(out)).size,inputTriangles,outputTriangles:triangles(),replacedDigitFaces:replacedFaces,number:'4414',numberedFaces:3,geometry:'No simplification; original CAD triangle surfaces retained. Lossless meshopt compression.',axes:'source (Y,Z+0.0127,X) -> game (forward,up,right); wheels sit on ground',bounds:getBounds(scene),groups:[...groups.keys()],finish:'4414 teal structure, smoked panels, black mechanisms; alliance-colored bumpers at runtime',rigSource:'frc6995/Offseasonbot-2026-public RobotVisualizer.java and subsystem constants'};
-await fs.writeFile(out.replace('.glb','.report.json'),JSON.stringify(report,null,2)+'\n');console.log(report);
+const {bytes}=await compactCad(Buffer.from(await io.writeBinary(doc)));
+await fs.writeFile(out,bytes);
+console.log({out,bytes:bytes.length,inputTriangles,outputTriangles:triangles(),replacedDigitFaces:replacedFaces,bounds:getBounds(scene),groups:[...groups.keys()]});

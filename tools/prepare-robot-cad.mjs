@@ -514,7 +514,7 @@ const cadSimplifier = { ...MeshoptSimplifier, simplify: (indices, positions, str
 for (const id of ids) {
   const spec = specs[id];
   if (!spec) throw new Error(`Unknown model: ${id}`);
-  const outDir = `public/models/robots/${spec.year ?? 2026}`;
+  const outDir = `cad-full/${spec.year ?? 2026}`; // full detail, git-ignored; prepare-match-cad.mjs makes the shipped asset
   await fs.mkdir(outDir, { recursive: true });
   const source = path.join(inputDir, spec.file);
   const doc = await io.read(source);

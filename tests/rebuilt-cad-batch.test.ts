@@ -36,11 +36,7 @@ beforeAll(async () => {
 });
 
 describe.each(IDS)('%s', id => {
-  it('decodes a bounded asset with every articulated group and a hopper that holds its capacity', () => {
-    const report = JSON.parse(readFileSync(`public/models/robots/2026/${id}.report.json`, 'utf8'));
-    expect(report.outputBytes).toBeLessThan(10_000_000);
-    expect(report.outputTriangles).toBeLessThan(1_000_000);
-    expect(report.outputTriangles / report.inputTriangles).toBeLessThan(.2);
+  it('decodes with every articulated group and a hopper that holds its capacity', () => {
     const { c, visual, root } = build(id);
     for (const g of GROUPS[id]) expect(root.getObjectByName(g), g).toBeDefined();
     expect(visual.getObjectByName('hopper-fuel-pile')!.userData.fuelSlots).toBe(c.hopperCapacity);

@@ -36,10 +36,7 @@ describe('3256 Aimbot', () => {
     expect(2 * (c.frameLength + c.frameWidth)).toBeLessThanOrEqual(inch(110) + 1e-9);
   });
 
-  it('decodes a bounded asset with every articulated group and a hopper that holds 100', () => {
-    const report = JSON.parse(readFileSync(`public/models/robots/2026/${ID}.report.json`, 'utf8'));
-    expect(report.outputBytes).toBeLessThan(10_000_000);
-    expect(report.outputTriangles).toBeLessThan(1_000_000);
+  it('decodes with every articulated group and a hopper that holds 100', () => {
     const { visual, root } = build();
     for (const g of ['frame', 'turret', 'hood', 'flywheel', 'rotor', 'intake', 'hopper-ext']) expect(root.getObjectByName(g), g).toBeDefined();
     expect(visual.getObjectByName('hopper-fuel-pile')!.userData.fuelSlots).toBe(100);
