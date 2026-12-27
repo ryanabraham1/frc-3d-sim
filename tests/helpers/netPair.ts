@@ -23,17 +23,23 @@ function fakeNet(peerId: string) {
   const frames: ArrayBuffer[] = [];
   const sent: unknown[] = [];
   const listeners: Listener[] = [];
+  let commandSeq = 0;
   const net = {
     peerId,
     buffered: 0,
     relaySnapshotBacklog: 0,
     connected: true,
+    get gameLinked(): boolean { return this.connected; },
+    hasDirect: () => false,
+    holdRelaySnapshots: () => {},
+    nextCommandSeq: () => ++commandSeq,
     rttMs: 0,
     on(ev: string, fn: Listener) {
       if (ev === 'msg') listeners.push(fn);
       return () => {};
     },
     send(data: unknown) {
+      if ((data as ClientMsg).t === 'seen') return; // periodic progress reports, tested on their own
       sent.push(data);
     },
     sendBinary(buf: ArrayBuffer) {

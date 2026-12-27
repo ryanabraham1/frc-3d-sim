@@ -50,20 +50,3 @@ export function flatNet(parent: THREE.Object3D, x0: number, x1: number, y: numbe
   parent.add(net);
   return net;
 }
-
-/** Clear polycarbonate finish for CAD sheets exported as opaque swatches. */
-export function clearSheets(o: THREE.Object3D | undefined, opacity = .22): void {
-  o?.traverse(m => {
-    if (!(m instanceof THREE.Mesh)) return;
-    const clear = (source: THREE.Material) => {
-      const material = source.clone();
-      if (material instanceof THREE.MeshStandardMaterial) {
-        material.color.set(0xdde8f0); material.transparent = true; material.opacity = opacity; material.depthWrite = false;
-        material.metalness = 0; material.roughness = .18; material.side = THREE.DoubleSide;
-      }
-      return material;
-    };
-    m.material = Array.isArray(m.material) ? m.material.map(clear) : clear(m.material);
-    m.castShadow = false;
-  });
-}

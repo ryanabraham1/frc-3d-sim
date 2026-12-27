@@ -203,10 +203,6 @@ export class Hud {
     this.modal.classList.add('hidden');
   }
 
-  get modalOpen(): boolean {
-    return !this.modal.classList.contains('hidden');
-  }
-
   static resultsHtml(r: MatchResults, scores: Record<Alliance, number>): string {
     const w = r.winner === 'tie' ? 'TIE' : `${r.winner.toUpperCase()} WINS`;
     const total = scores.red + scores.blue;

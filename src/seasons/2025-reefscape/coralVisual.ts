@@ -71,6 +71,7 @@ export function fitCoralInTool(mesh:THREE.Mesh,anchor:THREE.Object3D):void {
     });
     const axis=new THREE.Vector3(0,1,0).applyQuaternion(q),u=new THREE.Vector3(1,0,0).applyQuaternion(q),v=new THREE.Vector3(0,0,1).applyQuaternion(q);
     const ray=new THREE.Raycaster(),origin=new THREE.Vector3(),dir=new THREE.Vector3();
+    ray.layers.enableAll();
     ray.near=.046;ray.far=.058;ray.firstHitOnly=true;
     const penalty=(shift:THREE.Vector3)=>{
       let total=0;

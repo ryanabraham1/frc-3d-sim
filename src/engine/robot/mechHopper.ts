@@ -815,11 +815,6 @@ export class MechHopper {
     const b = this.balls.get(i);
     return b ? new THREE.Vector3().copy(b.translation() as THREE.Vector3) : null;
   }
-  /** Robot-frame velocity of held ball i. */
-  velocityOf(i: number): THREE.Vector3 | null {
-    const b = this.balls.get(i);
-    return b ? new THREE.Vector3().copy(b.linvel() as THREE.Vector3) : null;
-  }
   get ballRadius(): number { return this.radius; }
   /** Tests: move held ball i to a robot-frame spot, at rest. */
   placeLocal(i: number, p: { x: number; y: number; z: number }): void {
@@ -828,29 +823,6 @@ export class MechHopper {
     b.setTranslation(p, true);
     b.setLinvel({ x: 0, y: 0, z: 0 }, true);
     b.setAngvel({ x: 0, y: 0, z: 0 }, true);
-  }
-  /** Diagnostics: what held ball i touches (part node names, 'ball', 'carpet'). */
-  debugContacts(i: number): string[] {
-    const b = this.balls.get(i);
-    if (!b) return [];
-    const out: string[] = [];
-    this.world.contactPairsWith(b.collider(0), c => {
-      let touching = false;
-      let info = '';
-      this.world.contactPair(b.collider(0), c, (m, flipped) => {
-        for (let k = 0; k < m.numContacts(); k++) if (m.contactDist(k) < 0.002) { touching = true; const n = m.normal(); info = `n(${(flipped ? -1 : 1) * n.x | 0 ? '' : ''}${((flipped ? -1 : 1) * n.x).toFixed(2)},${((flipped ? -1 : 1) * n.y).toFixed(2)},${((flipped ? -1 : 1) * n.z).toFixed(2)})d${m.contactDist(k).toFixed(3)}`; }
-      });
-      if (!touching) return;
-      const body = c.parent();
-      const part = this.parts.find(p => p.body === body);
-      out.push((part ? (part.node.name || `${part.node.parent?.name}/${part.node.type}`) : body === this.carpet ? 'carpet' : [...this.balls.values()].includes(body!) ? 'ball' : 'other') + info);
-    });
-    return out;
-  }
-  /** Diagnostics: every collider part, whether it drives FUEL, and its current velocities. */
-  debugParts(): { name: string; drive: boolean; roller: boolean; lin: number; ang: number }[] {
-    return this.parts.map(p => ({ name: p.node.name || p.node.parent?.name || p.node.type, drive: p.drive, roller: !!p.roller,
-      lin: Math.hypot(p.body.linvel().x, p.body.linvel().y, p.body.linvel().z), ang: Math.hypot(p.body.angvel().x, p.body.angvel().y, p.body.angvel().z) }));
   }
   /** Robot-frame flywheel contact segments (current pose). */
   shooterSegments(): { at: THREE.Vector3; u: THREE.Vector3; half: number; r: number; gate?: (x: number, y: number, z: number) => boolean }[] {

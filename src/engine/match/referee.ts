@@ -399,9 +399,4 @@ export class Referee {
     if (n < 2) return;
     this.call({ rule: this.rules.eject!, kind: n === 2 ? 'minor' : 'major', robot: f.robot, note: n === 2 ? 'threw a game piece out of the FIELD' : `threw a game piece out of the FIELD again (${n})` });
   }
-
-  /** Alliance of the opponent whose robots `r` would be touching. */
-  static opposing(a: Alliance): Alliance {
-    return opponent(a);
-  }
 }

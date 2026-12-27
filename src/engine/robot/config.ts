@@ -1,8 +1,6 @@
 import { inch, lb } from '../units';
 import type { DriveSpec } from './drivetrainSpec';
 
-export type IntakeSide = 'front' | 'back';
-
 /** +1 = chassis front, -1 = back, for the floor intake (default back, opposite the scoring mechanism). */
 export function groundSideSign(c: RobotConfig): 1 | -1 {
   return c.intake.groundSide === 'front' ? 1 : -1;

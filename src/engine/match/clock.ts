@@ -60,11 +60,6 @@ export class MatchClock {
     return this.periods.reduce((s, p) => s + p.duration, 0);
   }
 
-  /** Seconds remaining until the end of the whole timeline. */
-  get matchRemaining(): number {
-    return Math.max(0, this.totalDuration - this.elapsed);
-  }
-
   /** Seconds until robots are disabled for good (the end of the last enabled period, before final scoring). */
   get driveRemaining(): number {
     let end = 0, last = 0;

@@ -77,6 +77,20 @@ describe('connection recovery', () => {
     expect(client.peerId).toBe('host');
   });
 
+  it('keeps a healthy connection when a hidden tab only gets to ping once a minute', async () => {
+    const ws = await seated();
+    let pings = 0;
+    const send = ws.send.bind(ws);
+    ws.send = (data) => { send(data); if (JSON.parse(data).op === 'ping') { pings++; ws.message({ op: 'pong', id: JSON.parse(data).id }); } };
+    const real = performance.now.bind(performance);
+    let skew = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+    for (let i = 0; i < 5; i++) { skew += 58_000; await vi.advanceTimersByTimeAsync(2000); } // each beat a minute after the last
+    expect(pings).toBe(5);
+    expect(client.reconnecting).toBe(false);
+    vi.mocked(performance.now).mockRestore();
+  });
+
   it('leaving during an attempted reconnect cannot close a new connection', async () => {
     const ws = await seated();
     ws.close(); // starts a reconnect, still opening
@@ -125,11 +139,12 @@ class Channel {
   readyState = 'connecting';
   binaryType = '';
   bufferedAmount = 0;
+  sent: unknown[] = [];
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onmessage: ((e: { data: unknown }) => void) | null = null;
-  send() {}
+  send(data: unknown) { this.sent.push(data); }
   close() { this.readyState = 'closed'; }
   open() { this.readyState = 'open'; this.onopen?.(); }
 }
@@ -152,15 +167,72 @@ class PC {
 describe('direct links', () => {
   beforeEach(() => { PC.instances = []; vi.stubGlobal('RTCPeerConnection', PC); });
 
-  it('relay backlog only holds snapshots while a peer depends on the relay', () => {
-    const client = new NetClient() as unknown as { peers: Set<string>; direct: { isOpen(p: string): boolean }; ws: { bufferedAmount: number }; relaySnapshotBacklog: number };
-    client.ws = { bufferedAmount: 70000 };
-    client.peers.add('a');
-    client.peers.add('b');
-    client.direct.isOpen = (p) => p === 'a';
-    expect(client.relaySnapshotBacklog).toBe(70000);
-    client.direct.isOpen = () => true;
+  /** Host with one guest on an open direct link. */
+  async function hostWithGuest() {
+    client = new NetClient();
+    const ws = await seated();
+    ws.message({ op: 'peer-joined', peerId: 'guest', name: 'G' });
+    await vi.advanceTimersByTimeAsync(0);
+    const pc = PC.instances[0];
+    pc.channels.forEach(c => c.open());
+    return { ws, pc, binary: () => pc.channels.flatMap(c => c.sent).filter(d => d instanceof ArrayBuffer).length };
+  }
+
+  it('a full relay socket holds back relay guests, never direct ones', async () => {
+    const { ws, binary } = await hostWithGuest();
+    ws.message({ op: 'peer-joined', peerId: 'slow', name: 'S' }); // its link never opens
+    ws.bufferedAmount = 70000;
     expect(client.relaySnapshotBacklog).toBe(0);
+    const relayed = () => ws.sent.filter(d => (d as unknown) instanceof ArrayBuffer).length;
+    client.sendBinary(new ArrayBuffer(8));
+    expect([binary(), relayed()]).toEqual([1, 0]);
+    ws.bufferedAmount = 0;
+    client.sendBinary(new ArrayBuffer(8));
+    expect([binary(), relayed()]).toEqual([2, 1]);
+    client.holdRelaySnapshots('slow', true);
+    client.sendBinary(new ArrayBuffer(8));
+    expect([binary(), relayed()]).toEqual([3, 1]);
+  });
+
+  it('direct links carry the match through a relay outage, and are not renegotiated after it', async () => {
+    const { ws, pc, binary } = await hostWithGuest();
+    const heard: unknown[] = [];
+    client.on('msg', m => heard.push(m));
+    ws.close();
+    expect(client.reconnecting).toBe(true);
+    expect([client.connected, client.gameLinked, client.hasDirect('guest')]).toEqual([false, true, true]);
+    client.sendBinary(new ArrayBuffer(8));
+    expect(binary()).toBe(1);
+    pc.channels[0].onmessage?.({ data: JSON.stringify({ t: 'cmd', s: 1, c: [] }) });
+    pc.channels[0].onmessage?.({ data: JSON.stringify({ t: 'chat', text: 'only over the relay' }) });
+    expect(heard).toHaveLength(1);
+    const retry = Socket.instances.at(-1)!;
+    retry.open();
+    await vi.advanceTimersByTimeAsync(0);
+    retry.message({ op: 'joined', room: 'ABCD', peerId: 'host', hostId: 'host', token: 'secret', resumed: true, peers: [{ peerId: 'host', name: 'Host' }, { peerId: 'guest', name: 'G' }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.connected).toBe(true);
+    expect(PC.instances).toHaveLength(1);
+    // A guest that reloaded its page asks for a new link, even though the old one still looks open here.
+    retry.message({ op: 'signal', from: 'guest', data: { renew: true } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(PC.instances).toHaveLength(2);
+  });
+
+  it('a returning host learns who joined and left while it was away', async () => {
+    const { ws } = await hostWithGuest();
+    const seen: string[] = [];
+    client.on('peer-joined', p => seen.push(`+${p.name}`));
+    client.on('peer-left', p => seen.push(`-${p.peerId}`));
+    ws.close();
+    const retry = Socket.instances.at(-1)!;
+    retry.open();
+    await vi.advanceTimersByTimeAsync(0);
+    retry.message({ op: 'joined', room: 'ABCD', peerId: 'host', hostId: 'host', token: 'secret', resumed: true, peers: [{ peerId: 'host', name: 'Host' }, { peerId: 'b', name: 'B' }] });
+    await vi.advanceTimersByTimeAsync(0);
+    retry.message({ op: 'peer-joined', peerId: 'b', name: 'B' }); // the relay's replay of the same event
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual(['-guest', '+B']);
   });
 
   it('maps the relay socket to its ICE endpoint', () => {

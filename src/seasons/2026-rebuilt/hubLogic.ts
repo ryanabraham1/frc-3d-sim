@@ -7,8 +7,6 @@ import type { Alliance } from '@engine/coords';
 export const GRACE_SECONDS = 3; // [M 6.5] fuel counts up to 3 s after deactivation / period end
 export const WARNING_SECONDS = 3; // [Table 5-3] pulse before deactivation
 
-export type RebuiltPeriodId = 'auto' | 'auto-pause' | 'transition' | 'shift1' | 'shift2' | 'shift3' | 'shift4' | 'endgame' | 'post';
-
 /**
  * Is `alliance`'s hub active during `periodId`?
  * `firstInactive` = the alliance whose hub is inactive in SHIFT 1 (the one that scored MORE fuel in AUTO,

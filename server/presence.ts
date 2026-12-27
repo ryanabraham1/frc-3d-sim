@@ -11,7 +11,9 @@ export class PresenceDirectory {
   private visitors = new Map<WebSocket, Visitor>();
   private invites = new Map<string, Invite>();
   private attempts = new Map<string, number[]>();
-  constructor(private memberName: (room: string, token: string) => string | null) {}
+  private readonly memberName: (room: string, token: string) => string | null;
+  // Not a parameter property: Node runs this file by stripping its types (see tests/server-strip.test.ts).
+  constructor(memberName: (room: string, token: string) => string | null) { this.memberName = memberName; }
 
   private send(ws: WebSocket, event: RelayEvent): void {
     if (ws.readyState === OPEN) ws.send(JSON.stringify(event));

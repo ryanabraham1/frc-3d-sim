@@ -23,7 +23,6 @@ export const BUBBLE_MASS = lb(5 / 16);
 export const PANEL_RADIUS = inch(12);
 export const PANEL_THICKNESS = inch(0.5);
 export const PANEL_MASS = lb(2.75);
-export const MAILBOX_CAPTURE_DEPTH = inch(8);
 export const COLORS = { red: 0xe83d4f, blue: 0x337fe8, carpet: 0x555762 };
 
 export type HeroClass = 'commander' | 'mystic' | 'gadgeteer';

@@ -923,23 +923,24 @@ export class Robot {
   get squeeze(): number { return this.anim.squeeze ?? 0; }
 
   /**
-   * Go back to the visual-only particle pile (what multiplayer replicas draw) while keeping every held FUEL held. Used to
-   * shed physics on a slow host; the pile is filled from the held count on the next visual sync.
+   * Go back to the visual-only particle pile (what multiplayer replicas draw) while keeping every held FUEL held; the
+   * pile is filled from the held count on the next visual sync.
    */
   detachPool(pool: GamePiecePool): void {
-    if (this.mech) {
-      this.mech.park();
-      this.mech.dispose();
-      this.mech = null;
-      pool.bays.delete(this.id);
-      for (const pile of this.fuelPiles) pile.userData.setFuelCount?.(0);
-      return;
-    }
-    if (!this.bay) return;
-    this.bay.park();
+    const bay = this.mech ?? this.bay;
+    if (!bay) return;
+    bay.park();
+    this.mech?.dispose();
+    this.mech = this.bay = null;
     pool.bays.delete(this.id);
-    this.bay = null;
     for (const pile of this.fuelPiles) pile.userData.setFuelCount?.(0);
+  }
+
+  /** This machine can't keep up with a simulated hopper: hold the FUEL in the cheapest pile from now on. */
+  shedHopper(pool: GamePiecePool): void {
+    this.detachPool(pool);
+    // The full pile would first pour its load again around the drawn mechanisms: slow, and it heaps balls over an open rim.
+    this.setLightweight(true);
   }
 
   /** A scripted preload belongs below its bin's local roof, including fixed mechanism plates above the hopper. */

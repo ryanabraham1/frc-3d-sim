@@ -297,6 +297,18 @@ describe('relay', () => {
       expect(relay.roomCount()).toBe(0);
     });
 
+    it('tells a host returning from a half-open socket who is in the room now', async () => {
+      const host = await peer();
+      host.send({ op: 'create', name: 'H' });
+      const created = await host.next('created');
+      const a = await peer();
+      a.send({ op: 'join', room: created.room, name: 'A' });
+      const joined = await a.next('joined');
+      const again = await peer(); // the old socket still looks open to the relay
+      again.send({ op: 'rejoin', room: created.room, token: created.token });
+      expect((await again.next('joined')).peers).toEqual([{ peerId: created.peerId, name: 'H' }, { peerId: joined.peerId, name: 'A' }]);
+    });
+
     it('rejects rejoin with a wrong token', async () => {
       const host = await peer();
       host.send({ op: 'create', name: 'H' });

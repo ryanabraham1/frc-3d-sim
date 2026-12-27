@@ -1059,7 +1059,6 @@
   letter-spacing: 0.6px;
   color: var(--accent-bright);
 }
-.rk-card-sum,
 .rk-card-state {
   font-size: 12px;
   color: var(--muted);

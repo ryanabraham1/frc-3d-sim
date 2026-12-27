@@ -26,16 +26,22 @@ function fakeNet() {
   const frames: ArrayBuffer[] = [];
   const sent: unknown[] = [];
   const listeners: Listener[] = [];
+  let commandSeq = 0;
   const net = {
     peerId: 'host',
     buffered: 0,
     relaySnapshotBacklog: 0,
     connected: true,
+    get gameLinked(): boolean { return this.connected; },
+    hasDirect: () => false,
+    holdRelaySnapshots: () => {},
+    nextCommandSeq: () => ++commandSeq,
     on(ev: string, fn: Listener) {
       if (ev === 'msg') listeners.push(fn);
       return () => {};
     },
     send(data: unknown) {
+      if ((data as ClientMsg).t === 'seen') return; // periodic progress reports, tested on their own
       sent.push(data);
     },
     sendBinary(buf: ArrayBuffer) {
@@ -309,15 +315,18 @@ describe('ClientSync', () => {
   it('asks for a keyframe (at most once a second) when snapshots go missing', () => {
     const p = pair('2026-rebuilt');
     const { h, cs, c } = p;
-    for (let k = 0; k < 4; k++) p.h.hs.sendSnapshot(k / 30);
+    for (let k = 0; k < 8; k++) p.h.hs.sendSnapshot(k / 30);
     cs.onBinary(h.frames[0], 0);
     cs.onBinary(h.frames[1], 33);
+    cs.onBinary(h.frames[4], 133); // two lost: this one repeats what was in them
     expect(c.sent).toEqual([]);
-    cs.onBinary(h.frames[3], 100); // frame 2 was dropped
+    expect(cs.missed).toBe(2);
+    cs.onBinary(h.frames[5], 167);
+    for (let k = 8; k < 14; k++) h.hs.sendSnapshot(k / 30);
+    cs.onBinary(h.frames[9], 300); // three lost
     expect(c.sent).toEqual([{ t: 'resync' }]);
-    expect(cs.missed).toBe(1);
-    for (let k = 4; k < 7; k++) h.hs.sendSnapshot(k / 30);
-    cs.onBinary(h.frames[6], 200); // another gap, too soon for a second request
+    expect(cs.missed).toBe(5);
+    cs.onBinary(h.frames[13], 433); // another gap, too soon for a second request
     expect(c.sent.length).toBe(1);
     p.dispose();
   });
@@ -346,20 +355,54 @@ describe('ClientSync', () => {
     cs.onBinary(h.frames[0], 0);
     const i = hostSim.pool.indices('field')[0];
     hostSim.pool.reserve(i, 'missed');
-    h.hs.sendSnapshot(1 / 30); // lose this state transition
-    h.hs.sendSnapshot(2 / 30);
-    cs.onBinary(h.frames[2], 67);
+    for (let k = 1; k < 5; k++) h.hs.sendSnapshot(k / 30); // lose this state transition and its repeats
+    cs.onBinary(h.frames[4], 133);
     expect(c.sent).toEqual([{ t: 'resync' }]);
-    cs.interpolate(1068); // the requested keyframe never arrives
+    cs.interpolate(1134); // the requested keyframe never arrives
     expect(c.sent).toHaveLength(2);
     expect(clientSim.pool.state[i]).toBe('field');
     h.deliver({ t: 'resync' });
     h.hs.sendSnapshot(1.1);
-    cs.onBinary(h.frames[3], 1100);
+    cs.onBinary(h.frames[5], 1100);
     expect(clientSim.pool.state[i]).toBe('reserve');
     expect(clientSim.pool.tag[i]).toBe('missed');
     cs.interpolate(3000);
     expect(c.sent).toHaveLength(2);
+    p.dispose();
+  });
+
+  it.each(['2026-rebuilt', '2025-reefscape'])('ends up with the host\'s exact state on a lossy link, without a single keyframe (%s)', (season) => {
+    const p = pair(season);
+    const { h, cs, c, hostSim, clientSim } = p;
+    let rnd = 7;
+    const random = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    const cage = (hostSim.rules as unknown as { refs: { cages?: { blue: { push(fx: number, fy: number): void }[] } } }).refs.cages?.blue[0];
+    let lostInRow = 0, lost = 0;
+    const N = 150;
+    for (let k = 0; k < N; k++) {
+      const field = hostSim.pool.indices('field');
+      const i = field[Math.floor(random() * field.length)];
+      if (k < N - 10 && field.length) {
+        if (k % 3 === 0) hostSim.pool.bodies[i].applyImpulse({ x: random() - 0.5, y: 0.3, z: random() - 0.5 }, true);
+        if (k % 7 === 0 && field.length > 5) hostSim.pool.reserve(i, `r${k}`);
+        if (k % 20 === 0) { cage?.push(40, 0); hostSim.ctx.score.add('blue', 'test', 1); }
+      }
+      hostSim.run(1 / 30);
+      h.hs.sendSnapshot((k + 1) / 30);
+      if (k && k < N - 1 && lostInRow < 2 && random() < 0.3) { lostInRow++; lost++; continue; }
+      lostInRow = 0;
+      cs.onBinary(h.frames[k], (k * 1000) / 30);
+    }
+    expect(lost).toBeGreaterThan(25);
+    expect(c.sent).toEqual([]);
+    cs.interpolate(1e6);
+    for (let i = 0; i < hostSim.pool.count; i++) {
+      expect([clientSim.pool.state[i], clientSim.pool.tag[i]]).toEqual([hostSim.pool.state[i], hostSim.pool.tag[i]]);
+      if (hostSim.pool.state[i] !== 'field') continue;
+      const a = clientSim.pool.position(i), b = hostSim.pool.position(i);
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), `piece ${i}`).toBeLessThan(0.002);
+    }
+    expect(clientSim.ctx.score.total('blue')).toBe(hostSim.ctx.score.total('blue'));
     p.dispose();
   });
 

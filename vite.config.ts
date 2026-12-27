@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
+import { availableParallelism, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { relayPlugin } from './server/vitePlugin';
 
@@ -56,8 +57,9 @@ export default defineConfig({
     // Physics suites fire hundreds of real shots per test; the 5 s default times out on slower machines.
     testTimeout: 120_000,
     setupFiles: ['tests/setup.ts'],
-    // The suite is CPU-bound physics; the default (cores - 1) leaves a core idle while the main process mostly waits.
-    maxWorkers: '100%',
+    // The suite is CPU-bound physics, so use every core that has memory to go with it: a worker takes 0.5-1 GB, and one per
+    // core ran 16 GB machines out of memory. This beats `--maxWorkers`; set VITEST_MAX_WORKERS to use fewer.
+    maxWorkers: Math.max(1, Math.min(availableParallelism(), Math.floor(totalmem() / 2 ** 31))),
     // `npm test` runs the fast project; whole-match benchmarks in tests/slow/ are opt-in (`npm run test:slow`).
     projects: [
       { extends: true, test: { name: 'fast', include: ['tests/**/*.test.ts'], exclude: ['tests/slow/**'] } },

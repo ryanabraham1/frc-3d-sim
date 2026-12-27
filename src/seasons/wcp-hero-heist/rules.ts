@@ -172,7 +172,6 @@ export class HeroHeistRules implements SeasonRules {
   // ─────────────────────────── inventory ───────────────────────────
 
   panelCount(r: Robot): number { return this.panels.get(r.id)?.length ?? 0; }
-  bubbleCount(r: Robot): number { return r.held.length; }
 
   /** G15 / class table and the build's own storage: may this robot take one more piece of `kind`? */
   canTake(r: Robot, kind: PieceKind): boolean {

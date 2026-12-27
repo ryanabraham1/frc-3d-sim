@@ -67,8 +67,6 @@ export const SPEAKER_OPENING_BOTTOM = inch(78); // lowest edge = top of the ALLI
 export const SPEAKER_OPENING_TOP = inch(82.875); // highest edge (the hood lip)
 export const SPEAKER_OPENING_WIDTH = inch(41.375);
 export const SPEAKER_OPENING_DEPTH = inch(18); // "extends … (~46 cm) into the FIELD"
-/** The opening plane rises 14° [M 5.6.1]; wall top → lip. */
-export const SPEAKER_OPENING_ANGLE = (14 * Math.PI) / 180;
 /** Hood/roof and cavity sizes [EST]. */
 export const SPEAKER_HOOD_TOP = inch(98);
 export const SPEAKER_HOOD_HALF_WIDTH = inch(31);
@@ -150,7 +148,6 @@ export const CHAINS = [
   { key: 'left', normal: (2 * Math.PI) / 3 },
   { key: 'right', normal: (-2 * Math.PI) / 3 },
 ] as const;
-export type ChainIndex = 0 | 1 | 2;
 export const chainLabel = (a: Alliance, c: number) => {
   const k = CHAINS[c].key;
   if (k === 'center') return 'CENTER STAGE';
@@ -170,7 +167,6 @@ export const TELEOP_SECONDS = 135;
 export const ENDGAME_SECONDS = 20; // "last 20 seconds" (G422, G424, G430)
 export const COOP_WINDOW = 45; // first 45 s of TELEOP [M 6.5.5]
 export const AMPLIFY_SECONDS = 10;
-export const AMPLIFY_GRACE = 3;
 export const SPEAKER_GRACE = 3; // assessment continues 3 s after 0:00 [M 6.5 A/B]
 export const STAGE_ASSESS_DELAY = 5; // [M 6.5 C]
 
@@ -325,10 +321,6 @@ export function startZone(a: Alliance): { x: number; y: number }[] {
   const y1 = W - AMP_ZONE_DEPTH;
   const y0 = y1 - START_ZONE_LENGTH;
   return [side(a, 0, y0), side(a, START_ZONE_DEPTH, y0), side(a, START_ZONE_DEPTH, y1), side(a, 0, y1)];
-}
-
-export function wingZone(a: Alliance): { x: number; y: number }[] {
-  return [side(a, 0, 0), side(a, WING_DEPTH, 0), side(a, WING_DEPTH, W), side(a, 0, W)];
 }
 
 /** Wing spike note positions (blue: lowest on the field center line, then toward the AMP). */
