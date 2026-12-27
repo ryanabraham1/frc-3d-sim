@@ -249,7 +249,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '9483 Overcharge — an over-the-BUMP robot (too tall for the TRENCH). A giant hopper over a grip-taped spindexer bowl, turret shooter on three Kraken X60s, intake on silver arms; went 12-0 as the #1 seed at Istanbul.',
       source: 'Chief Delphi "Team 9483 Presents: Enigma"; "What 1678\'s Robot Reveal Reveals About REBUILT"; The Blue Alliance 2026 media',
       config: teamConfig(9483, 'enigma-9483', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
-        c.hopperCapacity = 66; // [EST] "giant hopper": what the modeled box holds level with its rim around the turret
+        c.hopperCapacity = 80; // user: about 80, with the intake end run out
       }),
     },
     {
@@ -257,7 +257,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '4946 The Alpha Dogs — an over-the-BUMP "roomba": a half-circle robot about 30 in tall with a 35 in round hopper, a dye rotor feeding an 11 in turret on a center column (~14 FUEL/s single stream, shoots on the fly), and an intake whose bottom piece rides up over the BUMP on omni wheels.',
       source: '4946 2026 Engineering Report; Chief Delphi "4946 The Alpha Dogs 2026 Robot: Moto Moto" and CAD/documentation release',
       config: teamConfig(4946, 'motomoto-4946', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
-        c.hopperCapacity = 76; // [EST] what the 35 in round hopper holds above its rotor, about level with the rim
+        c.hopperCapacity = 100; // user: holds 100, with the intake wings out
         // Half circle of 16.375 in radius with a 30 in flat edge: modeled as a 30 × 25 in box (110 in perimeter).
         c.frameWidth = inch(30);
         c.frameLength = inch(25);

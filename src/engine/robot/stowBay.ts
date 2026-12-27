@@ -288,6 +288,16 @@ export class StowBay {
       const cut = rows[need - 1].y + r * 0.5;
       const gone = rows.filter(row => row.y <= cut);
       if (this.stowed.size - gone.length < StowBay.ACTIVE_MIN + 4) return;
+      // Only a pile that has come to rest: frozen mid-fall, the lower balls would hang in the air with the rest on top.
+      const lin = this.robot.body.linvel();
+      if (gone.some(({ i }) => { const v = this.pool.bodies[i].linvel(); return Math.hypot(v.x - lin.x, v.y - lin.y, v.z - lin.z) > 0.35; })) return;
+      // The flat floor over a buried layer wastes the pockets between its balls. Under a roof or a net with no room to
+      // spare, that would squash the live ones into each other.
+      const cav = this.cavity;
+      if (cav && !cav.open) {
+        const room = (cav.max.x - cav.min.x) * (cav.max.z - cav.min.z) * (cav.max.y - gone[gone.length - 1].y - r * BURIED_SEAT);
+        if ((rows.length - gone.length) * 4 / 3 * Math.PI * r ** 3 > room * 0.34) return;
+      }
       for (const { i } of gone) {
         const body = this.pool.bodies[i];
         this.buried.set(i, this.toLocal(body.translation(), new THREE.Vector3()));

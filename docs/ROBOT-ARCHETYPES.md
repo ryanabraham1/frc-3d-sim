@@ -103,6 +103,26 @@ real-season information becomes available later, add it with sources and adjust 
 Presets: *Funnel-fed L4 cycler* (default), *Ground-intake all-rounder*, *L2–L3 elevator*, *L1 trough bot*,
 *ALGAE specialist*. See [REEFSCAPE.md](REEFSCAPE.md#robot-archetypes).
 
+### 2025 default robot models (derived)
+
+With no team picked, `src/seasons/2025-reefscape/archetypeRobots.ts` (`bodyModel: 'archetype-2025'`) assembles the robot
+from its config. The parts are **derived** from the tasks and the patterns above, not copied from a team. All sizes, gear
+ratios and sequences are [EST].
+
+| Config | Drawn | Why (derived) |
+| --- | --- | --- |
+| `placement.maxLevel` 2-4, NET or reef ALGAE | cascade box-tube elevator; the carriage is the last member and every member rises by an equal share | the number of stages follows from the highest pose the config needs and the robot's height |
+| `maxLevel` 1 and no lift needed | low flipper that carries the CORAL lying across and tips it over the bumper | L1 is 0.6 m up: an elevator would only add weight |
+| `scoreSide: front` | short arm in the elevator's gap; it swings out before the lift rises | parked, the open-ended roller tool lies on the funnel's 35 deg slope, the angle L2 and L3 need too |
+| `scoreSide: sides` / `ends` | arm plane turned across the robot / elevator on the left with the arm swinging over the top | the CORAL leaves on either face without turning the chassis |
+| `intake.station` | sloped clear tray with side walls down to the parked tool | the station drops CORAL from 0.95 m |
+| `intake.ground` | over-the-bumper roller intake that folds past upright inside the frame; the wrist tips back to take the CORAL | starts inside the frame perimeter and reaches past the bumper |
+| both, under 0.8 m tall | no separate tray: the folded floor intake is the catcher | there is no room for a tray above it |
+| `intake.secondary` ALGAE | roller claw in two halves with a free lane between them | the CORAL arm passes through the lane, so both tools share one lift |
+| `climber.maxLevel` 2 / 1 | front yoke on parallel swing links / on telescoping rails | the deep CAGE is within a link's reach; the shallow one hangs at 0.87 m |
+| `climber.grip` | roller pair or two hooks on the same yoke | the two common ways teams held the CAGE |
+| `coralBuffer` | cradle behind the elevator | where the rules keep a CORAL while the claw carries ALGAE |
+
 ## 2024 CRESCENDO
 
 - **Under-bumper intake + pivot shooter** was dominant. The robot rotates to aim at the SPEAKER, often with
@@ -114,6 +134,25 @@ Presets: *Funnel-fed L4 cycler* (default), *Ground-intake all-rounder*, *L2–L3
 
 Presets: *Under-bumper pivot shooter* (default), *Turret shooter*, *SOURCE-fed shooter*, *KitBot (SUBWOOFER
 shooter)*, *AMP + TRAP specialist*. See [CRESCENDO.md](CRESCENDO.md#robot-archetypes).
+
+### 2024 sub-assemblies of the default robots (derived)
+
+With no team picked, `src/seasons/2024-crescendo/archetypeRobots.ts` assembles the robot from its config. The choice of
+parts is **derived** from the tasks and the patterns above; it is not a copy of any team. Dimensions are [EST].
+
+| Config | Drawn | Why (derived) |
+| --- | --- | --- |
+| `intake.ground` | under-bumper roller, belt lift to the shooter; a belly belt run as well when it collects at the front | the NOTE is 2 in thick and flat: it stays flat through the robot |
+| `intake.station` | open-topped NOTE tray with flared clear lips; SOURCE-only robots lay the tray back under the CHUTE | the CHUTE drops the NOTE from above the robot |
+| `shooter: pivot` | belted tray, feed roller, top and bottom flywheel rows, on a front trunnion between two A-frames | the trunnion sits square to a 35 deg shot from the exit, so the exit barely moves over 8-62 deg, and the shooter folds down behind it |
+| ... under about 21 in tall | the same shooter lying flat on two swing arms | there is no room to fold it down |
+| `shooter: fixed` | the shooter bolted at 60 deg, two wheels per row | the KitBot shot from the SUBWOOFER |
+| `launcher.turret` | the shooter on a bearing plate over the electronics, on the launch point | the exit must not move as it turns |
+| `options.amp` | roller pair on telescoping rails on the shooter; a fixed shooter just lobs the NOTE | the AMP opening is 26 to 44 in high at the BUMPER |
+| `climber.maxLevel` 2 | the rails extend further and pitch 58 deg, in line with the TRAP | from the hang the TRAP is 14 in ahead of the exit and 22 in above it |
+| no shooter | elevator with a flip-over roller arm | reaches the AMP and, hanging, the TRAP |
+| `climber.maxLevel` 1+ | two telescoping hooks on the CHAIN line | the match hangs the robot with the CHAIN 2 in ahead of its centre |
+| `drive: tank` | six wheels and two gearboxes | drawn only when the config says so |
 
 ## 2026 REBUILT
 
@@ -135,6 +174,26 @@ shooter)*, *AMP + TRAP specialist*. See [CRESCENDO.md](CRESCENDO.md#robot-archet
 
 Presets: *Turret trench bot* (default), *Dumper + auto-align*, *Big-hopper BUMP bot*, *OUTPOST-fed
 shooter*.
+
+### How the stock robots are drawn — derived, not one team's robot
+
+`src/seasons/2026-rebuilt/archetypeRobots.ts` (`bodyModel: 'archetype-2026'`) builds every robot that has no team model,
+from the config alone. Each choice is **derived** from the constraints above and from mechanisms several 2026 teams share:
+
+| Config | What is drawn | Why |
+| --- | --- | --- |
+| one exit | spindexer plate under the whole hopper, fixed feed column under the launcher, hooded two-wheel head | a single stream needs FUEL put in single file; a plate does that at any hopper size |
+| `launcher.turret` | the head on a toothed bearing ring with its own motor | the ring sits at rail height, so the parked head stays under the TRENCH limit |
+| no turret | the same head bolted to the two cross rails | simpler and lighter; the chassis aims |
+| `launcher.exits` > 1 | full-width roller floor, two kicker rollers, one drum and hood as wide as the robot between plates | parallel streams need no single file |
+| ground intake | roller carriage on racks: compliant front roller, second roller and ramp over the bumper, end wall that lengthens the hopper | starts inside the frame perimeter, reaches past the bumper |
+| OUTPOST only | closed back wall, low tray and cheeks under the CHUTE | nothing has to cross the bumper |
+| `hopperCovered` / `hopperExpansion` / `shotBlocker` / `climber.maxLevel` | clear lid / tied net rim / folding panel / telescoping hooks outside the hopper sheets | only when the option is set |
+
+The column stands under the launcher and not at the plate's centre because the stock exit is 0.18 L ahead of the robot's
+centre: a plate centred there would leave no room for a ball between column and fence. That is why it does not turn with
+the plate as on a dye rotor. The flywheel is placed by walking back down the shot line from `launcherExit()` until it
+fits inside the frame and height. Tube, wheel, plate and motor sizes are common FRC sizes `[EST]`.
 
 ## WCP CADathon: Hero Heist (standalone game) — derived, not observed
 
@@ -285,7 +344,7 @@ corrections take precedence: 2910 uses 40, 604 uses 85, 9128 uses 45, and 1678 u
 | 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |
 | 2910 / 971 / 9470 / 1114 | | | 40 [user tuning] / 35 / 62 [extension + net] / 55 |
 | 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 47 / 33 / 37 / 45 [user tuning] |
-| 604 / 9483 / 4946 / 3476 / 1690 | | | 85 [user tuning] / 66 / 76 / 70 / 39 |
+| 604 / 9483 / 4946 / 3476 / 1690 | | | 85 / 80 / 100 [user tuning] / 70 / 39 |
 
 ### Flexible hopper nets and loaded clearance
 

@@ -18,7 +18,7 @@ import { pocketPlate } from './teamShooterDetail';
 //      column in sections joined by brass rings; gray low fence and gray spiral guide on a clear spoked rotor; one tall
 //      clear curved wall that stands higher than the goalpost; blue printed bracket and small blue block.
 //    - [EST]: how far the wings fold when stowed, the hood inside the ring (hidden in both photos), rotor motor places,
-//      capacity 76 and 14 FUEL/s (config, unchanged).
+//      14 FUEL/s (config). Capacity 100 is the user's figure.
 registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, R = W / 2, side = k.groundSide, f = -side;
   const flatX = side * L / 2, centerX = flatX + f * (L - R), hw = hardware(), { alu, steel, black, rubber, wires } = hw;

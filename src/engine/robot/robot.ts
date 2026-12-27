@@ -690,7 +690,7 @@ export class Robot {
     lightBase.position.y = -0.023;
     this.statusLight.add(lightBase);
     this.statusLight.position.set(...(this.model?.lightAt ?? ([-L / 2 + 0.1, c.height + 0.02, 0] as const)));
-    if (!c.model && c.launcher.exitInside) this.statusLight.position.set(-c.frameLength * .45, c.bumperTop + hopperH + .02, c.frameWidth * .425);
+    if (!c.model && !this.model?.lightAt && c.launcher.exitInside) this.statusLight.position.set(-c.frameLength * .45, c.bumperTop + hopperH + .02, c.frameWidth * .425);
     this.visual.add(this.statusLight);
     this.contact = contactShadow(this.fp.length, this.fp.width);
     this.visual.add(this.contact);

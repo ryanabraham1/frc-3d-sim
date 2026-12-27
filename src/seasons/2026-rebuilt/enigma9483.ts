@@ -15,7 +15,7 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //      sides, silver triangular gusset at the fixed corner, zip ties along the panel's top and foot, black bumpers in the
 //      photo (alliance colour here).
 //    - [EST]: everything the black photo hides: the fixed end's outer face, the spindexer's size, motor positions, the
-//      second long side (mirrored). Capacity 66 and 14 FUEL/s are config values, unchanged.
+//      second long side (mirrored). Capacity 80 is the user's figure; 14 FUEL/s is a config value.
 registerRobotModel('enigma-9483', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, hw = hardware(), { steel, rubber, wires } = hw;
   const xb = (x: number) => -side * x, silver = mat(0xb7bcc2, { metal: 0.7, rough: 0.34 }), gloss = mat(0x0d0e10, { metal: 0.1, rough: 0.22 }), smoke = mat(0x111316, { opacity: 0.66, metal: 0.1, rough: 0.12 }), satin = mat(0x18191c, { metal: 0.3, rough: 0.5 });

@@ -168,6 +168,7 @@ export const HOOD_SEAT: Record<string, number> = {
 export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
   const c = sanitizeConfig(config, C.MAX_ROBOT_HEIGHT, C.MAX_ROBOT_PERIMETER);
   c.bodyModel ??= 'archetype-2026';
+  if (!c.model && (c.launcher.exits ?? 1) > 1) c.launcher.exitSpan ??= 0.75; // the outer lanes clear the drum's side plates
   c.launcher.exitInside = true; // FUEL leaves from the real shooter height, not from above the hopper roof
   // These former defaults measured the raised CAD hood, rather than the compact travel pose.
   if ((c.model === 'mixtape-971' && Math.abs(c.height - 0.638352) < 1e-6)

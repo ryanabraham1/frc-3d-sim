@@ -36,7 +36,9 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
   const wheelAt = (d: number): P2 => [ex - d * Math.cos(theta) + rb * Math.sin(theta), ey - d * Math.sin(theta) - rb * Math.cos(theta)];
   while (back < 0.3 && (wheelAt(back)[0] + wheelR > L / 2 - 0.012 || wheelAt(back)[1] + wheelR > H - (c.shotBlocker ? 0.018 : 0.006))) back += 0.005;
   const [fx, fy] = wheelAt(back);
-  const parked = Math.PI - Math.asin(THREE.MathUtils.clamp((H - 0.012 - fy) / (hoodR + 0.012), 0.05, 0.95)) + 0.02;
+// Straight lip at the end of the hood, along the shot line. Parked, the hood folds back until arc and lip clear the top.
+  const lip = 0.045; let parked = 2.2;
+  while (parked < 3.5 && fy + (hoodR + 0.012) * Math.sin(parked) + Math.max(0, -lip * Math.cos(parked)) > H - 0.008) parked += 0.02;
 
   // ── Superstructure: posts, rails, gussets ──
   const frame = new THREE.Group(); frame.name = 'archetype-frame'; k.visual.add(frame);
@@ -121,7 +123,7 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
     if (chuteSide < 0) tray.rotation.z = -Math.atan2(0.045, xi - xo);
     cyl(f, 0.009, 2 * wallZ - 0.06, accent, xo - chuteSide * 0.006, chuteTop + 0.004, 0);
     for (const s of [-1, 1]) {
-      const g = new THREE.Group(); g.position.set(xo, 0, s * (wallZ - 0.006)); g.rotation.y = chuteSide * s * 0.3; f.add(g);
+      const g = new THREE.Group(); g.position.set(xo, 0, s * (wallZ - 0.046)); g.rotation.y = -chuteSide * s * 0.15; f.add(g);
       roundPlate(g, [[0, chuteTop - 0.05], [0, w1 - 0.004], [-chuteSide * 0.15, w1 - 0.004], [-chuteSide * 0.15, chuteTop - 0.03], [-chuteSide * 0.07, chuteTop - 0.07]], 0.02, 0.005, white, 0).userData.fuelNoContact = true;
       rivets(g, [[-chuteSide * 0.02, w1 - 0.02, s * 0.004], [-chuteSide * 0.12, w1 - 0.02, s * 0.004]], 'z', steel);
       bar(f, [chuteSide * (L / 2 - 0.03), chuteTop - 0.09, s * wallZ * 0.55], [xi, chuteTop - 0.046, s * wallZ * 0.55], 0.01, plateM);
@@ -167,7 +169,7 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
     cyl(h, 0.0065, 2 * pz, alu, xr + 0.02, H - 0.022, 0); // plate spacer behind the hood
     core = wrapHead(h, 'archetype', { F: [fx, fy], wheelR, flywheel: fly, stow: parked,
       hood(g, r) {
-        arcSheet(g, r, 0.003, 0.02, hoodArc, len - 0.05, clear, 0, 10);
+        arcSheet(g, r, 0.003, 0.02, hoodArc, len - 0.05, clear, 0, 10); box(g, 0.003, lip, len - 0.05, clear, r + 0.0015, -lip / 2, 0); cyl(g, 0.004, len - 0.05, alu, r + 0.006, -lip + 0.004, 0, 'z', 8);
         for (let i = 0; i < 5; i++) { const z = (i / 4 - 0.5) * (len - 0.05); arcSheet(g, r + 0.003, 0.012, 0.0, hoodArc + 0.02, 0.005, i % 2 ? plateM : accent, z, 10); if (i === 0 || i === 4) for (const a of [0.1, hoodArc - 0.08]) bar(g, [0, 0, z], [Math.cos(a) * r, Math.sin(a) * r, z], 0.01, plateM); }
         for (const a of [0.03, hoodArc]) cyl(g, 0.005, len - 0.04, alu, Math.cos(a) * (r + 0.006), Math.sin(a) * (r + 0.006), 0, 'z', 8);
       } });
@@ -215,7 +217,8 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
     hw.cable(h, [[F[0] - 0.08, my + 0.05, -gap - 0.03], [tail + 0.02, my + 0.045, -gap - 0.01], [tail + 0.005, -0.03, -0.05], [tail + 0.03, -0.075, -0.03]], wires.black, 0.0045);
     core = wrapHead(h, 'archetype', { F, wheelR, flywheel: fly, stow: parked,
       hood(g, r) {
-        arcSheet(g, r, 0.003, 0.02, hoodArc, 2 * gap - 0.024, clear, 0, 12);
+        arcSheet(g, r, 0.003, 0.02, hoodArc, 2 * gap - 0.024, clear, 0, 12); box(g, 0.003, lip, 2 * gap - 0.024, clear, r + 0.0015, -lip / 2, 0); cyl(g, 0.004, 2 * gap - 0.02, alu, r + 0.006, -lip + 0.004, 0, 'z', 8);
+        for (const s of [-1, 1]) box(g, 0.012, lip, 0.005, accent, r + 0.004, -lip / 2, s * (gap - 0.009));
         for (const s of [-1, 1]) { arcSheet(g, r - 0.002, 0.012, 0, hoodArc + 0.02, 0.005, accent, s * (gap - 0.009), 12); for (const a of [0.08, hoodArc - 0.06]) bar(g, [0, 0, s * (gap - 0.009)], [Math.cos(a) * r, Math.sin(a) * r, s * (gap - 0.009)], 0.009, plateM); }
         for (const a of [0.03, hoodArc]) cyl(g, 0.005, 2 * gap - 0.016, alu, Math.cos(a) * (r + 0.005), Math.sin(a) * (r + 0.005), 0, 'z', 8);
       } });
@@ -237,10 +240,17 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
 
   // Cameras look past the shooter from the side rails.
   const camX = wide ? wallX - 0.09 : L / 2 - 0.05;
-  for (const s of [-1, 1]) hw.camera(frame, camX, railY - 0.04, s * (wide ? hz : hz - 0.03), s > 0 ? -0.35 : 0.35, 0.72);
+  for (const s of [-1, 1]) hw.camera(frame, camX, railY - 0.04, s * (wide ? hz - 0.004 : hz - 0.03), s > 0 ? -0.2 : 0.2, wide ? 0.45 : 0.72);
   // Robot signal light on a bracket off the back left post.
   const light: P3 = [-L * 0.45, H - 0.06, W * 0.425];
   box(frame, 0.045, 0.004, hz - light[2] + 0.03, plateM, light[0] - 0.006, light[1] - 0.032, (hz + light[2]) / 2 - 0.012);
+
+  // ── FUEL ──
+  const binH = H - floorTop - (c.hopperCovered ? 0.012 : 0.004), keepouts = k.visual.userData.fuelKeepouts;
+  const fill = fillBlock(k.visual, { x: binX, y0: floorTop, length: binL, width: 2 * wallZ - 0.008, height: binH, color: FUEL, capacity: c.hopperCapacity, exactFloor: true,
+    allowAboveRim: !c.hopperCovered && !c.hopperExpansion, keepouts, ceiling: c.hopperExpansion ? hopperNetCeiling(c) : undefined });
+  // The net is tied to the side rails, the back rail and the rail ahead of the hopper.
+  if (c.hopperExpansion && c.hopperExpansion.mechanism !== 'telescoping') { const n1 = wide ? fx - hoodR - 0.035 : hx; k.visual.userData.hopperNetProfile = { rim: H, area: { cx: (n1 - hx) / 2, sx: (n1 + hx) / 2, sz: hz } }; }
 
   // ── Ground intake: carriage on racks, over the bumper ──
   const extTop = Math.max(bt + 0.16, H - 0.1), it = ground ? rackIntake(k, { name: 'archetype', travel: 0.2, drop: 0.05, extHeight: extTop - bt - 0.04, extEnd: 0.124 }) : null;
@@ -285,10 +295,6 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
   }
   const hooks = climbs ? climberHooks(k.visual, { x: -L * 0.13, y0: 0.095, length: H - 0.13, spread: 2 * (W / 2 - 0.049), m: alu, hook: accent }) : null;
 
-  // ── FUEL ──
-  const binH = H - floorTop - (c.hopperCovered ? 0.012 : 0.004), keepouts = k.visual.userData.fuelKeepouts;
-  const fill = fillBlock(k.visual, { x: binX, y0: floorTop, length: binL, width: 2 * wallZ - 0.008, height: binH, color: FUEL, capacity: c.hopperCapacity, exactFloor: true,
-    allowAboveRim: !c.hopperCovered && !c.hopperExpansion, keepouts, ceiling: c.hopperExpansion ? hopperNetCeiling(c) : undefined });
   const pile = hopperStow({ x: wide ? binX : -L * 0.12, y0: floorTop, length: binL * (wide ? 0.85 : 0.5), width: 2 * wallZ - 0.08, height: binH, r: FUEL_R });
   // Where a ball reaches the open side of the feed column.
   const mouth: P2 = [-0.588, 0.809], at = (r: number, y: number) => new THREE.Vector3(ex + mouth[0] * r, y, mouth[1] * r);
@@ -302,9 +308,9 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
       intake: it ? it.intake : undefined,
       stow: pile.stow,
       feed: (shot = 0) => {
-        if (!wide) return [at(0.182, floorTop + FUEL_R), at(0.07, floorTop + FUEL_R + 0.004), new THREE.Vector3(ex, floorTop + FUEL_R + 0.03, 0), new THREE.Vector3(ex, headY - 0.13, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))];
+        if (!wide) return [at(0.182, floorTop + FUEL_R), at(0.07, floorTop + FUEL_R + 0.004), new THREE.Vector3(ex, floorTop + FUEL_R + 0.03, 0), new THREE.Vector3(ex, headY - 0.13, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z)), flowAt(k, head, 0, ey - headY, 0)];
         const exits = launcherExitOffsets(c), z = -exits[shot % exits.length], y = floorTop + FUEL_R;
-        return [new THREE.Vector3(wallX - FUEL_R, y, z), new THREE.Vector3(throat - 0.02, y + 0.006, z), new THREE.Vector3(throat, y + 0.05, z), ...core.path().map(p => new THREE.Vector3(p.x, p.y, z))];
+        return [new THREE.Vector3(wallX - FUEL_R, y, z), new THREE.Vector3(throat - 0.02, y + 0.006, z), new THREE.Vector3(throat, y + 0.05, z), ...core.path().map(p => new THREE.Vector3(p.x, p.y, z)), new THREE.Vector3(ex, ey, z)];
       },
     },
     update(s: RobotAnimState) {
