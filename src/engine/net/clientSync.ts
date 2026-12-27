@@ -142,6 +142,16 @@ export class ClientSync {
     this.client.send({ t: 'ready' });
   }
 
+  /**
+   * Over the relay: tell the host how far its snapshots have got. Call every tick, not on arrival: a host that has paused
+   * this guest to let its queue drain sends nothing more, and waits for exactly this report.
+   */
+  reportProgress(localMs: number): void {
+    if (!this.gotKeyframe || !this.client.gameLinked || this.client.directPeerCount || localMs - this.lastSeenAt < SEEN_EVERY_MS) return;
+    this.lastSeenAt = localMs;
+    this.client.send({ t: 'seen', s: this.lastSeq });
+  }
+
   /** Estimated current host sim time. */
   hostNow(localMs: number): number {
     return this.offset === null ? 0 : localMs / 1000 + this.offset;
@@ -174,10 +184,6 @@ export class ClientSync {
     if (s.meta.key) this.needsKeyframe = false;
     this.requestResync(localMs);
     this.lastSeq = s.seq;
-    if (!this.client.directPeerCount && localMs - this.lastSeenAt >= SEEN_EVERY_MS) {
-      this.lastSeenAt = localMs;
-      this.client.send({ t: 'seen', s: s.seq } satisfies ClientMsg);
-    }
     this.updateClock(s.time, localMs);
     // Enough delay for two snapshots plus the arrival jitter and the recent stalls; eased so the view never jumps.
     const want = Math.min(MAX_INTERP_DELAY, Math.max(MIN_INTERP_DELAY, SNAP_DT * 1.5 + this.jitter * 2.5, SNAP_DT + this.spike));

@@ -8,6 +8,7 @@ import { cloneConfig, type RobotConfig } from '@engine/robot/config';
 import { IDLE_COMMAND, Robot } from '@engine/robot/robot';
 import { setRobotEnvironment } from '@engine/robot/models';
 import { prepareCadModels } from '@engine/robot/cadModels';
+import { disposeScene, releaseRenderer } from '@engine/render/disposeScene';
 
 /**
  * 3D robot previews for the menu: the exact model the match draws, on a clean transparent background.
@@ -73,12 +74,7 @@ function build(season: SeasonDefinition, config: RobotConfig, alliance: 'red' | 
     scale: Math.max(1.15, config.height + 0.3),
     dispose() {
       physics.world.free();
-      scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          for (const material of Array.isArray(o.material) ? o.material : [o.material]) material.dispose();
-        }
-      });
+      disposeScene(scene);
     },
   };
 }
@@ -188,8 +184,9 @@ export function createRotatingPreviews(season: SeasonDefinition, cards: {host:HT
     }
   };
   frameId=requestAnimationFrame(loop);
-  return {dispose(){disposed=true;cancelAnimationFrame(frameId);observer.disconnect();renderer?.dispose();
+  return {dispose(){disposed=true;cancelAnimationFrame(frameId);observer.disconnect();
     for(const record of records){record.built?.dispose();record.canvas?.remove();}
+    if(renderer)releaseRenderer(renderer);
   }};
 }
 
@@ -285,6 +282,6 @@ export function createLivePreview(season: SeasonDefinition, config: RobotConfig,
       else if (!started) { started = true; void start(); }
     },
     set(c, a) { cur = { config: c, alliance: a }; if (started) void prepareCurrent(); },
-    dispose() { disposed = true; built?.dispose(); renderer?.dispose(); },
+    dispose() { disposed = true; built?.dispose(); if (renderer) releaseRenderer(renderer); },
   };
 }

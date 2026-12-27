@@ -208,6 +208,10 @@ describe('HostSync with the match in the worker', () => {
     expect(held).toEqual([]);
     snap(60);
     say({ t: 'seen', s: 5 });
+    expect(held).toEqual([]); // one late report is a hiccup
+    say({ t: 'seen', s: 59 });
+    say({ t: 'seen', s: 6 });
+    say({ t: 'seen', s: 7 });
     expect(held).toEqual([['c1', true]]);
     snap(70); // others still get theirs
     say({ t: 'seen', s: 40 });

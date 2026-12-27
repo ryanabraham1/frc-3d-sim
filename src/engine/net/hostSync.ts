@@ -54,8 +54,8 @@ export class HostSync {
   bytesSent = 0;
   private lastResyncKey = -Infinity;
   private lastSentSeq = 0;
-  /** Relay guests being let catch up: the newest snapshot queued for each, and the last one it reported. */
-  private readonly behind = new Map<string, { until: number; seen: number }>();
+  /** Relay guests that reported late; once `held`, the newest snapshot queued for each and the last one it reported. */
+  private readonly behind = new Map<string, { until: number; seen: number; held: boolean }>();
 
   constructor(
     private readonly client: NetClient,
@@ -149,19 +149,22 @@ export class HostSync {
   /**
    * The relay can't see how much is queued towards each guest (Cloudflare doesn't say), so a guest on a slow link would
    * fall further behind for the whole match. Stop feeding it until the queue has drained, then start afresh from a keyframe.
+   * One late report is only a hiccup (a stalled page, a burst on its way), so it takes two in a row.
    */
   private onSeen(peerId: string, seq: number): void {
     const b = this.behind.get(peerId);
-    if (b) {
+    if (b?.held) {
       // Drained: the last one queued arrived, or nothing more is coming (it was dropped on the way).
       if (seq >= b.until || seq === b.seen) {
         this.behind.delete(peerId);
         this.client.holdRelaySnapshots(peerId, false);
         this.requestKeyframe();
       } else b.seen = seq;
-    } else if (this.lastSentSeq - seq > MAX_BEHIND && !this.client.hasDirect(peerId)) {
-      this.behind.set(peerId, { until: this.lastSentSeq, seen: -1 });
-      this.client.holdRelaySnapshots(peerId, true);
+    } else if (this.lastSentSeq - seq <= MAX_BEHIND || this.client.hasDirect(peerId)) {
+      this.behind.delete(peerId);
+    } else {
+      this.behind.set(peerId, { until: this.lastSentSeq, seen: -1, held: !!b });
+      if (b) this.client.holdRelaySnapshots(peerId, true);
     }
   }
 

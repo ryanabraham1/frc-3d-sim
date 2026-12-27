@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LIGHTING, normalizeLighting, normalizeBrightness, type LightingPreset } from './lighting';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getRobotEnvironment, setRobotEnvironment } from '../robot/models';
+import { disposeScene, releaseRenderer } from './disposeScene';
 import { mergeStatic } from './mergeStatic';
 import { SceneBatcher } from './batch/sceneBatcher';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -23,6 +24,7 @@ export class Renderer {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   private readonly onResize = () => this.resize();
+  private readonly onRestored = () => this.rebatch();
   /** Highest pixel ratio used (device ratio, capped); `adaptQuality` works between the floor and this. */
   private readonly maxPixelRatio: number;
   private readonly minPixelRatio: number;
@@ -51,7 +53,7 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.rebatch());
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
     // Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate
     // read as aluminum / smoked plastic instead of flat gray.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -327,16 +329,11 @@ export class Renderer {
     this.batcher?.dispose();
     this.batcher = null;
     this.rebatch = () => {};
-    this.scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
-      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat?.dispose();
-    });
+    disposeScene(this.scene);
     if (getRobotEnvironment() === this.environment.texture) setRobotEnvironment(null);
     this.environment.dispose();
-    this.renderer.dispose();
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
+    releaseRenderer(this.renderer);
     this.renderer.domElement.remove();
   }
 }

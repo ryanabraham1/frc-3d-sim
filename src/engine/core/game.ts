@@ -1066,6 +1066,7 @@ export class Game {
     this.predictor?.flush();
     const cs = this.clientSync!;
     cs.maintainReady(now);
+    cs.reportProgress(now);
     const p = this.player;
     if (!p || this.clientModal === 'closed') return;
     if (inp.humanPlayer && cs.netState === 'running') this.net!.client.send({ t: 'hp' });

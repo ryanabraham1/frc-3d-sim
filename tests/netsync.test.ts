@@ -40,13 +40,8 @@ function fakeNet() {
       if (ev === 'msg') listeners.push(fn);
       return () => {};
     },
-    send(data: unknown) {
-      if ((data as ClientMsg).t === 'seen') return; // periodic progress reports, tested on their own
-      sent.push(data);
-    },
-    sendBinary(buf: ArrayBuffer) {
-      frames.push(buf);
-    },
+    send: (data: unknown) => void sent.push(data),
+    sendBinary: (buf: ArrayBuffer) => void frames.push(buf),
   };
   const deliver = (data: ClientMsg) => listeners.forEach((l) => l({ from: 'c1', data }));
   return { net, client: net as unknown as NetClient, frames, sent, deliver };

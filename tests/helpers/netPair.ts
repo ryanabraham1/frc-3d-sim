@@ -24,6 +24,7 @@ function fakeNet(peerId: string) {
   const sent: unknown[] = [];
   const listeners: Listener[] = [];
   let commandSeq = 0;
+  let held = false;
   const net = {
     peerId,
     buffered: 0,
@@ -31,20 +32,15 @@ function fakeNet(peerId: string) {
     connected: true,
     get gameLinked(): boolean { return this.connected; },
     hasDirect: () => false,
-    holdRelaySnapshots: () => {},
+    holdRelaySnapshots: (_peer: string, hold: boolean) => { held = hold; },
     nextCommandSeq: () => ++commandSeq,
     rttMs: 0,
     on(ev: string, fn: Listener) {
       if (ev === 'msg') listeners.push(fn);
       return () => {};
     },
-    send(data: unknown) {
-      if ((data as ClientMsg).t === 'seen') return; // periodic progress reports, tested on their own
-      sent.push(data);
-    },
-    sendBinary(buf: ArrayBuffer) {
-      frames.push(buf);
-    },
+    send: (data: unknown) => void sent.push(data),
+    sendBinary: (buf: ArrayBuffer) => { if (!held) frames.push(buf); },
   };
   const deliver = (from: string, data: unknown) => listeners.forEach((l) => l({ from, data }));
   return { client: net as unknown as NetClient, frames, sent, deliver };
@@ -153,6 +149,7 @@ export function netPair(opts: PairOptions) {
     r.lastCommand = cmd;
     const seq = cs.sendCommand(cmd, now);
     if (seq !== null) predictor.onSent(seq, now);
+    cs.reportProgress(now);
     while (sentIdx < cn.sent.length) toHost.push({ at: now + opts.latencyMs, msg: cn.sent[sentIdx++] as ClientMsg });
     if (predictor.snaps !== snaps) lp.releaseAll();
     snaps = predictor.snaps;
