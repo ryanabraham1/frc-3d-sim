@@ -5,6 +5,7 @@ import { approach, bar, battery, box, controller, decal, deployableIntake, drive
 import { belt, camera, fasteners, motor } from '@engine/robot/mechanicalDetail';
 import { inch } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
+import './lightning2056';
 
 /** Rules' end effector, or a stowed pose before the first frame. */
 export const place = (s: RobotAnimState): PlaceAnim => s.place ?? { height: 0.45, forward: 0.3, level: 1 };
@@ -169,111 +170,6 @@ registerRobotModel('whisper-1690', (k: ModelKit) => {
   };
 });
 
-// ── 2056 OP Robotics LIGHTNING (OPR25 Technical Binder): 32 × 28 in, raw aluminum. A 2-stage continuous belt elevator of
-//    2×2 tube with knee braces and a billet U plate across the top stands near the middle; a riveted sheet-metal
-//    truss arm on the carriage carries the gripper (3 in blue compliant wheels) out over the front. The 20 in
-//    polycarbonate floor intake with blue star wheels pivots over the back bumper, a "straightenator" of compliant
-//    and star wheels centres the CORAL and feeds it under the elevator into a printed cradle, where the arm swings
-//    down to take it. Rope-winch deep climber with large printed guides at the intake end. ──
-registerRobotModel('lightning-2056', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop;
-  const alu = tubeMat(0xc4cbd3), aluM = mat(0xc4cbd3, { metal: 0.75, rough: 0.3 });
-  const blue = mat(0x2a55d6, { rough: 0.55 }), black = mat(0x16181b, { metal: 0.3, rough: 0.55 }), poly = mat(0xd9e2ea, { opacity: 0.45, rough: 0.2 });
-  const db = drivebase(k, { tube: alu, motorRing: 0x2a55d6 });
-  const side = k.groundSide; // intake end (back)
-  const ex = side * 0.05, ez = 0.15, top = H - 0.02;
-  for (const sz of [-1, 1]) bar(k.visual, [ex, bt - 0.02, sz * ez], [ex, top, sz * ez], 0.05, alu);
-  box(k.visual, 0.05, 0.035, 2 * ez + 0.05, aluM, ex, top - 0.02, 0); // billet U plate
-  // Knee braces to the frame on both sides of each upright, with corner gussets.
-  for (const sz of [-1, 1]) {
-    bar(k.visual, [side * (L / 2 - 0.06), bt - 0.01, sz * ez], [ex, bt + 0.4, sz * ez], 0.025, alu);
-    bar(k.visual, [-side * 0.3, bt - 0.01, sz * (W / 2 - 0.06)], [ex, bt + 0.32, sz * ez], 0.025, alu);
-    plate(k.visual, [[-side * (L / 2 - 0.03), bt - 0.02], [-side * (L / 2 - 0.2), bt - 0.02], [-side * (L / 2 - 0.03), bt + 0.16]], 0.005, aluM, sz * (W / 2 - 0.03));
-    decal(k.visual, sz > 0 ? 'Motorola' : 'GM', { w: 0.07, h: 0.03, x: -side * (L / 2 - 0.07), y: bt + 0.03, z: sz * (W / 2 - 0.026), rotY: sz > 0 ? 0 : Math.PI });
-  }
-  for (const sz of [-1, 1]) { motor(k.visual, ex - side * 0.05, bt + 0.04, sz * 0.06, 0x2a55d6); camera(k.visual, ex - side * 0.04, bt + 0.45, sz * (ez + 0.04)); }
-  for (const sz of [-1, 1]) belt(k.visual, [ex + side * 0.03, bt + 0.06], [ex + side * 0.03, top - 0.05], sz * (ez - 0.03), 0.02);
-  // Stage 1 and carriage (inside the fixed uprights, on the front side).
-  const stage = new THREE.Group(); k.visual.add(stage);
-  for (const sz of [-1, 1]) bar(stage, [ex - side * 0.04, bt + 0.06, sz * (ez - 0.01)], [ex - side * 0.04, top - 0.02, sz * (ez - 0.01)], 0.035, alu);
-  bar(stage, [ex - side * 0.04, top - 0.03, -ez], [ex - side * 0.04, top - 0.03, ez], 0.03, alu);
-  const stage2 = new THREE.Group(); k.visual.add(stage2);
-  for (const sz of [-1, 1]) bar(stage2, [ex - side * 0.07, bt + 0.1, sz * (ez - 0.03)], [ex - side * 0.07, top - 0.05, sz * (ez - 0.03)], 0.028, alu);
-  bar(stage2, [ex - side * 0.07, top - 0.06, -ez + 0.02], [ex - side * 0.07, top - 0.06, ez - 0.02], 0.025, alu);
-  const carriage = new THREE.Group(); stage2.add(carriage);
-  box(carriage, 0.012, 0.16, 2 * ez - 0.1, aluM, ex - side * 0.095, 0, 0);
-  // Gripper arm: truss of formed sheet metal, pivoting on the carriage.
-  const la = 0.5;
-  const arm = pivot(carriage, ex - side * 0.11, 0.05);
-  lattice(arm, [0, -0.03, -0.045], [la - 0.05, 0, 0], [0, 0.06, 0], { cells: 5, w: 0.012, m: aluM, zig: true });
-  lattice(arm, [0, -0.03, 0.045], [la - 0.05, 0, 0], [0, 0.06, 0], { cells: 5, w: 0.012, m: aluM, zig: true });
-  motor(arm, 0.08, 0.04, 0.0, 0x2a55d6);
-  const grip = pivot(arm, la - 0.03, 0);
-  sidePlates(grip, [[-0.04, -0.06], [0.07, -0.06], [0.07, 0.06], [-0.04, 0.06]], 0.06, black);
-  const gripWheels = [
-    wheelShaft(grip, 0.05, 0.045, { n: 2, r: 0.038, w: 0.03, span: 0.1, colors: [0x2a55d6] }),
-    wheelShaft(grip, 0.05, -0.045, { n: 2, r: 0.038, w: 0.03, span: 0.1, colors: [0x2a55d6] }),
-  ];
-  const held = pivot(grip, 0.06, 0), algaeHeld = pivot(grip, .23, 0);
-  // Floor intake (back): polycarbonate side plates, blue star wheels on the front roller.
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: poly, rollerMaterial: black });
-  const stars = starWheels(intake.tip, side * 0.04, 0, { n: 7, r: 0.045, span: c.intake.width * 0.85, m: blue, spikes: 6 });
-  // Straightenator: two rows of blue compliant wheels on vertical axles, funnelling the CORAL under the elevator.
-  const straight: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) for (const sz of [-1, 1]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.025, 12), blue);
-    w.position.set(side * (L / 2 - 0.12 - i * 0.07), bt + 0.04, sz * (0.14 - i * 0.02));
-    k.visual.add(w); straight.push(w);
-  }
-  box(k.visual, L / 2 - 0.1, 0.006, 0.34, poly, side * (L / 4 + 0.02), bt + 0.012, 0);
-  box(k.visual, 0.14, 0.05, 0.12, black, ex - side * 0.02, bt + 0.04, 0); // printed CORAL cradle under the elevator
-  battery(k.visual, -side * 0.28, bt - 0.02, 0.15, Math.PI / 2);
-  for (let i = 0; i < 3; i++) controller(k.visual, -side * (0.18 + i * 0.065), bt, -0.2, 0x46ca79);
-  // Climber at the intake end: 2×1.5 tube arm with a round cage bar, swung up by surgical tubing, winched in.
-  const cx = side * (L / 2 - 0.1), cz = W / 2 - 0.05;
-  plate(k.visual, [[cx - 0.06, bt - 0.02], [cx + 0.06, bt - 0.02], [cx + 0.02, bt + 0.22], [cx - 0.02, bt + 0.22]], 0.009, aluM, cz);
-  const climb = pivot(k.visual, cx, bt + 0.2, cz - 0.03);
-  bar(climb, [0, 0, 0], [0, 0.32, 0], 0.035, alu);
-  tube(climb, [-0.07, 0.3, 0], [0.07, 0.3, 0], 0.012, aluM);
-  box(climb, 0.1, 0.06, 0.05, black, 0, 0.24, 0); // printed cage guide
-  let yc = bt + 0.2, phi = -0.6, deploy = 0;
-  const ycJoint = liftJoint(), phiJoint = armJoint();
-  const yMin = bt + 0.12, yMax = top + 0.7, dir = -side;
-  // The gripper is rigid on the arm tip (binder p2, p14: no wrist), so the arm angle sets the CORAL angle.
-  const coralAxis: [number, number, number] = [1, 0, 0], seat = la + 0.03;
-  return {
-    replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis, algaeAnchor: algaeHeld, algaeGripScale:[.96,.96,.96], handoffStyle:'conveyor',
-    intakeAnchor: intake.tip,
-    flow: { handoff: () => [flowAt(k, intake.tip), new THREE.Vector3(side * L * .3, bt + .1, 0), new THREE.Vector3(ex - side * .02, bt + .1, 0)] },
-    lightAt: [ex, top + 0.01, 0],
-    update(s) {
-      const p = place(s);
-      let goal: { yc: number; phi: number };
-      // Handoff / stow: the arm reaches down into the cradle under the elevator.
-      if (p.handoff) {
-        const dx = side * .09 - .06, length = la - .03;
-        const angle = Math.atan2(-Math.sqrt(length * length - dx * dx), dx);
-        goal = { yc: bt + .1 - .05 - length * Math.sin(angle), phi: angle };
-      } else if (stowed(p)) goal = { yc: bt + (p.algae ? .2 : .05) + la * .9, phi: dir > 0 ? -1.35 : Math.PI + 1.35 };
-      else goal = reachWith(p, dir, ex - side * 0.11, seat, yMin, yMax);
-      yc = ycJoint(yc, goal.yc, s.dt);
-      phi = phiJoint(phi, goal.phi, s.dt);
-      const ext = Math.max(0, yc - (top - 0.12));
-      stage.position.y = ext / 2; stage2.position.y = ext; carriage.position.y = yc - ext;
-      arm.rotation.z = phi;
-      followRelease(coralAxis, p, phi, dir);
-      for (const w of gripWheels) spin(w, s.intaking ? 22 : s.firing > 0 ? -30 : 0, s.dt);
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
-      intake.update(s, deploy);
-      spin(stars, -side * (s.intaking && deploy > 0.8 ? 26 : 0), s.dt);
-      for (const w of straight) spin(w, s.intaking ? 20 : 0, s.dt, 'y');
-      climb.rotation.z = approach(climb.rotation.z, (side * 1.1) * s.climb, 5, s.dt);
-      db.update(s);
-    },
-  };
-});
-
 // ── 118 Robonauts FIREFLY (2025 Technical Binder, CAD release; TBA 2025 photos): 29 × 29 in gold chassis. A single-
 //    stage gold elevator (SDS bearing blocks, constant-force springs) in the middle with the FIREFLY plate across its
 //    top; on the carriage a cycloidal-geared gold truss arm swings the big white polycarbonate end effector, which
@@ -397,6 +293,7 @@ function config(team: number, model: string, lift: number, release: number, harv
   if (frame) { c.frameLength = inch(frame[0]); c.frameWidth = inch(frame[1]); }
   c.placement!.liftSpeed = lift; c.placement!.cycleSeconds = release; c.placement!.harvestSeconds = harvest;
   c.climber.secondsToClimb = climb;
+  if (team === 2056) c.climber.gripOffset = [-0.1, -0.56]; // climber stands on the left side (binder p17, cover)
   return normalizeReefscapeConfig(c);
 }
 

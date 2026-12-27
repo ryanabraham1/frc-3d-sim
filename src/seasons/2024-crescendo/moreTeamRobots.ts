@@ -1,10 +1,11 @@
 import { ARM_SWING_RATE, scoringActuator, scoringSlew } from '@engine/robot/scoringReadiness';
-import { buildSkyfall1114 } from './skyfall1114';
+import './skyfall1114';
+import './titan581';
 import * as THREE from 'three';
 import { buildSnoopy6036 } from './snoopy6036';
 import { buildPresto6328 } from './presto6328';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, decal, drivebase, mat, overRollers, pivot, plate, registerRobotModel, roller, sidePlates, spin, tube, tubeMat, underBumperEntry, underBumperIntake, wheelShaft, type ModelKit, type RobotAnimState } from '@engine/robot/models';
+import { approach, bar, box, drivebase, mat, overRollers, pivot, plate, registerRobotModel, roller, sidePlates, spin, tube, tubeMat, underBumperEntry, underBumperIntake, wheelShaft, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { motor } from '@engine/robot/mechanicalDetail';
 import { inch, lb } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
@@ -18,14 +19,10 @@ import { build, normalizeCrescendoConfig } from './config';
  *    rollers on the arm (TBA / CD reveal photo), hooks that rise from the tower.
  *  - 2910 Jack in the Bot TYPHOON: a TURRET robot (CD tech binder thread: any-angle feed into a turret platter), silver
  *    frame with green brackets, climber gearbox on the frame. The other two use a pivoting shooter arm.
- *  - 581 Blazing Bulldogs TITAN: 25.5 × 28.5 in black frame, tall pocketed black tower, rear shooter pivot and long
- *    hook arms (the CD CAD release write-up and the CAD renders).
  */
 
 const flywheel = (s: RobotAnimState): number => (s.enabled ? 40 + 50 * s.firing : 0);
-const armAngle = (s: RobotAnimState, rest: number): number => (s.climb > 0.2 ? 0 : (s.amp ?? s.passing) ? 1.75 : s.enabled && (s.aiming || s.firing > 0) ? s.hood : rest);
 
-registerRobotModel('skyfall-1114', buildSkyfall1114);
 
 // ── 2910 TYPHOON (CD tech binder thread + TBA 2024 photos): a TURRET robot. A low silver frame with green corner brackets
 //    and a black sponsor deck; the NOTE goes under the bumper, up a belly conveyor and is fed from any angle (two entry
@@ -108,71 +105,6 @@ registerRobotModel('typhoon-2910', (k: ModelKit) => {
       for (const pl of pulleys) pl.rotation.z += flywheel(s) * s.dt * 0.3;
       for (const r of [...conveyor, ...feed]) spin(r, s.intaking || s.firing > 0 ? -22 : 0, s.dt);
       hanger.position.y = approach(hanger.position.y, s.climb > 0.5 ? inch(10) : s.climb > 0.1 ? inch(2) : 0, 10, s.dt);
-    },
-  };
-});
-
-// ── 581 TITAN (TBA 2024 photo): black bumpers, a tall SILVER perforated-tube tower with a diagonal brace, a black TITAN
-//    nameplate (Google / fabworks / WCP) at its base, a purple LED strip along the top, grey shooter, long chain hooks ──
-registerRobotModel('titan-581', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop;
-  const black = mat(0x1a1c20, { metal: 0.35, rough: 0.5 }), blackTube = tubeMat(0x24272d), gray = mat(0x8b929b, { metal: 0.6, rough: 0.4 }), red = mat(0xc8242b, { rough: 0.5 });
-  const base = drivebase(k, { tube: blackTube, motorRing: 0xc8242b });
-  const intake = underBumperIntake(k, { n: 2 });
-  box(k.visual, L * 0.94, 0.006, W * 0.9, gray, 0, bt + 0.004, 0);
-  // Tall silver tower: two perforated uprights per side with a diagonal brace, nameplate at the base, LED strip on top.
-  const px = -L * 0.06, py = H - 0.03, tz = 0.17;
-  const silverTube = tubeMat(0xc6ccd3);
-  for (const sz of [-1, 1]) {
-    bar(k.visual, [px - 0.05, bt, sz * tz], [px - 0.05, py, sz * tz], 0.028, silverTube);
-    bar(k.visual, [px + 0.07, bt, sz * tz], [px + 0.07, py, sz * tz], 0.028, silverTube);
-    bar(k.visual, [L * 0.22, bt, sz * tz], [px + 0.07, py - 0.08, sz * tz], 0.026, silverTube); // diagonal brace
-    bar(k.visual, [px - 0.05, py, sz * tz], [px + 0.07, py, sz * tz], 0.026, silverTube);
-    bar(k.visual, [-L / 2 + 0.06, bt + 0.02, sz * tz], [px - 0.05, bt + 0.02, sz * tz], 0.026, silverTube);
-    box(k.visual, 0.01, 0.01, 0.01, black, px, py, sz * tz);
-  }
-  decal(k.visual, 'TITAN', { w: 0.2, h: 0.07, color: '#ffffff', background: '#121315', x: px + 0.04, y: bt + 0.06, z: 0, rotY: 0 });
-  decal(k.visual, 'TITAN', { w: 0.2, h: 0.07, color: '#ffffff', background: '#121315', x: px + 0.04, y: bt + 0.06, z: 0, rotY: Math.PI });
-  for (const sz of [-1, 1]) {
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.012), mat(0xb36bff, { emissive: 0x8a3be0 }));
-    led.position.set(px + 0.01, py + 0.02, sz * (tz + 0.01)); k.visual.add(led);
-  }
-  for (const x of [-L / 2 + 0.08, L * 0.22]) bar(k.visual, [x, bt + 0.02, -tz], [x, bt + 0.02, tz], 0.025, blackTube);
-  bar(k.visual, [px, py + 0.02, -tz], [px, py + 0.02, tz], 0.025, blackTube);
-  const conveyor: THREE.Group[] = [];
-  for (let i = 0; i < 3; i++) conveyor.push(roller(k.visual, 0.0127, 0.3, red, -L / 2 + 0.07 + i * 0.05, bt + 0.06 + i * 0.065, 0));
-  const arm = pivot(k.visual, px, py);
-  const armLen = inch(16);
-  sidePlates(arm, [[-0.04, -0.06], [armLen, -0.07], [armLen + 0.04, 0], [armLen, 0.07], [-0.04, 0.05]], 0.15, gray, [[0.08, 0, 0.025], [0.2, 0, 0.03]]);
-  for (const [x, y] of [[0.0, -0.05], [0.0, 0.04], [armLen - 0.02, -0.06]] as const) box(arm, 0.018, 0.018, 0.3, gray, x, y, 0);
-  // Queuer rollers centre the NOTE with pulsed voltage, then two compliant flywheel pairs.
-  const wheels = [wheelShaft(arm, armLen, 0.042, { n: 3, r: inch(2), w: 0.04, span: 0.24, colors: [0xc8242b] }), wheelShaft(arm, armLen, -0.042, { n: 3, r: inch(2), w: 0.04, span: 0.24, colors: [0xc8242b] })];
-  const feed = [roller(arm, 0.02, 0.28, mat(0xe8e8ea, { rough: 0.7 }), 0.08, 0), roller(arm, 0.02, 0.28, mat(0xe8e8ea, { rough: 0.7 }), 0.2, 0)];
-  const held = pivot(arm, 0.18, 0);
-  // Long climbing hooks: black tube arms pivoting on the tower sides, hooks at the ends, rise to the chain.
-  const hookArms: THREE.Group[] = [];
-  for (const sz of [-1, 1]) {
-    const z = sz * (tz + 0.03);
-    const a = pivot(k.visual, -L * 0.2, bt + 0.05, z);
-    bar(a, [0, 0, 0], [L * 0.45, 0.0, 0], 0.024, blackTube);
-    box(a, 0.012, 0.07, 0.03, red, L * 0.45, 0.03, 0);
-    box(a, 0.05, 0.012, 0.03, red, L * 0.45 - 0.02, 0.065, 0);
-    hookArms.push(a);
-  }
-  let ang = 0;
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held,
-    lightAt: [px, py + 0.06, 0],
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, conveyor, 0.03), ...overRollers(k, feed, 0.02)] },
-    update(s) {
-      base.update(s); intake.update(s);
-      ang = scoringSlew(ang, armAngle(s, 0.12), ARM_SWING_RATE, s.dt, 8);
-      arm.rotation.z = ang;
-      for (const w of wheels) spin(w, flywheel(s) * (w === wheels[0] ? -1 : 1), s.dt);
-      for (const r of [...conveyor, ...feed]) spin(r, s.intaking || s.firing > 0 ? -22 : 0, s.dt);
-      // Hooks lie along the frame, then swing up to reach the chain.
-      for (const a of hookArms) a.rotation.z = approach(a.rotation.z, s.climb > 0.5 ? 1.15 : s.climb > 0.1 ? 0.5 : 0.0, 5, s.dt);
     },
   };
 });
@@ -406,16 +338,16 @@ export function moreCrescendoTeamRobots(): TeamRobot[] {
       source: 'Public Onshape "Nocturne - 2024"; WHS-FRC-3467 Skip-5.14-Nocturne code; TBA 2024 photo',
       config: cfg(3467, 'nocturne-3467', { speed: 4.9, accel: 10, climb: 2.0, height: 27, intake: 24, frame: [27,27] }, 1) },
     { id: 'skyfall-1114', team: 1114, name: 'Skyfall',
-      description: '1114 Simbotics Skyfall 2.0. Red open A-frame carrying a broad pivoting shooter tray, white and purple rollers, exposed pivot gears, and arm-mounted climbing hooks. Quick and consistent; a mid-weight SPEAKER cycler. Drive, accel and climb time are simulator estimates.',
-      source: 'Chief Delphi "Team 1114 - Simbot Skyfall" reveal photo; Team 1114 2024 code release',
-      config: cfg(1114, 'skyfall-1114', { speed: 5.0, accel: 10, climb: 1.6, height: 22, intake: 24 }) },
+      description: '1114 Simbotics Skyfall 2.0. Red A-frame with black sponsor panels carrying a raw-aluminium pivoting arm: orange flywheels over the hinge, black rollers at the low end that also turn the NOTE out for the AMP, and arm-mounted climbing hooks. Quick and consistent; a mid-weight SPEAKER cycler. Drive, accel and climb time are simulator estimates.',
+      source: 'Chief Delphi 475819 "Simbot Skyfall 1.0 & 2.0 CAD Release" (2.0); TBA 2024 photos; Team 1114 2024 code release',
+      config: cfg(1114, 'skyfall-1114', { speed: 5.0, accel: 10, climb: 1.6, height: 26.75, intake: 24 }) },
     { id: 'typhoon-2910', team: 2910, name: 'Typhoon',
       description: '2910 Jack in the Bot. Turret robot: notes go under the bumper and are fed from any angle into a turret platter with a pitching shooter, so it shoots on the move; dual hooks. The climb gearbox overloaded its motors (burned one at DCMP), so its climb is slow. Speed, accel and shooter timing are estimates.',
       source: 'Chief Delphi "2910 CAD, Code, and Tech Binder Release 2024" (Typhoon; climber stalling note)',
       config: cfg(2910, 'typhoon-2910', { turret: true, speed: 4.6, accel: 10, climb: 2.4, height: 23, intake: 24 }, 1) },
     { id: 'titan-581', team: 581, name: 'Titan',
-      description: '581 Blazing Bulldogs. 25.5 × 28.5 in. Rebuilt in 20 days into a simple, fast cycler: under-bumper intake, centring queuer rollers, pivoting shooter, long hook arms for the chain and TRAP. Drive speed and timings are estimates.',
+      description: '581 Blazing Bulldogs. 25.5 × 28.5 in. Rebuilt in 20 days into a simple, fast cycler: under-bumper intake, centring queuer rollers, pivoting eight-wheel shooter, tilting and extending roller tower for the AMP and TRAP, claws riding long perforated rails for the chain. Drive speed and timings are estimates.',
       source: 'Chief Delphi "581 Blazing Bulldogs 2024 CAD and Code Release" (Titan write-up, 25.5 × 28.5 in frame)',
-      config: cfg(581, 'titan-581', { speed: 5.1, accel: 10, climb: 1.5, height: 22, intake: 25, frame: [28.5, 25.5] }) },
+      config: cfg(581, 'titan-581', { speed: 5.1, accel: 10, climb: 1.5, height: 27, intake: 25, frame: [28.5, 25.5] }) },
   ];
 }

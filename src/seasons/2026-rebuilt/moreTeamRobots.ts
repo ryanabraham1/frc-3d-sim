@@ -1,3 +1,5 @@
+import './croquembouche5940';
+import './hailstorm1778';
 import { scoringApproach, hoodLive } from '@engine/robot/scoringReadiness';
 import { adaptedTurretShooter } from '@engine/robot/adaptedCadParts';
 import * as THREE from 'three';
@@ -134,120 +136,6 @@ registerRobotModel('roman-6329', (k: ModelKit) => {
       for (const r of floorRollers) spin(r, -18 * (feeding ? 1 : 0), s.dt);
       spin(drum, s.enabled && (s.aiming || s.firing > 0) ? -55 : 0, s.dt);
       for (const r of hoodRolls) spin(r, s.enabled && (s.aiming || s.firing > 0 || feeding) ? 40 : 0, s.dt);
-    },
-  };
-});
-
-// ── 1778 HAILSTORM (TBA 2026 photos + CAD): clear polycarbonate box with white etched "CHILL OUT 1778" lettering on
-//    a silver frame, a drilled steel rail across the intake end, big silver pocketed intake arms with blue / black
-//    rollers, a spindexer with a blue bowl and a grip-taped cone, and a compact turret whose cream-coloured shooter
-//    wheel sits at the top ──
-registerRobotModel('hailstorm-1778', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide;
-  const blue = mat(0x2f62d4, { metal: 0.3, rough: 0.45 }), steel = tubeMat(0xb7bdc6), steelM = mat(0xb7bdc6, { metal: 0.7, rough: 0.35 }), black = mat(0x181a1e, { metal: 0.3, rough: 0.5 }), tan = mat(0xcbb98a, { rough: 0.9 });
-  const db = drivebase(k, { tube: steel, motorRing: 0x2f62d4 });
-  const sh0 = shell(k, { wall: clearMat(), frame: steel });
-  // The hopper floor is the spindexer's own level (exactFloor): dropped to the chassis rails, FUEL beside the bowl would
-  // sit in a pit under its fence and never reach the turret.
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: sh0.h * 0.9, color: FUEL, capacity: c.hopperCapacity, exactFloor: true });
-  // Drilled steel rail across the intake end, with the white etched lettering on the clear sides.
-  box(k.visual, 0.03, 0.08, W * 0.94, steelM, side * (L * 0.46), bt + 0.1, 0);
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI, z = sz * (W * 0.48 + 0.006);
-    decal(k.visual, 'CHILL OUT 1778', { w: 0.3, h: 0.07, color: '#f4f6fb', x: 0, y: bt + 0.2, z, rotY });
-    decal(k.visual, 'HAILSTORM', { w: 0.2, h: 0.03, color: '#f4f6fb', x: -side * L * 0.25, y: H - 0.07, z, rotY });
-  }
-  // Big spindexer (blue bowl, white fence, grip-taped cone) filling the back of the box; a steel ramp lifts FUEL to the
-  // compact turret that stands toward the shooting end, as in the CAD.
-  const R = Math.min(L, W) * 0.44, cx = -L * 0.07;
-  const drum = spindexer(k.visual, { x: cx, y0: bt + 0.01, R, wallH: 0.1, coneH: 0.16, plate: blue, rib: black, cone: tan, rim: mat(0xf1f1f1, { rough: 0.6 }) });
-  const tx = L * 0.27;
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) bar(k.visual, [tx + sx * 0.1, bt + 0.04, sz * 0.1], [tx + sx * 0.1, H - 0.1, sz * 0.1], 0.016, steel);
-  plate(k.visual, [[tx - 0.3, bt + 0.012], [tx - 0.08, bt + 0.012], [tx - 0.08, bt + 0.1]], 0.1, steelM, 0);
-  const t = k.turret;
-  t.position.set(tx, H - 0.07, 0);
-  const sh = turretShooter(t, { width: 0.19, wheel: mat(0xefe6cf, { rough: 0.7 }), plate: black, accent: blue, height: 0.15, topY: 0.06 });
-  // Big silver pocketed triangular arm plates on both sides of the intake end.
-  for (const sz of [-1, 1]) {
-    const e = side * (L / 2);
-    plate(k.visual, [[e - side * 0.26, bt], [e + side * 0.0, bt], [e - side * 0.02, bt + 0.26]], 0.008, steelM, sz * (W / 2 - 0.05), [[e - side * 0.1, bt + 0.06, 0.025], [e - side * 0.06, bt + 0.14, 0.02]]);
-  }
-  // Intake: silver pocketed arms, black rollers with blue rings.
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: steel, rollerMaterial: black });
-  const slide = slidingHopper(k, { exactFloor: true });
-  const d = { v: 0 };
-  let spinRate = 0;
-  const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.85, width: W * 0.85, height: sh0.h * 0.9, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [-side * L * 0.38, H - 0.01, W * 0.38],
-    floorRotor: { node: drum.floor, radius: R },
-    flow: {
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: pile.stow,
-      // Round the drum rim, up the ramp and into the turret's wheel.
-      // The spindexer carries FUEL from the far side of the bowl round to the tower.
-      feed: () => { const a = Math.atan2(0, cx - tx); return [new THREE.Vector3(cx + Math.cos(a) * R * 0.8, bt + 0.04 + FUEL_R, Math.sin(a) * R * 0.8), new THREE.Vector3(tx - 0.12, bt + 0.08 + FUEL_R, 0), flowAt(k, sh.flywheel, -0.06, 0, 0), flowAt(k, sh.flywheel, 0.03, 0.03, 0)]; },
-    },
-    update(s) {
-      db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      { const dv = latch(d, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      spinRate = approach(spinRate, !s.enabled ? 0 : s.firing > 0 ? 8 : -1.2, 6, s.dt);
-      spin(drum.floor, spinRate, s.dt, 'y');
-      sh.update(s);
-    },
-  };
-});
-
-// ── 5940 CROQUEMBOUCHE (TBA 2026 photos): black / gunmetal triangulated truss frame, smoked polycarbonate with a yellow
-//    tint, a black net roof, two turrets side by side over a floor conveyor and a swing-arm intake with blue plates and
-//    green-and-black wheels ──
-registerRobotModel('croquembouche-5940', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide;
-  const gun = mat(0x2c3036, { metal: 0.6, rough: 0.4 }), gunTube = tubeMat(0x2c3036), black = mat(0x17181b, { metal: 0.3, rough: 0.5 }), blue = mat(0x2a63d6, { rough: 0.5 }), yellow = mat(0xe0b020, { rough: 0.5 });
-  const db = drivebase(k, { tube: gunTube, motorRing: 0xe0b020 });
-  const top = H - 0.03;
-  const tz = W * 0.25, tx = L * 0.12;
-  // Smoked yellow-tinted walls with a triangulated truss on each long side (the 5940 hallmark), black corner posts.
-  const sh0 = shell(k, { wall: mat(0x6b5a14, { opacity: 0.28, rough: 0.3 }), frame: gunTube, top });
-  for (const sz of [-1, 1]) lattice(k.visual, [-L * 0.48, bt + 0.01, sz * (W * 0.48 + 0.004)], [L * 0.96, 0, 0], [0, sh0.h - 0.02, 0], { cells: 7, w: 0.012, m: gun, zig: true });
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: sh0.h * 0.9, color: FUEL, capacity: c.hopperCapacity, inside: (x,z) => Math.hypot(x-tx,z-tz) > .17 && Math.hypot(x-tx,z+tz) > .17 });
-  netRoof(k.visual, { x: -L*.23, y: top + 0.012, length: L * 0.50, width: W * 0.96, style: FINE_NET });
-  // Two turrets, one over each half of the robot; both follow the single aim.
-  const turrets: { g: THREE.Group; sh: ReturnType<typeof turretShooter> }[] = [];
-  for (const sz of [-1, 1]) {
-    const g = new THREE.Group();
-    g.position.set(tx, H - 0.07, sz * tz);
-    k.visual.add(g);
-    const sh = adaptedTurretShooter(g, { width: .19, topY: .06 }) ?? turretShooter(g, { width: 0.19, wheel: black, plate: black, accent: yellow, height: 0.15, topY: 0.06 });
-    turrets.push({ g, sh });
-    for (const sx of [-1, 1]) bar(k.visual, [tx + sx * 0.1, bt, sz * tz + sx * 0.08], [tx + sx * 0.1, H - 0.12, sz * tz + sx * 0.08], 0.018, gunTube);
-  }
-  // Floor conveyor: black rollers carrying FUEL forward to both turret throats.
-  const conv: THREE.Group[] = [];
-  for (let i = 0; i < 6; i++) conv.push(roller(k.visual, 0.016, W * 0.9, black, -L * 0.38 + i * L * 0.12, bt + 0.03));
-  for (const sz of [-1, 1]) decal(k.visual, 'BREAD', { w: 0.14, h: 0.04, color: '#17181b', background: '#e0b020', x: -L * 0.2, y: bt + 0.07, z: sz * (W / 2 - 0.004), rotY: sz > 0 ? 0 : Math.PI });
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: blue, rollerMaterial: mat(0x35b24a, { rough: 0.6 }) });
-  const slide = slidingHopper(k);
-  const d = { v: 0 };
-  const pile = hopperStow({ x: -L*.23, y0: bt + 0.03, length: L * 0.50, width: W * 0.85, height: sh0.h * 0.9, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [-side * L * 0.38, H - 0.01, W * 0.38],
-    flow: {
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: pile.stow,
-      feed: (shot = 0) => {
-        const t = turrets[shot % turrets.length];
-        const z = t.g.position.z;
-        return [new THREE.Vector3(-L * 0.3, bt + 0.04 + FUEL_R, z), new THREE.Vector3(tx - 0.12, bt + 0.05 + FUEL_R, z), flowAt(k, t.sh.flywheel, -0.09, -0.02, 0), flowAt(k, t.sh.flywheel, 0.02, 0.04, 0)];
-      },
-    },
-    update(s) {
-      db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      { const dv = latch(d, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      for (const t of turrets) { t.g.rotation.y = k.turret.rotation.y; t.sh.update(s); }
-      for (const r of conv) spin(r, s.enabled && (s.intaking || s.firing > 0) ? 16 : 0, s.dt);
     },
   };
 });
@@ -583,7 +471,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',
       description: '5940 BREAD. Their pre-DCMP DOUBLE TURRET robot: two independent turrets over a floor conveyor, black net roof. Twice the stream but power-hungry (brownouts, so they rebuilt into a drum shooter for DCMP). Both turrets share one simulated aim. Holds about 33 FUEL packed around the two turrets (user-reported ~30); rate is an estimate.',
       source: 'Chief Delphi "5940 BREAD 2026 Double Turret CAD Release" (Croquembouche, Q&A on brownouts)',
-      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 17); c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .12, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = .08; setRebuiltAccuracy(c, 84); }) },
+      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 17); /* The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .12, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = .08; setRebuiltAccuracy(c, 84); }) },
     { id: 'chunk-7769', team: 7769, name: 'CHUNK',
       description: '7769 The CREW (5 blue banners). Wide fixed shooter on 4 in Stealth wheels with a compliant-wheel feeder; the hood swings up around the flywheel shaft to shoot and drops for the TRENCH. Black sponsor-plated polycarb hopper under a net; the intake rides out on independently driven racks and shuffles while firing to prevent jams. Loads the public CAD. Under-trench box, so it holds about 37 FUEL [EST: packed into the modeled box; the team quotes almost 70, but a non-expanding trench-height hopper holds far less]. Its L1 climb arm is modeled but, like every stock 2026 robot, it starts without a climb. Rate and speed are estimates.',
       source: 'Onshape public "Full Robot" (assembly "Chunk") https://ostcse.onshape.com/documents/692fc43a78732f76f6a7fc01; Chief Delphi "FRC 7769 - CAD & Tech Slides : CHUNK" and Q&A',

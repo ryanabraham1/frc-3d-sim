@@ -1,10 +1,12 @@
-import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, controller, decal, drivebase, hook, lattice, link, mat, pivot, plate, pointIn, registerRobotModel, roller, sidePlates, spin, tube, tubeMat, underBumperIntake, wheelShaft, wire, overRollers, underBumperEntry, type ModelKit, type RobotAnimState } from '@engine/robot/models';
+import { approach, bar, box, controller, decal, drivebase, lattice, link, mat, pivot, plate, pointIn, registerRobotModel, roller, sidePlates, spin, tubeMat, underBumperIntake, wheelShaft, wire, overRollers, underBumperEntry, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { belt, camera, motor } from '@engine/robot/mechanicalDetail';
 import { inch } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
+import './madtown1323';
+import './tidepod4414';
 
 /** Flywheels spool up when enabled, peak right after a shot. */
 const flywheel = (s: RobotAnimState): number => (s.enabled ? 40 + 50 * s.firing : 0);
@@ -146,159 +148,6 @@ registerRobotModel('twister-118', (k: ModelKit) => {
   };
 });
 
-// ── 4414 HighTide TIDEPOD (Chief Delphi reveal; TBA 2024 photo): an elevator robot. Two teal perforated uprights lean
-//    back toward the intake, braced from the front corners by teal truss A-frames; a black inner stage rides inside
-//    them with a black shooter pod (stacked flywheel and AMP rollers) on its carriage. A broad under-bumper roller
-//    path feeds the NOTE up the elevator face. The elevator raises the pod for the AMP / TRAP and hooks the chain. ──
-registerRobotModel('tidepod-4414', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop;
-  const tealTube = tubeMat(0x16a5b0), teal = mat(0x16a5b0, { metal: 0.6, rough: 0.35 });
-  const black = mat(0x15171a, { metal: 0.35, rough: 0.55 }), blackTube = tubeMat(0x2a2d32);
-  const silver = mat(0xc5cbd2, { metal: 0.7, rough: 0.3 }), rollerM = mat(0x1c1d20, { rough: 0.8 });
-  const db = drivebase(k, { motorRing: 0x16a5b0 });
-  const intake = underBumperIntake(k, { n: 3, width: c.intake.width });
-  const side = k.groundSide; // the elevator leans toward the intake
-  const lean = 0.2, baseX = -side * 0.04, ez = W / 2 - 0.07;
-  const el = new THREE.Group();
-  el.position.set(baseX, bt - 0.01, 0); el.rotation.z = -side * lean; k.visual.add(el); // -side·lean leans toward the intake
-  const railH = (H - bt - 0.01) / Math.cos(lean);
-  for (const sz of [-1, 1]) {
-    bar(el, [0, 0, sz * ez], [0, railH, sz * ez], 0.032, tealTube);
-    bar(el, [-side * 0.03, 0, sz * ez], [-side * 0.03, railH, sz * ez], 0.02, tealTube);
-  }
-  bar(el, [0, railH - 0.015, -ez], [0, railH - 0.015, ez], 0.03, blackTube);
-  bar(el, [0, 0.03, -ez], [0, 0.03, ez], 0.03, blackTube);
-  for (const sz of [-1, 1]) belt(el, [0, 0.05], [0, railH - 0.05], sz * (ez - 0.025), 0.02);
-  // Teal truss A-frames from the front corners (away from the intake) up to the uprights.
-  const at = (y: number, z: number): [number, number, number] => [baseX + side * Math.sin(lean) * y, bt - 0.01 + Math.cos(lean) * y, z];
-  for (const sz of [-1, 1]) {
-    const top = at(railH * 0.62, sz * ez);
-    const foot: [number, number, number] = [-side * (L / 2 - 0.05), bt, sz * ez];
-    const v: [number, number, number] = [top[0] - foot[0], top[1] - foot[1], 0];
-    lattice(k.visual, foot, v, [side * 0.05, 0, 0], { cells: 6, w: 0.014, m: teal, zig: true });
-    plate(k.visual, [[foot[0] - side * 0.04, bt - 0.02], [foot[0] + side * 0.1, bt - 0.02], [foot[0] + side * 0.02, bt + 0.08]], 0.006, silver, sz * (ez + 0.018));
-  }
-  // Inner black stage and the carriage with the shooter pod.
-  const stage = new THREE.Group(); el.add(stage);
-  const sz2 = ez - 0.04, stageH = railH - 0.06;
-  for (const sz of [-1, 1]) bar(stage, [-side * 0.045, 0.06, sz * sz2], [-side * 0.045, stageH, sz * sz2], 0.025, blackTube);
-  bar(stage, [-side * 0.045, stageH, -sz2], [-side * 0.045, stageH, sz2], 0.022, blackTube);
-  const hooks: THREE.Mesh[] = [];
-  for (const sz of [-1, 1]) hooks.push(hook(stage, -side * 0.045, stageH, sz * (sz2 - 0.02), 0.07, silver, 1, 0.009));
-  const carriage = new THREE.Group(); stage.add(carriage);
-  carriage.position.set(-side * 0.07, stageH - 0.14, 0);
-  box(carriage, 0.03, 0.1, 2 * sz2 - 0.03, black, 0, 0, 0);
-  // The pod hangs on the carriage, on the front side of the uprights (it counter-rotates the lean so it sits level).
-  const pod = pivot(carriage, -side * 0.03, 0.0);
-  sidePlates(pod, [[-0.1, -0.07], [0.1, -0.07], [0.13, 0.0], [0.09, 0.07], [-0.1, 0.07]], sz2 - 0.03, black, [[0.0, 0.0, 0.025]], 0.008);
-  const fly = [
-    wheelShaft(pod, 0.07, 0.032, { n: 4, r: 0.032, w: 0.025, span: 2 * sz2 - 0.12, colors: [0x2a2b2e, 0x4a4d52] }),
-    wheelShaft(pod, 0.07, -0.034, { n: 4, r: 0.032, w: 0.025, span: 2 * sz2 - 0.12, colors: [0x4a4d52, 0x2a2b2e] }),
-  ];
-  const ampRollers = [roller(pod, 0.02, 2 * sz2 - 0.08, rollerM, -0.06, 0.035), roller(pod, 0.02, 2 * sz2 - 0.08, rollerM, -0.06, -0.035)];
-  for (const sz of [-1, 1]) motor(pod, -0.02, 0.0, sz * (sz2 - 0.06), 0x57ba6b);
-  const held = pivot(pod, 0.0, 0.0);
-  // Broad roller path from the intake mouth up the inside of the uprights.
-  const path: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) path.push(roller(k.visual, 0.022, 2 * ez - 0.06, rollerM, side * (L / 2 - 0.1 - i * 0.07), bt + 0.04 + i * 0.045));
-  for (const sz of [-1, 1]) plate(k.visual, [[side * (L / 2 - 0.04), bt - 0.02], [side * (L / 2 - 0.34), bt + 0.14], [side * (L / 2 - 0.34), bt + 0.2], [side * (L / 2 - 0.04), bt + 0.04]], 0.006, black, sz * (ez - 0.01));
-  for (let i = 0; i < 4; i++) controller(k.visual, -side * (0.06 + i * 0.06), bt + 0.004, 0.0, [0x39ff6a, 0xff3b3b, 0x3b8bff, 0x39ff6a][i]);
-  camera(k.visual, -side * (L / 2 - 0.08), bt + 0.06, -W * 0.3);
-  let ext = 0, tilt = 0;
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held,
-    lightAt: [baseX, bt + 0.03, W * 0.3],
-    // Under the bumper and up the broad roller ramp inside the uprights into the pod.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, path, 0.035)] },
-    update(s) {
-      db.update(s); intake.update(s);
-      // Up for the AMP / TRAP and to hook the chain; pulls back down to lift the robot (climb 0.25).
-      const up = (s.amp ?? s.passing) ? 0.32 : s.climb > 0.1 ? 0.36 * Math.min(1, s.climb * 1.1) : 0;
-      ext = scoringSlew(ext, up, LIFT_RATE, s.dt, 5); stage.position.y = ext;
-      // Pod pitch: aim angle while shooting (level = the lean undone), nosed down for the AMP.
-      tilt = scoringSlew(tilt, side * lean + ((s.amp ?? s.passing) ? -0.5 : s.hood - 0.6), ARM_SWING_RATE, s.dt, 9); pod.rotation.z = tilt;
-      const fs = flywheel(s);
-      spin(fly[0], -fs, s.dt); spin(fly[1], fs, s.dt);
-      for (const r of ampRollers) spin(r, (s.amp ?? s.passing) || s.intaking ? 25 : 0, s.dt);
-      for (const r of path) spin(r, s.intaking && s.enabled ? -side * 26 : 0, s.dt);
-      void hooks;
-    },
-  };
-});
-
-// ── 1323 MadTown 2024 (TBA 2024 pit photo): low and long. A single blue pocketed shooter arm runs nearly the full
-//    length of the robot, hinged on blue towers over the intake end and resting on the frame with its black flywheels
-//    at the far end; gas struts help lift it. Black sponsor panels line both frame sides. NOTES ride up the arm's
-//    rollers from the intake to the flywheels; the arm swings up to aim and past vertical for the AMP. ──
-registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
-  const c = k.config, L = c.frameLength, W = c.frameWidth, bt = c.bumperTop;
-  const blueTube = tubeMat(0x2563d8), blue = mat(0x2563d8, { metal: 0.6, rough: 0.35 });
-  const black = mat(0x141518, { metal: 0.3, rough: 0.5 }), poly = mat(0x0d0e10, { opacity: 0.85, rough: 0.25 });
-  const db = drivebase(k, { tube: blueTube, motorRing: 0x2563d8 });
-  const intake = underBumperIntake(k, { n: 3, width: c.intake.width });
-  const side = k.groundSide; // pivot over the intake; flywheels toward the front
-  const pz = W / 2 - 0.075, px = side * (L / 2 - 0.08), py = bt + 0.25;
-  // Pivot towers: blue pocketed plates on the frame rails, braced to the frame.
-  for (const sz of [-1, 1]) {
-    plate(k.visual, [[px - 0.08, bt - 0.02], [px + 0.06, bt - 0.02], [px + 0.025, py + 0.03], [px - 0.025, py + 0.03]], 0.008, blue, sz * (pz + 0.02), [[px - 0.01, bt + 0.07, 0.022]]);
-    bar(k.visual, [px - side * 0.18, bt - 0.01, sz * (pz + 0.02)], [px, py - 0.04, sz * (pz + 0.02)], 0.02, blueTube);
-  }
-  tube(k.visual, [px, py, -pz - 0.03], [px, py, pz + 0.03], 0.01, mat(0xc0c4ca, { metal: 0.8 }));
-  // Black sponsor panels on both sides, under the arm.
-  for (const sz of [-1, 1]) {
-    plate(k.visual, [[-side * (L / 2 - 0.03), bt - 0.02], [side * (L / 2 - 0.03), bt - 0.02], [side * (L / 2 - 0.03), bt + 0.13], [-side * (L / 2 - 0.03), bt + 0.06]], 0.004, black, sz * (W / 2 - 0.008));
-    decal(k.visual, 'WE BELIEVE', { w: 0.14, h: 0.03, x: side * 0.12, y: bt + 0.06, z: sz * (W / 2 - 0.004), rotY: sz > 0 ? 0 : Math.PI });
-    decal(k.visual, 'MADERA UNIFIED', { w: 0.16, h: 0.022, x: -side * 0.1, y: bt + 0.03, z: sz * (W / 2 - 0.004), rotY: sz > 0 ? 0 : Math.PI });
-  }
-  // The arm: two long blue pocketed side plates, lying on the frame when stowed.
-  const arm = pivot(k.visual, px, py);
-  const len = L - 0.17, restY = bt + 0.08;
-  const stow = Math.asin((py - restY) / len); // tilt down toward the far end
-  const holes: [number, number, number][] = [];
-  for (let i = 1; i < 7; i++) holes.push([-side * len * (i / 7.5), 0, 0.026]);
-  sidePlates(arm, [[side * 0.04, -0.045], [-side * len, -0.05], [-side * (len + 0.06), 0.0], [-side * len, 0.07], [side * 0.04, 0.045]], pz, blue, holes, 0.008);
-  for (let i = 0; i < 4; i++) box(arm, 0.02, 0.02, 2 * pz, blue, -side * len * (0.2 + i * 0.2), -0.04, 0);
-  box(arm, len * 0.55, 0.006, 2 * pz - 0.02, poly, -side * len * 0.45, 0.07, 0).rotation.z = side * 0.05; // black poly hood
-  const feed: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) feed.push(roller(arm, 0.02, 2 * pz - 0.02, black, -side * len * (0.15 + i * 0.17), -0.015));
-  // Flywheels at the far end: two big black shafts.
-  const fly = [roller(arm, 0.05, 2 * pz - 0.03, black, -side * (len - 0.04), 0.02), roller(arm, 0.04, 2 * pz - 0.03, black, -side * (len - 0.14), 0.035)];
-  for (const sz of [-1, 1]) { motor(arm, -side * (len - 0.09), 0.02, sz * (pz + 0.035), 0x57ba6b); belt(arm, [-side * (len - 0.09), 0.02], [-side * (len - 0.04), 0.02], sz * (pz + 0.015), 0.02); }
-  const held = pivot(arm, -side * (len - 0.2), 0.02);
-  // Gas struts from the frame to the arm (re-pinned every frame so they stay attached).
-  const struts = [-1, 1].map(sz => ({ rod: link(k.visual, 0.008, mat(0x202124, { metal: 0.6 })), base: new THREE.Vector3(-side * 0.02, bt + 0.005, sz * (pz - 0.025)), sz, tip: new THREE.Vector3() }));
-  // Chain climb: telescoping tubes just inside the frame rails, clear of the arm plates.
-  const hookX = -side * 0.12, hookZ = W / 2 - 0.04;
-  const climbers = new THREE.Group(); k.visual.add(climbers);
-  for (const sz of [-1, 1]) {
-    bar(k.visual, [hookX, bt - 0.02, sz * hookZ], [hookX, py, sz * hookZ], 0.03, blueTube);
-    bar(climbers, [hookX, py - 0.2, sz * hookZ], [hookX, py + 0.02, sz * hookZ], 0.022, blueTube);
-    hook(climbers, hookX, py, sz * hookZ, 0.05, black, side > 0 ? -1 : 1, 0.008);
-  }
-  camera(k.visual, -side * (L / 2 - 0.06), bt + 0.06, 0.1);
-  let ang = -stow;
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held,
-    lightAt: [px, py + 0.04, 0],
-    // Under the bumper onto the resting arm, then along its feed rollers toward the flywheels.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, feed.slice(0, 3), 0.03)] },
-    update(s) {
-      db.update(s); intake.update(s);
-      // Arm angle above horizontal toward the far end: resting, raised to the shot angle, or past vertical (AMP).
-      const target = (s.amp ?? s.passing) ? 1.9 : s.fill > 0 && s.enabled ? Math.max(0.15, s.hood) : -stow;
-      ang = scoringSlew(ang, target, ARM_SWING_RATE, s.dt, 6);
-      arm.rotation.z = -side * ang; // positive ang lifts the far (front) end
-      for (const st of struts) st.rod.set(st.base, pointIn(k.visual, arm, -side * len * 0.4, -0.045, st.sz * (pz - 0.025), st.tip));
-      const fs = flywheel(s);
-      spin(fly[0], side * fs, s.dt); spin(fly[1], -side * fs, s.dt);
-      for (const r of feed) spin(r, s.intaking || s.firing > 0 ? side * 24 : 0, s.dt);
-      climbers.position.y = approach(climbers.position.y, s.climb * 0.5, 6, s.dt); // telescopes up to the chain
-    },
-  };
-});
-
 export function additionalCrescendoTeamRobots(): TeamRobot[] {
   return [
     { id: 'madtown-2024-1323', team: 1323, name: 'MadTown 2024',
@@ -310,9 +159,9 @@ export function additionalCrescendoTeamRobots(): TeamRobot[] {
       source: 'https://www.chiefdelphi.com/t/2024-robonauts-cad-and-code-release/478131 — 2024 Twister Technical Binder; TBA 2024 photos',
       config: config(118, 'twister-118', true, 4.8, 8.8, 2.1, 25, 25, 27) },
     { id: 'tidepod-4414', team: 4414, name: 'TIDEPOD',
-      description: '4414 HighTide. Elevator robot: a teal, rearward-leaning elevator braced by truss A-frames carries the shooter pod up for the AMP / TRAP and hooks the chain; broad under-bumper roller intake. Simulator estimates: 22 in stowed, 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
+      description: '4414 HighTide. Elevator robot: two vertical uprights braced by teal corner struts lift a black roller carriage with a hanging teal shooter arm for the AMP / TRAP, and carry the chain hooks; under-bumper intake with a roller ramp. Simulator estimates: 25 in stowed (from the match photo), 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
       source: 'https://www.chiefdelphi.com/t/team-4414-hightide-2024-robot-tidepod/460154 — reveal; TBA 2024 match photo',
-      config: config(4414, 'tidepod-4414', false, 5.0, 11, 1.8, 22, 25) },
+      config: config(4414, 'tidepod-4414', false, 5.0, 11, 1.8, 25, 25) },
   ];
 }
 

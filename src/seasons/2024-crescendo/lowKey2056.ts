@@ -1,110 +1,163 @@
-import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, decal, drivebase, ledStrip, mat, pivot, plate, registerRobotModel, roller, sidePlates, spin, tube, tubeMat, underBumperIntake, wheelShaft, overRollers, underBumperEntry, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch, lb } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
+import { beam, bearing, beltRun, BLACK, bellyElectronics, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
 /**
- * 2056 OP Robotics LOW-KEY (2024). Source: Orchard Park Robotics 2024 Crescendo Technical Binder (2056.ca) and the
- * Chief Delphi "Team 2056 OP Robotics - 2024 Technical Binder Release" thread.
+ * 2056 OP Robotics LOW-KEY (2024).
  *
- * Under-the-bumper intake whose conveyor hands the NOTE up into a shooter on a single-jointed 17 in shoulder arm
- * (~107:1, Kraken X60), pivoting on a solid dead axle at the top of a short tower so the robot fits under the STAGE.
- * 4 in flywheels top and bottom, left/right pairs at 8000/4000 RPM for spin; the arm angle follows the Limelight
- * distance and the chassis snaps its heading to the SPEAKER, AMP or pass. Pneumatic double hook (two 1½ in bore, 10 in
- * stroke cylinders, ~200 lb) for the chain; no TRAP. SDS MK4i L3, 16 ft/s, 124 lb.
+ * Sources: OP Robotics 2024 Crescendo Technical Binder (2056.ca; CD thread "Team 2056 OP Robotics - 2024 Technical Binder
+ * Release"): renders p.2 (whole robot), p.4 (drivebase), p.7 (intake), p.10 (superstructure), p.11 (shoulder gearbox), p.13
+ * (shooter), p.16 (hanger); match photos p.5 (AMP), p.12, p.17 (climbing), p.21 (stowed).
+ *  - Archetype: SINGLE-JOINT SHOULDER ARM, no turret. A solid 7/8 in dead axle joins the tops of two 2x1 towers; the 17 in arm
+ *    HANGS from it when stowed, shooter box at the bottom, wheels toward the front.
+ *  - Intake end: under the bumper below the big white sponsor panel (back). Scoring end: the blue flywheel end (front).
+ *  - Colours: raw aluminium everywhere, white side triangles and rear panel, blue 4 in flywheels and sushi rollers, dark printed
+ *    module covers with the maple-leaf gear, dark intake cover, orange RSL.
+ *  - Panels: BARLOW, ArcelorMittal Dofasco Hamilton, Westbrook (rear); gm, WCP, gold award badge (gearbox side); SDS,
+ *    Lakeside, Winona Men's Club (cable side). LED strips on the panel edges.
+ *  - Hanger (p.16): two 1.5 in bore, 10 in stroke cylinders with a double hook; no TRAP. Capacity 1 NOTE (G409).
+ *  - AMP (p.5): the real arm goes past vertical and scores over the intake end. The sim scores the AMP off the front, so the arm
+ *    stops short of vertical here [simulation compromise].
  */
-
-// ── Model (binder photos): white triangular tower plates covered in sponsor logos with an LED strip on the front edge,
-//    black 3D-printed shoulder gearbox covers, a raw-aluminum pocketed shooter box with blue stealth flywheels on the
-//    arm, riveted aluminum baseplate, two silver pneumatic cylinders with a hook plate ──
 registerRobotModel('lowkey-2056', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const white = mat(0xf2f3f5, { metal: 0.05, rough: 0.6 });
-  const silver = mat(0xc6ccd3, { metal: 0.75, rough: 0.3 });
-  const silverTube = tubeMat(0xc6ccd3);
-  const black = mat(0x121315, { metal: 0.25, rough: 0.65 });
-  const blue = mat(0x2a6fe0, { metal: 0.2, rough: 0.5 });
-  const base = drivebase(k, { motorRing: 0x2a6fe0 });
-  const intake = underBumperIntake(k, { n: 3 });
-  const deckY = bt + 0.004;
-  box(k.visual, L * 0.95, 0.006, W * 0.92, silver, 0, deckY, 0); // riveted 1/8 in baseplate
-  for (let i = 0; i < 9; i++) for (const sz of [-1, 1]) box(k.visual, 0.012, 0.004, 0.012, mat(0x9aa1a9, { metal: 0.8 }), -L * 0.44 + i * L * 0.11, deckY + 0.004, sz * W * 0.44);
-  box(k.visual, L * 0.4, 0.004, W * 0.6, mat(0xdfe6ec, { opacity: 0.35 }), L * 0.12, deckY + 0.05, 0); // polycarbonate electronics cover
-  // Tower: white triangular plates rising to the shoulder axle near the back (the intake / conveyor side).
-  const px = -L * 0.16;
-  const py = H - 0.03;
-  const tz = 0.17;
-  const tri: [number, number][] = [[-L / 2 + 0.05, bt], [L * 0.22, bt], [px + 0.05, py + 0.03], [px - 0.05, py + 0.03]];
-  for (const sz of [-1, 1]) {
-    plate(k.visual, tri, 0.006, white, sz * tz);
-    // Sponsor logos on the outside face.
-    const out = sz * (tz + 0.004);
-    const rotY = sz > 0 ? 0 : Math.PI;
-    decal(k.visual, 'SDS', { w: 0.07, h: 0.07, round: true, background: '#ffffff', color: '#111111', x: px - 0.02, y: py - 0.12, z: out, rotY });
-    decal(k.visual, 'gm', { w: 0.07, h: 0.07, background: '#1a63c9', x: -L * 0.3, y: bt + 0.1, z: out, rotY });
-    decal(k.visual, 'WCP', { w: 0.065, h: 0.065, round: true, background: '#1a63c9', x: -L * 0.12, y: bt + 0.16, z: out, rotY });
-    decal(k.visual, 'BARLOW', { w: 0.12, h: 0.03, background: '#ffffff', color: '#1b1b1b', x: L * 0.06, y: bt + 0.1, z: out, rotY });
-    decal(k.visual, 'Westbrook', { w: 0.12, h: 0.025, background: '#ffffff', color: '#1f8a4c', x: L * 0.06, y: bt + 0.05, z: out, rotY });
-    ledStrip(k.visual, [L * 0.21, bt + 0.02, sz * (tz + 0.006)], [px + 0.05, py + 0.02, sz * (tz + 0.006)], k.alliance === 'red' ? 0xff3b3b : 0x3b7bff);
-    // Black shoulder gearbox cover outside the plate.
-    box(k.visual, 0.1, 0.12, 0.05, black, px, py - 0.04, sz * (tz + 0.03));
+  prepareParts();
+  const { frameLength: L, frameWidth: W, height: H, bumperTop: bt } = k.config, f = -k.groundSide;
+  const white = mat(0xf4f5f6, { metal: 0, rough: 0.55 }), raw = mat(0xc3c8cd, { metal: 0.7, rough: 0.34 }), blue = mat(0x1f45d6, { metal: 0, rough: 0.6 }), cover = mat(0x35383c, { metal: 0, rough: 0.75 }), dark = mat(0x26292d, { metal: 0.5, rough: 0.42 });
+  const base = drivebase(k, { tube: raw, motorRing: 0x2a6fe0 }), intake = floorIntake(k, { front: cover });
+  const r = pivot(k.visual, 0, 0); if (f < 0) r.rotation.y = Math.PI; // drawn with the flywheel end at +x
+  const px = -0.045, py = H - 0.055, tz = W / 2 - 0.095, by = bt + 0.002;
+
+  // ── Drivebase: riveted 2x1 frame, solid baseplate, printed module covers with the maple-leaf gear ──
+  box(r, L - 0.05, 0.004, W - 0.05, raw, 0, k.config.bumperBottom + 0.012, 0); bellyElectronics(k, { x: f * 0.1, flip: f < 0 });
+  for (const s of [-1, 1]) {
+    beam(r, [-L / 2, by - 0.022, s * (W / 2 - 0.0127)], [L / 2, by - 0.022, s * (W / 2 - 0.0127)], 0.0508, 0.0254, raw);
+    for (let i = 0; i < 17; i++) disc(r, -L / 2 + 0.03 + i * (L - 0.06) / 16, by - 0.007 - (i % 2) * 0.03, s * (W / 2 + 0.0002), 0.0028, 0.0015, dark, 6);
+    for (const x of [-0.2, 0, 0.2]) { box(r, 0.022, 0.03, 0.004, raw, x, by + 0.012, s * (W / 2 - 0.004)); disc(r, x, by + 0.018, s * (W / 2 - 0.004), 0.006, 0.005, dark, 8); }
+    const sx = L / 2 - 0.085, sz = W / 2 - 0.085, sh = new THREE.Shape();
+    ([[-0.07, 0.065], [0.065, 0.065], [0.065, -0.07], [0.02, -0.08], [-0.08, 0.02]] as P2[]).forEach(([x, z], i) => { if (i) sh.lineTo(x, z); else sh.moveTo(x, z); });
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }); geo.rotateX(-Math.PI / 2);
+    for (const e of [-1, 1]) {
+      const m = new THREE.Mesh(geo, cover); m.position.set(e * sx, by - 0.012, s * sz); m.rotation.y = e > 0 ? (s > 0 ? -Math.PI / 2 : 0) : s > 0 ? Math.PI : Math.PI / 2; r.add(m);
+      const leaf = pivot(r, e * sx, by + 0.0275, s * sz); leaf.rotation.x = Math.PI / 2; gear(leaf, 0, 0, 0, 0.018, 16, 0.002, raw, 0); gear(leaf, 0, 0, -0.0012, 0.0125, 5, 0.002, dark, 0);
+    }
   }
-  tube(k.visual, [px, py, -tz - 0.05], [px, py, tz + 0.05], 0.011, silver); // solid 7/8 in dead axle
-  for (const x of [-L / 2 + 0.08, L * 0.18]) bar(k.visual, [x, bt + 0.02, -tz], [x, bt + 0.02, tz], 0.025, silverTube);
-  // Conveyor: blue sushi rollers carrying the NOTE from the back intake up to the shooter's mouth at the axle.
-  const conveyor: THREE.Group[] = [];
-  for (let i = 0; i < 3; i++) conveyor.push(roller(k.visual, 0.0127, 0.3, blue, -L / 2 + 0.07 + i * 0.05, bt + 0.06 + i * 0.07, 0));
-  // Shooter box on the 17 in arm: pocketed aluminum side rails, flywheels at the far end, feed rollers inboard.
-  const arm = pivot(k.visual, px, py);
-  const armLen = inch(17);
-  sidePlates(arm, [[-0.04, -0.06], [armLen, -0.07], [armLen + 0.05, 0.0], [armLen, 0.07], [-0.04, 0.05]], 0.15, silver,
-    [[0.06, 0, 0.025], [0.15, 0, 0.03], [0.25, 0, 0.03], [0.34, 0, 0.025]]);
-  for (const [x, y] of [[0.0, -0.05], [0.0, 0.04], [armLen - 0.02, -0.06]] as const) box(arm, 0.018, 0.018, 0.3, silver, x, y, 0);
-  const flywheels = [
-    wheelShaft(arm, armLen, 0.042, { n: 2, r: inch(2), w: 0.04, span: 0.24, colors: [0x2a6fe0] }),
-    wheelShaft(arm, armLen, -0.042, { n: 2, r: inch(2), w: 0.04, span: 0.24, colors: [0x2a6fe0] }),
-  ];
-  const feed = [roller(arm, 0.0127, 0.28, blue, 0.08, 0), roller(arm, 0.0127, 0.28, blue, 0.2, 0)];
-  box(arm, armLen, 0.006, 0.28, mat(0x7f8892, { metal: 0.4 }), armLen / 2, -0.055, 0);
-  const held = pivot(arm, 0.18, 0);
-  // Pneumatic hanger: two silver cylinders with the machined double-hook plate on their rods.
-  const hx = L * 0.08;
-  for (const sz of [-1, 1]) tube(k.visual, [hx, deckY, sz * 0.05], [hx, H - 0.08, sz * 0.05], 0.022, silver);
-  const hanger = new THREE.Group();
-  k.visual.add(hanger);
-  for (const sz of [-1, 1]) tube(hanger, [hx, H - 0.25, sz * 0.05], [hx, H - 0.02, sz * 0.05], 0.008, silver);
-  box(hanger, 0.04, 0.03, 0.16, black, hx, H - 0.02, 0);
-  for (const dz of [-0.05, 0.05]) {
-    box(hanger, 0.012, 0.09, 0.025, silver, hx, H + 0.025, dz);
-    box(hanger, 0.05, 0.012, 0.025, silver, hx - 0.02, H + 0.065, dz); // hook lip opening toward the back
+  for (const x of [L / 2 - 0.0127, -L / 2 + 0.0127]) box(r, 0.0254, 0.0508, W - 0.05, raw, x, by - 0.022, 0);
+
+  // ── Superstructure: towers, braces to the intake end, cross member with pocketed gussets, dead axle ──
+  for (const s of [-1, 1]) {
+    const z = s * tz;
+    beam(r, [px, bt - 0.05, z], [px, py + 0.008, z], 0.0508, 0.0254, raw);
+    cutPlate(r, [[px - 0.03, py - 0.12], [px + 0.03, py - 0.12], [px + 0.03, py + 0.012], [px + 0.014, py + 0.034], [px - 0.014, py + 0.034], [px - 0.03, py + 0.012]], 0.0045, raw, z + s * 0.015, [], [[px, py, 0.012], [px - 0.014, py - 0.05, 0.006], [px + 0.014, py - 0.05, 0.006], [px, py - 0.085, 0.01]]);
+    beam(r, [px - 0.02, py - 0.004, z], [-L / 2 + 0.035, bt + 0.035, z], 0.0254, 0.0254, raw);
+    trussPlate(r, [[px - 0.075, bt - 0.02], [px + 0.075, bt - 0.02], [px + 0.075, bt + 0.012], [px + 0.03, bt + 0.09], [px - 0.03, bt + 0.09], [px - 0.075, bt + 0.012]], [[[px - 0.05, bt], [px + 0.02, bt + 0.06]], [[px + 0.05, bt], [px - 0.02, bt + 0.06]]], { w: 0.011, t: 0.004, m: raw, z: z - s * 0.0155 });
+    for (let i = 0; i < 12; i++) disc(r, px + (i % 2 ? 0.015 : -0.015), bt + 0.06 + i * (py - bt - 0.1) / 12, z + s * 0.0128, 0.0046, 0.001, dark, 10);
+    const g = pivot(r, px, bt + 0.2); g.rotation.y = -s * Math.PI / 2; trussPlate(g, [[tz - 0.105, 0.0], [tz - 0.016, 0.0], [tz - 0.016, 0.085], [tz - 0.03, 0.085]], [[[tz - 0.06, 0], [tz - 0.025, 0.05]]], { w: 0.008, t: 0.004, m: raw, z: 0.027 });
   }
-  let ang = 0;
+  const crossY = bt + 0.185; box(r, 0.0508, 0.0508, 2 * tz - 0.025, raw, px, crossY, 0); for (let i = 0; i < 13; i++) { const p = box(r, 0.02, 0.001, 0.014, dark, px, crossY + 0.0256, -tz + 0.05 + i * (2 * tz - 0.1) / 12); p.rotation.y = i % 2 ? 0.6 : -0.6; }
+  disc(r, px, py, 0, 0.0111, 2 * tz + 0.05, BLACK, 20);
+  for (const s of [-1, 1]) disc(r, px, py, s * (tz + 0.022), 0.016, 0.012, STEEL, 12);
+
+  // Side triangles and the sloped rear panel, white with the sponsors' marks and LED edges.
+  const pz = tz + 0.021, a: P2 = [-L / 2 + 0.05, bt + 0.004], b: P2 = [px - 0.052, bt + 0.265], led = k.alliance === 'red' ? 0xff4b40 : 0x4d8dff;
+  for (const s of [-1, 1]) {
+    cutPlate(r, [a, [px + 0.03, a[1]], [px + 0.03, bt + 0.2], [px - 0.028, bt + 0.265], b], 0.004, white, s * pz);
+    const z = s * (pz + 0.0026), u = (n: string, x: number, y: number, w: number, h: number, c: string, font = '900 $px sans-serif') => sideText(r, n, x, bt + y, z, w, h, { color: c, font });
+    if (s < 0) { // gearbox side
+      sideText(r, 'gm', px - 0.045, bt + 0.075, z, 0.052, 0.052, { color: '#1787d8', font: '700 $px sans-serif' }); for (const [w, h, c] of [[0.054, 0.054, 0x1787d8], [0.047, 0.047, 0xf4f5f6]] as const) box(r, w, h, 0.0004, mat(c, { metal: 0, rough: 0.6 }), px - 0.045, bt + 0.075, -(pz + (w > 0.05 ? 0.002 : 0.0022)));
+      cogBadge(r, 'WCP', px - 0.13, bt + 0.05, z, 0.034, 0x1f63c0, '#1f63c0');
+      disc(r, px - 0.105, bt + 0.115, z, 0.024, 0.0012, mat(0xc79a2c, { metal: 0.5, rough: 0.4 }), 28); sideText(r, 'MOST CRACKED', px - 0.105, bt + 0.115, z - 0.001, 0.036, 0.007, { color: '#3a2a05' });
+    } else {
+      box(r, 0.062, 0.068, 0.0006, BLACK, px - 0.05, bt + 0.13, z - 0.0009); box(r, 0.054, 0.06, 0.0006, white, px - 0.05, bt + 0.13, z - 0.0005); u('SDS', px - 0.05, 0.13, 0.044, 0.028, '#111315');
+      gear(r, px - 0.165, bt + 0.045, z, 0.015, 12, 0.001, mat(0x4b5057, { metal: 0, rough: 0.7 }), 0); u('LAKESIDE', px - 0.125, 0.043, 0.075, 0.017, '#1b6fb5'); u('Custom Machinery', px - 0.115, 0.029, 0.055, 0.007, '#30343a');
+      for (const [dx, dy] of [[0, 0.012], [-0.011, -0.006], [0.011, -0.006]]) disc(r, px - 0.028 + dx, bt + 0.045 + dy, z, 0.0125, 0.0008 + Math.abs(dx) * 0.01, mat(0x6a2a86, { metal: 0, rough: 0.6 }), 20); sideText(r, 'WINONA MENS CLUB', px - 0.028, bt + 0.045, z + 0.0012, 0.05, 0.01, { color: '#c01f2a', background: '#ffffff' });
+    }
+    ledStrip(r, [a[0] - 0.004, a[1] + 0.012, s * (pz - 0.004)], [b[0] - 0.004, b[1], s * (pz - 0.004)], led);
+  }
+  const panel = pivot(r, (a[0] + b[0]) / 2 - 0.002, (a[1] + b[1]) / 2 + 0.006), slope = new THREE.Vector3(b[0] - a[0], b[1] - a[1], 0), plen = slope.length() - 0.012; slope.normalize();
+  panel.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), slope, new THREE.Vector3(-slope.y, slope.x, 0)));
+  box(panel, 2 * pz - 0.02, plen, 0.004, white, 0, 0, 0);
+  sign(panel, 'BARLOW', -0.115, 0.075, 0.003, 0.17, 0.05, { color: '#17191c', font: '900 $px sans-serif' }); sign(panel, 'MANUFACTURING', -0.15, 0.047, 0.003, 0.09, 0.012, { color: '#17191c' }); box(panel, 0.07, 0.004, 0.0006, mat(0xd2232a, { metal: 0, rough: 0.6 }), -0.066, 0.047, 0.0024);
+  const swoosh = mat(0xf0642a, { metal: 0, rough: 0.6 }); for (const [x, y, w, q] of [[0.125, 0.098, 0.055, 0.35], [0.155, 0.088, 0.05, -0.75], [0.112, 0.082, 0.03, 0.95]] as const) box(panel, w, 0.01, 0.0006, swoosh, x, y, 0.0024).rotation.z = q;
+  sign(panel, 'ArcelorMittal', 0.125, 0.045, 0.003, 0.15, 0.03, { color: '#3a3d42', font: '500 $px sans-serif' }); sign(panel, 'DOFASCO | HAMILTON', 0.125, 0.021, 0.003, 0.13, 0.012, { color: '#3a3d42' });
+  sign(panel, 'Westbrook', -0.07, -0.07, 0.003, 0.2, 0.045, { color: '#1b7a45', font: '900 $px sans-serif' }); sign(panel, 'SYSTEMS', 0.005, -0.1, 0.003, 0.055, 0.011, { color: '#7ab648' }); for (const [x, y, w, h] of [[-0.182, -0.068, 0.006, 0.05], [-0.166, -0.041, 0.036, 0.006], [-0.166, -0.095, 0.036, 0.006]] as const) box(panel, w, h, 0.0006, mat(0x7ab648, { metal: 0, rough: 0.6 }), x, y, 0.0024);
+
+  // Formed cover over the intake gearing, with its kicker plates; blue corner wheels hang beside the intake mouth.
+  const lip = pivot(r, -L / 2 + 0.024, bt + 0.036); lip.rotation.z = 0.35; box(lip, 0.004, 0.09, W - 0.02, dark, 0, 0, 0); box(lip, 0.03, 0.004, W - 0.02, raw, 0.014, 0.045, 0);
+  for (const z of [-0.2, -0.05, 0.12, 0.22]) disc(lip, -0.003, z % 0.1 ? 0.012 : -0.01, z, 0.006, 0.02, STEEL, 8);
+  for (const s of [-1, 1]) { cutPlate(r, [[-L / 2 + 0.002, bt], [-L / 2 + 0.075, bt], [-L / 2 + 0.05, bt + 0.075], [-L / 2 + 0.035, bt + 0.078]], 0.004, raw, s * (W / 2 - 0.012), [[[-L / 2 + 0.022, bt + 0.012], [-L / 2 + 0.055, bt + 0.012], [-L / 2 + 0.042, bt + 0.055]]]);
+    for (const d of [0, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 14), blue); w.position.set(-L / 2 - 0.012 + d * 0.045, 0.05, s * (W / 2 - 0.05 + d * 0.01)); r.add(w); } }
+
+  // ── Shoulder drive: 4-stage gearbox on the tower, chain up to the big sprocket ──
+  const gx = px - 0.012, gy = bt + 0.165, gz = -(pz + 0.004);
+  cutPlate(r, [[gx - 0.05, gy - 0.02], [gx - 0.025, gy - 0.062], [gx + 0.03, gy - 0.058], [gx + 0.055, gy - 0.01], [gx + 0.04, gy + 0.05], [gx, gy + 0.066], [gx - 0.042, gy + 0.045]], 0.014, cover, gz - 0.007);
+  for (const [x, y, q, n] of [[gx - 0.012, gy + 0.018, 0.031, 40], [gx + 0.022, gy - 0.004, 0.024, 32], [gx - 0.014, gy - 0.034, 0.015, 18]] as const) { gear(r, x, y, gz - 0.017, q, n, 0.007, raw, 0); disc(r, x, y, gz - 0.021, q * 0.4, 0.004, STEEL, 18); }
+  for (const q of [0.5, 1.6, 2.7, 3.8, 4.9, 6]) disc(r, gx + Math.cos(q) * 0.05, gy + Math.sin(q) * 0.05, gz - 0.015, 0.004, 0.004, BLACK, 6);
+  kraken(r, gx - 0.02, gy - 0.03, -(tz - 0.05), 'z', -1);
+  const sprZ = -(tz - 0.022); for (const d of [-1, 1]) chainRun(r, [gx + d * 0.013, gy + 0.03, sprZ], [px + d * 0.043, py, sprZ], dark); gear(r, gx, gy + 0.03, sprZ, 0.014, 12, 0.007, STEEL, 0);
+
+  // ── Shooter arm, hanging from the axle; `arm`'s +x is the launch direction ──
+  const arm = pivot(r, px, py); arm.name = 'lowkey-shoulder-arm';
+  gear(arm, 0, 0, sprZ, 0.048, 40, 0.006, raw, 5); const drop = -0.262, wx = 0.165, gap = 0.058, az = tz - 0.052;
+  for (const s of [-1, 1]) {
+    const z = s * az;
+    box(arm, 0.0508, -drop + 0.02, 0.0254, raw, 0, drop / 2 + 0.012, z); disc(arm, 0, 0, z, 0.021, 0.034, BLACK, 20); bearing(arm, 0, 0, z + s * 0.016, 0.019);
+    for (let i = 0; i < 7; i++) disc(arm, i % 2 ? 0.014 : -0.014, -0.045 - i * 0.028, z, 0.0045, 0.0262, dark, 10);
+    // Pocketed side plate of the shooter box, with the C-shaped wheel yoke in front.
+    trussPlate(arm, [[-0.072, drop - 0.045], [-0.05, drop - 0.06], [0.07, drop - 0.06], [0.115, drop - 0.03], [0.115, drop + 0.03], [0.05, drop + 0.055], [-0.05, drop + 0.055], [-0.072, drop + 0.045]], [[[-0.055, drop + 0.05], [-0.01, drop - 0.055]], [[-0.01, drop - 0.055], [0.04, drop + 0.05]], [[0.04, drop + 0.05], [0.08, drop - 0.05]]], { w: 0.0105, t: 0.006, m: raw, z: s * (az + 0.017), bosses: [[-0.052, drop + 0.026, 0.012], [-0.052, drop - 0.026, 0.012], [0.0, drop, 0.02]] });
+    trussPlate(arm, [[0.05, drop - 0.03], [0.085, drop - 0.035], [wx + 0.012, drop - gap - 0.022], [wx + 0.024, drop - gap + 0.004], [0.125, drop], [wx + 0.024, drop + gap - 0.004], [wx + 0.012, drop + gap + 0.022], [0.085, drop + 0.035], [0.05, drop + 0.03]], [[[0.09, drop - 0.032], [0.12, drop]], [[0.12, drop], [0.09, drop + 0.032]]], { w: 0.009, t: 0.006, m: raw, z: s * (az + 0.002), bosses: [[wx, drop - gap, 0.018], [wx, drop + gap, 0.018], [0.075, drop, 0.016]] });
+    for (const d of [-1, 1]) { bearing(arm, wx, drop + d * gap, s * (az + 0.006), 0.0143); beltRun(arm, [0.07, drop + d * 0.018], [wx, drop + d * gap], s * (az - 0.012), 0.013, 0.021, 0.013); }
+    kraken(arm, 0.055, drop + 0.03, s * (az - 0.075), 'z', s > 0 ? 1 : -1);
+    for (const [x, y] of [[-0.062, 0.034], [-0.062, -0.034], [0.03, 0.05], [0.03, -0.054]]) disc(arm, x, drop + y, s * (az + 0.021), 0.005, 0.004, BLACK, 6);
+  }
+  box(arm, 0.0254, 0.0508, 2 * az, raw, 0, -0.105, 0); for (let i = 0; i < 9; i++) { const q = box(arm, 0.0258, 0.03, 0.006, dark, 0, -0.105, -0.16 + i * 0.04); q.rotation.x = i % 2 ? 0.7 : -0.7; }
+  for (const s of [-1, 1]) { const g = pivot(arm, 0.014, -0.105); g.rotation.y = -s * Math.PI / 2; trussPlate(g, [[az - 0.095, -0.02], [az - 0.013, -0.02], [az - 0.013, -0.085], [az - 0.025, -0.085]], [[[az - 0.055, -0.02], [az - 0.022, -0.06]]], { w: 0.007, t: 0.004, m: raw }); }
+  box(arm, 0.14, 0.003, 2 * az - 0.02, raw, 0.0, drop - 0.042, 0); box(arm, 0.09, 0.003, 2 * az - 0.05, mat(0x15171a, { opacity: 0.7, metal: 0, rough: 0.2 }), -0.02, drop + 0.047, 0);
+  const sushi = (x: number, y: number) => gripTube(arm, x, y, 0.0135, 2 * az - 0.02, RUBBER, { bands: [-0.13, -0.078, -0.026, 0.026, 0.078, 0.13].map((z): [number, number] => [z, 0.026]), bandMat: blue });
+  const feed = [sushi(-0.05, drop - 0.026), sushi(0.018, drop - 0.028)], upper = [sushi(-0.05, drop + 0.03), sushi(0.018, drop + 0.032)];
+  const fly = [1, -1].map(d => flywheels(arm, wx, drop + d * gap, { zs: [-0.105, 0.105], r: 0.0508, w: 0.05, half: az, tread: blue, hub: cover, grooves: 1 }));
+  for (const d of [-1, 1]) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) disc(fly[d > 0 ? 0 : 1], Math.cos(i * Math.PI / 3) * 0.026, Math.sin(i * Math.PI / 3) * 0.026, s * 0.105, 0.0035, 0.053, dark, 6);
+  // Cable side: split loom looping over the tower down the arm.
+  const loom = pivot(r, 0, 0); wire(loom, [[px - 0.09, bt + 0.02, pz - 0.03], [px - 0.075, py - 0.09, pz + 0.004], [px - 0.045, py + 0.02, pz + 0.006], [px + 0.0, py + 0.028, pz + 0.004]], 0x101113, 0.0105);
+  wire(arm, [[0.0, 0.028, pz + 0.004], [0.034, -0.01, pz - 0.002], [0.036, -0.09, az + 0.03], [0.02, drop + 0.07, az + 0.026]], 0x101113, 0.0105);
+  harness(r, [[px - 0.04, crossY + 0.03, 0.18], [px - 0.05, crossY - 0.04, 0.19], [px - 0.04, bt + 0.02, 0.2], [0.05, bt - 0.03, 0.18]], 0.006);
+
+  // ── Hanger: two cylinders on the cross member, double hook on their rods ──
+  const hx = px - 0.052, hz = 0.075, hooks = pivot(r, 0, 0); hooks.name = 'lowkey-hooks';
+  for (const s of [-1, 1]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.29, 20), raw); c.position.set(hx, bt + 0.13, hz + s * 0.025); r.add(c);
+    for (const y of [bt + 0.0, bt + 0.262]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.0215, 0.0215, 0.022, 20), STEEL); e.position.set(hx, y, hz + s * 0.025); r.add(e); }
+    const q = new THREE.Mesh(new THREE.CylinderGeometry(0.0062, 0.0062, 0.3, 12), STEEL); q.position.set(hx, H - 0.255, hz + s * 0.025); hooks.add(q);
+    disc(r, hx - 0.026, bt + 0.24, hz + s * 0.025, 0.006, 0.014, BLACK, 8);
+  }
+  for (const y of [bt + 0.1, bt + 0.225]) { box(r, 0.052, 0.03, 0.11, NYLON, hx, y, hz); box(r, 0.05, 0.026, 0.05, NYLON, hx + 0.03, y, hz); }
+  limelight(r, hx - 0.04, bt + 0.3, hz - 0.13, 0.3, Math.PI); box(r, 0.03, 0.06, 0.05, NYLON, hx - 0.01, bt + 0.255, hz - 0.13); bar(r, [hx, bt + 0.23, hz - 0.13], [px, crossY, hz - 0.13], 0.02, NYLON);
+  box(hooks, 0.022, 0.014, 0.072, raw, hx, H - 0.106, hz);
+  cutPlate(hooks, [[hx - 0.012, H - 0.105], [hx + 0.01, H - 0.105], [hx + 0.01, H - 0.09], [hx + 0.045, H - 0.064], [hx + 0.045, H - 0.053], [hx + 0.036, H - 0.053], [hx + 0.002, H - 0.072], [hx + 0.002, H - 0.014], [hx + 0.045, H - 0.038], [hx + 0.045, H - 0.027], [hx + 0.036, H - 0.022], [hx + 0.004, H], [hx - 0.012, H]], 0.0127, raw, hz);
+  const rsl = pivot(r, px, py + 0.012, 0.21); disc(rsl, 0, 0, 0, 0.018, 0.03, BLACK, 12);
+
+  const held = pivot(arm, -0.005, drop + 0.002); held.name = 'lowkey-note';
+  let ang = -0.1, up = 0;
+  arm.rotation.z = ang;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
-    lightAt: [px, py + 0.06, 0],
-    // Under the bumper, up the blue sushi-roller conveyor to the shooter mouth at the axle, along the feed rollers.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, conveyor, 0.03), ...overRollers(k, feed, 0.02)] },
+    climbAnchor: hooks,
+    lightAt: [f * px, py + 0.035, f * 0.21],
+    // Under the bumper, between the intake tubes and straight into the hanging box over its lower sushi rollers.
+    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, feed, 0.028)] },
     update(s) {
-      base.update(s);
-      intake.update(s);
-      // Home: arm down so the shooter mouth meets the conveyor. Holding a NOTE it tracks the shot angle; AMP raises
-      // it past vertical to drop the NOTE in; the climber hook stows it flat.
-      const target = s.climb > 0.2 ? 0 : (s.amp ?? s.passing) ? 1.75 : s.fill > 0 && s.enabled ? Math.min(1.1, s.hood) : s.firing > 0 ? s.hood : 0.12;
-      ang = scoringSlew(ang, target, ARM_SWING_RATE, s.dt, 8);
-      arm.rotation.z = ang;
-      const fs = s.enabled ? 40 + 50 * s.firing : 0;
-      flywheels[0].rotation.z -= fs * s.dt;
-      flywheels[1].rotation.z += fs * s.dt;
-      for (const r of feed) spin(r, s.intaking || s.firing > 0 ? -22 : 0, s.dt);
-      // Cylinders extend (rods up) to reach the chain, then retract to lift the robot.
-      hanger.position.y = approach(hanger.position.y, s.climb > 0.5 ? inch(10) : s.climb > 0.1 ? inch(2) : 0, 10, s.dt);
+      base.update(s); intake.update(s);
+      const amped = !!(s.amp ?? s.passing);
+      const want = s.climb > 0.05 ? -0.1 : amped ? 1.75 : s.enabled && (s.aiming || s.firing > 0) ? Math.min(1.25, s.hood) : -0.1;
+      ang = scoringSlew(ang, want, ARM_SWING_RATE, s.dt, 8); arm.rotation.z = ang;
+      up += ((s.climb > 0.5 ? inch(10) : s.climb > 0.05 ? inch(2) : 0) - up) * (1 - Math.exp(-7 * Math.max(s.dt, 0))); hooks.position.y = up;
+      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 24 : 0;
+      spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
+      for (const x of feed) spin(x, -run, s.dt); for (const x of upper) spin(x, run, s.dt);
     },
   };
 });

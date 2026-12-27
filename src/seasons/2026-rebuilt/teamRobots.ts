@@ -11,6 +11,8 @@ import { moreRebuiltTeamRobots } from './moreTeamRobots';
 import { dyeFeed, flywheelSpeed, FUEL, FUEL_R, latchDeploy } from './rebuiltParts';
 import './madtown1323';
 import './overload254';
+import './kepler1690';
+import './sandspit3476';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, decal, deployableIntake, drivebase, fillBlock, hoodShell, hopperWalls, INTAKE_RUBBER, lattice, mat, pivot, plate, registerRobotModel, roller, spin, tubeMat, bumperRing, darkTubeMat, type ModelKit, type RobotAnimState, type HopperMechanism, columnFeed, dyeRotor, flowAt, hopperStow, jitter, overBumperIntake } from '@engine/robot/models';
@@ -162,180 +164,6 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       rotorRate = approach(rotorRate, !s.enabled ? 0 : s.aiming || s.firing > 0 ? -3 : 0, 6, s.dt);
       dye.update(rotorRate, s.dt);
       sh.update(s);
-    },
-  };
-});
-
-// ── 1690 Orbit KEPLER. Verification checklist (CLAUDE.md "Never model a robot from a guess"). Photos of the built robot
-//    win over the CAD release (whose black lattice panels, curved bridge and gray top plate never made it onto the robot):
-//    Sources: TBA 2026 photos refs/1690-2026 (jJiksKT: 3/4 view, intake deployed; nGnBPZM: side view shooting; pit photo
-//    with red bumpers); Chief Delphi 515277 reveal ("that is A LOT of rollers", "rocking the roller floor!", trench robot);
-//    CD 520673 CAD release + team answers (8 in turret bearing, beltless gear shooter with a hollow 3D-printed hood that
-//    guides the ball only at the sides, intake kicker tube pulled down by surgical tubing, a ramp that moves with the
-//    intake and slides on the bumper to close into the frame).
-//    - Archetype: TURRET on a corner tower opposite the intake, adjustable hood. LOW trench robot (21 in).
-//    - Intake end: back; black intake arms with silver end gussets, deployed once (surgical tubing), with the clear
-//      hopper extension / ramp sliding out over it on a silver rail.
-//    - Scoring end: the shooter tower fills one corner at the front: silver aluminium posts and pocketed silver X plates,
-//      clear polycarbonate sides and lid, a clear shield on the hopper side of the turret, a glowing BLUE LED arc round
-//      the turret base (photos). Silver pocketed "spider-web" gusset plates flank the hopper at the tower.
-//    - Hopper: open top, clear polycarbonate walls on a silver frame; the wall opposite the turret is taller, with
-//      triangular windows cut in it (photo); the floor is a bed of long rollers running front to back that roll FUEL
-//      across to the turret-side lane ("roller floor").
-//    - Colours: raw aluminium, clear polycarbonate, black intake/drive, blue LED, blue/red bumpers with white 1690.
-//    - Capacity 39 / 12 FUEL/s kept from the existing config (nothing published contradicts it) [EST].
-//    - Not confirmed: the far side of the tower (never photographed square-on; modelled like the near side) and the
-//      exact roller count (7 drawn).
-registerRobotModel('kepler-1690', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const side = k.groundSide;
-  const black = mat(0x1b1d21, { metal: 0.4, rough: 0.5 });
-  const alu = mat(0xb9c0c6, { metal: 0.8, rough: 0.35 });
-  const aluTube = tubeMat(0xb9c0c6);
-  const clear = mat(0xdbe6f0, { opacity: 0.2, rough: 0.12, metal: 0 });
-  const db = drivebase(k, { motorRing: 0x3a8dde, tube: aluTube });
-  const top = H - 0.07;
-  const mount = c.launcher.mounts?.[0] ?? { forward: L*.27, side: -W*.27 };
-  const tx = mount.forward, tz = -mount.side;
-  const hx = L*.46, hz = W*.46;
-  // Shooter tower: a corner block from just behind the turret to the front and turret-side frame rails.
-  const x0 = tx - .17, z0 = tz - .17, deckY = H - .175;
-  const tower = new THREE.Group(); tower.name = 'kepler-shooter-tower'; tower.userData.fuelStructure = true; k.visual.add(tower);
-  for (const [x, z] of [[x0, z0], [hx, z0], [x0, hz], [hx, hz]] as [number, number][]) bar(tower, [x, bt, z], [x, deckY, z], .02, alu);
-  // Pocketed silver X plates across the outer faces, behind clear side panels.
-  const band = (deckY - bt) * .42, bandY = bt + (deckY - bt) * .3;
-  const nearPlate = xTruss(tower, hx - x0 - .03, band, 2, 1, alu, (x0 + hx) / 2, hz - .006, .004); nearPlate.position.y = bandY;
-  const endFace = new THREE.Group(); endFace.position.set(hx - .006, bandY, (z0 + hz) / 2); endFace.rotation.y = Math.PI / 2; tower.add(endFace);
-  xTruss(endFace, hz - z0 - .03, band, 2, 1, alu, 0, 0, .004);
-  box(tower, hx - x0, deckY - bt, .005, clear, (x0 + hx) / 2, (bt + deckY) / 2, hz + .004);
-  box(tower, .005, deckY - bt, hz - z0, clear, hx + .004, (bt + deckY) / 2, (z0 + hz) / 2);
-  // Clear lid with the bearing opening, and the clear shield between the hopper and the turret.
-  const lidHole: [number, number][] = Array.from({ length: 40 }, (_, i) => [tx + Math.cos(-i * Math.PI / 20) * .118, tz + Math.sin(-i * Math.PI / 20) * .118]);
-  const lid = pocketPlate(tower, [[x0, z0], [hx, z0], [hx, hz], [x0, hz]], [lidHole], clear, 0, .004);
-  lid.rotation.x = Math.PI / 2; lid.position.y = deckY + .002;
-  // Clear shields round the lower head (photos): tall on the hopper side, lower on the other three.
-  box(tower, .005, .17, hz - z0, clear, x0, deckY + .085, (z0 + hz) / 2).name = 'kepler-turret-shield';
-  box(tower, hx - x0, .1, .005, clear, (x0 + hx) / 2, deckY + .05, z0);
-  box(tower, hx - x0, .07, .005, clear, (x0 + hx) / 2, deckY + .035, hz + .004);
-  box(tower, .005, .07, hz - z0, clear, hx + .004, deckY + .035, (z0 + hz) / 2);
-  // Blue LED arc round the turret base, on the hopper side (glows in every 2026 photo).
-  const ledMat = new THREE.MeshBasicMaterial({ color: 0x1286ff });
-  // A flexible strip standing on the clear lid round the bearing opening, facing the hopper.
-  ledMat.side = THREE.DoubleSide;
-  const led = new THREE.Mesh(new THREE.CylinderGeometry(.128, .128, .018, 40, 1, true, -Math.PI * .25 - 1.2, 2.4), ledMat);
-  led.name = 'kepler-blue-led-arc'; led.userData.noShadow = true;
-  led.position.set(tx, deckY + .011, tz); tower.add(led);
-  // Dark interior of the tower (electronics, Talon FX motors, wiring), seen through the clear sides in every photo.
-  box(tower, hx - tx - .03, deckY - bt - .05, hz - z0 - .04, black, (tx + .01 + hx) / 2, (bt + deckY) / 2 - .01, (z0 + hz) / 2).name = 'kepler-tower-electronics';
-  // Hopper walls: clear polycarbonate on silver rails. The wall opposite the turret is the tall one, with triangular
-  // windows; the turret side and the front stop at the tower deck height; the intake end is open to the extension.
-  const lowTop = deckY;
-  box(k.visual, x0 + hx, lowTop - bt, .005, clear, (x0 - hx) / 2, (bt + lowTop) / 2, hz);
-  box(k.visual, .005, lowTop - bt, z0 + hz, clear, hx, (bt + lowTop) / 2, (z0 - hz) / 2);
-  const upperHopper = new THREE.Group(); upperHopper.name = 'kepler-upper-hopper'; k.visual.add(upperHopper);
-  const wallH = top - bt, windows: [number, number][][] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = -hx + .03 + i * (2 * hx - .06) / 6, b = a + (2 * hx - .06) / 6 - .02, y0 = wallH * .55, y1 = wallH - .025;
-    windows.push(i % 2 ? [[a, y1], [b, y1], [(a + b) / 2, y0]] : [[a, y0], [b, y0], [(a + b) / 2, y1]]);
-  }
-  pocketPlate(upperHopper, [[-hx, 0], [hx, 0], [hx, wallH], [-hx, wallH]], windows, clear, -hz, .005).position.y = bt;
-  bar(upperHopper, [-hx, top, -hz], [hx, top, -hz], .018, clear); // polycarbonate edge, no rail on top (photo)
-  for (const x of [-hx, hx]) bar(upperHopper, [x, bt, -hz], [x, top, -hz], .016, alu);
-  bar(k.visual, [-hx, bt, hz], [-hx, lowTop, hz], .016, alu);
-  for (const z of [-hz, hz]) bar(k.visual, [-hx, bt + .012, z], [hx, bt + .012, z], .024, aluTube);
-  const nameplate = decal(k.visual, 'ORBIT | 1690', { w: .16, h: .022, x: -L * .25, y: bt + .012, z: hz + .014, color: '#1d4fa0', background: '#f4f6f8' });
-  nameplate.name = 'kepler-nameplate';
-  // Silver pocketed "spider-web" gussets where the hopper meets the tower, both sides.
-  const hub: [number, number] = [x0 - .025, bt + .04], rim: [number, number][] = [[x0 - .2, bt + .01], [x0 - .11, bt + .01], [x0 - .01, bt + .01], [x0 - .01, lowTop - .14], [x0 - .01, lowTop - .02], [x0 - .09, bt + (lowTop - bt) * .55]];
-  const webHoles: [number, number][][] = [];
-  for (let i = 0; i < rim.length; i++) {
-    const p = rim[i], q = rim[(i + 1) % rim.length], m: [number, number] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-    // Each pocket sits inside its sector, pulled off both spokes and the rim so a web remains everywhere.
-    const at = (v: [number, number], f: number): [number, number] => [hub[0] + (v[0] - hub[0]) * f, hub[1] + (v[1] - hub[1]) * f];
-    const off = (v: [number, number]): [number, number] => { const u = at(v, .8); return [u[0] + (m[0] - v[0]) * .2, u[1] + (m[1] - v[1]) * .2]; };
-    webHoles.push([at(m, .22), off(p), off(q)]);
-  }
-  for (const z of [hz - .012, -hz + .012]) pocketPlate(k.visual, [[x0 - .2, bt + .01], [x0 - .01, bt + .01], [x0 - .01, lowTop - .02], [x0 - .09, bt + (lowTop - bt) * .55]], webHoles, alu, z, .005).name = 'kepler-spider-gusset';
-  k.visual.userData.fuelKeepouts=[{x:tx,z:tz,radius:.145,bottom:bt-.12,top:H+.18}];
-  const inHopper = (x: number, z: number) => Math.hypot(x - tx, z - tz) > .23 && (x < x0 - .01 || z < z0 - .01);
-  // Bin inside the drawn walls (hx = .46 L, hz = .46 W): a wider bin let FUEL sit through the upper-hopper polycarbonate.
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.02, length: hx * 2, width: hz * 2, height: (top - bt) * 0.97, color: FUEL, capacity: c.hopperCapacity, keepouts:k.visual.userData.fuelKeepouts, inside: inHopper });
-  const t = k.turret;
-  // The bearing sits inside the tower under its clear lid; only the head stands above (about 4 in over the walls).
-  t.position.set(tx, top - 0.05, tz);
-  const sh = keplerShooter(t);
-  // Roller floor: long rollers running front to back, rolling FUEL across to the turret-side lane.
-  const floorRollers: THREE.Group[] = [];
-  const rubber = mat(0x25292e, { rough: .9 });
-  const rollerY = bt - .06, rollerLen = x0 - .015 + hx;
-  for (let i = 0; i < 7; i++) {
-    const axle = new THREE.Group(); axle.position.set((x0 - .015 - hx) / 2, rollerY, -hz + .05 + i * (2 * hz - .1) / 6); axle.rotation.y = Math.PI / 2; k.visual.add(axle);
-    floorRollers.push(roller(axle, .017, rollerLen, i % 2 ? alu : rubber));
-  }
-  box(k.visual, rollerLen, .006, 2 * hz, black, (x0 - .015 - hx) / 2, rollerY - .03, 0);
-  // Lift under the turret: rollers inside the open tower base carry FUEL from the lane up to the bearing.
-  const transfer=new THREE.Group();transfer.name='kepler-corner-transfer';transfer.userData.fuelStructure=true;k.visual.add(transfer);
-  for(const z of [tz-.09,tz+.09])bar(transfer,[tx-.16,rollerY,z],[tx,deckY-.025,z],.012,alu);
-  const lifts:THREE.Group[]=[];
-  const liftGreen=mat(0x5fbf3a,{rough:.75});
-  for(let i=0;i<3;i++)lifts.push(roller(transfer,.029,.158,liftGreen,tx-.12+i*.04,rollerY+.04+i*(deckY-rollerY-.08)/2,tz));
-  // Hinged low, at bumper height: the deployed arms run nearly flat over the carpet (photo jJiksKT).
-  const hingeY = bt - .01;
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 1, frame: black, width:W*.89, hingeY });
-  const arms=intake.hinge.children[0],iw=W*.89;
-  const armLength=Math.hypot(c.intake.reach+.03,hingeY-.05);
-  // Exposed silver leading shaft with three separated rubber sleeves, silver pocketed end gussets, and the
-  // ball-support ramp behind it.
-  roller(arms,.013,iw,alu,side*(armLength+.025),-.037,0);
-  for(const z of [-iw*.32,0,iw*.32]) {
-    const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(.016,.016,.030,16),black);sleeve.rotation.x=Math.PI/2;
-    sleeve.position.set(side*(armLength+.025),-.037,z);arms.add(sleeve);
-  }
-  for(const z of [-iw/2-.014,iw/2+.014])pocketPlate(arms,[
-    [side*.015,-.018],[side*(armLength+.044),-.057],[side*(armLength+.044),.033],[side*.015,.054],
-  ],[[[side*.055,.005],[side*(armLength-.040),-.022],[side*(armLength-.075),.027]]],alu,z,.006);
-  const ramp=box(arms,armLength*.70,.004,iw*.96,clear,side*armLength*.43,-.014,0);ramp.name='kepler-intake-support-plate';
-  const kicker=roller(k.visual,.026,iw*.82,rubber,side*(L*.42),bt-.026,0);kicker.name='kepler-friction-kicker';
-  // Clear extension on silver rails that slides out with the intake (the "ramp that moved with the intake").
-  // Clear extension that slides out with the intake (the "ramp that moved with the intake"): clear side walls with
-  // riveted silver corner angles on a silver bottom rail, open to the intake (photo jJiksKT, intake deployed).
-  const ext = new THREE.Group(); ext.name = 'sliding-hopper'; k.visual.add(ext);
-  const eLen = .24, eH = (H - bt - .04) * .82, ex = side * (L / 2 - eLen / 2 - .01), ez = W * .45;
-  for (const sz of [-1, 1]) {
-    box(ext, eLen, eH, .005, clear, ex, bt + .02 + eH / 2, sz * ez);
-    bar(ext, [ex - eLen / 2, bt + .02, sz * ez], [ex + eLen / 2, bt + .02, sz * ez], .022, aluTube);
-    bar(ext, [ex + side * eLen / 2, bt + .02, sz * ez], [ex + side * eLen / 2, bt + .02 + eH, sz * ez], .014, alu);
-  }
-  const extPile = fillBlock(ext, { x: ex, y0: bt + .03, length: eLen * .96, width: W * .86, height: eH * .95, color: FUEL, capacity: 12 });
-  const slide = { set(d: number, f: number) { ext.position.x = side * d * .2; extPile.set(d > .35 ? Math.min(1, f * 1.4) : 0); } };
-  const deploy = { v: 0 };
-  const pile = hopperStow({ x: 0, y0: bt + 0.02, length: L * 0.88, width: W * 0.88, height: lowTop - bt, r: FUEL_R });
-  const laneY = rollerY + .017 + FUEL_R;
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [-L * 0.4, top, W * 0.3],
-    flow: {
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: () => {
-        const p = pile.stow();
-        if (!inHopper(p.x, p.z)) p.x = Math.min(p.x, x0 - .08, tx - .24);
-        return p;
-      },
-      // The roller floor rolls FUEL across to the turret-side lane, along it into the tower, then up the lift.
-      feed: () => [new THREE.Vector3(-L*.25,laneY,0), new THREE.Vector3(x0-.12,laneY,tz), new THREE.Vector3(tx,deckY-.04,tz), ...sh.path().map(p => flowAt(k, sh.root, p.x, p.y, p.z))],
-    },
-    update(s) {
-      db.update(s);
-      pile.setFill(s.fill);
-      { const dv = latchDeploy(deploy, s); intake.update(s, dv); slide.set(dv, s.fill); }
-      fill.set(s.fill);
-      sh.update(s);
-      const rate=s.enabled&&(s.intaking||s.aiming||s.firing>0)?22:0;
-      for(const wheel of [...floorRollers,...lifts,kicker])spin(wheel,-rate,s.dt);
     },
   };
 });
@@ -520,99 +348,6 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   };
 });
 
-// ── 3476 Code Orange "Sandspit" (photos: The Blue Alliance 2026 media; Chief Delphi reveal): a tall closed clear
-//    hopper box with black perforated corner posts and orange rails, teal 3D-printed lattice, an orange A-frame,
-//    a 20 FUEL/s wide multi-lane shooter fed by a top roller, and an intake that retracts to compact FUEL into it ──
-registerRobotModel('sandspit-3476', (k: ModelKit) => {
-  const c = k.config;
-  const L = c.frameLength;
-  const W = c.frameWidth;
-  const H = c.height;
-  const bt = c.bumperTop;
-  const orangeTube = tubeMat(0xd15a24);
-  const blackTube = darkTubeMat(0x17181b);
-  const teal = mat(0x1fa59a, { metal: 0.1, rough: 0.6 });
-  const black = mat(0x141518, { rough: 0.5 });
-  const clear = mat(0xdde8f0, { opacity: 0.3, metal: 0, rough: 0.12 });
-  const side = k.groundSide;
-  const db = drivebase(k, { motorRing: 0xd15a24 });
-  // Closed clear hopper box with black dotted corner posts and orange rails.
-  const hx = side * L * 0.06;
-  const hl = L * 0.8;
-  const hopH = H - bt - 0.04;
-  hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: hx, y0: bt, length: hl, width: W * 0.96, height: hopH, m: clear });
-  box(k.visual, hl, 0.005, W * 0.96, mat(0xeef2f5, { opacity: 0.5, metal: 0 }), hx, H - 0.04, 0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(k.visual, [hx + (sx * hl) / 2, bt, sz * W * 0.48], [hx + (sx * hl) / 2, H - 0.04, sz * W * 0.48], 0.035, blackTube);
-  for (const y of [bt + hopH * 0.45, H - 0.045]) for (const sz of [-1, 1]) bar(k.visual, [hx - hl / 2, y, sz * W * 0.485], [hx + hl / 2, y, sz * W * 0.485], 0.02, orangeTube);
-  const fill = fillBlock(k.visual, { x: hx, y0: bt + 0.03, length: hl * 0.97, width: W * 0.97, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity });
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI;
-    const z = sz * (W * 0.48 + 0.006);
-    decal(k.visual, 'SANDSPIT', { w: 0.22, h: 0.05, x: hx - side * hl * 0.2, y: bt + hopH * 0.2, z, rotY });
-    decal(k.visual, 'LASERGRAPHICS', { w: 0.24, h: 0.04, x: hx + side * hl * 0.15, y: bt + hopH * 0.7, z, rotY });
-    decal(k.visual, 'Applied Medical', { w: 0.16, h: 0.03, x: hx + side * hl * 0.15, y: bt + hopH * 0.58, z, rotY });
-    // Teal printed lattice along the bottom of each side.
-    lattice(k.visual, [-L * 0.48, bt - 0.02, sz * (W / 2 - 0.01)], [L * 0.96, 0, 0], [0, 0.06, 0], { cells: 8, w: 0.012, m: teal });
-  }
-  // Orange A-frame at the shooter end with teal gusset lattice.
-  const ax = -side * (L / 2 - 0.04);
-  for (const sz of [-1, 1]) {
-    bar(k.visual, [ax, bt, sz * (W / 2 - 0.03)], [ax + side * 0.12, H, sz * 0.05], 0.025, orangeTube);
-    lattice(k.visual, [ax, bt, sz * (W / 2 - 0.03)], [side * 0.1, H - bt - 0.1, -sz * (W / 2 - 0.1)], [side * 0.04, 0, 0], { cells: 4, w: 0.008, m: teal, zig: true, border: false });
-  }
-  bar(k.visual, [ax + side * 0.12, H, -0.06], [ax + side * 0.12, H, 0.06], 0.025, orangeTube);
-  const legacyShooter = new THREE.Group(); k.visual.add(legacyShooter);
-  // Wide multi-lane shooter at the front with a top feeder roller and two big flywheels.
-  const sx = -side * (L / 2 - 0.1);
-  for (const sz of [-1, 0, 1]) plate(legacyShooter, [[sx - 0.08, bt + 0.05], [sx + 0.08, bt + 0.05], [sx + 0.08, H - 0.1], [sx, H - 0.03], [sx - 0.08, H - 0.03]], 0.008, black, sz * W * 0.4, [[sx, (bt + H) / 2, 0.035]]);
-  const wheels = [roller(legacyShooter, 0.05, W * 0.85, black, sx, H - 0.12), roller(legacyShooter, 0.03, W * 0.85, mat(0xa9afb7, { metal: 0.6 }), sx + side * 0.08, H - 0.06)];
-  for (const sz of [-1, 1]) {
-    const fly = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.025, 24), mat(0xa9afb7, { metal: 0.7, rough: 0.3 }));
-    fly.rotation.x = Math.PI / 2;
-    fly.position.set(sx, (bt + H) / 2, sz * (W / 2 - 0.02));
-    legacyShooter.add(fly);
-    wheels.push(fly as unknown as THREE.Group);
-  }
-  box(legacyShooter, 0.2, 0.015, W * 0.82, black, sx + side * 0.02, H - 0.18, 0);
-  const hood = pivot(legacyShooter, sx - side * 0.05, H - 0.1);
-  hoodShell(hood, 0.05, W * 0.85, black);
-  const cadShooter = adaptedDumper(k.visual, { x: sx, y: H - .065, width: W * .92, color: 0x17181b });
-  legacyShooter.visible = !cadShooter;
-  // Intake on the back that retracts while shooting (compacting the FUEL).
-  const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: blackTube });
-  const slide = slidingHopper(k);
-  let out = 0;
-  let hoodAng = 0;
-  const pile = hopperStow({ x: hx, y0: bt + 0.03, length: hl * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
-  return {
-    replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [hx, H - 0.03, 0],
-    flow: {
-      intake: overBumperIntake(k, intake.tip, FUEL_R),
-      stow: pile.stow,
-      // 20 FUEL/s wide shooter: lanes across the width, up the plates, under the top feeder roller into the flywheels.
-      feed: (shot = 0) => {
-        const exits = launcherExitOffsets(c), z = -exits[shot % exits.length];
-        return [new THREE.Vector3(hx, bt + 0.04 + FUEL_R, z), new THREE.Vector3(sx + side * 0.12, bt + 0.05 + FUEL_R, z), new THREE.Vector3(sx + side * 0.06, H - 0.2, z), new THREE.Vector3(sx, H - 0.1, z)];
-      },
-    },
-    update(s) {
-      db.update(s);
-      pile.setFill(s.fill);
-      out = approach(out, !(s.enabled || s.deployed) ? 0 : s.firing > 0 ? 0.35 : 1, 5, s.dt);
-      { const dv = out; intake.update(s, dv); slide.set(dv, s.fill); }
-      fill.set(s.fill);
-      const fs = flywheelSpeed(s);
-      spin(wheels[0], -fs, s.dt);
-      spin(wheels[1], s.firing > 0 || s.intaking ? -25 : 0, s.dt);
-      for (const f of wheels.slice(2)) spin(f, fs, s.dt, 'y');
-      hoodAng = scoringApproach(hoodAng, s.aiming || s.firing > 0 ? 0.15 + hoodFor(s.hood) * 0.8 : -0.25, 5, s.dt);
-      hood.rotation.z = -side * hoodAng;
-      cadShooter?.update(s);
-    },
-  };
-});
-
 function teamConfig(team: number, model: string, base: Parameters<typeof build>[0], tweak: (c: ReturnType<typeof build>) => void) {
   const c = build(base);
   c.teamNumber = team;
@@ -657,17 +392,18 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     },
     {
       id: 'madtown-2026-1323', team: 1323, name: 'MadTown',
-      description: '1323 MadTown Robotics (2026 World Champions). A trench-height turret robot in the RIPCURRENT mould: dye rotor feeding a turret that shoots on the move, a net-roofed hopper (50 FUEL in the rigid box, about 24 more as the net stretches: 74) and a lower fire rate (13 FUEL/s) than 4414; past 50 the net bulges above TRENCH height. Its signature SHOT BLOCKER, a slatted panel hinged on the intake-side top edge, swings out 12 in and up to the 30 in height limit over a neighbouring trench robot\'s shooter (F / gamepad L3). Raised, it hits the TRENCH arm, so the robot cannot drive under, and it cannot be raised under the arm. The intake is off while it is up. No climber [EST].',
+      description: '1323 MadTown Robotics (2026 World Champions). A trench-height turret robot in the RIPCURRENT mould: dye rotor feeding a turret that shoots on the move, a net-roofed hopper (45 FUEL in the rigid box, about 15 more as the net stretches: 60) and a lower fire rate (13 FUEL/s) than 4414; past 45 the net bulges above TRENCH height. Its signature SHOT BLOCKER, the X-braced end panel of its hopper, rides up and tips out flat, reaching 12 in over a neighbouring trench robot\'s shooter (F / gamepad L3). Raised, it hits the TRENCH arm, so the robot cannot drive under, and it cannot be raised under the arm. The intake is off while it is up. No climber [EST].',
       source: 'Match photos/video (2026 Champs, Einstein); Chief Delphi "How does 1323 get away with such a complicated robot?" ("turreted dye rotor with a shot blocker"); user tuning relative to 4414',
-      config: teamConfig(1323, 'madtown-2026-1323', { intake: 'both', aim: 'turret', hopper: 74, tall: false, rate: 13, climb: 0 }, (c) => {
+      config: teamConfig(1323, 'madtown-2026-1323', { intake: 'both', aim: 'turret', hopper: 60, tall: false, rate: 13, climb: 0 }, (c) => {
         c.hopperCovered = true; // net over the hopper
-        // Capacity from packing real-size FUEL into this hopper: 50 under the rigid rim, +24 under the stretched net. [EST]
-        c.hopperExpansion = { startCount: 50, fullHeight: inch(27) };
+        // Real-size FUEL packed into this hopper: 45 under the rigid rim, +15 under the net. In match video (2026 Daly Q87) a
+        // big load stands about one ball above the rim, so the net's average stretch is 4 in. [EST]
+        c.hopperExpansion = { startCount: 45, fullHeight: inch(25) };
         c.frameLength = inch(27); // [EST] near-square frame in photos
         c.frameWidth = inch(27);
         // [R: 12 in extension past the FRAME PERIMETER, on the intake side so the intake and blocker share one side;
-        // 30 in max height] Full frame width; deploy time [EST].
-        c.shotBlocker = { reach: inch(12), rise: inch(30) - c.height, width: c.frameWidth, seconds: 0.35 };
+        // 30 in max height, which the corner tabs on the plate reach] Full frame width; plate height and deploy time [EST].
+        c.shotBlocker = { reach: inch(12), rise: inch(27.6) - c.height, width: c.frameWidth, seconds: 0.35 };
         setRebuiltAccuracy(c, 88); // [EST]
         c.maxSpeed = 4.6; // [EST]
       }),
