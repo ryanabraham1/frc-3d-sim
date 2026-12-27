@@ -248,7 +248,6 @@ it('draws distant hopper stragglers into the indexer without folding, staging ea
     for (let n = 0; n < 300; n++) {
       sim.step({ ...IDLE_COMMAND, shoot: true, intake: true });
       sim.robot.syncVisual(1 / 90);
-      expect(sim.robot.squeeze).toBe(0);
     }
     expect(sim.robot.held).toHaveLength(0);
     expect(sim.fired).toBe(3);

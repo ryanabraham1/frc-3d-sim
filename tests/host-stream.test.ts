@@ -137,7 +137,7 @@ describe('HostSync with the match in the worker', () => {
     const listeners = new Map<string, Listener[]>();
     const binary: ArrayBuffer[] = [];
     const net = {
-      peerId: 'host', buffered: 0, relaySnapshotBacklog: 0, connected: true,
+      peerId: 'host', buffered: 0, relaySnapshotBacklog: 0, connected: true, gameLinked: true, hasDirect: () => false, holdRelaySnapshots: () => {},
       on(ev: string, fn: Listener) { listeners.set(ev, [...(listeners.get(ev) ?? []), fn]); return () => {}; },
       send() {},
       sendBinary(buf: ArrayBuffer) { binary.push(buf); },
@@ -166,15 +166,61 @@ describe('HostSync with the match in the worker', () => {
   });
 
   it('forwards keyframe requests and dropped drivers', () => {
-    const { sim, calls, emit, say } = pageHost();
+    const { sim, calls, emit, say, net } = pageHost();
+    const cmd = (s: number) => say({ t: 'cmd', c: packCommand(IDLE_COMMAND), s });
     say({ t: 'resync' });
     say({ t: 'ready' });
     emit('peer-back', { peerId: 'c1' });
     expect(calls.filter((x) => x[0] === 'key')).toHaveLength(3);
+    const drops = () => calls.filter((x) => x[0] === 'drop').length;
+    let n = drops();
+    for (const [ev, e] of [['peer-lost', { peerId: 'c1' }], ['peer-left', { peerId: 'c1' }], ['reconnecting', {}]] as const) {
+      cmd(1);
+      emit(ev, e);
+      expect(drops(), ev).toBe(++n);
+      expect(calls.at(-1)).toEqual(['drop', sim.robot.id]);
+    }
+    // Over a direct link the driver is still being heard, whatever happened to the relay socket.
+    net.hasDirect = () => true;
+    cmd(1);
     emit('peer-lost', { peerId: 'c1' });
-    emit('peer-left', { peerId: 'c1' });
     emit('reconnecting', {});
-    expect(calls.filter((x) => x[0] === 'drop')).toEqual([['drop', sim.robot.id], ['drop', sim.robot.id], ['drop']]);
+    expect(drops()).toBe(n);
+  });
+
+  it('takes commands from a page that rebuilt its match and counts from the start again', () => {
+    const { sim, calls, say } = pageHost();
+    const c = packCommand(IDLE_COMMAND);
+    say({ t: 'cmd', c, s: 900 });
+    say({ t: 'ready' });
+    say({ t: 'cmd', c, s: 1 });
+    expect(calls.filter((x) => x[0] === 'command').map((x) => x[3])).toEqual([900, 1]);
+    expect(calls).toContainEqual(['drop', sim.robot.id]);
+  });
+
+  it('stops feeding a relay guest that falls a second behind, then restarts it from a keyframe', () => {
+    const { hs, net, calls, say } = pageHost();
+    const held: unknown[] = [];
+    net.holdRelaySnapshots = ((...a: unknown[]) => void held.push(a)) as never;
+    const snap = (seq: number) => { const b = new ArrayBuffer(16); new DataView(b).setUint32(1, seq, true); hs.sendEncoded(b); };
+    snap(20);
+    say({ t: 'seen', s: 1 });
+    expect(held).toEqual([]);
+    snap(60);
+    say({ t: 'seen', s: 5 });
+    expect(held).toEqual([]); // one late report is a hiccup
+    say({ t: 'seen', s: 59 });
+    say({ t: 'seen', s: 6 });
+    say({ t: 'seen', s: 7 });
+    expect(held).toEqual([['c1', true]]);
+    snap(70); // others still get theirs
+    say({ t: 'seen', s: 40 });
+    expect(held).toHaveLength(1);
+    const keys = () => calls.filter((x) => x[0] === 'key').length;
+    const before = keys();
+    say({ t: 'seen', s: 60 });
+    expect(held.at(-1)).toEqual(['c1', false]);
+    expect(keys()).toBe(before + 1);
   });
 
   it('counts and sends a snapshot the worker encoded, and reports whether the socket can take more', () => {

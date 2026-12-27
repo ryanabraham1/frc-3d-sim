@@ -439,19 +439,6 @@ export class GamePiecePool {
 
   isStowed(i: number): boolean { return this.stowed[i]; }
 
-  /**
-   * A held piece simulated in its robot's own hopper world (robot/mechHopper.ts): its field body is switched off and
-   * only posed from there, but the pool still draws it (and the simulation worker still ships its pose).
-   */
-  carryHeld(i: number): void {
-    const b = this.bodies[i];
-    b.setLinvel({ x: 0, y: 0, z: 0 }, false);
-    b.setAngvel({ x: 0, y: 0, z: 0 }, false);
-    b.setEnabled(false);
-    this.stowed[i] = true;
-    this.shown[i] = 0;
-  }
-
   /** A piece that rolled out of a hopper becomes an ordinary field piece, exactly where it is and moving as it was. */
   releaseToField(i: number): void {
     this.leaveBay(i);
@@ -566,12 +553,6 @@ export class GamePiecePool {
     b.setAngvel({ x: 0, y: 0, z: 0 }, false);
     b.setEnabled(true);
     b.wakeUp();
-  }
-
-  /** Latest interpolated host position, independent of a local collision proxy. */
-  replicaPosition(i: number): { x: number; y: number; z: number } {
-    const k = i * 7;
-    return { x: this.replicaPose[k], y: this.replicaPose[k + 1], z: this.replicaPose[k + 2] };
   }
 
   /** Where a replica piece is drawn right now: its local simulation, a hand-back glide, or the host's pose. */

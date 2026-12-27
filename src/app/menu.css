@@ -282,26 +282,6 @@
   font-size: 13px;
   color: var(--muted);
 }
-.wide-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: calc(100% - 40px);
-  margin: 0 20px 20px;
-  padding: 0 18px;
-  height: 52px;
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  border-radius: 0;
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 19px;
-  text-transform: uppercase;
-}
-.wide-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent-bright);
-}
 
 /* Option groups */
 .group {
@@ -1088,80 +1068,6 @@ button.team-chip:hover:not(:disabled) {
 .resume span:not(.mp-dot) {
   color: var(--muted);
 }
-.mode-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.mode-card {
-  --tint: var(--accent);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0;
-}
-.mode-card:hover {
-  border-color: color-mix(in srgb, var(--tint) 60%, var(--border));
-}
-.mode-card.online {
-  --tint: #34d399;
-}
-.mode-card.ranked {
-  --tint: #f5b942;
-}
-.mode-ic {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--tint) 22%, transparent);
-  color: var(--tint);
-}
-.mode-card h2 {
-  margin: 4px 0 0;
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: 32px;
-  text-transform: uppercase;
-  line-height: 1;
-}
-.mode-card p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.5;
-  flex: 1;
-}
-.mode-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.mode-tags span {
-  padding: 3px 10px;
-  border-radius: 0;
-  border: 1px solid var(--border-strong);
-  font-size: 12px;
-  color: var(--muted);
-}
-.mode-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-}
-.mode-actions .bbtn.primary {
-  background: var(--tint);
-  border-color: var(--tint);
-  color: #0b0b10;
-}
-.mode-card:not(.online):not(.ranked) .mode-actions .bbtn.primary {
-  color: var(--on-accent);
-}
 
 /* Your-robot card (Home, Solo setup) */
 .robot-strip {
@@ -1235,40 +1141,6 @@ button.team-chip:hover:not(:disabled) {
   font-size: 17px;
 }
 
-.learn-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.learn-keys {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 16px;
-}
-.learn-keys div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  color: var(--muted);
-}
-.learn-keys kbd {
-  flex: none;
-  min-width: 96px;
-  text-align: center;
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 3px 8px;
-}
-.learn-sum {
-  margin: 0;
-  padding: 12px 16px 16px;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-
 /* Garage */
 .garage-note {
   display: flex;
@@ -1333,10 +1205,6 @@ button.team-chip:hover:not(:disabled) {
     flex-basis: 100%;
     margin-left: 0;
   }
-  .mode-grid,
-  .learn-grid {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 700px) {
   .robot-strip {
@@ -1349,12 +1217,6 @@ button.team-chip:hover:not(:disabled) {
   .team-chip small {
     display: none;
   }
-}
-.mode-actions {
-  flex-wrap: wrap;
-}
-.mode-actions .link {
-  white-space: nowrap;
 }
 
 /* ---- Garage robot search and recents ---- */

@@ -3,7 +3,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { MAX_FRAME_BYTES, RELAY_PATH } from '../src/engine/net/relayProtocol.ts';
 import { createRelayCore, type Relay, type RelayOptions } from './relayCore.ts';
-export type { Relay, RelayOptions, RelayLimits } from './relayCore.ts';
+export type { Relay, RelayOptions } from './relayCore.ts';
 
 /** Node HTTP adapter; room and ranked logic is shared with the Cloudflare Worker. */
 export function attachRelay(server: Server, opts: RelayOptions = {}): Relay {

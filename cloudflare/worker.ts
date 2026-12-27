@@ -49,6 +49,7 @@ async function iceServers(env: Env): Promise<WorkerResponse> {
 /** Adapt the Workers socket to the small ws interface used by the shared relay. */
 class WorkerSocket extends EventEmitter {
   readonly socket: WebSocket;
+  private ended = false;
   constructor(socket: WebSocket) {
     super();
     this.socket = socket;
@@ -59,7 +60,7 @@ class WorkerSocket extends EventEmitter {
       if (size > MAX_FRAME_BYTES) { socket.close(1009, 'Frame too large'); return; }
       this.emit('message', typeof e.data === 'string' ? Buffer.from(e.data) : Buffer.from(e.data), typeof e.data !== 'string');
     });
-    socket.addEventListener('close', e => this.emit('close', e.code));
+    socket.addEventListener('close', e => this.end(e.code));
     socket.addEventListener('error', () => this.emit('error'));
   }
   get readyState(): number { return this.socket.readyState; }
@@ -68,7 +69,15 @@ class WorkerSocket extends EventEmitter {
   send(data: string | ArrayBuffer | Uint8Array): void {
     if (this.readyState === 1) this.socket.send(data);
   }
-  terminate(): void { try { this.socket.close(1011, 'Connection ended'); } catch { /* already closed */ } }
+  terminate(): void {
+    try { this.socket.close(1011, 'Connection ended'); } catch { /* already closed */ }
+    this.end(1011); // a vanished peer never answers the close, so no event would come
+  }
+  private end(code: number): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.emit('close', code);
+  }
 }
 
 class WorkerSockets extends EventEmitter {

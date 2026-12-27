@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { spawnClearance } from '../robot/spawnClearance';
 import type { Alliance, FieldPose } from '../coords';
 import { FieldFrame } from '../coords';
 import type { GameSettings, SeasonContext, SeasonDefinition, SeasonRules } from '../core/season';
+import { collectPieces, driveRobot, stepPhysics } from '../core/robotStep';
 import { FieldBuilder } from '../field/builder';
 import { GamePiecePool, projectileOf } from '../gamepiece/pool';
 import type { Hud } from '../hud/hud';
@@ -12,15 +12,13 @@ import { PhysicsWorld, RapierModule } from '../physics/world';
 import { Rng } from '../random';
 import { RobotConfig, sanitizeConfig } from '../robot/config';
 import { IDLE_COMMAND, Robot, RobotCommand } from '../robot/robot';
-import { drainSpilled } from '../robot/spill';
 import { describeArchetype } from '../telemetry/archetype';
 import { MatchLogger, SRC } from '../telemetry/matchLogger';
 
 /**
  * HEADLESS SIMULATION — a season's real field + Rapier physics + one robot, in Node (no DOM, no renderer).
- * `step()` runs the same calls, in the same order, as Game.step for a robot (drive → climb requests →
- * tick → aim → launch → onLaunch → intake → beforeStep → updateDamping → physics.step → afterStep).
- * Keep it in sync if Game.step changes. Used by the automated physics tests for every registered season.
+ * `step()` runs the game's own step (core/robotStep.ts) for that robot. Used by the automated physics tests for every
+ * registered season.
  */
 export class HeadlessSim {
   readonly physics: PhysicsWorld;
@@ -33,7 +31,6 @@ export class HeadlessSim {
   /** Launch stats. */
   fired = 0;
   allClear = true;
-  spawnGap = Infinity;
   /** Match log (opt in with `log: true`; this also starts the match clock and advances it each step). */
   readonly log?: MatchLogger;
 
@@ -41,8 +38,6 @@ export class HeadlessSim {
     readonly season: SeasonDefinition,
     R: RapierModule,
     opts: { robot: RobotConfig; alliance: Alliance; pose: FieldPose; seed?: number; station?: number; log?: boolean;
-      /** Physical hopper (robot/mechHopper.ts) for models with mechanism hooks, instead of StowBay. */
-      mechHopper?: boolean;
       extraRobots?: { config: RobotConfig; alliance: Alliance; station: number; pose: FieldPose; id: number }[] },
   ) {
     this.physics = new PhysicsWorld(R, 1 / 90);
@@ -57,7 +52,7 @@ export class HeadlessSim {
     this.robot.shootWhileTracking = false; // settled-aim shots; game.ts enables shoot-while-tracking for REBUILT, tests opt in
     this.robot.controller = 'player';
     season.configureRobot?.(this.robot);
-    this.robot.attachPool(this.pool, opts.mechHopper ? 'mech' : 'stowbay');
+    this.robot.attachPool(this.pool);
     this.rng = new Rng(opts.seed ?? 1);
     const settings: GameSettings = {
       seasonId: season.id,
@@ -123,56 +118,17 @@ export class HeadlessSim {
   }
 
   step(cmd: RobotCommand = IDLE_COMMAND): void {
-    const { robot, pool, rules, physics } = this;
-    const dt = physics.dt;
-    if (this.log) for (const ch of this.ctx.clock.advance(dt)) rules.onPeriodChange(ch);
+    const { robot, rules, ctx } = this;
+    const dt = this.physics.dt;
+    if (this.log) for (const ch of ctx.clock.advance(dt)) rules.onPeriodChange(ch);
     robot.enabled = true;
-    if (rules.adjustCommand) cmd = rules.adjustCommand(robot, cmd, dt);
-    const target = cmd.pass && !cmd.shoot && rules.passTarget ? rules.passTarget(robot) : rules.aimTarget(robot);
-    cmd = robot.autoAlign(cmd, target);
-    robot.lastCommand = cmd;
-    robot.overheadLimit = rules.overheadClearance?.(robot) ?? Infinity;
-    robot.drive(cmd, dt);
-    if (cmd.descend && robot.isClimbing) rules.requestDescend(robot);
-    else if (cmd.climb !== null && !robot.isClimbing && !robot.tippedOver && robot.config.climber.maxLevel > 0) rules.requestClimb(robot, cmd.climb);
-    robot.tick(dt);
-    drainSpilled(robot, pool);
-    robot.aimTurretAt(target, dt);
-    if (!rules.handleMechanisms) robot.advanceScoringMechanisms(dt);
-    const handled = rules.handleMechanisms?.(robot, cmd, dt);
-    if (!handled && (cmd.shoot || cmd.pass)) {
-      const shot = robot.launch(target, this.rng);
-      if (shot) {
-        const idx = robot.held.pop()!;
-        pool.placeWorld(idx, shot.pos, shot.vel);
-        if (robot.config.launcher.exitInside) pool.releaseGhost(idx, () => spawnClearance(robot, pool.position(idx), pool.colliderRadius, pool.colliderHalfHeight) > 0.02);
-        robot.noteLaunch(idx);
-        rules.onLaunch(robot, idx);
-        this.log?.launch(robot, idx, shot.vel);
-        this.fired++;
-        this.allClear &&= robot.lastShotClear;
-        // Pieces leave from the real launcher height, inside the chassis box, and pass through robots briefly (releaseGhost):
-        // the gap now measures only a launcher placed outside the frame, so it is no longer a spawn-overlap check.
-      }
-    }
-    robot.tickIntake(dt);
-    if (!rules.handlesIntake && cmd.intake && robot.intakeRoom > 0 && !robot.mech) {
-      for (let i = 0; i < pool.count; i++) {
-        if (pool.state[i] !== 'field') continue;
-        const p = pool.position(i);
-        if (robot.justLaunched(i)) continue;
-        if ((p.y < 0.4 && !robot.capturesByContact && robot.intakeContains(p, pool.radius)) || robot.stationContains(p, pool.radius)) {
-          pool.hold(i, robot.id);
-          robot.held.push(i);
-          if (robot.intakeRoom <= 0) break;
-        }
-      }
-    }
-    rules.beforeStep(dt);
-    pool.updateDamping();
-    physics.step();
-    for (const r of this.ctx.robots) r.bay?.settle();
-    rules.afterStep(dt);
+    driveRobot(ctx, rules, robot, cmd, dt, (idx, _pos, vel) => {
+      this.log?.launch(robot, idx, vel);
+      this.fired++;
+      this.allClear &&= robot.lastShotClear;
+    });
+    collectPieces(ctx, rules, dt, [robot]);
+    stepPhysics(ctx, rules, dt);
     this.log?.step();
   }
 
@@ -187,5 +143,3 @@ export class HeadlessSim {
     this.physics.free();
   }
 }
-
-export { spawnClearance };

@@ -48,10 +48,6 @@ export function turnToward(currentYaw: number, targetYaw: number, maxOmega: numb
   return clamp(wrapAngle(targetYaw - currentYaw) * gain, -maxOmega, maxOmega);
 }
 
-export function angleTo(from: FieldPoint, to: FieldPoint): number {
-  return Math.atan2(to.y - from.y, to.x - from.x);
-}
-
 export function dist(a: FieldPoint, b: FieldPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }

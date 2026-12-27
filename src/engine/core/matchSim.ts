@@ -3,15 +3,14 @@ import { MatchClock, type PeriodChange } from '../match/clock';
 import { buildPlayerResults } from '../match/playerResults';
 import type { MatchSetup, NetGameState } from '../net/protocol';
 import { bodyState, restoreBody, captureFields, restoreFields, capturePilot, restorePilot } from '../net/recovery';
-import { IDLE_COMMAND, intakeZoneContains, type IntakeZone, type Robot, type RobotCommand } from '../robot/robot';
-import { spawnClearance } from '../robot/spawnClearance';
-import { drainSpilled } from '../robot/spill';
+import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
 import { aiOrders } from '../ai/team';
 import { describeArchetype } from '../telemetry/archetype';
 import { MatchLogger, SRC } from '../telemetry/matchLogger';
 import type { GhostRun } from '../ghost/format';
 import { GhostRecorder } from '../ghost/recorder';
 import type { MatchWorld } from './matchWorld';
+import { collectPieces, driveRobot, stepPhysics } from './robotStep';
 import type { AutoPilot, GameSettings, MatchResults, SeasonDefinition } from './season';
 
 export const PRE_MATCH_COUNTDOWN = 3;
@@ -159,7 +158,7 @@ export class MatchSim {
 
   step(dt: number, input: SimStepInput): void {
     const { world, season } = this;
-    const { rules, pool, robots } = world;
+    const { rules, robots } = world;
     if (this.state === 'countdown') {
       this.countdown -= dt;
       if (this.countdown <= 0) {
@@ -171,8 +170,7 @@ export class MatchSim {
       if (this.clock.finished && this.state === 'running') this.finish();
     }
 
-    const mode = this.clock.mode;
-    const enabled = mode !== 'disabled';
+    const enabled = this.clock.mode !== 'disabled';
 
     if (this.state === 'running') {
       for (const [alliance, button] of input.humanPlayer) {
@@ -181,10 +179,9 @@ export class MatchSim {
     }
 
     for (const r of robots) {
-      const on = enabled;
-      r.enabled = on;
+      r.enabled = enabled;
       let cmd: RobotCommand = IDLE_COMMAND;
-      if (on) {
+      if (enabled) {
         if (!this.manual(r)) cmd = this.autoPilots.get(r.id)?.update(dt) ?? IDLE_COMMAND;
         else if (r.controller === 'bot') {
           const held = this.botEvery > 1 && (this.stepCount + r.id) % this.botEvery ? this.botHeld.get(r.id) : undefined;
@@ -196,72 +193,13 @@ export class MatchSim {
         }
         else cmd = input.command(r);
       }
-      // Driver-assist layers: season assists (e.g. reef auto-align) then chassis auto-align onto the shot target.
-      if (on && rules.adjustCommand) cmd = rules.adjustCommand(r, cmd, dt);
-      const target = cmd.pass && !cmd.shoot && rules.passTarget ? rules.passTarget(r) : rules.aimTarget(r);
-      if (on) cmd = r.autoAlign(cmd, target);
-      r.lastCommand = cmd;
-      r.overheadLimit = rules.overheadClearance?.(r) ?? Infinity;
-      r.drive(cmd, dt);
-      if (on) {
-        if (cmd.descend && r.isClimbing) rules.requestDescend(r);
-        else if (cmd.climb !== null && !r.isClimbing && !r.tippedOver && r.config.climber.maxLevel > 0) rules.requestClimb(r, cmd.climb);
-      }
-      r.tick(dt);
-      drainSpilled(r, pool);
-      r.aimTurretAt(target, dt);
-      if (!rules.handleMechanisms) r.advanceScoringMechanisms(dt);
-      const handled = on && rules.handleMechanisms?.(r, cmd, dt);
-      if (on && !handled && (cmd.shoot || cmd.pass)) {
-        const shot = r.launch(target, world.rng);
-        if (shot) {
-          const idx = r.held.pop()!;
-          pool.placeWorld(idx, shot.pos, shot.vel);
-          if (r.config.launcher.exitInside) pool.releaseGhost(idx, () => spawnClearance(r, pool.position(idx), pool.colliderRadius, pool.colliderHalfHeight) > 0.02);
-          r.noteLaunch(idx);
-          rules.onLaunch(r, idx);
-          this.matchLog?.launch(r, idx, shot.vel);
-          if (r === world.player) this.ghost?.shot(this.clock.elapsed, shot.pos, shot.vel);
-        }
-      }
+      driveRobot(world.ctx, rules, r, cmd, dt, (idx, pos, vel) => {
+        this.matchLog?.launch(r, idx, vel);
+        if (r === world.player) this.ghost?.shot(this.clock.elapsed, pos, vel);
+      });
     }
-
-    // Intake: robots swallow pieces inside their capture zone.
-    if (enabled && !rules.handlesIntake) {
-      const zones: { r: Robot; z: IntakeZone }[] = [];
-      for (const r of robots) {
-        r.tickIntake(dt);
-        // Physical hoppers (MechHopper, StowBay) capture floor FUEL by roller contact; the rest swallow from the zone.
-        const z = r.lastCommand.intake && r.intakeRoom > 0 && !r.mech ? r.intakeZone() : null;
-        // A real-body hopper catches floor FUEL by roller contact (StowBay); only its station funnel is a zone.
-        if (z && r.capturesByContact) z.ground = null;
-        if (z && (z.ground || z.station)) zones.push({ r, z });
-      }
-      for (let i = 0; i < pool.count && zones.length; i++) {
-        if (pool.state[i] !== 'field') continue;
-        const p = pool.position(i);
-        for (let k = 0; k < zones.length; k++) {
-          const { r, z } = zones[k];
-          if (r.justLaunched(i)) continue;
-          // Cheap zone test first; the shield test reads other robots' poses through WASM.
-          if (intakeZoneContains(z, p, pool.radius, 0.4)) {
-            if (robots.some(other => other !== r && other.shieldsPiece(p, pool.radius))) continue;
-            r.noteCapture(p);
-            pool.hold(i, r.id);
-            r.held.push(i);
-            if (r.intakeRoom <= 0) zones.splice(k, 1);
-            break;
-          }
-        }
-      }
-    }
-
-    rules.beforeStep(dt);
-    pool.updateDamping();
-    world.physics.step();
-    // Firm hopper faces after every step, so no step's push through a wall is ever drawn.
-    for (const r of robots) r.bay?.settle();
-    rules.afterStep(dt);
+    if (enabled) collectPieces(world.ctx, rules, dt);
+    stepPhysics(world.ctx, rules, dt);
     this.matchLog?.step();
     if (this.ghost && this.state === 'running' && this.ghost.due(this.clock.elapsed)) {
       const p = world.player!;
@@ -305,7 +243,7 @@ export class MatchSim {
     const { world } = this;
     if (state.version !== 1 || state.seasonId !== this.season.id || !world.rules.restoreRecovery) throw new Error('Incompatible match checkpoint');
     world.clock.restore(state.clock); world.score.restore(state.score); world.rng.restore(state.rng);
-    for (const robot of world.robots) { robot.bay?.clear(); robot.mech?.clear(); }
+    for (const robot of world.robots) robot.bay?.clear();
     world.pool.restoreRecovery(state.pool);
     world.rules.restoreRecovery(state.rules);
     for (const saved of state.robots) {

@@ -22,7 +22,7 @@ it('FUEL let go by a folding intake never lands under the robot', async () => {
     settings.robot = cloneConfig(season.teamRobots!.find(t => t.config.model === id)!.config);
     const setup = localSetup(settings, season);
     setup.robots = setup.robots.slice(0, 1);
-    const w = new MatchWorld(RAPIER, season, setup, { scene: new THREE.Scene(), playerId: setup.robots[0].id, realHopper: () => true, hopperMode: 'stowbay', pieceFlow: true, optimize: false, aiSettings: botSettings(setup, settings) }, { toast() {}, cue() {}, humanPlayerIsAuto: () => true });
+    const w = new MatchWorld(RAPIER, season, setup, { scene: new THREE.Scene(), playerId: setup.robots[0].id, realHopper: () => true, pieceFlow: true, optimize: false, aiSettings: botSettings(setup, settings) }, { toast() {}, cue() {}, humanPlayerIsAuto: () => true });
     try {
       const sim = new MatchSim(w, season, settings, { periodChange() {}, results() {} });
       const r = w.player!, pool = w.pool;

@@ -65,11 +65,6 @@ export interface RobotAnimState {
   upy?: number;
   upz?: number;
   /**
-   * 0–1: how far the intake / sliding hopper is pulled in to squeeze the last FUEL toward the indexer while shooting
-   * a nearly empty hopper (see Robot.animateModel). Models with a retracting intake fold it by this much.
-   */
-  squeeze?: number;
-  /**
    * The robot has been enabled this match: a deployed intake / extended hopper stays out while it is disabled between
    * periods (motors stop, mechanisms don't fold). False before the match starts, so robots set up stowed.
    */
@@ -77,60 +72,29 @@ export interface RobotAnimState {
 }
 
 /**
- * A powered roller that moves FUEL in the physical hopper (robot/mechHopper.ts). Its axis passes through `at` (in
- * `node`'s frame, default the origin) along `node`'s local `axis`; the roller's own spin about that axis is ignored, so
- * `node` may be the spinning group itself. `speed` is the surface speed (m/s), positive = right-handed about the axis
- * as seen in the robot frame at build time. `run`: 'intake' turns with the intake command, 'feed' while the robot is
- * firing, 'both' with either.
+ * A powered roller that moves FUEL in the real-body hopper (StowBay). Its axis passes through `at` (in `node`'s frame,
+ * default the origin) along `node`'s local `axis`. `run`: 'intake' turns with the intake command, 'feed' while the robot
+ * is firing, 'both' with either.
  */
 export interface MechRoller {
   node: THREE.Object3D;
   at?: [number, number, number];
   axis?: 'x' | 'y' | 'z';
-  /** Tread radius and length (m). Omitted: measured from the drawn roller (the node's geometry within 4.5 cm of the axis). */
+  /** Tread radius and length (m). */
   radius?: number;
   length?: number;
-  speed: number;
   run: 'intake' | 'feed' | 'both';
   /** Intake rollers only: a field ball touching this roller while it runs is taken in (capture by contact). */
   capture?: boolean;
-  /** A rigid shaft whose compliant tread also presses the ball onto it while running (a vertical conveyor lift). */
-  grip?: boolean;
 }
 
-/**
- * Hooks for the physical hopper (robot/mechHopper.ts): which drawn parts move FUEL, and where the shooter takes it.
- * Every other visible mesh of the model is a collider exactly as drawn.
- */
+/** Which drawn parts move held FUEL, for the real-body hopper (StowBay). */
 export interface HopperMechanism {
   rollers: MechRoller[];
-  /**
-   * Flywheel contact: a ball whose centre comes within `radius` of the segment through `at` (in `node`'s frame) along
-   * `axis`, `length` long (0 = a point), while the robot fires, is launched.
-   */
-  shooter: { node: THREE.Object3D; at: [number, number, number]; radius: number; axis?: 'x' | 'y' | 'z'; length?: number;
-    /** Only balls whose robot-frame centre passes this test (e.g. inside the feed column) reach the flywheel. */
-    gate?(x: number, y: number, z: number): boolean }[];
-  /** Moving parts whose motion drags FUEL along by friction (a dye rotor's spinning floor). Other fast spinners only collide. */
-  drive?: THREE.Object3D[];
-  /**
-   * A dye rotor: the spinning plate `node` (turning about its local y, top `top` above its origin, `radius` wide) and its
-   * spiral rib act as a screw conveyor: while feeding, a ball resting on the plate is carried round with it and walked
-   * inward at `inward` m/s toward the throat at the plate's centre.
-   */
-  rotor?: { node: THREE.Object3D; radius: number; top: number; inward: number };
-  /** Low-friction guides (UHMW / polycarbonate) FUEL slides along (subtrees), e.g. a dye rotor's spiral fin. */
-  slick?: THREE.Object3D[];
-  /** Drawn parts FUEL passes through (subtrees). */
-  ignore?: THREE.Object3D[];
-  /** Mechanism-hopper mode only: hopper fill (0–1) below which shooting folds the intake in (default 0.36). */
-  squeezeBelow?: number;
+  /** A dye rotor: the spinning plate `node`, a driven floor `radius` wide. */
+  rotor?: { node: THREE.Object3D; radius: number };
   /** Collider radius of held FUEL as a fraction of the real ball (default FUEL_PACK_RADIUS, foam squash under load). */
   packRadius?: number;
-  /** Soft elastic roof (a stretching net): robot-frame height of the slack net and of the fully stretched net. */
-  net?: { rim: number; full: number; inside(x: number, z: number): boolean;
-    /** Robot-frame footprint (x, z) the net is tied around: between rim and full height its edges are walls. */
-    area?: { min: [number, number]; max: [number, number] } };
 }
 
 export interface ModelKit {
@@ -174,7 +138,7 @@ export interface RobotModel {
    * centred on its origin) and its radius. Models with `mech.rotor` don't need it.
    */
   floorRotor?: { node: THREE.Object3D; radius: number };
-  /** Physical hopper hooks: FUEL is carried by these rollers and launched only at the shooter (robot/mechHopper.ts). */
+  /** Where the drawn mechanisms move held FUEL (see StowBay). */
   mech?: HopperMechanism;
   /**
    * Game-piece flow through this robot (see pieceFlow.ts), as points in the robot frame. `intake` runs from just
@@ -655,11 +619,6 @@ export function sidePlates(parent: THREE.Object3D, pts: [number, number][], half
     });
     parent.add(bolts);
   }
-}
-
-/** Vertical post / standoff from y0 to y1. */
-export function post(parent: THREE.Object3D, x: number, z: number, y0: number, y1: number, m: THREE.Material, w = 0.025): THREE.Mesh {
-  return box(parent, w, Math.max(0.001, y1 - y0), w, m, x, (y0 + y1) / 2, z);
 }
 
 const WHEEL = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });

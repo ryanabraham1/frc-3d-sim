@@ -66,7 +66,7 @@ Text frames are JSON envelopes; binary frames are opaque.
 |---|---|
 | C→S | `{op:'create', name, meta?}` → `{op:'created', room, peerId, token}` (sender becomes host; `meta.visibility` defaults to private) |
 | C→S | `{op:'join', room, name}` → `{op:'joined', room, peerId, hostId, token}` or `{op:'error', message}`; host gets `{op:'peer-joined', peerId, name}` |
-| C→S | `{op:'rejoin', room, token}` → `{op:'joined', …, resumed:true}`; resumes a dropped connection (same peer id) within 30 s. Host gets `peer-back`, clients get `host-back` |
+| C→S | `{op:'rejoin', room, token}` → `{op:'joined', …, resumed:true}`; resumes a dropped connection (same peer id) within 30 s. Host gets `peer-back`, clients get `host-back`; a returning host's `joined` lists the `peers` now in the room, since joins and leaves it missed are not replayed |
 | C→S | `{op:'list'}` → `{op:'rooms', rooms:[{code,title,host,season,players,max,drivers,seats,state,bots}]}` — public rooms only |
 | C→S | host: `{op:'meta', meta}` (visibility, title, season, drivers, state, bots) keeps the list accurate; `{op:'kick', peerId}` removes a peer (banned by IP for the room's lifetime) |
 | C→S | `{op:'send', data, to?}` — from a client always goes to host; from host goes to `to` or all clients. Receiver gets `{op:'msg', from, data}` |
@@ -75,20 +75,22 @@ Text frames are JSON envelopes; binary frames are opaque.
 | S→C | `{op:'peer-lost', peerId}` (to host) / `{op:'host-lost'}` (to clients): a socket dropped, the seat is held for the grace period; `peer-left` / `room-closed` follow only if it doesn't come back |
 
 Limits: 12 peers/room, 256 KB max frame, ping/pong keep-alive every 20 s, codes = 4 letters (no I/O).
+Where the relay can't ping (Cloudflare), a peer silent for 75 s is dropped: clients send a heartbeat every 2 s.
 Per IP: 24 sockets, 8 room creations/min, 20 failed joins/min (stops code guessing). Set `TRUST_PROXY=1` behind a proxy so the
 real client IP is used (on by default on Render). A deliberate leave closes with code 4000 and frees the seat at once; any other
 close (network drop, sleep) is a drop and gets the 30 s grace.
 
 ### 2.2 Game protocol (`src/engine/net/protocol.ts`)
 
-Client→host `data`: `lobby-set {name, slot, robot, autoRoutine, manualAuto}` · `ready` · `cmd {c:[vx,vy,omega,flags,climb], s:seq}` · `hp` (human player button) · `resync` (missed a snapshot → host sends a keyframe).
+Client→host `data`: `lobby-set {name, slot, robot, autoRoutine, manualAuto}` · `ready` · `cmd {c:[vx,vy,omega,flags,climb], s:seq}` · `hp` (human player button) · `resync` (missed more snapshots than repeats cover → host sends a keyframe) · `resume {soft?}` · `seen {s}` (newest snapshot received, every 500 ms on the relay).
 Host→client `data`: `lobby {lobby}` · `start {setup}` · `toast {msg,kind,alliance}` · `to-lobby` · `closed`.
 Binary snapshot (little-endian):
 ```
 u8 kind=2 | u32 seq | f64 simTime | u8 nRobots | per robot: u8 id f32 x y z yaw turretYaw u8 held u8 flags u8 climbPhase u8 climbLevel i8 climbSlot u8 climbProgress*255 u16 lastCmdSeq
 | u16 nPieces | per piece: u16 idx i16 x y z (mm, world) | u32 metaLen | meta JSON (utf-8)
 meta = { st: gameState, cd: countdown, clock, pieces?: [[idx,state,owner,tag]...], rotations?: [[idx,x,y,z,w]...],
-         score?, rules? (keyframe: full), rulesPatch? (changed top-level keys only), results?, key? }
+         score?, rules? (keyframe: full), rulesPatch? (changed top-level keys only),
+         rulesEntries? (changed `[id, state]` entries of per-robot lists), rep (how many later snapshots repeat each change), results?, key? }
 ```
 
 ### 2.3 Match setup (`MatchSetup`)
@@ -173,7 +175,10 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   *Copy invite link* in the lobby builds one.
 - **Reconnect.** `NetClient` resumes a dropped socket with its token for ~28 s (backoff 0.4 → 3 s). During the gap the host's robot
   for that driver idles, the relay buffers nothing, and on return the host sends a keyframe and the lobby. A host blip keeps the
-  room and the running sim; clients see "host lost connection". Closing the tab (`pagehide`) is a deliberate leave.
+  room and the running sim; clients see "host lost connection". A player whose own match kept running resumes softly: the world
+  stays, only a keyframe is applied. While a direct link still carries the match, a relay drop changes nothing and shows nothing.
+- **Reloading or closing the tab mid-match.** The seat is kept (`sessionStorage`) and the relay holds it for the grace period:
+  loading the page again in that tab goes straight back into the running match. Leaving through the menu is a deliberate leave.
 - **Lobby chat + moderation.** Host-relayed chat (last 40 lines, 200 chars, 400 ms per-player rate limit) and host *Remove*.
 - Tests: `tests/relay.test.ts` (listing, meta, rejoin, kick, rate limits) and `tests/lobby-online.test.ts` (the real
   `LobbyController` + `NetClient` against a real relay).
@@ -191,7 +196,10 @@ responsive:
 | Client | Input, commands and prediction run on the worker `Ticker` (120 Hz), not rAF. | A slow rendered frame used to delay commands and key releases by whole frames ("can't move"). |
 | Client | Prediction RTT: samples capped at 1 s; the estimate falls fast, rises slowly. | The first ack arrives while the host is still loading (seconds). The old EMA kept a multi-second RTT for a long time, so prediction compared the host pose with where you were seconds ago and dragged the robot back. |
 | Client | Interpolation delay adapts to arrival jitter (50–350 ms, eased). Robots extrapolate ≤ 100 ms past the newest snapshot. | Low delay on good links; no freeze-then-jump on a late packet. |
-| Client | A sequence gap requests a keyframe and retries ≤ 1/s until recovery; piece/rules deltas wait for that keyframe. | A dropped recovery frame no longer leaves replica state incomplete indefinitely. |
+| Host | Every change is repeated in the next 2 snapshots (`REPEATS`). A guest that loses up to 2 in a row needs nothing more. | One lost packet used to cost everybody a 12 KB keyframe, itself a dozen packets that could get lost. |
+| Client | A longer gap requests a keyframe and retries ≤ 1/s until recovery; piece/rules deltas wait for that keyframe. | A dropped recovery frame no longer leaves replica state incomplete indefinitely. |
+| Client | A sharp change of the drive command (≥ 1 m/s or ≥ 2 rad/s) goes out at once instead of on the 33 ms schedule. | Stops and reversals reach the host up to a frame's worth of commands sooner. |
+| Host | A relay guest more than 30 snapshots behind in two reports running (`seen`, sent twice a second on the clock) gets none until its queue has drained, then a keyframe. | The relay can't see that queue on Cloudflare: a slow guest stayed further and further behind. |
 | Client | Prediction reconciles only the newest pose in a received burst. | Queued poses cannot repeatedly pull the robot backward before local physics advances. |
 | Client | Reconciliation compares host simulation timestamps with a timeline anchored by acknowledged commands. | A delayed packet cannot be mistaken for a new position error and drag an accurate moving robot backward. |
 | Client | Position/yaw corrections shift both render interpolation endpoints. Tilt differences alone do not reset the chassis. | Corrections arriving between physics steps stay visually continuous; a bump or ball pile cannot zero the robot's velocity just because its current tilt differs from an older snapshot. |
@@ -203,7 +211,7 @@ responsive:
 | Client | A repair keyframe mid-match no longer re-places every piece. | Any guest's lost packet made every FUEL in motion skip ahead by the interpolation delay, for everyone. |
 | Multiplayer | The worker allows one outstanding tick; host catch-up steps send one fresh snapshot per tick. | Avoids timer and snapshot bursts after a main-thread stall. |
 | Host | Renders less often (30 / 20 fps) when the simulation needs > 30% / 50% of wall time (`netStats().hostSimLoad`). | The host's simulation is everyone's game; its own view comes second. |
-| Host | Snapshots skip sleeping pieces once their resting pose went out. Tube orientation is sent only when it changes (1e-4). Rules state is diffed per top-level key. | 2025 snapshots were 830 B avg (every CORAL rotation + all placements, because the cages swing), now ~190 B. |
+| Host | Snapshots skip sleeping pieces once their resting pose went out. Tube orientation is sent only when it changes (1e-4). Rules state is rounded to 4 decimals and diffed per top-level key, and per robot where it lists robots. | 2025 snapshots were 830 B avg (every CORAL rotation + all placements, because the cages swing), now ~190 B. |
 | Relay | Clock rounded to ms and sent ~10 Hz (every 3rd snapshot, plus on any period change). | Less traffic through a free-tier relay. |
 | All | Intake zone computed once per robot per step; the piece loop is skipped when nobody intakes. `GamePiecePool.syncVisuals` skips resting pieces. | Hundreds of Rapier reads and matrix updates per frame saved. |
 | All | Pixel ratio capped at 1.5. Dynamic resolution steps down to 0.75 when fps < 45 and back up when > 57. The FPS meter uses real elapsed time. | GPU headroom on laptops. The clamped meter reported 2 fps as 10. |
@@ -244,8 +252,8 @@ Debug: append `?perf&fps` for the CPU/network panel, or inspect `game.netStats()
   rate, capacity, a different pile). Other robots render ~100 ms in the past.
   Debug: `?nolocalfuel` (or `game.localPieces.enabled = false`) turns it off; `netStats()` shows `localPieces` and its
   corrections. Tests: `tests/local-pieces.test.ts` on a host + client pair with latency (`tests/helpers/netPair.ts`).
-- A client that closes the tab (or is away past the grace period) cannot rejoin a running match; it rejoins for the next one.
-  A brief network drop does resume mid-match.
+- A client away past the 30 s grace period cannot rejoin a running match; it rejoins for the next one. A brief network drop
+  or a page reload does resume mid-match.
 - Private room codes are 4 letters; the per-IP failed-join limit makes guessing impractical but there is no password. Chat is
   lobby-only (not in the match HUD) and unmoderated beyond host *Remove*.
 - Relay protocol has no version field — bump `SNAPSHOT_KIND` / add one if the wire format changes.
@@ -309,7 +317,8 @@ free-plan limits. Set `VITE_RELAY_URL` to the Worker's `wss://.../ws` URL in Ver
 
 Direct WebRTC host/client connections carry snapshots and driver commands when available; lobby
 management, chat, ranked operations and host recovery stay on the relay. Failed direct connections
-fall back automatically, including rooms with a mixture of direct and relay players. The lobby
+fall back automatically, including rooms with a mixture of direct and relay players. Direct links outlive a relay outage,
+are set up again if they fail, and refresh their TURN credentials every two hours. The lobby
 shows the current connection type. `?relayOnly` forces fallback for testing.
 
 The existing Node server and Render blueprint still work. Vercel's WebSocket Functions also exist,
@@ -318,7 +327,8 @@ but this deployment uses Cloudflare to preserve room coordination in a single lo
 ## Host recovery and connection diagnostics
 
 - `NetClient` sends a transport heartbeat every two seconds. After ten seconds with no relay traffic,
-  it detaches the stalled socket and reconnects without waiting for the browser's close handshake.
+  it detaches the stalled socket and reconnects without waiting for the browser's close handshake. The ten seconds count
+  from an unanswered ping, so a page that was itself suspended or busy loading doesn't drop a healthy link.
 - Opening a socket and waiting for a relay reply both have deadlines. Socket generation checks stop
   cancelled reconnect attempts or artificial-latency packets from leaking into another connection.
 - Snapshots and driver commands respect socket backpressure. Offline host snapshots retain pending
@@ -336,13 +346,13 @@ but this deployment uses Cloudflare to preserve room coordination in a single lo
 Online matches use visual held-FUEL piles for every robot on the host and guests. Held balls retain their pool identities,
 capacity and shot accounting, but do not add hopper bodies or CAD hopper contacts to the host's physics step. Visual
 piles use two contact passes, skip CAD voxel-field construction and moving-part contacts, and keep their budget local
-to each world so a later solo match restores full detail. Shadows are off online and pixel ratio is capped at 1.25
-(or the device tier's lower cap). Field balls, robot collisions, 90 Hz physics, scoring and client prediction remain active.
+to each world so a later solo match restores full detail. Devices in the `high` tier keep shadows and full pixel ratio
+online; the others play without shadows at up to 1.25 (or their tier's lower cap). Field balls, robot collisions, 90 Hz physics, scoring and client prediction remain active.
 
 The indexer takes an entry ball first, otherwise draws the nearest ball from the hopper. Shooting and passing do not
 retract or pulse intakes, and auto-intake keeps running while shooting. Solo real-ball hoppers retain roller-contact
 pickup and driven floors; multiplayer uses the existing count-based held-load path. Use `?perf` to inspect
-`realHoppers: 0`, `shadows: 0`, `hostSimLoad`, and guest snapshot/prediction counters during a room test.
+`realHoppers: 0`, `shadows`, `hostSimLoad`, and guest snapshot/prediction counters during a room test.
 
 
 ## Watching and chatting during a match

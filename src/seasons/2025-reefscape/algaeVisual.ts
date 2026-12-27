@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const target = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
+// Robot parts drawn by a RenderBatch sit on a layer no camera shows.
+raycaster.layers.enableAll();
 const origin = new THREE.Vector3(), dir = new THREE.Vector3(), local = new THREE.Vector3();
 const clearanceMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 

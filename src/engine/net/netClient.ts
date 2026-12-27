@@ -1,7 +1,7 @@
 import { DEFAULT_ICE_SERVERS, DirectTransport } from './directTransport';
 import { Emitter } from '../core/events';
 import type { Outcome, RankedMode } from './ranked';
-import { cleanClientId, CLOSE_LEAVE, RECONNECT_GRACE_MS, RELAY_PATH, type RelayEvent, type RelayRequest, type RoomListing, type RoomMeta } from './relayProtocol';
+import { cleanClientId, CLOSE_LEAVE, MAX_BINARY_BACKLOG, RECONNECT_GRACE_MS, RELAY_PATH, type RelayEvent, type RelayRequest, type RoomListing, type RoomMeta } from './relayProtocol';
 
 type Ev<K extends RelayEvent['op']> = Omit<Extract<RelayEvent, { op: K }>, 'op'>;
 
@@ -46,6 +46,17 @@ class RelayError extends Error {}
 /** Host: first retry of a failed or dropped direct link (ms), doubling up to DIRECT_RETRY_MAX_MS. */
 const DIRECT_RETRY_MS = 2000;
 const DIRECT_RETRY_MAX_MS = 30000;
+/** A ping unanswered for this long means the connection is dead (ms). */
+const PING_TIMEOUT_MS = 10000;
+/** TURN credentials last hours, tabs stay open for days: fetch them again after this long (ms). */
+const ICE_REFRESH_MS = 2 * 3600 * 1000;
+/** Game messages that may cross a direct link while the relay is unreachable (normally they keep to the ordered relay). */
+const DIRECT_FROM_GUEST = new Set(['cmd', 'ready', 'resync', 'hp']);
+const DIRECT_FROM_HOST = new Set(['toast', 'cue']);
+
+/** A guest's seat in a running match, kept over a page reload (same tab only). */
+export interface SavedSeat { url: string; room: string; token: string; peerId: string; at: number; commandSeq: number }
+const SEAT_KEY = 'frc-sim-seat';
 
 /** The relay's ICE endpoint (TURN credentials when configured): wss://relay/ws → https://relay/ice. */
 export function iceUrl(relayUrl: string): string | null {
@@ -81,7 +92,7 @@ export class NetClient extends Emitter<NetClientEvents> {
       else {
         try {
           const msg = JSON.parse(data);
-          if (this.isHost && this.peers.has(from) && msg?.t === 'cmd') this.emit('msg', { from, data: msg });
+          if (this.isHost ? this.peers.has(from) && DIRECT_FROM_GUEST.has(msg?.t) : from === this.hostId && DIRECT_FROM_HOST.has(msg?.t)) this.emit('msg', { from, data: msg });
         } catch { /* malformed direct message */ }
       }
     },
@@ -94,6 +105,7 @@ export class NetClient extends Emitter<NetClientEvents> {
   );
   private readonly directRetries = new Map<string, { attempts: number; timer: ReturnType<typeof setTimeout> | null }>();
   private iceLoadedFor = '';
+  private iceLoadedAt = 0;
 
   /**
    * Host: a direct link that failed to negotiate or dropped mid-match is offered again with backoff, instead of leaving
@@ -123,8 +135,9 @@ export class NetClient extends Emitter<NetClientEvents> {
   /** TURN lets players behind strict NATs connect directly; without it (or if the fetch fails) STUN only. */
   private async loadIceServers(relayUrl: string): Promise<void> {
     const url = iceUrl(relayUrl);
-    if (!url || this.iceLoadedFor === url || typeof fetch === 'undefined') return;
+    if (!url || (this.iceLoadedFor === url && performance.now() - this.iceLoadedAt < ICE_REFRESH_MS) || typeof fetch === 'undefined') return;
     this.iceLoadedFor = url;
+    this.iceLoadedAt = performance.now();
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
       const body = res.ok ? (await res.json()) as { iceServers?: RTCIceServer[] } : null;
@@ -137,15 +150,37 @@ export class NetClient extends Emitter<NetClientEvents> {
   /** Number of direct host/client links; zero means game traffic uses the relay. */
   get directPeerCount(): number { return this.direct.peers.length; }
   get directSupported(): boolean { return this.direct.available; }
+  /** Is there an open direct link to this peer (for a guest: the host)? */
+  hasDirect(peerId: string): boolean { return this.direct.isOpen(peerId); }
+
+  /**
+   * Can game traffic flow? A direct link keeps carrying commands and snapshots while the relay socket is being resumed, so
+   * a relay hiccup doesn't stop the match for players who don't need the relay.
+   */
+  get gameLinked(): boolean {
+    return this.connected || (!!this.room && (this.isHost ? this.direct.peers.length > 0 : this.direct.isOpen(this.hostId)));
+  }
+
+  /** Driver-command numbers never restart while this seat is held, even over a page reload: the host ignores any that aren't newer. */
+  private commandSeq = 0;
+  nextCommandSeq(): number { return ++this.commandSeq; }
+
+  /** Host: relay guests too far behind to be sent more snapshots for now (see HostSync). */
+  private readonly heldBack = new Set<string>();
+  holdRelaySnapshots(peerId: string, hold: boolean): void {
+    if (hold) this.heldBack.add(peerId); else this.heldBack.delete(peerId);
+  }
 
   private resetDirect(): void {
     this.clearDirectRetries();
     this.direct.close();
     this.peers.clear();
+    this.heldBack.clear();
     this.snapshotRoute = '';
   }
   private heartbeat: ReturnType<typeof setInterval> | null = null;
-  private lastHeard = 0;
+  /** When the oldest ping with nothing heard since was sent (null: the relay has answered). */
+  private unansweredSince: number | null = null;
   private pingId = 0;
   private sentPingAt = 0;
   rttMs = 0;
@@ -201,7 +236,54 @@ export class NetClient extends Emitter<NetClientEvents> {
   constructor() {
     super();
     // Closing the tab is a deliberate leave: don't make the room wait out the reconnect window.
-    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.ws?.close(CLOSE_LEAVE, 'leave'));
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => {
+      // A guest reloading mid-match keeps the seat (as after a dropped connection) and takes it back when the page returns.
+      if (this.keepSeatOnReload && this.saveSeat()) return;
+      this.ws?.close(CLOSE_LEAVE, 'leave');
+    });
+  }
+
+  /** Set by the lobby while a match runs. */
+  keepSeatOnReload = false;
+
+  private saveSeat(): boolean {
+    if (this.isHost || !this.room || !this.token) return false; // a host's simulation dies with its page
+    try {
+      sessionStorage.setItem(SEAT_KEY, JSON.stringify({ url: this.url, room: this.room, token: this.token, peerId: this.peerId, at: Date.now(), commandSeq: this.commandSeq } satisfies SavedSeat));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The seat this tab held before it was reloaded, if the relay is still keeping it. Reading it uses it up. */
+  static takeSavedSeat(): SavedSeat | null {
+    try {
+      const raw = sessionStorage.getItem(SEAT_KEY);
+      sessionStorage.removeItem(SEAT_KEY);
+      const seat = JSON.parse(raw ?? 'null') as SavedSeat | null;
+      return seat && seat.url && seat.room && seat.token && seat.peerId && Date.now() - seat.at < RECONNECT_GRACE_MS - 3000 ? seat : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sit back down in a seat kept over a reload. */
+  async resumeSeat(seat: SavedSeat): Promise<void> {
+    await this.connect(seat.url);
+    const ev = await this.request({ op: 'rejoin', room: seat.room, token: seat.token });
+    if (ev.op !== 'joined') throw new Error('Unexpected relay reply');
+    this.room = ev.room;
+    this.peerId = ev.peerId;
+    this.hostId = ev.hostId;
+    this.token = ev.token;
+    this.commandSeq = seat.commandSeq ?? 0;
+    this.askForDirect();
+  }
+
+  /** Guest back on the relay without a direct link: the host may still believe in the old one. */
+  private askForDirect(): void {
+    if (!this.isHost && this.direct.available && !this.direct.isOpen(this.hostId)) this.raw({ op: 'signal', to: this.hostId, data: { renew: true } });
   }
 
   private later(fn: () => void): void {
@@ -307,20 +389,25 @@ export class NetClient extends Emitter<NetClientEvents> {
     // Install listeners only for the current socket (a cancelled connection may open late).
     if (this.ws !== ws || generation !== this.generation) { ws.close(CLOSE_LEAVE, 'leave'); throw new Error('Connection cancelled'); }
     ws.onmessage = (e) => {
-      this.lastHeard = performance.now();
+      this.unansweredSince = null;
       this.later(() => { if (this.ws === ws) this.onMessage(e); });
     };
     ws.onclose = () => this.onSocketClosed(ws);
     ws.onerror = () => { ws.close(); this.onSocketClosed(ws); };
     this.stopHeartbeat();
-    this.lastHeard = performance.now();
+    this.unansweredSince = null;
     this.heartbeat = setInterval(() => {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
-      if (performance.now() - this.lastHeard > 10000) {
+      const now = performance.now();
+      // Count from an unanswered ping, not from the last message: a hidden tab's timer may fire once a minute, and going by
+      // silence alone it dropped a healthy connection on every beat.
+      if (this.unansweredSince !== null && now - this.unansweredSince >= PING_TIMEOUT_MS) {
         // The close handshake can stall on a dead link; detach it and reconnect immediately.
         ws.close(); this.onSocketClosed(ws); return;
       }
-      this.sentPingAt = performance.now();
+      this.unansweredSince ??= now;
+      this.sentPingAt = now;
+      void this.loadIceServers(this.url);
       this.raw({ op: 'ping', id: ++this.pingId });
     }, 2000);
   }
@@ -333,7 +420,7 @@ export class NetClient extends Emitter<NetClientEvents> {
   private onSocketClosed(ws: WebSocket): void {
     if (this.ws !== ws) return;
     this.ws = null;
-    this.direct.close();
+    // Open direct links stay: they don't run through the relay (`finish` closes them if the seat is lost).
     this.snapshotRoute = '';
     this.stopHeartbeat();
     this.pending?.reject(new Error(this.closedReason ?? 'Disconnected from relay'));
@@ -373,7 +460,10 @@ export class NetClient extends Emitter<NetClientEvents> {
         if (ev.op !== 'joined') throw new RelayError('Unexpected relay reply');
         this.hostId = ev.hostId;
         this.snapshotRoute = '';
-        if (this.isHost) for (const peer of this.peers) void this.direct.offer(peer);
+        if (this.isHost) {
+          this.syncPeers(ev.peers);
+          for (const peer of this.peers) if (!this.direct.isOpen(peer)) void this.direct.offer(peer);
+        } else this.askForDirect();
         this.reconnecting = false;
         this.emit('reconnected', {});
         return;
@@ -389,6 +479,22 @@ export class NetClient extends Emitter<NetClientEvents> {
     }
     if (this.closedReason !== null || generation !== this.generation) return; // the player left while we were retrying
     this.finish('Connection lost');
+  }
+
+  /** Host back after an outage: learn who came and went while the relay couldn't tell us. */
+  private syncPeers(now: { peerId: string; name: string }[] | undefined): void {
+    if (!now) return; // older relay
+    const present = new Set(now.map((p) => p.peerId));
+    for (const peer of [...this.peers]) if (!present.has(peer)) {
+      this.peers.delete(peer);
+      this.heldBack.delete(peer);
+      this.direct.drop(peer);
+      this.emit('peer-left', { peerId: peer });
+    }
+    for (const p of now) if (p.peerId !== this.peerId && !this.peers.has(p.peerId)) {
+      this.peers.add(p.peerId);
+      this.emit('peer-joined', p);
+    }
   }
 
   /** Proof of this socket's room membership, sent only to the relay when inviting someone. */
@@ -464,23 +570,34 @@ export class NetClient extends Emitter<NetClientEvents> {
       const json = JSON.stringify(data);
       this.direct.sendUnreliable(this.hostId, json);
       if (this.direct.send(this.hostId, json)) return;
+    } else if (!this.connected && data && typeof data === 'object') {
+      const t = (data as { t?: string }).t ?? '';
+      if (!this.isHost && DIRECT_FROM_GUEST.has(t)) this.direct.send(this.hostId, JSON.stringify(data));
+      else if (this.isHost && DIRECT_FROM_HOST.has(t)) for (const peer of to ? [to] : this.direct.peers) this.direct.send(peer, JSON.stringify(data));
+      return;
     }
     this.raw({ op: 'send', data, to });
   }
 
   /** Host only: stream a binary frame to every client. */
   sendBinary(buf: ArrayBuffer): void {
-    const ws = this.ws;
+    const room = this.room;
     this.later(() => {
-      if (this.ws !== ws || ws?.readyState !== WebSocket.OPEN || !this.isHost) return;
+      if (!this.isHost || this.room !== room) return;
       const exclude = this.direct.peers.filter(peer => this.direct.send(peer, buf));
+      const ws = this.ws;
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      for (const peer of this.heldBack) if (!exclude.includes(peer)) exclude.push(peer);
+      const wanted = !this.peers.size || [...this.peers].some(peer => !exclude.includes(peer));
+      // A checkpoint filling the relay socket costs relay guests a frame, never the direct ones.
+      if (wanted && ws.bufferedAmount > MAX_BINARY_BACKLOG) return;
       const route = JSON.stringify(exclude.sort());
       if (route !== this.snapshotRoute) {
         // Same socket preserves the route update before the following binary frame.
         ws.send(JSON.stringify({ op: 'snapshot-route', exclude }));
         this.snapshotRoute = route;
       }
-      if (!this.peers.size || [...this.peers].some(peer => !exclude.includes(peer))) ws.send(buf);
+      if (wanted) ws.send(buf);
     });
   }
 
@@ -490,11 +607,12 @@ export class NetClient extends Emitter<NetClientEvents> {
   }
 
   /**
-   * Bytes queued ahead of the next relayed snapshot. Zero when every peer is on a direct link: a checkpoint going up the
-   * relay socket must not hold back snapshots that don't use it (direct channels have their own back-pressure).
+   * Bytes queued ahead of the next snapshot. Zero once any peer is on a direct link: a checkpoint going up the relay
+   * socket must not hold back snapshots that don't use it (`sendBinary` skips just the relay's copy; direct channels have
+   * their own back-pressure).
    */
   get relaySnapshotBacklog(): number {
-    return [...this.peers].some(peer => !this.direct.isOpen(peer)) || !this.peers.size ? this.buffered : 0;
+    return this.direct.peers.length ? 0 : this.buffered;
   }
 
   /** Leave deliberately: the relay frees the seat at once instead of holding it for a reconnect. */
@@ -598,32 +716,39 @@ export class NetClient extends Emitter<NetClientEvents> {
         this.emit('rooms', { rooms: ev.rooms });
         break;
       case 'signal':
-        if (this.room && (this.isHost ? this.peers.has(ev.from) : ev.from === this.hostId)) this.direct.handleSignal(ev.from, ev.data, !this.isHost);
+        if (this.isHost && this.peers.has(ev.from) && (ev.data as { renew?: boolean } | null)?.renew) {
+          // The guest lost its end (a reload): replace a link that only looks open from here.
+          if (this.direct.isOpen(ev.from)) void this.direct.offer(ev.from);
+        } else if (this.room && (this.isHost ? this.peers.has(ev.from) : ev.from === this.hostId)) this.direct.handleSignal(ev.from, ev.data, !this.isHost);
         break;
       case 'msg':
         this.emit('msg', { from: ev.from, data: ev.data });
         break;
       case 'peer-joined':
+        if (this.peers.has(ev.peerId)) break; // already learned from the rejoin reply (see syncPeers)
         this.peers.add(ev.peerId);
         if (this.isHost) void this.direct.offer(ev.peerId);
         this.emit('peer-joined', { peerId: ev.peerId, name: ev.name });
         break;
       case 'peer-left':
         this.peers.delete(ev.peerId);
+        this.heldBack.delete(ev.peerId);
         this.direct.drop(ev.peerId);
         this.emit('peer-left', { peerId: ev.peerId });
         break;
       case 'peer-lost':
-        this.direct.drop(ev.peerId);
+        // Only its relay socket dropped. An open direct link carries on (and closes itself if the peer is really gone).
+        this.heldBack.delete(ev.peerId);
+        if (!this.direct.isOpen(ev.peerId)) this.direct.drop(ev.peerId);
         this.emit('peer-lost', { peerId: ev.peerId });
         break;
       case 'peer-back':
         this.peers.add(ev.peerId);
-        if (this.isHost) void this.direct.offer(ev.peerId);
+        if (this.isHost && !this.direct.isOpen(ev.peerId)) void this.direct.offer(ev.peerId);
         this.emit('peer-back', { peerId: ev.peerId });
         break;
       case 'host-lost':
-        this.direct.drop(this.hostId);
+        if (!this.direct.isOpen(this.hostId)) this.direct.drop(this.hostId);
         this.emit('host-lost', {});
         break;
       case 'host-back':

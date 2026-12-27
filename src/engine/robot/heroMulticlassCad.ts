@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 
@@ -13,13 +14,7 @@ const INTAKE_ORANGE = 0xff7a1a;
  * BUBBLEs modelled in the CAD are the held-piece display: bubble-N is shown while `fill` holds more than N pieces.
  */
 export function buildMulticlassCad(_id: string, root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number,number,number], parts: string[], parent: THREE.Object3D = root) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at).sub(parent.position); parent.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o=get(part); if(o)g.attach(o); }
-    return g;
-  };
+  const { get, pivot } = cadRig(root);
   const arm = pivot('intake',[-.0955,.194,0],['intake']);
   const rollers = [
     pivot('roller-main',[-.561,.064,0],['roller-main'],arm),

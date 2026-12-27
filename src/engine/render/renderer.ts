@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { LIGHTING, normalizeLighting, normalizeBrightness, type LightingPreset } from './lighting';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getRobotEnvironment, setRobotEnvironment } from '../robot/models';
+import { disposeScene, releaseRenderer } from './disposeScene';
 import { mergeStatic } from './mergeStatic';
+import { SceneBatcher } from './batch/sceneBatcher';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Dynamic resolution never renders below this many device pixels per CSS pixel. */
@@ -28,7 +30,7 @@ export class Renderer {
   private pixelRatio: number;
   private slowWindows = 0;
   private fastWindows = 0;
-  private readonly environment: THREE.WebGLRenderTarget;
+  private environment: THREE.WebGLRenderTarget;
 
   constructor(
     readonly container: HTMLElement,
@@ -50,14 +52,8 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
-    // Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate
-    // read as aluminum / smoked plastic instead of flat gray.
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.environment = pmrem.fromScene(room, 0.04);
-    setRobotEnvironment(this.environment.texture);
-    room.dispose();
-    pmrem.dispose();
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
+    this.environment = this.makeEnvironment();
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
     this.camera.position.set(0, 10, 12);
@@ -92,6 +88,31 @@ export class Renderer {
     window.addEventListener('resize', this.onResize);
     this.resize();
   }
+
+  /**
+   * Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate read as
+   * aluminum / smoked plastic instead of flat gray.
+   */
+  private makeEnvironment(): THREE.WebGLRenderTarget {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    setRobotEnvironment(environment.texture);
+    room.dispose();
+    pmrem.dispose();
+    return environment;
+  }
+
+  /** A lost GL context took what exists only on the GPU with it: the reflections and the merged vertices. */
+  private onRestored = (): void => {
+    const old = this.environment.texture;
+    this.environment = this.makeEnvironment();
+    this.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if ((m as THREE.MeshStandardMaterial).envMap === old) (m as THREE.MeshStandardMaterial).envMap = this.environment.texture;
+    });
+    this.rebatch();
+  };
 
   /**
    * Event venue around the field (visual only, no colliders): dark arena floor, tiered stands with a seated crowd
@@ -274,9 +295,38 @@ export class Renderer {
     // Shadows refresh every other frame (~30 Hz at the 60 fps cap): the shadow pass redraws every caster, and a
     // robot moves ~1 cm between refreshes.
     if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = (this.frame++ & 1) === 0;
+    if (this.batcher) this.syncBatches(this.batcher);
     this.renderer.render(this.scene, this.camera);
   }
   private frame = 0;
+
+  /** Draws the robots and field in a few calls, with levels of detail (see batch/). */
+  private batcher: SceneBatcher | null = null;
+  private rebatch = (): void => {};
+  private readonly bufferSize = new THREE.Vector2();
+
+  /** Batch this field and these robots. Call once they are built, before `prewarm`. */
+  batch(field: THREE.Object3D, robots: readonly THREE.Object3D[]): void {
+    this.batcher?.dispose();
+    // By default three draws a see-through double-sided material in two passes and marks it changed twice every frame,
+    // looking its program up again each time. The field and robots have over a hundred, all thin panels.
+    this.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
+    });
+    this.batcher = new SceneBatcher(this.scene, field, robots);
+    this.rebatch = () => this.batch(field, robots);
+  }
+
+  get batches(): SceneBatcher | null { return this.batcher; }
+
+  private syncBatches(batcher: SceneBatcher): void {
+    // The batches need this frame's world matrices; the renderer must not work them all out a second time.
+    this.scene.matrixWorldAutoUpdate = false;
+    this.scene.updateMatrixWorld();
+    this.camera.updateMatrixWorld();
+    batcher.sync(this.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
+  }
 
   /**
    * Compile every material's shader before the first frame, including what that frame can't see. Otherwise WebGL
@@ -285,22 +335,21 @@ export class Renderer {
    */
   prewarm(timeoutMs = 4000): Promise<void> {
     this.scene.updateMatrixWorld();
+    if (this.batcher) this.syncBatches(this.batcher);
     const done = this.renderer.compileAsync(this.scene, this.camera).then(() => undefined, () => undefined);
     return Promise.race([done, new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))]);
   }
 
   dispose(): void {
     window.removeEventListener('resize', this.onResize);
-    this.scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (mesh.geometry) mesh.geometry.dispose();
-      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat?.dispose();
-    });
+    this.batcher?.dispose();
+    this.batcher = null;
+    this.rebatch = () => {};
+    disposeScene(this.scene);
     if (getRobotEnvironment() === this.environment.texture) setRobotEnvironment(null);
     this.environment.dispose();
-    this.renderer.dispose();
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
+    releaseRenderer(this.renderer);
     this.renderer.domElement.remove();
   }
 }

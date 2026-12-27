@@ -29,7 +29,6 @@ export interface WorkerSimInit {
   playerId: number | null;
   cadDetail?: 'full' | 'match';
   hopper: HopperPhysics;
-  hopperMode?: 'mech' | 'stowbay';
   activeMax: number;
   log: boolean;
   ghost: boolean;
@@ -54,7 +53,6 @@ export class WorkerSim implements HostSimLink {
   boost = false;
   /** Frames received (for stats). */
   frames = 0;
-  lastFrameAt = 0;
   /** Sim time of the newest frame. */
   simTime = 0;
   perf: SimFrame['perf'] = { stepMs: 0, frameMs: 0, tickMs: 0, tickMaxMs: 0, checkpointMs: 0, load: 0, realHoppers: 0 };
@@ -177,7 +175,6 @@ export class WorkerSim implements HostSimLink {
   private applyFrame(f: SimFrame): void {
     const { world } = this;
     this.frames++;
-    this.lastFrameAt = performance.now();
     this.state = f.st;
     this.countdown = f.cd;
     this.boost = f.boost;

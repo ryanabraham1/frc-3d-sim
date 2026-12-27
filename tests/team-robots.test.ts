@@ -125,26 +125,22 @@ describe('real team robots', () => {
     }
   });
 
-  it('team robots with a launcher still score from the season scoring spots', () => {
-    for (const season of SEASONS) {
-      if (season.testing?.mechanism === 'placement') continue;
-      for (const t of season.teamRobots ?? []) {
-        if (!t.config.launcher.enabled) continue;
-        let fired = 0;
-        let entered = 0;
-        const spots = season.testing!.scoringSpots('blue');
-        for (const spot of [spots[1], spots[5], spots[9]].filter(Boolean)) {
-          const g = season.testing!.goalCenter('blue');
-          const p = t.config.launcher.turret ? spot : { ...spot, yaw: Math.atan2(g.y - spot.y, g.x - spot.x) };
-          const res = runShotTrial(season, RAPIER, { label: t.id, robot: cloneConfig(t.config), alliance: 'blue', pose: p, shots: 12 });
-          fired += res.fired;
-          entered += res.entered;
-        }
-        expect(fired, `${season.id}/${t.id} fired`).toBeGreaterThan(0);
-        // Spots span the whole scoring area (the default 2026 robot makes ~40% of these); a playable robot must too.
-        expect(entered / fired, `${season.id}/${t.id} hit rate`).toBeGreaterThanOrEqual(0.35);
-      }
+  const launchers = SEASONS.filter((season) => season.testing?.mechanism !== 'placement')
+    .flatMap((season) => (season.teamRobots ?? []).filter((t) => t.config.launcher.enabled).map((t) => ({ season, t, label: `${season.id}/${t.id}` })));
+  it.each(launchers)('$label still scores from the season scoring spots', ({ season, t }) => {
+    let fired = 0;
+    let entered = 0;
+    const spots = season.testing!.scoringSpots('blue');
+    for (const spot of [spots[1], spots[5], spots[9]].filter(Boolean)) {
+      const g = season.testing!.goalCenter('blue');
+      const p = t.config.launcher.turret ? spot : { ...spot, yaw: Math.atan2(g.y - spot.y, g.x - spot.x) };
+      const res = runShotTrial(season, RAPIER, { label: t.id, robot: cloneConfig(t.config), alliance: 'blue', pose: p, shots: 12 });
+      fired += res.fired;
+      entered += res.entered;
     }
+    expect(fired).toBeGreaterThan(0);
+    // Spots span the whole scoring area (the default 2026 robot makes ~40% of these); a playable robot must too.
+    expect(entered / fired).toBeGreaterThanOrEqual(0.35);
   });
 
   it('mechanism animation state replicates to multiplayer clients', () => {

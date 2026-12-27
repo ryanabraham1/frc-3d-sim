@@ -5,6 +5,7 @@ import { boardRobotForMatch } from '@engine/ghost/board';
 import type { GameSettings } from '@engine/core/season';
 import type { MatchSetup } from '@engine/net/protocol';
 import { LobbyController } from './app/lobby';
+import { NetClient } from '@engine/net/netClient';
 import { showMenu } from './app/menu';
 import { startPresence } from './app/presence';
 import { MatchChat } from './app/matchChat';
@@ -45,8 +46,12 @@ startPresence({
 
 startUpdateCheck(() => !!game || !!lobby.lobby);
 
+/** Seed of the networked match loaded, or loading, on this page. */
+let liveSeed: number | null = null;
+
 function stopGame(): void {
   generation++;
+  liveSeed = null;
   discardSimulationWorker();
   matchChat?.dispose();
   matchChat = null;
@@ -186,6 +191,7 @@ async function startGame(settings: GameSettings, ghosts?: GhostRace[]): Promise<
 
 async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery?: GameRecovery): Promise<void> {
   stopGame();
+  liveSeed = setup.seed;
   const gen = generation;
   const loading = showLoading('LOADING FIELD + PHYSICS\u2026');
   const settings = { ...lobby.settings!, seasonId: setup.seasonId, seed: setup.seed };
@@ -194,12 +200,15 @@ async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery
   try {
     engine = await loadEngine(settings, setup, (t) => { loading.textContent = t; }, role === 'host');
   } catch (err) {
-    if (gen === generation) showLoadError(err, () => void startNetGame(setup, role, recovery));
+    if (gen !== generation) return;
+    liveSeed = null;
+    showLoadError(err, () => void startNetGame(setup, role, recovery));
     return;
   }
   if (gen !== generation) return;
   const { R, Game, getSeason } = engine;
-  if (!lobby.client.connected) return menu('multiplayer');
+  // A relay drop while loading is being resumed: only a lost room ends here.
+  if (!lobby.client.room) return menu('multiplayer');
   game = new Game(
     mountStage(),
     R,
@@ -228,11 +237,14 @@ function menu(page?: 'multiplayer' | 'ranked'): void {
   showMenu(app, (s, ghosts) => void startGame(s, ghosts), { lobby, page });
 }
 
+lobby.hasLiveMatch = (setup) => liveSeed === setup.seed;
 lobby.onStart = (setup, role) => void startNetGame(setup, role);
 lobby.onRecover = (setup, role, recovery) => void startNetGame(setup, role, recovery);
 lobby.onToLobby = () => menu(lobby.lobby?.ranked ? 'ranked' : 'multiplayer');
 // While a match is running, the Game shows its own "Disconnected" dialog; the menu re-renders itself.
 
 // An invite link (?join=CODE) lands straight on the Multiplayer page and joins.
-menu(lobby.invite ? 'multiplayer' : undefined);
+const seat = lobby.invite ? null : NetClient.takeSavedSeat();
+menu(lobby.invite || seat ? 'multiplayer' : undefined);
+if (seat) void lobby.resumeSeat(seat); // reloaded mid-match: go straight back in
 warmEngine();

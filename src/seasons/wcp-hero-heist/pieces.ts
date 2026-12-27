@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GamePieceSpec } from '@engine/gamepiece/pool';
-import { BUBBLE_MASS, BUBBLE_RADIUS, COLORS, PANEL_MASS, PANEL_RADIUS, PANEL_THICKNESS, pieceIdentity } from './constants';
+import { BUBBLE_MASS, BUBBLE_RADIUS, COLORS, PANEL_MASS, PANEL_RADIUS, PANEL_THICKNESS } from './constants';
 
 /**
  * One synchronized pool of 84 conserved pieces with fixed identities (manual pp. 9-10): red bubbles 0-29, blue
@@ -24,7 +24,6 @@ export const HERO_PIECES: GamePieceSpec = {
     { start: 72, spec: panel(COLORS.blue) },
   ],
 };
-export const isPanel = (i: number) => pieceIdentity(i).kind === 'panel';
 
 /**
  * STORY PANEL visual, matching the supplied CAD: an open rim with three radial spokes and a center knob on one face

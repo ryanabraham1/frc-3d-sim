@@ -19,7 +19,6 @@ import { slotId } from '../net/protocol';
 import { Ticker } from '../net/ticker';
 import { downloadText, installConsoleHelpers, logFileName, saveLog } from '../telemetry/store';
 import type { PhysicsWorld, RapierModule } from '../physics/world';
-import type { Rng } from '../random';
 import { OcclusionFader } from '../render/occlusionFader';
 import { Renderer } from '../render/renderer';
 import { footprint } from '../robot/config';
@@ -88,7 +87,7 @@ export interface SoloRun {
   onRun(run: GhostRun, slot: HTMLElement, penalties: number): void;
 }
 
-export { AI_SPEED, AI_AIM } from '../ai/matchSetup';
+export { AI_SPEED } from '../ai/matchSetup';
 /** Minimum ms between rendered frames (~60 fps; the 2 ms slack keeps a 60 Hz display drawing every refresh). */
 const MIN_FRAME_MS = 1000 / 60 - 2;
 /** Host recovery checkpoints share the socket with snapshots, so each is a burst every guest can feel: keep them rare. */
@@ -160,7 +159,6 @@ export class Game {
   get robots(): Robot[] { return this.world.robots; }
   get clock(): MatchClock { return this.world.clock; }
   get score(): Scoreboard { return this.world.score; }
-  get rng(): Rng { return this.world.rng; }
   get rules(): SeasonRules { return this.world.rules; }
   get ctx(): SeasonContext { return this.world.ctx; }
   private get robotSetups(): Map<number, RobotSetup> { return this.world.robotSetups; }
@@ -291,7 +289,6 @@ export class Game {
       scene: this.renderer.scene,
       playerId: mine?.id ?? null,
       realHopper: (rs) => !worker && this.wantsRealHopper(rs, net),
-      hopperMode: this.role === 'local' && new URLSearchParams(location.search).get('hopper') === 'mech' ? 'mech' : 'stowbay',
       pieceFlow: true,
       lightweight: this.role !== 'local',
       optimize: true,
@@ -378,20 +375,27 @@ export class Game {
     if (this.net) {
       const netClient = this.net.client;
       this.offs.push(
-        netClient.on('reconnecting', () => this.hud.toast('Connection lost — reconnecting…', 'warn')),
+        // Direct links carry the match on through a relay drop: nothing the driver needs to know about.
+        netClient.on('reconnecting', () => {
+          this.dropShown = !netClient.gameLinked;
+          if (this.dropShown) this.hud.toast('Connection lost — reconnecting…', 'warn');
+        }),
         netClient.on('reconnected', () => {
-          this.hud.toast('Reconnected', 'info');
+          if (this.dropShown) this.hud.toast('Reconnected', 'info');
           if (this.role === 'client') netClient.send({ t: 'resync' } satisfies ClientMsg);
         }),
         netClient.on('rating', (r) => {
           if (r.status === 'void') this.hud.toast(`Ranked: match voided${r.reason ? ' — ' + r.reason : ''}`, 'warn');
           else this.hud.toast(`Ranked: ${r.before} → ${r.after} (${r.delta > 0 ? '+' : ''}${r.delta})`, r.delta >= 0 ? 'good' : 'warn');
         }),
-        netClient.on('host-lost', () => this.hud.toast('The host lost connection — waiting for them to return…', 'warn')),
-        netClient.on('host-back', () => this.hud.toast('The host is back', 'info')),
+        netClient.on('host-lost', () => {
+          this.dropShown = !netClient.hasDirect(netClient.hostId);
+          if (this.dropShown) this.hud.toast('The host lost connection — waiting for them to return…', 'warn');
+        }),
+        netClient.on('host-back', () => { if (this.dropShown) this.hud.toast('The host is back', 'info'); }),
         netClient.on('peer-lost', ({ peerId }) => {
           const rs = this.setup.robots.find((r) => r.peerId === peerId);
-          if (rs) this.hud.toast(`${rs.name} lost connection — waiting for them to return…`, 'warn');
+          if (rs && !netClient.hasDirect(peerId)) this.hud.toast(`${rs.name} lost connection — waiting for them to return…`, 'warn');
         }),
       );
       this.offs.push(
@@ -477,14 +481,12 @@ export class Game {
   private startWorker(R: RapierModule): void {
     for (const r of this.robots) r.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
     const piece = this.pool.mesh;
-    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers; `?hopper=mech` puts the robots
-    // with mechanism hooks on the separate-world mechanism hopper (MechHopper) instead of StowBay.
+    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers (StowBay).
     const asked = new URLSearchParams(location.search).get('hopper');
     const host = this.role === 'host';
-    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : asked === 'mech' ? 'all' : this.quality.hopperWorker;
-    const hopperMode = asked === 'mech' ? 'mech' as const : 'stowbay' as const;
+    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
     this.remote = new WorkerSim(this.world, {
-      settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, hopperMode, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
+      settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
       cadDetail: new URLSearchParams(location.search).get('cadDetail') === 'full' ? 'full' : 'match',
     }, (e) => this.onSimEvent(e), (reason) => {
       if (this.disposed) return;
@@ -608,13 +610,15 @@ export class Game {
 
   private async prepareStart(): Promise<void> {
     const began = performance.now();
+    if (new URLSearchParams(location.search).get('batch') !== '0') this.renderer.batch(this.builder.root, this.robots.map((r) => r.visual));
     // Worker loads overlap the page's assets. Keep setup outside the visible countdown.
     await Promise.all([this.renderer.prewarm(), this.remote?.started.catch(() => {})]);
     if (this.disposed) return;
     // compileAsync does not upload geometry/textures or warm the shadow pass. Do that behind
     // the loading screen, then yield so the browser can present it before starting the clock.
     this.renderer.render();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    // A hidden tab gets no animation frames: waiting for one kept everybody's match from starting (or resuming).
+    await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); setTimeout(resolve, 250); });
     if (new URLSearchParams(location.search).has('perf')) console.info(`[startup] match ready in ${Math.round(performance.now() - began)} ms (${this.remote ? 'worker' : 'page'})`);
   }
 
@@ -662,7 +666,7 @@ export class Game {
     if (this.role === 'client' || net?.recovering) return false;
     const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
     const asked = this.role === 'local' ? new URLSearchParams(location.search).get('hopper') : null;
-    const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : asked === 'mech' ? 'all' : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
+    const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
     if (mode === 'none') return false;
     if (this.role === 'host' && rs.peerId && rs.peerId !== net!.client.peerId) return false;
     return mode === 'all' || rs.id === mine?.id;
@@ -670,10 +674,10 @@ export class Game {
 
   /** The machine can't keep up: turn the farthest-from-the-player real hoppers into particle piles, the player's last. */
   private shedHopperPhysics(): boolean {
-    const live = this.robots.filter((r) => r.bay || r.mech);
+    const live = this.robots.filter((r) => r.bay);
     const victim = live.find((r) => r !== this.player) ?? live[0];
     if (!victim) return false;
-    victim.detachPool(this.pool);
+    victim.shedHopper(this.pool);
     return true;
   }
 
@@ -705,7 +709,7 @@ export class Game {
       const hs = this.hostSync;
       if (hs) {
         const client = this.net!.client;
-        this.remote.link(client.connected, hs.linkClear);
+        this.remote.link(client.gameLinked, hs.linkClear);
         if (this.checkpointDue(now)) this.remote.checkpoint();
       }
       return;
@@ -1060,11 +1064,12 @@ export class Game {
     this.predictor?.flush();
     const cs = this.clientSync!;
     cs.maintainReady(now);
+    cs.reportProgress(now);
     const p = this.player;
     if (!p || this.clientModal === 'closed') return;
     if (inp.humanPlayer && cs.netState === 'running') this.net!.client.send({ t: 'hp' });
     if (inp.humanPlayerAlt && inp.humanPlayerAlt <= (this.season.humanPlayerButtons ?? 1) && cs.netState === 'running') this.net!.client.send({ t: 'hp', n: inp.humanPlayerAlt });
-    const linked = this.net!.client.connected && now - cs.lastReceivedAt < 1000;
+    const linked = this.net!.client.gameLinked && now - cs.lastReceivedAt < 1000;
     const live = linked && (cs.netState === 'running' || cs.netState === 'countdown');
     const cmd = live && this.manual(p) && p.enabled ? this.playerCommand(inp, p) : IDLE_COMMAND;
     p.lastCommand = cmd;
@@ -1181,6 +1186,8 @@ export class Game {
   // ─────────────────────────── HUD / modals ───────────────────────────
 
   private radioSeq = 0;
+  /** The last connection drop reached this driver's match (and was announced). */
+  private dropShown = false;
   private readonly sfx = new Sfx();
   /** Multiplayer client: period seen at the last clock snapshot (for sound cues). */
   private lastPeriod: { id: string; mode: string } | null = null;
@@ -1207,7 +1214,7 @@ export class Game {
       }
       this.hud.toast(`Robot ${p.tippedOver ? 'tipped over' : 'stuck off its wheels'} — back on its wheels in ${Math.ceil(p.rightingIn)} s`, 'warn');
     } else if (p && p.tippedTime === 0) this.tipNotified = false;
-    const link = this.net?.client.reconnecting ? 'Reconnecting…' :
+    const link = this.net?.client.reconnecting && !this.net.client.gameLinked ? 'Reconnecting…' :
       this.clientSync && performance.now() - this.clientSync.lastReceivedAt > 1000 ? 'Waiting for host…' : '';
     const net = this.role === 'local' ? '' : `<div>${this.role === 'host' ? 'Hosting' : 'Online'} · room <b>${this.net!.client.room || '—'}</b>${link ? ` · ${link}` : ''}</div>`;
     const keys = this.hud.keys;
@@ -1355,7 +1362,7 @@ export class Game {
       drawCalls: this.renderer.renderer.info.render.calls,
       triangles: this.renderer.renderer.info.render.triangles,
       tier: ['low', 'medium', 'high'].indexOf(this.quality.tier),
-      realHoppers: this.remote ? this.remote.perf.realHoppers : this.robots.filter((r) => r.bay || r.mech).length,
+      realHoppers: this.remote ? this.remote.perf.realHoppers : this.robots.filter((r) => r.bay).length,
       workerStepMs: Math.round((this.remote?.perf.stepMs ?? 0) * 100) / 100,
       workerFrameMs: Math.round((this.remote?.perf.frameMs ?? 0) * 100) / 100,
       workerFrames: this.remote?.frames ?? 0,

@@ -18,9 +18,6 @@ export class Rng {
   int(lo: number, hiInclusive: number): number {
     return Math.floor(this.range(lo, hiInclusive + 1));
   }
-  pick<T>(arr: readonly T[]): T {
-    return arr[Math.floor(this.next() * arr.length)];
-  }
   chance(p: number): boolean {
     return this.next() < p;
   }

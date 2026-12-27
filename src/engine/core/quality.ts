@@ -31,8 +31,12 @@ export const QUALITY: Record<QualityTier, QualityProfile> = {
   high: { tier: 'high', pixelRatioCap: 1.5, minPixelRatio: 0.75, shadows: true, hopperSolo: 'all', hopperHost: 'none', hopperWorker: 'all', activeMax: 26 },
 };
 
-/** Leave headroom for input, prediction and snapshots on every multiplayer device. */
+/**
+ * Online: held FUEL is drawn, not simulated, and all but the strongest devices give up shadows and some resolution to
+ * leave headroom for input, prediction and snapshots. (A strong one that struggles anyway sheds them: QualityGovernor.)
+ */
 export function multiplayerQuality(profile: QualityProfile): QualityProfile {
+  if (profile.tier === 'high') return { ...profile, hopperHost: 'none' };
   return { ...profile, shadows: false, pixelRatioCap: Math.min(profile.pixelRatioCap, 1.25), hopperHost: 'none' };
 }
 
@@ -112,10 +116,6 @@ export function setQualityPref(pref: QualityPref): void {
 
 export function resolveTier(pref: QualityPref = qualityPref()): QualityTier {
   return pref === 'auto' ? detectTier() : pref;
-}
-
-export function stepDown(t: QualityTier): QualityTier {
-  return t === 'high' ? 'medium' : 'low';
 }
 
 /**

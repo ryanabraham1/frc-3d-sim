@@ -183,14 +183,4 @@ export class Scoreboard {
     this.fouls.push(...s.fouls);
     this.robots = Object.fromEntries(Object.entries(s.robots ?? {}).map(([id, r]) => [id, { points: { ...r.points }, counters: { ...r.counters } }]));
   }
-
-  reset(): void {
-    for (const a of ['red', 'blue'] as Alliance[]) {
-      this.points[a] = {};
-      this.counters[a] = {};
-    }
-    this.fouls.length = 0;
-    this.events.length = 0;
-    this.robots = {};
-  }
 }

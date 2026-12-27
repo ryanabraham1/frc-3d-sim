@@ -34,6 +34,31 @@ On steady links, remote robots use a 50 ms minimum interpolation buffer (previou
 
 The worker ticker allows one outstanding callback, and host catch-up steps produce at most one snapshot per tick. Prediction reconciles only the newest robot pose in a received burst; all snapshots still pass through replica state processing. This avoids correcting the local robot repeatedly against obsolete poses before physics advances.
 
-Host and relay snapshot queues stop accepting additional snapshots above 16 KiB. Host skips retain pending piece changes. A guest detecting a missing delta requests a full snapshot, retries once per second until it arrives, and holds piece/rules deltas until that full state repairs its baseline. Self-contained robot poses, scores, and clock updates continue during recovery.
+Host and relay snapshot queues stop accepting additional snapshots above 16 KiB. Host skips retain pending piece changes. Every change is repeated in the next two snapshots, so losing up to two in a row costs nothing. A guest that lost more requests a full snapshot, retries once per second until it arrives, and holds piece/rules deltas until that full state repairs its baseline. Self-contained robot poses, scores, and clock updates continue during recovery.
 
 Validation: `npx vitest run tests/ticker.test.ts tests/netsync.test.ts tests/prediction.test.ts tests/relay.test.ts tests/net.test.ts tests/multiplayer-bots.test.ts` covers worker backlog, dropped initial/recovery keyframes, prediction bursts, interpolation, codecs, transport, and bot station setup.
+
+## Drawing: batches and levels of detail
+
+Robots and field are built as hundreds of meshes (their moving parts and materials), up to two million triangles of CAD. Drawn one by one that is thousands of draw calls, most of the page's CPU time per frame. `src/engine/render/batch/` draws the same scene in a few calls:
+
+- `SceneBatcher` groups the opaque meshes of each robot, and of each 6 m square of field, by the render state a draw call shares (texture, side, received shadows). `RenderBatch` merges a group's geometry into one mesh. Every source keeps its own transform, colour, roughness, glow and visibility, which the shader reads from a small data texture refreshed each frame.
+- The source meshes stay in the scene graph and are only moved to layer 30, which no camera shows. Animation, the worker mirror and the season rules keep working on them unchanged. A raycaster that must hit robot parts needs `layers.enableAll()`.
+- A source that becomes something the batch can't draw (fading to see-through, another texture, vertices rewritten) draws itself until it is ordinary again. See-through panels, deforming nets, instanced meshes and flow tokens are never batched: see-through surfaces must blend in their original order.
+- `lodWorker.ts` simplifies each batch in the background with meshoptimizer, surface normals included. A level is used only while its largest deviation from the CAD stays under 0.6 device pixels, so the picture doesn't change; close up it is always the full CAD. The shadow pass uses the level that is accurate to 5 mm (a shadow-map texel is about 18 mm).
+- Merged vertices are dropped from the page's memory once they are on the GPU. A lost WebGL context builds the batches (and the robots' reflections) again.
+
+`?batch=0` turns all of it off, for comparing pictures or timings.
+
+Six real-team CAD robots, solo match, 1600x900 at pixel ratio 1.25 on a Radeon 780M laptop GPU (headless Chrome, driver's view):
+
+| | 2025 before | 2025 after | 2026 before | 2026 after |
+|---|---|---|---|---|
+| Draw calls | 2067 | 175 | 1569 | 302 |
+| Triangles | 4.9 M | 1.6 M | 2.3 M | 0.6 M |
+| Page CPU per frame, median (ms) | 11.3 | 4.3 | 8.2 | 4.9 |
+| GPU per frame (ms) | 17.2 | 12.5 | 16.3 | 14.5 |
+| Renderer memory (MB) | 980 | 852 | 795 | 766 |
+| Match load (ms) | 1443 | 1739 | 1885 | 2222 |
+
+What is left of the GPU time is mostly see-through panels and per-pixel lighting, which follow the resolution. Loading takes longer because the merged copies are built then. Comparing the two pictures from 9-11 cameras in each of the four games, at most 0.13% of pixels differ by more than 32/255, all of them on antialiased edges.
