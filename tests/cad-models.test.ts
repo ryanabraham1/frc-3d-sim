@@ -43,16 +43,15 @@ describe('photo-fitted CAD mechanisms', () => {
       for (const blocker of [0,.25,.5,.75,1]) {
         model.update({...idle,blocker}); visual.updateMatrixWorld(true);
         const bounds = new THREE.Box3().setFromObject(shield);
-        expect(bounds.max.y-bounds.min.y).toBeLessThan(.025);
-        expect((bounds.max.y+bounds.min.y)/2).toBeCloseTo(config.height+config.shotBlocker!.rise*blocker,2);
+        // Stowed it is the end wall of the hopper; raised it lies flat above the rim, only its corner tabs standing up.
+        if (blocker === 0) expect(bounds.max.y).toBeLessThanOrEqual(config.height+.001);
+        if (blocker === 1) {
+          expect(bounds.min.y).toBeGreaterThan(config.height+config.shotBlocker!.rise-.03);
+          expect(bounds.max.y).toBeLessThanOrEqual(.762+.001);
+          expect(bounds.max.x-bounds.min.x).toBeGreaterThan(.28);
+        }
         const wall = visual.getObjectByName('madtown-blocker-wall')!;
         expect(wall.visible).toBe(blocker>.02);
-        if (blocker>0) {
-          const wb = new THREE.Box3().setFromObject(wall);
-          expect(wb.min.y).toBeCloseTo(config.height);
-          expect(wb.max.y).toBeCloseTo(config.height+config.shotBlocker!.rise*blocker);
-          expect(wb.max.z-wb.min.z).toBeCloseTo(config.shotBlocker!.width);
-        }
       }
     }
     const roots: THREE.Object3D[] = []; visual.traverse(o => {if(o.userData.cadDonor) roots.push(o);});

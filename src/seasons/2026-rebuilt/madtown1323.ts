@@ -27,8 +27,8 @@ import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuilt
 //      intake end (drawn by the engine: NET_STYLES 'madtown-2026-1323'); with a big load FUEL stands about one ball above
 //      the rim, no more.
 //    - Not drawn: the split in the front bumper. Capacity and 13 FUEL/s are the existing config [EST: packing real-size FUEL].
-//    - Not confirmed: how the hood folds under the TRENCH (it lies back through the bearing here), where the shot blocker packs away: neither photo shows it, so it is drawn
-//      as a slim stack of nested slats on the box's top rail.
+//    - Not confirmed: how the hood folds under the TRENCH (it lies back through the bearing here), the linkage
+//      inside the shot blocker (only its two end poses and the riser are visible in the GIF).
 
 const LEFT: Print[] = [
   { text: 'WEBELIEVE', u: -.215, v: .235, w: .17, h: .04, font: 'black' }, { text: 'MADERAUNIFIED', u: -.19, v: .205, w: .12, h: .019 },
@@ -251,8 +251,12 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .008, 22), m); cap.rotation.x = Math.PI / 2; cap.position.set(px(d), sTop + dy, z + sz * .006); slide.add(cap);
     }
   }
+  // The end plate is also the SHOT BLOCKER (GIF in Chief Delphi topic 511632, post 372): it rides up on a smoked riser
+  // and tips out flat over the neighbour, hinged along its top edge, with a small tab standing up at each corner.
+  const b = c.shotBlocker!, lift = pivot(slide, xe, sTop); lift.name = 'madtown-blocker-lift';
+  const panel = new THREE.Group(); panel.name = 'madtown-blocker-shield'; lift.add(panel);
   // X-braced end plate: six windows round a centre bar, and a long slot under them.
-  const endPlate = new THREE.Group(); endPlate.name = 'madtown-x-plate'; endPlate.position.x = xe; endPlate.rotation.y = side * Math.PI / 2; slide.add(endPlate);
+  const endPlate = new THREE.Group(); endPlate.name = 'madtown-x-plate'; endPlate.position.y = -sTop; endPlate.rotation.y = side * Math.PI / 2; panel.add(endPlate);
   {
     const w = ez, h0 = sy0 + .004, h1 = sTop - .004, inner = w - .062, lo = h0 + .045, hi = h1 - .03, mid = lo + (hi - lo) * .46, g = .011, holes: [number, number][][] = [];
     for (const s of [-1, 1]) {
@@ -284,14 +288,15 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   motor(arm, -side * .025, .012, w / 2 - .08, 0x2d6fe0);
   const tip = pivot(arm, side * .02, .02);
 
-  // ── Shot blocker: nested slats on the intake end of the box, thrown out and up on two lifting posts.
-  const b = c.shotBlocker!, lift = pivot(k.visual, side * L / 2, H); lift.name = 'madtown-blocker-lift';
-  const panel = new THREE.Group(); panel.name = 'madtown-blocker-shield'; lift.add(panel);
-  for (const z of [-b.width / 2 + .008, b.width / 2 - .008]) bar(panel, [0, 0, z], [b.reach, 0, z], .014, tubeBlack);
-  for (let i = 0; i <= 4; i++) bar(panel, [b.reach * i / 4, 0, -b.width / 2], [b.reach * i / 4, 0, b.width / 2], .012, black);
-  for (let i = 1; i < 12; i++) box(panel, b.reach, .004, .01, black, b.reach / 2, .003, -b.width / 2 + b.width * i / 12);
-  const blockerWall = box(k.visual, .008, 1, b.width, black, side * L / 2, H, 0); blockerWall.name = 'madtown-blocker-wall';
-  const posts = [-b.width * .42, b.width * .42].map(z => box(k.visual, .014, 1, .014, alloy, side * (L / 2 - .025), H, z));
+  // Riser behind the end plate: a smoked panel in a black frame on two rails that telescope out of the box's end.
+  for (const sz of [-1, 1]) {
+    pocketPlate(panel, [[0, 0], [side * .058, -.004], [side * .05, -.02], [0, -.085]], [], black, sz * (ez - .006), .005);
+    box(panel, .012, .3, .012, tubeBlack, -side * .008, -.155, sz * (ez - .02));
+  }
+  const riser = new THREE.Group(); riser.name = 'madtown-blocker-wall'; lift.add(riser);
+  box(riser, .004, b.rise, 2 * ez - .03, smoke, -side * .016, -b.rise / 2, 0);
+  for (const y of [-.006, -b.rise + .006]) box(riser, .01, .012, 2 * ez - .03, black, -side * .016, y, 0);
+  for (const sz of [-1, 1]) { box(riser, .014, .32, .014, alloy, -side * .026, -.16, sz * (ez - .035)); box(slide, .02, .3, .02, tubeBlack, xe - side * .03, sTop - .16, sz * (ez - .035)); }
 
   // ── FUEL.
   const net = hopperNetCeiling(c);
@@ -320,7 +325,7 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
     update(s) {
       db.update(s);
       pile.setFill(s.fill);
-      const d = latchDeploy(deploy, s), out = THREE.MathUtils.smoothstep(d, 0, .7) * travel;
+      const d = s.blocker > 0 ? (deploy.v = approach(deploy.v, 0, 9, s.dt)) : latchDeploy(deploy, s), out = THREE.MathUtils.smoothstep(d, 0, .7) * travel;
       slide.position.x = side * out;
       arm.rotation.z = side * -2.35 * (1 - THREE.MathUtils.smoothstep(d, .45, 1)) * -1;
       netTo(out);
@@ -333,15 +338,10 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
       for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
       column?.update(s);
-      // Slats nest into a slim stack at the rail when the blocker is down.
-      lift.position.set(side * L / 2, H + b.rise * s.blocker, 0);
-      const length = .09 + .91 * s.blocker;
-      panel.position.x = side * b.reach * (s.blocker - 1) * length;
-      panel.scale.x = side * length;
-      blockerWall.visible = s.blocker > .02;
-      blockerWall.scale.y = Math.max(.001, b.rise * s.blocker);
-      blockerWall.position.y = H + b.rise * s.blocker / 2;
-      for (const post of posts) { post.scale.y = .03 + b.rise * s.blocker; post.position.y = H - .015 + b.rise * s.blocker / 2; }
+      // The plate rides up, then tips out flat; the box end is drawn in first (the intake is off while it is up).
+      lift.position.y = sTop + (H + b.rise - sTop) * s.blocker;
+      panel.rotation.z = side * Math.PI / 2 * THREE.MathUtils.smoothstep(s.blocker, .25, 1);
+      riser.visible = s.blocker > .02;
     },
   };
 });

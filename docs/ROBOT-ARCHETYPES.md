@@ -215,7 +215,7 @@ launch points and scoring still come from the config, and the floor intake follo
 | 2026 | 9483 Enigma (BUMP) | too tall for the TRENCH: black hopper box with big team numbers, silver corner extrusions, spindexer bowl, turret | Chief Delphi "Team 9483 Presents: Enigma"; TBA 2026 media |
 
 
-**Shot blocker (1323).** `config.shotBlocker` is a full-width panel hinged on the top edge of the intake side, so it
+**Shot blocker (1323).** On the real robot the X-braced end plate of the hopper rides up on a riser and tips out flat (GIF in Chief Delphi topic 511632, post 372), which is what the model and its collider do (`mechanism: 'lift'`). `config.shotBlocker` is a full-width panel on the intake side, so it
 extends past the same side as the intake (R: 12 in past the FRAME PERIMETER, on one side; 30 in max height). It swings
 from folded on top to `atan2(rise, reach)` above horizontal in `seconds`, driven by `RobotCommand.block` (toggle F /
 gamepad L3, rebindable). Its collider is a real 4 cm Rapier plate on the robot body that stops game pieces and hits

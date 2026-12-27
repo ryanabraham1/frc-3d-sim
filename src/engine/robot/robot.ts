@@ -393,10 +393,10 @@ export class Robot {
     const half = Math.hypot(b.reach, b.rise) / 2;
     const h = this.blockerHinge();
     if (b.mechanism === 'lift') {
-      const shieldLength = .55+.45*this.blockerDeploy;
-      col.setShape(new this.physics.R.Cuboid(b.reach*shieldLength/2,.02,b.width/2));
-      col.setTranslationWrtParent({x:h.x + side*b.reach*shieldLength*(this.blockerDeploy-.5),y:h.y+b.rise*this.blockerDeploy,z:0});
-      col.setRotationWrtParent({x:0,y:0,z:0,w:1});
+      // The shield hangs down the end of the box, rides up and tips out flat about its top edge.
+      const t = clamp((this.blockerDeploy-.25)/.75, 0, 1), tip = -Math.PI/2*(1-t*t*(3-2*t));
+      col.setTranslationWrtParent({x:h.x+side*(b.reach/2*Math.cos(tip)+.02),y:h.y+b.rise*this.blockerDeploy+b.reach/2*Math.sin(tip),z:0});
+      col.setRotationWrtParent({x:0,y:0,z:Math.sin(side*tip/2),w:Math.cos(side*tip/2)});
       for (let i=0;i<this.blockerSupports.length;i++) {
         const support = this.blockerSupports[i];
         support.setEnabled(this.blockerDeploy>.02);
