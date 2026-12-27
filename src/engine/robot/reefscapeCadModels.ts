@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringSlew } from './scoringReadiness';
+import { armJoint, followThrough, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 import { buildSpectreCad } from './spectreCadModel';
@@ -17,7 +17,6 @@ import type { ModelKit, RobotModel } from './models';
 // are fitted to the existing simulator placement targets.
 const forward = new THREE.Vector3(1,0,0), axis = new THREE.Vector3(0,0,1);
 /** Carriage top speed between poses (m/s); the rules already rate-limit the scoring height itself. [EST] */
-const LIFT_RATE = 3;
 const ease = (a:number,b:number,dt:number) => dt > 0 ? a+(b-a)*(1-Math.exp(-9*dt)) : b;
 const replaces: RobotModel['replaces'] = ['chassis','mast','hopper','intakeRollers','climber','funnel'];
 function pivot(root:THREE.Group,name:string,at:[number,number,number]) {
@@ -82,6 +81,8 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   const length=sourceVector.length(), neutral=new THREE.Quaternion().setFromUnitVectors(sourceVector.normalize(),forward);
   // Keep the mouth in the same orientation as the imported arm's neutral pose.
   const q=new THREE.Quaternion(),seatFix=new SeatFix();let yc=.38,phi=1.2,deploy=0,climbAngle=0;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), toolJoint = armJoint();
+  let tool = 0;
   // SubLime: one pivot about the robot's lateral axis carries a rigid clear end effector, no wrist (1678 C2025-Public
   // PivotConstants; the export's pivot axle runs along Z at x 0.178, y 0.52). Its CORAL follows the pivot, so the axis
   // is set per frame to leave at the release angle; it hangs down into the indexer to load (pivot -90°). Firefly is
@@ -101,8 +102,8 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
         const climbing=s.climb>.01;
         const theta=climbing?Math.PI:Math.asin(THREE.MathUtils.clamp(targetZ/dy,-.98,.98));
         const targetHeight=climbing?0:p.handoff?.29:parked?.48:p.height;
-        yc=scoringSlew(yc,Math.max(.32,targetHeight-dy*Math.cos(theta)),LIFT_RATE,s.dt);
-        phi=scoringSlew(phi,theta,ARM_SWING_RATE,s.dt);
+        yc = ycJoint(yc,Math.max(.32,targetHeight-dy*Math.cos(theta)), s.dt);
+        phi = phiJoint(phi,theta, s.dt);
         carriage.position.y=yc-f.shoulder[1];
         if(stage)stage.position.y=Math.max(0,yc-(f.stageTop-.13))-f.stageRaised;
         arm.quaternion.setFromAxisAngle(new THREE.Vector3(1,0,0),phi);
@@ -123,12 +124,13 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
         targetY=THREE.MathUtils.clamp(height-Math.sqrt(Math.max(0,length*length-reach*reach)),.32,2.2);
         targetPhi=Math.atan2(height-targetY,reach);
       }
-      yc=scoringSlew(yc,targetY,LIFT_RATE,s.dt);phi=scoringSlew(phi,targetPhi,ARM_SWING_RATE,s.dt);
+      yc = ycJoint(yc,targetY, s.dt);phi = phiJoint(phi,targetPhi, s.dt);
       carriage.position.y=yc-f.shoulder[1];
       if(stage)stage.position.y=id==='quixilver-604-2025'?carriage.position.y:Math.max(0,yc-(f.stageTop-.13))-f.stageRaised;
       arm.quaternion.copy(q.setFromAxisAngle(axis,phi)).multiply(neutral);
       // 604's claw angles come from its code (Constants: absolute claw L4 -40°, L2/L3 -10°, L1 +10°).
       const toolAngle=floorAlgae?-.35:parked||p.handoff?0:id==='quixilver-604-2025'?(p.level===4?-.70:p.level===1?.17:-.17):p.level===4?-1.1:p.level===1?0:-.5;
+      tool = toolJoint(tool,toolAngle,s.dt);
       if(rigid){
         // Arm at phi is the export pose turned by phi-bind; the wrist stays fixed to it.
         wrist.quaternion.identity();
@@ -136,7 +138,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
         if(p.level===1&&!parked&&!p.handoff){coralAxis[0]=0;coralAxis[1]=0;coralAxis[2]=1;}
         else{coralAxis[0]=Math.cos(rel);coralAxis[1]=Math.sin(rel);coralAxis[2]=0;}
       }else{
-        wrist.quaternion.copy(arm.quaternion).invert().multiply(q.setFromAxisAngle(axis,toolAngle));
+        wrist.quaternion.copy(arm.quaternion).invert().multiply(q.setFromAxisAngle(axis,tool));
         wrist.quaternion.multiply(neutral);
       }
       if(!parked&&!p.handoff&&!floorAlgae&&Math.abs(yc-targetY)<.03&&Math.abs(phi-targetPhi)<.05){const seat=point(k,p.algae?algaeHeld:held);seatFix.learn(p.level,!!p.algae,p.forward-seat.x,p.height-seat.y);}
@@ -163,13 +165,14 @@ function wildstang(root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel 
   const coralVector=held.position.clone();coral.getWorldPosition(coralVector).sub(new THREE.Vector3().fromArray(shaft));
   const algaeVector=new THREE.Vector3().fromArray([.085,.91,-.32]).sub(new THREE.Vector3().fromArray(shaft));
   const seatFix=new SeatFix();let yc=.76,angle=0,deploy=0;
+  const ycJoint = liftJoint(), angleJoint = armJoint();
   return {replaces,climbAnchor:climbHeld,heldAnchor:held,coralAxis:[1,0,0],handoffStyle:'fold',algaeAnchor:algaeHeld,algaeGripScale:[.70,1.04,1.07],intakeAnchor:tip,flow:{handoff:()=>[point(k,tip),new THREE.Vector3(0,.27,.26),point(k,held)]},lightAt:[-.20,1.07,0],
     update(s){if(!animated())return;deploy=s.place?.handoff?1-transferFold(s.place.handoff):ease(deploy,s.intaking?1:0,s.dt);intake.rotation.x=-(1-deploy)*1.3;
       const p=s.place??{height:.45,forward:.3,level:1},v=p.algae?algaeVector:coralVector,parked=p.height<=.46;
       const c=seatFix.get(p.level,!!p.algae),length=Math.hypot(v.y,v.z),reach=Math.min(length,Math.max(.02,p.forward+c.x)),side=p.side===-1?1:-1;
       const targetAngle=parked ? -.15 : Math.atan2(Math.sqrt(Math.max(0,length*length-reach*reach)),side*reach)-Math.atan2(v.y,v.z);
       const targetY=Math.max(.42,parked ? .76 : p.height+c.y-Math.sqrt(Math.max(0,length*length-reach*reach)));
-      yc=scoringSlew(yc,targetY,LIFT_RATE,s.dt);angle=scoringSlew(angle,targetAngle,ARM_SWING_RATE,s.dt);
+      yc = ycJoint(yc,targetY, s.dt);angle = angleJoint(angle,targetAngle, s.dt);
       carriage.position.y=yc-shaft[1];arm.rotation.x=-angle;
       if(!parked&&!p.handoff&&Math.abs(yc-targetY)<.03&&Math.abs(angle-targetAngle)<.05){const seat=point(k,p.algae?algaeHeld:held),out=p.side===-1?seat.z:-seat.z;seatFix.learn(p.level,!!p.algae,p.forward-out,p.height-seat.y);}
       if(stage)stage.position.y=Math.max(0,yc-.92);
@@ -196,6 +199,7 @@ function sideScorer(id:string,root:THREE.Group,k:ModelKit,animated:()=>boolean):
   // the wheel shafts or the uncorrected source Z axis.
   const coralAxis:[number,number,number]=zuma?[0,-radial.z/r,radial.y/r]:[0,0,1];
   const seatFix=new SeatFix();let yc=.42,phi=Math.PI/2,deploy=0,lastOut=1;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), dunk = followThrough();
   return {replaces:hasClimber?replaces:replaces.filter(p=>p!=='climber'),climbAnchor:hasClimber?climbHeld:undefined,heldAnchor:held,coralAxis,algaeAnchor:algae,algaeGripScale:zuma?[1,1,.96]:[.78,.94,.72],algaeGripThroat:zuma,intakeAnchor:tip,handoffStyle:zuma?'conveyor':'fold',lightAt:[.17,1.07,.15],
     flow:{handoff:()=>[point(k,tip),new THREE.Vector3(-.27,.25,0),point(k,held)]},
     update(s){if(!animated())return;const p=s.place??{height:.45,forward:.3,level:1},parked=p.height<=.46&&!p.handoff;
@@ -205,10 +209,10 @@ function sideScorer(id:string,root:THREE.Group,k:ModelKit,animated:()=>boolean):
       let y=.42,angle=Math.PI/2;
       if(p.handoff){y=(zuma?.32:transfer.y)+r;angle=-Math.PI/2;}
       else if(!parked){lastOut=p.side===-1?-1:1;const c=seatFix.get(p.level,!!p.algae),reach=Math.min(r,Math.max(.02,p.forward+c.x)),rise=Math.sqrt(Math.max(0,r*r-reach*reach));y=Math.max(.32,p.height+c.y-rise);angle=Math.atan2(rise,(p.side===-1?1:-1)*reach);}
-      yc=scoringSlew(yc,y,LIFT_RATE,s.dt);phi=scoringSlew(phi,angle,ARM_SWING_RATE,s.dt);carriage.position.y=yc-shaft[1];
+      yc = ycJoint(yc,y, s.dt);phi = phiJoint(phi,angle, s.dt);carriage.position.y=yc-shaft[1];
       if(stage)stage.position.y=zuma?Math.max(0,yc-.92)-.7874:Math.max(0,yc-shaft[1])*.5;
       // Dunk follow-through as the CORAL leaves: both arms swing ~25° down to release (581 ArmState, 1778 Arm.kt).
-      arm.rotation.x=bindAngle-(phi+lastOut*.45*s.firing);
+      arm.rotation.x=bindAngle-(phi+lastOut*.45*dunk(s.firing,s.dt));
       if(!parked&&!p.handoff&&Math.abs(yc-y)<.03&&Math.abs(phi-angle)<.05){const seat=point(k,p.algae?algae:held),out=p.side===-1?seat.z:-seat.z;seatFix.learn(p.level,!!p.algae,p.forward-out,p.height-seat.y);}
       // The head is rigidly mounted: preserve its CAD transform relative
       // to the arm. CORAL follows that same rotation through its local axis.

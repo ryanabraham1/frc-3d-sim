@@ -81,3 +81,17 @@ pitch the animation follows) and has HUB deep-shot and close-lob options.
   and Zuma (581) keep one CORAL angle for L1 to L4 because their arm angle depends only on reach.
 - `tools/robot-gallery.ts` accepts `window.galleryOverride = robot => ({ place, held, intake, algae })` so scripts can
   pose any level (L2 / L3, REEF ALGAE, an eject fraction) the menu has no entry for.
+
+## Continuous motion pass (all seasons except the CADathon game)
+
+- **Joints ran twice.** In the worker every mechanism advanced once per physics step and again for each drawn frame, so
+  arms and rollers moved at double speed and snapped to their target on a frame with no time in it. `Robot.animateModel`
+  now only draws time the physics did not already cover.
+- **Motor-like joints.** 2025 lifts, arms and wrists use `scoringJoint` (`armJoint`, `liftJoint` in `scoringReadiness.ts`):
+  they accelerate, cruise and brake (3 m/s, 18 m/s²; 6 rad/s, 45 rad/s² [EST]). Dunk follow-through uses `followThrough`.
+  2024 arms and hoods have a top speed. New builders should use these rather than setting a pose directly.
+- **2026 shots.** The physics can launch before the drawn indexer has its ball at the wheels; the ball is now drawn
+  accelerating out of its lane and merging with the real one within 0.1 s (`PieceFlow.startExit`). FUEL lies in the CORRAL
+  for 1 s before it is back in the CHUTE's stock [EST].
+- `tests/piece-continuity.test.ts` runs pickups, handoffs, shots and scoring and fails on any piece that jumps between two
+  frames. Add new scoring actions there.

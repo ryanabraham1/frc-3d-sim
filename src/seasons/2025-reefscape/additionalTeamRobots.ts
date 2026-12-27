@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringApproach, scoringSlew } from '@engine/robot/scoringReadiness';
+import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, battery, box, controller, decal, deployableIntake, drivebase, flowAt, intakeDeployTarget, lattice, mat, pivot, plate, registerRobotModel, roller, sidePlates, spin, tube, tubeMat, wheelShaft, wire, type ModelKit, type PlaceAnim, type RobotAnimState } from '@engine/robot/models';
@@ -137,6 +137,7 @@ registerRobotModel('whisper-1690', (k: ModelKit) => {
   camera(k.visual, -side * (L / 2 - 0.05), bt + 0.12, W * 0.3);
   const yMin = bt + 0.12, yMax = top + 0.75;
   let yc = yMin, phi = Math.PI / 2, deploy = 0;
+  const ycJoint = liftJoint(), phiJoint = armJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis:[0,0,1], algaeAnchor: algaeHeld, algaeGripScale: [.98, .98, .98], handoffStyle:'conveyor',
@@ -151,8 +152,8 @@ registerRobotModel('whisper-1690', (k: ModelKit) => {
       if (p.handoff) goal = { yc: bt + 0.08 + la + .055, phi: -Math.PI / 2 };
       else if (stowed(p)) goal = { yc: yMin, phi: Math.PI / 2 };
       else goal = reachWith(p, p.side === -1 ? -1 : 1, 0, la, yMin, yMax);
-      yc = scoringApproach(yc, goal.yc, 12, s.dt);
-      phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt);
+      phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - (top - 0.12));
       stage.position.y = ext / 2; stage2.position.y = ext;
       carriage.position.y = yc - ext;
@@ -236,6 +237,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   tube(climb, [-0.07, 0.3, 0], [0.07, 0.3, 0], 0.012, aluM);
   box(climb, 0.1, 0.06, 0.05, black, 0, 0.24, 0); // printed cage guide
   let yc = bt + 0.2, phi = -0.6, deploy = 0;
+  const ycJoint = liftJoint(), phiJoint = armJoint();
   const yMin = bt + 0.12, yMax = top + 0.7, dir = -side;
   // The gripper is rigid on the arm tip (binder p2, p14: no wrist), so the arm angle sets the CORAL angle.
   const coralAxis: [number, number, number] = [1, 0, 0], seat = la + 0.03;
@@ -255,8 +257,8 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
         goal = { yc: bt + .1 - .05 - length * Math.sin(angle), phi: angle };
       } else if (stowed(p)) goal = { yc: bt + (p.algae ? .2 : .05) + la * .9, phi: dir > 0 ? -1.35 : Math.PI + 1.35 };
       else goal = reachWith(p, dir, ex - side * 0.11, seat, yMin, yMax);
-      yc = scoringApproach(yc, goal.yc, 12, s.dt);
-      phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt);
+      phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - (top - 0.12));
       stage.position.y = ext / 2; stage2.position.y = ext; carriage.position.y = yc - ext;
       arm.rotation.z = phi;
@@ -336,6 +338,7 @@ registerRobotModel('firefly-118', (k: ModelKit) => {
   lattice(climb, [-0.02, 0, 0], [0, 0.38, 0], [0.04, 0, 0], { cells: 5, w: 0.012, m: gold, zig: true });
   plate(climb, [[-0.06, 0.32], [0.06, 0.32], [0.08, 0.42], [0.03, 0.4], [0, 0.36], [-0.03, 0.4], [-0.08, 0.42]], 0.01, white);
   let yc = bt + 0.2, phi = 1.2, deploy = 0;
+  const ycJoint = liftJoint(), phiJoint = armJoint();
   const yMin = bt + 0.12, yMax = top + 0.58, dir = -side; // single stage: the carriage rides to the top of the raised stage
   // Only elevator and arm motors (2025-Firefly RobotControl.lua): the end effector is rigid on the arm, so the CORAL
   // turns with it. Teleop rest is the Handoff pose, arm down over the CORAL intake.
@@ -352,8 +355,8 @@ registerRobotModel('firefly-118', (k: ModelKit) => {
       if (p.handoff) goal = { yc: bt + 0.3, phi: dir > 0 ? Math.PI + 0.9 : -0.9 };
       else if (stowed(p)) goal = p.algae ? { yc: yMin, phi: dir > 0 ? 1.25 : Math.PI - 1.25 } : { yc: bt + 0.3, phi: dir > 0 ? Math.PI + 0.9 : -0.9 };
       else goal = reachWith(p, dir, ax, la, yMin, yMax);
-      yc = scoringApproach(yc, goal.yc, 12, s.dt);
-      phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt);
+      phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.min(top - bt - 0.25, Math.max(0, yc - (top - 0.14)));
       stage.position.y = ext; carriage.position.y = yc - ext;
       arm.rotation.z = phi;

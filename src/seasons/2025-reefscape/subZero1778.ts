@@ -1,4 +1,4 @@
-import { scoringApproach, scoringPosition } from '@engine/robot/scoringReadiness';
+import { armJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, decal, deployableIntake, drivebase, intakeDeployTarget, ledStrip, mat, pivot, registerRobotModel, roller, sidePlates, spin, tubeMat, type ModelKit } from '@engine/robot/models';
@@ -89,7 +89,9 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
   // Floor intake across the front: folds up and back under the arm to hand the CORAL off.
   const intake = deployableIntake(k, { reach: c.intake.reach, hingeY: bt + 0.12, rollers: 2, frame: black, stow: Math.PI - 0.45 });
   let lift = 0.97;
+  const liftAxis = liftJoint();
   let swing = 0;
+  const swingJoint = armJoint(), dunk = followThrough();
   let lastSide = 1;
   let deploy = 0;
   return {
@@ -112,9 +114,8 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
         theta = side * (p.level === 1 ? t : Math.PI - t);
         lastSide = side;
       }
-      swing += wrapAngle(theta - swing) * Math.min(1, 12 * s.dt);
-      scoringPosition(swing,theta);
-      arm.rotation.x = swing - lastSide * 0.45 * s.firing;
+      swing = swingJoint(swing, swing + wrapAngle(theta - swing), s.dt);
+      arm.rotation.x = swing - lastSide * 0.45 * dunk(s.firing, s.dt);
       // SubZero raises its intake while the receiving arm hangs down.
       // Drive folding from transfer progress so even a short handoff reaches
       // the meeting pose before the piece leaves the roller bank.
@@ -123,7 +124,7 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
       k.visual.updateMatrixWorld(true);
       const transferY = k.visual.worldToLocal(intake.tip.getWorldPosition(new THREE.Vector3())).y;
       // Carriage height that puts the end effector at the rules' height.
-      lift = scoringApproach(lift, Math.max(bt + 0.32, (handoff ? transferY : p.height) + Math.cos(swing) * ARM), 14, s.dt);
+      lift = liftAxis(lift, Math.max(bt + 0.32, (handoff ? transferY : p.height) + Math.cos(swing) * ARM), s.dt);
       carriage.position.y = lift;
       const ext = Math.max(0, lift + 0.12 - (H - 0.04));
       stages[0].position.y = ext / 2;

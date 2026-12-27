@@ -24,9 +24,36 @@ export interface CrescendoNetState {
   spot: Record<Alliance, boolean[]>;
   trap: Record<Alliance, boolean[]>;
   high: Record<Alliance, number>;
-  anim: Record<Alliance, number>;
+  slides: NoteSlide[];
   ens: Record<Alliance, boolean>;
 }
+
+/**
+ * A NOTE that has scored and is still moving to where it comes to rest: from the robot into the AMP pocket or the TRAP,
+ * or down a MICROPHONE. Plain data, so multiplayer clients and the page draw the same motion.
+ */
+interface NoteSlide {
+  kind: 'amp' | 'trap' | 'spot';
+  a: Alliance;
+  /** Chain (TRAP and MICROPHONE). */
+  c: number;
+  t: number;
+  /** World position, ring axis and downward speed it starts with. */
+  from: [number, number, number];
+  axis: [number, number, number];
+  down: number;
+}
+/** AMP: from the robot to the pocket mouth, then falling behind the front panel. TRAP: robot to TRAP. [EST] */
+const AMP_REACH_SECONDS = 0.28, AMP_DROP_SECONDS = 0.36, TRAP_SECONDS = 0.4, SPOT_SECONDS = 0.7;
+const SLIDE_SECONDS = { amp: AMP_REACH_SECONDS + AMP_DROP_SECONDS, trap: TRAP_SECONDS, spot: SPOT_SECONDS };
+/** Feed rollers driving the stowed NOTE into the shooter wheels. [EST: ~0.4 m at a few m/s] */
+const FEED_SECONDS = 0.1;
+/** How fast the air turns a flying NOTE along its path (rad/s). [EST] */
+const FLIGHT_TURN = 6;
+/** How far behind the SPEAKER opening's plane a scored NOTE is still drawn flying, and for how long at most. */
+const SPEAKER_DEPTH = 0.45, SPEAKER_SECONDS = 0.35;
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const RING_AXIS = new THREE.Vector3(0, 0, 1); // noteMesh torus
 
 interface Launch {
   robotId: number;
@@ -40,13 +67,13 @@ interface Launch {
  */
 export class CrescendoRules implements SeasonRules {
   recoveryState() {
-    return { visible: this.netState(), fields: captureFields(this, 'left launches g414 contacts notices sourceTimer autoHpTimer prevZ leaveAssessed stageAssessed'.split(' ')),
+    return { visible: this.netState(), fields: captureFields(this, 'left launches g414 contacts notices sourceTimer autoHpTimer prevZ swallowed leaveAssessed stageAssessed'.split(' ')),
       ref: this.ref.recoveryState(), pins: this.pins.recoveryState() };
   }
   restoreRecovery(state: unknown): void {
     const s = state as ReturnType<CrescendoRules['recoveryState']>;
     this.applyNetState(s.visible);
-    restoreFields(this, 'left launches g414 contacts notices sourceTimer autoHpTimer prevZ leaveAssessed stageAssessed'.split(' '), s.fields);
+    restoreFields(this, 'left launches g414 contacts notices sourceTimer autoHpTimer prevZ swallowed leaveAssessed stageAssessed'.split(' '), s.fields);
     this.ref.restoreRecovery(s.ref);
     this.pins.restoreRecovery(s.pins);
   }
@@ -61,7 +88,11 @@ export class CrescendoRules implements SeasonRules {
   trapScored: Record<Alliance, boolean[]> = { blue: [false, false, false], red: [false, false, false] };
   highNotesLeft: Record<Alliance, number> = { blue: C.HIGH_NOTES_PER_ALLIANCE, red: C.HIGH_NOTES_PER_ALLIANCE };
   forcedEnsemble: Record<Alliance, boolean> = { blue: false, red: false };
-  private ampAnim: Record<Alliance, number> = { blue: 0, red: 0 };
+  private slides: NoteSlide[] = [];
+  /** NOTES already counted in a SPEAKER that are still flying on into it: index → alliance and seconds since. */
+  private readonly swallowed = new Map<number, { a: Alliance; t: number }>();
+  /** Where each TRAP / MICROPHONE NOTE rests (its mesh pose in field.ts). */
+  private readonly restPose = new Map<THREE.Object3D, { p: THREE.Vector3; q: THREE.Quaternion }>();
   private readonly left = new Set<number>();
   private readonly launches = new Map<number, Launch>();
   private readonly g414: Record<Alliance, number> = { blue: 0, red: 0 };
@@ -76,6 +107,7 @@ export class CrescendoRules implements SeasonRules {
   private leaveAssessed = false;
   private stageAssessed = false;
   private readonly heldVisuals = new Map<number, THREE.Mesh>();
+  private readonly seats = new Map<number, THREE.Object3D>();
 
   /** The head referee (shared calls: tipping, collusion, launching at robots, ejecting NOTES). */
   readonly ref: Referee;
@@ -93,7 +125,16 @@ export class CrescendoRules implements SeasonRules {
       if (anchor) m.position.set(0, 0, 0);
       (anchor ?? r.visual).add(m);
       this.heldVisuals.set(r.id, m);
+      // The seat itself never moves in the tool; the drawn NOTE leaves it when the feed rollers push it into the wheels.
+      const seat = new THREE.Object3D();
+      seat.name = 'note-seat';
+      seat.position.copy(m.position); seat.quaternion.copy(m.quaternion);
+      m.parent!.add(seat);
+      this.seats.set(r.id, seat);
+      r.stowedPiece = { mesh: seat, axis: RING_AXIS };
+      r.feedSeconds = FEED_SECONDS;
     }
+    for (const a of ALLIANCES) for (const m of [...refs.trapNotes[a], ...refs.spotlights[a]]) this.restPose.set(m, { p: m.position.clone(), q: m.quaternion.clone() });
   }
 
   // ─────────────────────────── helpers ───────────────────────────
@@ -175,7 +216,8 @@ export class CrescendoRules implements SeasonRules {
     this.trapScored = { blue: [false, false, false], red: [false, false, false] };
     this.highNotesLeft = { blue: C.HIGH_NOTES_PER_ALLIANCE, red: C.HIGH_NOTES_PER_ALLIANCE };
     this.forcedEnsemble = { blue: false, red: false };
-    this.ampAnim = { blue: 0, red: 0 };
+    this.slides = [];
+    this.swallowed.clear();
     this.ampRelease.clear();
     this.ampReady.clear();
     for (const robot of this.ctx.robots) robot.ampDeploy = false;
@@ -250,7 +292,7 @@ export class CrescendoRules implements SeasonRules {
       // Ground intake: NOTES on the carpet. SOURCE intake: NOTES falling out of the CHUTE in front of the robot.
       const ground = p.y <= 0.2 && (robot.intakeContains(p, C.NOTE_OUTER_RADIUS * 0.6) || this.oppositeMouth(robot, p, C.NOTE_OUTER_RADIUS * 0.6));
       if (ground || robot.stationContains(p, C.NOTE_OUTER_RADIUS * 0.6)) {
-        robot.noteCapture(p);
+        robot.noteCapture(p, pool.bodies[i].rotation());
         pool.hold(i, robot.id);
         robot.held.push(i);
       }
@@ -262,6 +304,7 @@ export class CrescendoRules implements SeasonRules {
     const a = robot.alliance;
     const { pool, score } = this.ctx;
     if (!this.isAuto() && !this.isTeleop()) return;
+    this.slideFromRobot(robot, 'amp', 0);
     robot.held.splice(robot.held.indexOf(i), 1);
     pool.reserve(i, `amp:${a}`);
     const auto = this.isAuto();
@@ -274,8 +317,48 @@ export class CrescendoRules implements SeasonRules {
     robot.fireCooldown = 0.45;
     robot.ampDeploy = true;
     this.ampRelease.set(robot.id, this.now + 0.6);
-    this.ampAnim[a] = 0.45;
     this.ctx.toast(`AMP +${ampPoints(auto)}${this.bank[a] >= 2 && !this.amplified(a) ? ' · AMPLIFY ready (B)' : ''}`, 'good', a, robot);
+  }
+
+  /** Start the drawn motion of a NOTE leaving the robot for the AMP or a TRAP, from where the robot holds it now. */
+  private slideFromRobot(robot: Robot, kind: 'amp' | 'trap', c: number): void {
+    const s = robot.stowedWorldPose();
+    if (!s) return;
+    this.slides = this.slides.filter((x) => !(x.kind === kind && x.a === robot.alliance && x.c === c));
+    this.slides.push({ kind, a: robot.alliance, c, t: 0, from: s.position.toArray(), axis: s.normal.toArray(), down: 0 });
+  }
+
+  /** Pose a sliding NOTE's mesh. */
+  private poseSlide(s: NoteSlide, mesh: THREE.Mesh): void {
+    const from = new THREE.Vector3(...s.from), axis = new THREE.Vector3(...s.axis);
+    const qFrom = new THREE.Quaternion().setFromUnitVectors(RING_AXIS, axis);
+    if (s.kind === 'amp') {
+      // Through the pocket's open front, then it falls behind the front panel.
+      const p = C.ampCenter(s.a), z = C.AMP_POCKET_BOTTOM + inch(9.5);
+      const mouth = this.ctx.frame.toWorld(p.x, C.W + C.AMP_POCKET_DEPTH / 2, z);
+      const out = this.ctx.frame.velToWorld(0, 1, 0);
+      if (axis.dot(out) < 0) qFrom.setFromUnitVectors(RING_AXIS, axis.negate());
+      const k = smooth(clamp(s.t / AMP_REACH_SECONDS, 0, 1)), fall = Math.max(0, s.t - AMP_REACH_SECONDS);
+      mesh.position.lerpVectors(from, mouth, k);
+      mesh.position.y += Math.sin(Math.PI * k) * 0.06 - 4.905 * fall * fall;
+      mesh.quaternion.slerpQuaternions(qFrom, new THREE.Quaternion().setFromUnitVectors(RING_AXIS, out), k);
+      return;
+    }
+    const rest = this.restPose.get(mesh)!;
+    const restAxis = RING_AXIS.clone().applyQuaternion(rest.q);
+    if (axis.dot(restAxis) < 0) restAxis.negate(); // a ring looks the same from both faces
+    const qRest = new THREE.Quaternion().setFromUnitVectors(RING_AXIS, restAxis);
+    if (s.kind === 'trap') {
+      const k = smooth(clamp(s.t / TRAP_SECONDS, 0, 1));
+      mesh.position.lerpVectors(from, rest.p, k);
+      mesh.quaternion.slerpQuaternions(qFrom, qRest, k);
+    } else {
+      // Down the MICROPHONE under gravity, centring on the pipe and levelling off as it lands.
+      const k = smooth(clamp(s.t / 0.25, 0, 1));
+      mesh.position.lerpVectors(from, rest.p, k);
+      mesh.position.y = Math.max(rest.p.y, from.y - s.down * s.t - 4.905 * s.t * s.t);
+      mesh.quaternion.slerpQuaternions(qFrom, qRest, k);
+    }
   }
 
   /** Assisted TRAP deposit while ONSTAGE on the chain below it [M 6.5.1]. */
@@ -287,6 +370,7 @@ export class CrescendoRules implements SeasonRules {
     if (robot.config.climber.maxLevel < 2) return this.tell(robot, 'No TRAP mechanism on this robot (Climber: Chain + TRAP)');
     if (note === undefined) return this.tell(robot, 'No NOTE to place in the TRAP');
     if (this.trapScored[a][c]) return this.tell(robot, 'This TRAP already holds a NOTE (max. 1 per TRAP)');
+    this.slideFromRobot(robot, 'trap', c);
     robot.held.splice(robot.held.indexOf(note), 1);
     this.ctx.pool.reserve(note, `trap:${a}:${c}`);
     this.trapScored[a][c] = true;
@@ -648,13 +732,34 @@ export class CrescendoRules implements SeasonRules {
     }
   }
 
+  /**
+   * A shot NOTE stays edge-on to its flight: as the arc flattens the ring noses over with it (it is a light foam disc, so
+   * the air turns it), which is how it slips through the SPEAKER's 5 in gap. [EST: turned at up to FLIGHT_TURN rad/s]
+   */
+  private flyEdgeOn(): void {
+    const { pool } = this.ctx;
+    for (const [i, l] of this.launches) {
+      if (pool.state[i] !== 'field' || C.isHighNote(i) || this.now - l.t > 1.5) continue;
+      const v = pool.velocity(i), speed = Math.hypot(v.x, v.y, v.z);
+      if (speed < 4 || pool.position(i).y < 0.35) continue; // landed, or knocked down
+      const r = pool.bodies[i].rotation();
+      const n = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
+      const along = new THREE.Vector3(v.x, v.y, v.z).divideScalar(speed), off = n.dot(along);
+      if (Math.abs(off) > 0.6) continue; // tumbling after a hit
+      const want = n.clone().addScaledVector(along, -off).normalize(), turn = n.cross(want);
+      pool.bodies[i].setAngvel(turn.multiplyScalar(Math.min(FLIGHT_TURN / Math.max(1e-6, turn.length()), 20)), true);
+    }
+  }
+
   beforeStep(dt: number): void {
+    for (const s of this.slides) s.t += dt;
+    if (this.slides.some((s) => s.t >= SLIDE_SECONDS[s.kind])) this.slides = this.slides.filter((s) => s.t < SLIDE_SECONDS[s.kind]);
+    this.flyEdgeOn();
     const c = this.ctx.clock;
     if (!c.started || c.finished) return;
     for (const a of ALLIANCES) {
       this.feedSource(a, dt);
       this.autoAmpHuman(a, dt);
-      this.ampAnim[a] = Math.max(0, this.ampAnim[a] - dt);
     }
   }
 
@@ -672,11 +777,21 @@ export class CrescendoRules implements SeasonRules {
         this.checkSpotlight(i, p);
         if (pool.state[i] !== 'field') continue;
       } else {
+        const inside = this.swallowed.get(i);
+        if (inside) {
+          // Already counted: it carries on into the SPEAKER instead of disappearing at the opening, and can't come back out.
+          inside.t += dt;
+          const depth = inside.a === 'blue' ? -p.x : p.x - C.L;
+          if (depth > SPEAKER_DEPTH || inside.t > SPEAKER_SECONDS) { this.swallowed.delete(i); pool.reserve(i, `speaker:${inside.a}`); continue; }
+          const v = pool.velocity(i), into = inside.a === 'blue' ? -1 : 1;
+          if (v.x * into < 1.5) pool.bodies[i].setLinvel({ x: 1.5 * into, y: v.y, z: v.z }, true);
+          continue;
+        }
         // SPEAKER sensor: past the wall plane, inside the opening's width, at hood height.
         for (const a of ALLIANCES) {
           const behind = a === 'blue' ? p.x < -inch(1) : p.x > C.L + inch(1);
           if (!behind || Math.abs(p.y - C.SPEAKER_Y) > C.SPEAKER_OPENING_WIDTH / 2 || p.z < inch(64) || p.z > C.SPEAKER_HOOD_TOP + inch(4)) continue;
-          pool.reserve(i, `speaker:${a}`);
+          this.swallowed.set(i, { a, t: 0 });
           if (this.speakerCounting()) {
             const auto = this.isAuto();
             const amp = !auto && this.now <= this.amplifiedUntil[a] + 0.25;
@@ -691,7 +806,7 @@ export class CrescendoRules implements SeasonRules {
           }
           break;
         }
-        if (pool.state[i] !== 'field') continue;
+        if (this.swallowed.has(i)) continue;
       }
       // NOTES that leave the FIELD are not returned to play [M 6.8].
       if (p.x < -0.35 || p.x > C.L + 0.35 || p.y < -0.35 || p.y > C.W + 0.35 || p.z < -0.3) {
@@ -716,6 +831,9 @@ export class CrescendoRules implements SeasonRules {
         const mic = C.micPoint(a, c);
         if (prev < C.MIC_TOP || p.z >= C.MIC_TOP || this.spotlit[a][c]) continue;
         if (Math.hypot(p.x - mic.x, p.y - mic.y) > C.NOTE_INNER_RADIUS - C.MIC_RADIUS) continue;
+        const w = this.ctx.pool.position(i), r = this.ctx.pool.bodies[i].rotation();
+        const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
+        this.slides.push({ kind: 'spot', a, c, t: 0, from: [w.x, w.y, w.z], axis: axis.toArray(), down: Math.max(0, -this.ctx.pool.velocity(i).y) });
         this.ctx.pool.reserve(i, `spot:${a}:${c}`);
         this.spotlit[a][c] = true;
         this.ctx.toast(`${a.toUpperCase()} ${C.chainLabel(a, c)} SPOTLIT · ONSTAGE robots there earn 4`, 'good', a);
@@ -780,7 +898,7 @@ export class CrescendoRules implements SeasonRules {
   // ─────────────────────────── visuals ───────────────────────────
 
   updateVisuals(_dt: number, time: number): void {
-    const { pool, frame } = this.ctx;
+    const { pool } = this.ctx;
     const glow = (m: THREE.Mesh, on: boolean, strong = 2.4) => ((m.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? strong : 0.05);
     for (const a of ALLIANCES) {
       const amp = this.amplified(a);
@@ -796,19 +914,36 @@ export class CrescendoRules implements SeasonRules {
       this.refs.highNotes[a].forEach((m, k) => (m.visible = k < this.highNotesLeft[a]));
       this.refs.spotlights[a].forEach((m, c) => (m.visible = this.spotlit[a][c]));
       this.refs.trapNotes[a].forEach((m, c) => (m.visible = this.trapScored[a][c]));
-      const an = this.refs.ampNotes[a];
-      an.visible = this.ampAnim[a] > 0;
-      if (an.visible) {
-        const k = 1 - this.ampAnim[a] / 0.45;
-        const ap = C.ampCenter(a);
-        an.position.copy(frame.toWorld(ap.x, C.W - inch(10) + k * inch(12), C.AMP_POCKET_BOTTOM + inch(9)));
-        an.rotation.set(0, 0, 0);
-      }
+      for (const m of [...this.refs.spotlights[a], ...this.refs.trapNotes[a]]) { const rest = this.restPose.get(m)!; m.position.copy(rest.p); m.quaternion.copy(rest.q); }
+      this.refs.ampNotes[a].visible = false;
+    }
+    for (const s of this.slides) {
+      const mesh = s.kind === 'amp' ? this.refs.ampNotes[s.a] : (s.kind === 'trap' ? this.refs.trapNotes : this.refs.spotlights)[s.a][s.c];
+      mesh.visible = true;
+      this.poseSlide(s, mesh);
     }
     for (const r of this.ctx.robots) {
       const m = this.heldVisuals.get(r.id)!;
       m.visible = r.held.length > r.piecesInTransit && r.held.some((i) => i < 0 || (!C.isHighNote(i) && pool.state[i] === 'held'));
+      const seat = this.seats.get(r.id)!;
+      m.position.copy(seat.position); m.quaternion.copy(seat.quaternion);
+      if (m.visible && r.feedStroke > 0) this.poseFeed(r, m, r.feedStroke);
     }
+  }
+
+  /** Shooting: the feed rollers slide the NOTE from its seat into the shooter wheels, turning into the plane of the shot. */
+  private poseFeed(robot: Robot, mesh: THREE.Mesh, stroke: number): void {
+    const parent = mesh.parent!, inv = new THREE.Matrix4();
+    robot.visual.updateMatrixWorld(true);
+    inv.copy(parent.matrixWorld).invert().multiply(robot.visual.matrixWorld); // robot frame → the tool's frame
+    const to = new THREE.Vector3(), normal = new THREE.Vector3();
+    robot.shotPose(to, normal);
+    to.applyMatrix4(inv); normal.transformDirection(inv);
+    const axis = RING_AXIS.clone().applyQuaternion(mesh.quaternion);
+    if (axis.dot(normal) < 0) normal.negate();
+    const k = stroke * stroke * (2 - stroke); // from rest, still moving when the wheels take it
+    mesh.position.lerp(to, k);
+    mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(axis, normal).multiply(mesh.quaternion), k);
   }
 
   results(): MatchResults {
@@ -823,7 +958,7 @@ export class CrescendoRules implements SeasonRules {
       spot: { blue: [...this.spotlit.blue], red: [...this.spotlit.red] },
       trap: { blue: [...this.trapScored.blue], red: [...this.trapScored.red] },
       high: { ...this.highNotesLeft },
-      anim: { ...this.ampAnim },
+      slides: this.slides.map((s) => ({ ...s, from: [...s.from], axis: [...s.axis] })),
       ens: { ...this.forcedEnsemble },
     };
   }
@@ -837,7 +972,7 @@ export class CrescendoRules implements SeasonRules {
     this.spotlit = { blue: [...s.spot.blue], red: [...s.spot.red] };
     this.trapScored = { blue: [...s.trap.blue], red: [...s.trap.red] };
     this.highNotesLeft = { ...s.high };
-    this.ampAnim = { ...s.anim };
+    this.slides = (s.slides ?? []).map((x) => ({ ...x }));
     this.forcedEnsemble = { ...s.ens };
   }
 }

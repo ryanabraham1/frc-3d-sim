@@ -63,15 +63,18 @@ interface InHub {
  * Runtime rules for REBUILT: hub sensors / processing / exits, hub status & lights, fuel scoring
  * with grace windows, TOWER climbing + assessment, human player CHUTE/CORRAL, fouls G403 & G407.
  */
+/** Seconds FUEL lies in the CORRAL before the human player has it back in the CHUTE's stock. [EST] */
+const CORRAL_PICKUP_S = 1;
+
 export class RebuiltRules implements SeasonRules {
   recoveryState() {
-    return { visible: this.netState(), fields: captureFields(this, 'releaseTimer lastHpOpen inHub launches g407Cooldown g403Called climbHintAt towerAuto towerTeleop g420Live g420Award g403Contacts hubDrops catches strategicCatches passingAt underRobot'.split(' ')),
+    return { visible: this.netState(), fields: captureFields(this, 'releaseTimer lastHpOpen inHub launches g407Cooldown g403Called climbHintAt towerAuto towerTeleop g420Live g420Award g403Contacts hubDrops corralled catches strategicCatches passingAt underRobot'.split(' ')),
       ref: this.ref.recoveryState(), pins: this.pins.recoveryState() };
   }
   restoreRecovery(state: unknown): void {
     const s = state as ReturnType<RebuiltRules['recoveryState']>;
     this.applyNetState(s.visible);
-    restoreFields(this, 'releaseTimer lastHpOpen inHub launches g407Cooldown g403Called climbHintAt towerAuto towerTeleop g420Live g420Award g403Contacts hubDrops catches strategicCatches passingAt underRobot'.split(' '), s.fields);
+    restoreFields(this, 'releaseTimer lastHpOpen inHub launches g407Cooldown g403Called climbHintAt towerAuto towerTeleop g420Live g420Award g403Contacts hubDrops corralled catches strategicCatches passingAt underRobot'.split(' '), s.fields);
     this.ref.restoreRecovery(s.ref);
     this.pins.restoreRecovery(s.pins);
   }
@@ -83,6 +86,8 @@ export class RebuiltRules implements SeasonRules {
   private lastHpOpen: Record<Alliance, number> = { red: -99, blue: -99 };
   /** Scored FUEL inside a HUB, by pool index, until it rolls out of an exit. */
   private inHub = new Map<number, InHub>();
+  /** FUEL lying in a CORRAL and for how long (s): the human player picks it up after CORRAL_PICKUP_S. */
+  private readonly corralled = new Map<number, number>();
   /** Each FUEL's height (field z) last step, for the funnel crossing test. */
   private lastZ = new Float32Array(0);
   /** Recently launched FUEL → who launched it, whether from outside their ALLIANCE ZONE and whether it was a FEED pass (for G407). */
@@ -297,7 +302,7 @@ export class RebuiltRules implements SeasonRules {
     this.pins.reset();
     this.ref.reset();
     this.g420Live.clear(); this.g420Award.clear(); this.g403Contacts.clear();
-    this.hubDrops.clear(); this.catches.clear(); this.strategicCatches.clear(); this.inHub.clear(); this.passingAt.clear(); this.underRobot.clear();
+    this.hubDrops.clear(); this.catches.clear(); this.strategicCatches.clear(); this.inHub.clear(); this.corralled.clear(); this.passingAt.clear(); this.underRobot.clear();
     const st = stageFuel(
       robots.map((r) => Math.min(r.config.preload, r.config.hopperCapacity)),
       rng,
@@ -440,6 +445,10 @@ export class RebuiltRules implements SeasonRules {
       if (behind) {
         const a: Alliance = f.x < 0 ? 'blue' : 'red';
         if (Math.abs(f.y - side(a, 0, C.OUTPOST_CENTER_Y).y) < C.CORRAL_WIDTH / 2 && f.z < C.CORRAL_WALL_H) {
+          // It rolls into the CORRAL and lies there until the human player has picked it up.
+          const lain = (this.corralled.get(i) ?? 0) + dt;
+          if (lain < CORRAL_PICKUP_S) { this.corralled.set(i, lain); continue; }
+          this.corralled.delete(i);
           pool.reserve(i, CHUTE_TAG(a));
           continue;
         }

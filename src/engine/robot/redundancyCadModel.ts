@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scoringEase } from './scoringReadiness';
+import { liftJoint } from './scoringReadiness';
 import type { ModelKit, RobotModel } from './models';
 import { anchor, ease, mount, parked, placeOf, type V3 } from './reefscapeCadRig';
 
@@ -35,6 +35,7 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   const seat = new THREE.Vector2(ALGAE[0] - CLAW[0], ALGAE[1] - CLAW[1]);
   let rise = 0, tilt = 0, slide = 0, out = 0;
+  const riseJoint = liftJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
@@ -47,7 +48,7 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
       const want = !p.algae ? (floorAlgae ? .06 : 0) : p.height > 1.7 ? 2.65 : p.height < .7 ? .63 : .54;
       const seatY = CLAW[1] + seat.clone().rotateAround(new THREE.Vector2(), want).y;
       const target = parked(p) ? 0 : p.height - (p.algae ? seatY : CORAL[1]);
-      rise = scoringEase(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
+      rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       // Mechanism3d: the carriage climbs its own stage first, then stage 1 carries the rest.
       stage.position.y = Math.max(0, rise - CARRIAGE_FIRST); carriage.position.y = rise;
       tilt = ease(tilt, want, s.dt, 7); claw.rotation.z = tilt;

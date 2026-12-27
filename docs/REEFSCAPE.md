@@ -143,6 +143,13 @@ simulations. Climbing/placement controls prevent several illegal actions instead
 
 ## Simulation approximations
 
+Pieces are always held, driven or in flight. Estimates: rollers take 0.2 s (NET), 0.3 s (PROCESSOR) and 0.25 s (CORAL
+spat out in front) to push a piece from its seat to its release point, or 0.5 s when CORAL is reversed back out through a
+separate floor intake. The end effector must face the PROCESSOR within about 17° (auto-align robots turn to it on G). ALGAE
+in a NET stay real balls lying in it, and one knocked back out loses its 4 points. ALGAE fed to a PROCESSOR rolls 0.4 m
+past the wall before the human player has it. ALGAE knocked off the REEF is slid sideways off its pipes over 0.2 s, then
+falls. A piece changing hands inside a robot is drawn moving at about 2.5 m/s (visual only).
+
 The PDF explicitly directs readers to separate drawings for exact construction details. Those drawings
 were excluded by the manual-only scope. Processor/station longitudinal positions, CORAL mark positions,
 net suspension offsets, driver station spacing, barge/tag horizontal offsets and cosmetic structure are

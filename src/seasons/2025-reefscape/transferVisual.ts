@@ -34,7 +34,6 @@ export function transferFold(progress: number): number {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 /**
@@ -53,14 +52,15 @@ export function coralReleasePose(height: number, forward: number, side: number, 
 
 /**
  * Blend a CORAL pose toward another. A tube looks the same end-for-end, so it turns toward whichever of the target's
- * two ends is nearer instead of spinning half a turn.
+ * two ends is nearer instead of spinning half a turn, by the shortest swing of its axis (its roll can't be seen).
  */
 export function blendCoralPose(position: THREE.Vector3, quaternion: THREE.Quaternion,
   toPosition: THREE.Vector3, toQuaternion: THREE.Quaternion, t: number): void {
-  const flipped = toQuaternion.clone().multiply(FLIP);
-  const target = Math.abs(quaternion.dot(flipped)) > Math.abs(quaternion.dot(toQuaternion)) ? flipped : toQuaternion;
+  const axis = UP.clone().applyQuaternion(quaternion), target = UP.clone().applyQuaternion(toQuaternion);
+  // Biased, so a tube crossing near square to its target doesn't change its mind (and flick round) as the target moves.
+  if (axis.dot(target) < -0.35) target.negate();
   position.lerp(toPosition, t);
-  quaternion.slerp(target, t);
+  quaternion.premultiply(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(axis, target), t));
 }
 
 /**
@@ -72,9 +72,9 @@ export function ejectTravel(eject: number): number {
   return e * e * (2 - e);
 }
 
-/** Seconds a picked-up piece takes to be drawn from where it lay into the intake. [EST, visual only] */
+/** Shortest time a piece takes to be drawn from where it lay into the robot. [EST, visual only] */
 export const PICKUP_SECONDS = 0.14;
 /** Pickup progress → share of the way from where the piece lay to where the robot holds it. */
-export function pickupTravel(age: number): number {
-  return smooth(THREE.MathUtils.clamp(age / PICKUP_SECONDS, 0, 1));
+export function pickupTravel(age: number, seconds = PICKUP_SECONDS): number {
+  return smooth(THREE.MathUtils.clamp(age / seconds, 0, 1));
 }

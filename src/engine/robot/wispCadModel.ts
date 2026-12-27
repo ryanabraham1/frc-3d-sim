@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scoringEase } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 import type { ModelKit, RobotModel } from './models';
 import { anchor, ease, mount, parked, placeOf, point, type V3 } from './reefscapeCadRig';
@@ -39,6 +39,7 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
   const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   let rise = 0, deploy = 0, out = 0, wrist = 0;
+  const wristJoint = armJoint(), riseJoint = liftJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     // CORAL runs lengthwise between the wheel rows, in the plane the wrist turns in (their axles run across the robot
@@ -52,11 +53,11 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
       const p = placeOf(s);
       // Wrist from stow (100°): L4 60° and L2/L3 45° nose-down, L1 12° up, ALGAE 65° down (NET / hold), PROCESSOR 100°.
       const deg = parked(p) || p.handoff ? 0 : p.algae ? (p.height < .7 ? -100 : -65) : p.level === 4 ? -60 : p.level === 1 ? 12 : -45;
-      wrist = scoringEase(wrist, deg * Math.PI / 180, s.dt); head.rotation.z = wrist;
+      wrist = wristJoint(wrist, deg * Math.PI / 180, s.dt); head.rotation.z = wrist;
       const g = p.algae ? ALGAE : CORAL, a = deg * Math.PI / 180;
       const seatY = WRIST[1] + (g[0] - WRIST[0]) * Math.sin(a) + (g[1] - WRIST[1]) * Math.cos(a);
       const target = parked(p) || p.handoff ? 0 : p.height - seatY;
-      rise = scoringEase(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
+      rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       stage2.position.y = rise / 3; stage3.position.y = rise * 2 / 3; carriage.position.y = rise;
       deploy = p.handoff ? 1 - transferFold(p.handoff) : ease(deploy, s.intaking ? 1 : 0, s.dt, 7);
       intake.rotation.z = deploy * DEPLOY;

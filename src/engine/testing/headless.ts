@@ -144,8 +144,8 @@ export class HeadlessSim {
       const shot = robot.launch(target, this.rng);
       if (shot) {
         const idx = robot.held.pop()!;
-        pool.placeWorld(idx, shot.pos, shot.vel);
-        if (robot.config.launcher.exitInside) pool.releaseGhost(idx, () => spawnClearance(robot, pool.position(idx), pool.colliderRadius, pool.colliderHalfHeight) > 0.02);
+        pool.placeWorld(idx, shot.pos, shot.vel, shot.rot);
+        if (robot.config.launcher.exitInside || shot.rot) pool.releaseGhost(idx, () => spawnClearance(robot, pool.position(idx), pool.colliderRadius, shot.rot ? pool.colliderRadius : pool.colliderHalfHeight) > 0.02);
         robot.noteLaunch(idx);
         rules.onLaunch(robot, idx);
         this.log?.launch(robot, idx, shot.vel);

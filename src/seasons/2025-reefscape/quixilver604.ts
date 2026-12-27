@@ -1,5 +1,6 @@
 import type { TeamRobot } from '@engine/core/season';
 import { bar, drivebase, mat, pivot, registerRobotModel, sidePlates, spin, wheelShaft } from '@engine/robot/models';
+import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { build, normalizeReefscapeConfig } from './config';
 import { place, stowed } from './additionalTeamRobots';
 
@@ -14,6 +15,8 @@ registerRobotModel('quixilver-604-2025',k=>{
   sidePlates(head,[[-.08,-.08],[.15,-.08],[.15,.1],[-.08,.1]],.17,black);
   const rollers=wheelShaft(head,.1,0,{n:2,r:.04,w:.03,span:.28,colors:[0x27292b]});
   const held=pivot(head,.08,0),algae=pivot(head,.22,.03);
+  let yc=.86,phi=-1.44,clawAt=-.17;
+  const ycJoint=liftJoint(),phiJoint=armJoint(),clawJoint=armJoint();
   return {replaces:['chassis','mast','hopper','intakeRollers','funnel'],heldAnchor:held,coralAxis:[1,0,0],handoffStyle:'direct',algaeAnchor:algae,algaeGripScale:[.84,1,.84],intakeAnchor:held,update(s){
     const p=place(s),floorAlgae=s.intaking&&!p.handoff&&p.height<=.46;
     // frc604/2025-public: arm pivot 31.75 in above the 27 in single-stage elevator's zero; stow hangs the arm at
@@ -23,7 +26,8 @@ registerRobotModel('quixilver-604-2025',k=>{
     const reach={yc:Math.min(1.55,Math.max(.86,down?p.height+up:p.height-up)),phi:0};reach.phi=Math.atan2(p.height-reach.yc,dx);
     const goal=floorAlgae?{yc:.86,phi:-1.1}:stowed(p)?{yc:.86,phi:-1.44}:reach;
     const claw=floorAlgae?-.35:stowed(p)?-.17:p.level===4?-.70:p.level===1?.17:-.17;
-    carriage.position.y=goal.yc;arm.rotation.z=goal.phi;head.rotation.z=-goal.phi+claw;spin(rollers,s.enabled&&s.intaking?20:0,s.dt);db.update(s);
+    yc=ycJoint(yc,goal.yc,s.dt);phi=phiJoint(phi,goal.phi,s.dt);clawAt=clawJoint(clawAt,claw,s.dt);
+    carriage.position.y=yc;arm.rotation.z=phi;head.rotation.z=-phi+clawAt;spin(rollers,s.enabled&&s.intaking?20:0,s.dt);db.update(s);
   }};
 });
 export function quixilver604():TeamRobot {

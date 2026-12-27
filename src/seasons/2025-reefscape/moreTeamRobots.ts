@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringApproach, scoringSlew } from '@engine/robot/scoringReadiness';
+import { armJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, battery, box, controller, decal, deployableIntake, drivebase, flowAt, intakeDeployTarget, lattice, mat, pivot, plate, registerRobotModel, sidePlates, spin, tube, tubeMat, wheelShaft, type ModelKit } from '@engine/robot/models';
@@ -67,6 +67,8 @@ registerRobotModel('sublime-1678', (k: ModelKit) => {
   for (const sign of [-1,1]) plate(climb,[[0,.03],[.12,.2],[.12,.52],[.04,.66],[-.09,.66],[-.14,.54],[-.07,.5],[-.035,.57],[.035,.57],[.045,.23],[-.04,.06]],.008,black,sign*.2,
     [[.035,.3,.022],[.035,.44,.022]]);
   let yc = bt + 0.2, phi = 1.2, deploy = 0;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), clawJoint = armJoint();
+  let claw = 0;
   const yMin = bt + 0.12, yMax = top + 0.7, dir = -side;
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -78,11 +80,12 @@ registerRobotModel('sublime-1678', (k: ModelKit) => {
       if (p.handoff) goal = { yc: bt + .1 + la - .04, phi: -Math.PI / 2 };
       else if (stowed(p)) goal = { yc: bt + 0.3, phi: dir > 0 ? 1.25 : Math.PI - 1.25 };
       else goal = reachWith(p, dir, ex, la, yMin, yMax);
-      yc = scoringApproach(yc, goal.yc, 12, s.dt); phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - (top - 0.16));
       stage.position.y = ext; carriage.position.y = yc - ext;
       arm.rotation.z = phi;
-      eff.rotation.z = -phi + (p.handoff ? 0 : p.level === 4 ? -1.1 : p.level === 1 ? 0 : -0.5);
+      claw = clawJoint(claw, p.handoff ? 0 : p.level === 4 ? -1.1 : p.level === 1 ? 0 : -0.5, s.dt);
+      eff.rotation.z = -phi + claw;
       for (const w of effWheels) spin(w, s.intaking ? 22 : s.firing > 0 ? -30 : 0, s.dt);
       deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
       intake.update(s, deploy);
@@ -153,6 +156,8 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   battery(k.visual, -0.02, bt - 0.02, 0.2, Math.PI / 2);
   for (let i = 0; i < 3; i++) controller(k.visual, 0.06 + i * 0.065, bt, -0.2, 0x46ca79);
   let yc = bt + 0.2, phi = 1.2;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), clawJoint = armJoint();
+  let claw = 0;
   const yMin = bt + 0.1, yMax = top + 1.2;
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -169,12 +174,13 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
       // Scoring off the back mirrors the front setpoints (971 superstructure_goal); the pivot sits on the centreline.
       const back = !collecting && !stowed(p) && (p.side ?? 0) === 2;
       if (back) goal.phi = Math.PI - goal.phi;
-      yc = scoringApproach(yc, goal.yc, 12, s.dt); phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - (top - 0.14));
       middleStage.position.y = ext * .5;
       stage.position.y = ext; carriage.position.y = yc - ext;
       arm.rotation.z = phi;
-      eff.rotation.z = -phi + (back ? Math.PI - pitch : pitch);
+      claw = clawJoint(claw, back ? Math.PI - pitch : pitch, s.dt);
+      eff.rotation.z = -phi + claw;
       for (const w of wheels) w.rotation.z += (s.intaking ? 22 : s.firing > 0 ? -30 : 0) * s.dt;
       hook.rotation.x = approach(hook.rotation.x, (-1.2) * s.climb, 5, s.dt);
       db.update(s);
@@ -239,6 +245,7 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
   bar(climb, [0, 0, 0.012], [0, 0.32, 0.012], 0.028, redTube);
   tube(climb, [-0.14, 0.32, 0.012], [0.14, 0.32, 0.012], 0.014, redTube);
   let yc = bt + 0.2, phi = Math.PI / 2, deploy = 0, lastDir = 1;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), dunk = followThrough();
   const yMin = bt + 0.12, yMax = top + 0.7, front = -side;
   // Team 341 FRC2025-Public: the claw is rigid in pitch (the wrist only rolls the tube between intake and scoring), so
   // the shoulder sets the CORAL angle. Stow is the arm straight up; it scores off whichever end faces the REEF
@@ -256,11 +263,11 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
       if (p.handoff) goal = { yc: bt + .42, phi: front > 0 ? Math.PI * 1.2 : -Math.PI * .2 };
       else if (stowed(p)) goal = { yc: yMin, phi: Math.PI / 2 };
       else { goal = reachWith(p, dir, ax, la + 0.02, yMin, yMax); lastDir = dir; }
-      yc = scoringApproach(yc, goal.yc, 12, s.dt); phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 9);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - (top - 0.14));
       stage.position.y = ext / 2; stage2.position.y = ext; carriage.position.y = yc - ext;
       // Dunk follow-through as the CORAL leaves (ScoreBack: shoulder down a further ~30°).
-      arm.rotation.z = phi - lastDir * 0.5 * s.firing;
+      arm.rotation.z = phi - lastDir * 0.5 * dunk(s.firing, s.dt);
       followRelease(coralAxis, p, phi, dir);
       for (const w of effWheels) spin(w, s.intaking ? 22 : s.firing > 0 ? -30 : 0, s.dt);
       deploy = approach(deploy, p.handoff ? 1 : intakeDeployTarget(s), 7, s.dt);
@@ -311,6 +318,7 @@ registerRobotModel('zuma-581', (k: ModelKit) => {
   for (const sz of [-1, 1]) bar(climber, [0, 0, sz * 0.07], [0, 0.32, sz * 0.07], 0.025, black);
   bar(climber, [0, 0.32, -0.07], [0, 0.32, 0.07], 0.025, alu);
   let yc = bt + 0.15, phi = Math.PI / 2, deploy = 0, lastDir = 1;
+  const ycJoint = liftJoint(), phiJoint = armJoint(), dunk = followThrough();
   const coralAxis: [number, number, number] = [0, 0, 1];
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis, handoffStyle:'conveyor', algaeAnchor: algaeHeld, algaeGripScale:[.94,1,.94], intakeAnchor: intake.tip, lightAt: [ex, top + 0.02, 0],
@@ -323,10 +331,10 @@ registerRobotModel('zuma-581', (k: ModelKit) => {
       const scoring = !p.handoff && !stowed(p);
       const goal = p.handoff ? { yc: bt + .17 + la, phi: -Math.PI / 2 } : !scoring ? { yc: yMin, phi: Math.PI / 2 } : reachWith(p, dir, ex + 0.04, la, yMin, top + 0.9);
       if (scoring) lastDir = dir;
-      yc = scoringApproach(yc, goal.yc, 12, s.dt); phi = scoringSlew(phi, goal.phi, ARM_SWING_RATE, s.dt, 10);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - top + 0.1);
       carriage.position.y = yc; stage.position.y = ext / 2; stage2.position.y = ext;
-      arm.rotation.z = phi - lastDir * 0.45 * s.firing;
+      arm.rotation.z = phi - lastDir * 0.45 * dunk(s.firing, s.dt);
       followRelease(coralAxis, p, phi, dir);
       deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
       spin(stars, s.enabled && s.intaking ? -side * 25 : 0, s.dt);
