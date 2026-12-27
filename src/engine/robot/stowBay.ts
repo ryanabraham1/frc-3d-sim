@@ -705,11 +705,14 @@ export class StowBay {
     if (this.cavity) { this.frame(); this.contain(this.cavity, new THREE.Vector3(), this.radius); }
   }
 
+  private containPass = 0;
   private contain(cav: Cavity, p: THREE.Vector3, r: number): void {
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
     const rs = r * this.ballScale; // the whole ball stays inside the side walls
     const hx = (cav.max.x - cav.min.x) / 2 - rs, hz = (cav.max.z - cav.min.z) / 2 - rs;
     const ceilingAt = this.robot.hopperCeilingFn(), floorAt = this.robot.hopperFloorFn();
+    // Columns, corners and curved walls are colliders already: look for a ball knocked into one every few passes only.
+    const solids = ++this.containPass % 4 === 0;
     for (const i of [...this.stowed]) {
       if (this.staging.has(i)) continue;
       const body = this.pool.bodies[i];
@@ -721,11 +724,11 @@ export class StowBay {
       // The bins' own roof over this spot (a net's dome tied low at the rim, a sloped or stepped roof) caps a covered hopper.
       const roof = cav.open ? Infinity : Math.min(cav.max.y, ceilingAt(p.x, p.z));
       const floor = Math.max(cav.min.y + this.floorLift, floorAt(p.x, p.z)), outY = p.y < floor + rs - SKIN || p.y > (cav.open ? cav.max.y + 0.6 : roof - rs + SKIN); // covered: the whole ball stays under the roof / net
-      const clipped=clearHopperChamfer(p,rs,cav.chamfer)||clearFuelOutline(p,rs,cav.outline);
+      const clipped=solids && (clearHopperChamfer(p,rs,cav.chamfer)||clearFuelOutline(p,rs,cav.outline));
       // A ball in a mechanism envelope leaves it by the nearest side (the smallest move). Never more than KEEPOUT_STEP
       // at once: a jump to the envelope's far side, with the pile pressing back, showed as a shake.
       const beforeKeepout = this.v.copy(p);
-      const kept = clearFuelKeepouts(p, rs, cav.keepouts ?? [], cav);
+      const kept = solids && clearFuelKeepouts(p, rs, cav.keepouts ?? [], cav);
       if (kept) {
         const dx = p.x - beforeKeepout.x, dz = p.z - beforeKeepout.z, m = Math.hypot(dx, dz);
         if (m > KEEPOUT_STEP) { p.x = beforeKeepout.x + dx * KEEPOUT_STEP / m; p.z = beforeKeepout.z + dz * KEEPOUT_STEP / m; }

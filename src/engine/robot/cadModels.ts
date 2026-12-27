@@ -156,6 +156,8 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   const turret = isToploader ? pivot('turret', [.0254,.5588,0]) : undefined;
   if (turret) { turret.attach(hood); turret.attach(flywheel); }
   const serializer = isToploader ? pivot('serializer', [.0254,.23,0]) : undefined;
+  // The feed column over the serializer (CAD: 11.6 cm radius, 15 to 52 cm up); its lower opening passes FUEL in.
+  if (isToploader) k.visual.userData.fuelKeepouts = [{ x: .0254, z: 0, radius: .11, bottom: .24, top: .53 }];
   const slider = get('hopper-slide');
   const hopperLift = get('hopper-lift');
   const hopperFront = get('hopper-front');
