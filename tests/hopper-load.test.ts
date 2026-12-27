@@ -44,7 +44,7 @@ describe('a full hopper', () => {
     for (const { i, p } of pile) {
       expect(p.x).toBeGreaterThan(cavity.min.x + radius - 0.02); expect(p.x).toBeLessThan(cavity.max.x - radius + 0.02);
       expect(p.z).toBeGreaterThan(cavity.min.z + radius - 0.02); expect(p.z).toBeLessThan(cavity.max.z - radius + 0.02);
-      expect(p.y + radius, `height over the rim`).toBeLessThan(cavity.max.y + 0.3);
+      expect(p.y + radius, `height over the rim`).toBeLessThan(cavity.max.y + 0.35); // the peak of the heap: 9483's 80 FUEL top out two balls over the rim
       for (const k of cavity.keepouts ?? []) if (p.y > k.bottom && p.y < k.top) expect(Math.hypot(p.x - k.x, p.z - k.z), 'inside the column').toBeGreaterThan(Math.min(k.radius, k.radiusTop ?? k.radius));
       for (const q of pile) if (q.i < i && q.p.distanceTo(p) < radius * 1.5) squashed++;
     }

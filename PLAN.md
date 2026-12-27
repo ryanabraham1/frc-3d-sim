@@ -250,3 +250,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   trusses), dark HUD panels (score bar stays white), key hint instead of the auto-opening controls panel, fps only in
   dev / `?fps`, WebAudio field cues with a pause-menu toggle. Bumpers lost the INTAKE text; the carpet capture guide
   shows only under the driver's robot.
+- 2026-12-27: **Robots and piece motion, all seasons except the CADathon game.** Held FUEL is simulated against each robot's
+  own walls, columns and spinning floor; rotors carry it into the drawn feeder; nets stretch over the real balls. Team robots
+  without CAD were rebuilt from photos, and robots with no team selected are now built from their config
+  (`archetypeRobots.ts` per season, `config.bodyModel`). Arena lighting has reflections, carpet texture and contact shadows.
+  Notes: docs/ROBOT-MECHANISM-AUDIT.md, docs/ROBOT-ARCHETYPES.md. Open: narrow extension sheets of 1987 / 9483.

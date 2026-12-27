@@ -110,3 +110,8 @@ pitch the animation follows) and has HUB deep-shot and close-lob options.
   swing back and forth between shots and fired at half rate.
 - **Capacity.** A load has to fit: `tests/hopper-load.test.ts` fills every robot and checks for balls in walls, in the turret
   column, sunk into each other or stacked high. FUEL that heaps over an open rim rolls off and falls out.
+- **Clear panels.** `StowBay.liveCavity` moves the walls in by up to 9 mm, the part of a drawn ball that sticks out of its
+  squashed collider. Without it each ball against a smoked panel showed as a bright disc on the outside. The sliding
+  extensions of 1987 and 9483 are narrower than the main hopper, and FUEL there still cuts 2-5 cm into their side sheets.
+- **Draw calls.** `mergeStatic` writes bolts, belt teeth, roller rings and chain links (`InstancedMesh`es placed once) into the
+  merged robot meshes and joins clear panels of one material. Live instances need `DynamicDrawUsage` to be left alone.
