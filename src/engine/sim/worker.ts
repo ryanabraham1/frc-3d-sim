@@ -132,7 +132,6 @@ async function init(m: Extract<ToWorker, { t: 'init' }>): Promise<void> {
       scene: new THREE.Scene(),
       playerId,
       realHopper: (rs) => m.hopper === 'all' || (m.hopper === 'player' && rs.id === playerId),
-      hopperMode: m.hopperMode,
       pieceFlow: true,
       lightweight: host,
       optimize: true,
@@ -291,7 +290,7 @@ function sendFrame(stepped: number, now: number): void {
     pieceStates,
     events: events.splice(0),
     boost: s.boost,
-    perf: { stepMs, frameMs, tickMs, tickMaxMs, checkpointMs, load, realHoppers: w.robots.filter((r) => r.bay || r.mech).length },
+    perf: { stepMs, frameMs, tickMs, tickMaxMs, checkpointMs, load, realHoppers: w.robots.filter((r) => r.bay).length },
   };
   lastScore = scoreKey;
   lastRules = rulesKey;

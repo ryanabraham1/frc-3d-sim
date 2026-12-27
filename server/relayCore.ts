@@ -88,8 +88,10 @@ export interface RelayOptions {
   reconnectGraceMs?: number;
   /** Take the client IP from X-Forwarded-For (only behind a proxy you control, e.g. Render). */
   trustProxy?: boolean;
-  /** Workers handle protocol pings automatically. */
+  /** False where the socket has no protocol pings (Workers): go by the clients' own 2 s heartbeat instead. */
   serverPings?: boolean;
+  /** Without server pings: close a socket that has said nothing for this long (ms). */
+  silenceLimitMs?: number;
   /** Per-IP limits; 0 disables a limit. */
   limits?: Partial<RelayLimits>;
   /** Ranked rating storage (default: Supabase when configured by env, else in memory). */
@@ -113,6 +115,8 @@ export interface RelayLimits {
 
 const DEFAULT_LIMITS: RelayLimits = { connections: 24, creates: 8, badJoins: 20, ranked: 30, rankedReads: 240 };
 const WINDOW_MS = 60_000;
+/** Hidden tabs may only get to ping once a minute. */
+const SILENCE_LIMIT_MS = 75_000;
 const SEATS_DEFAULT = 6;
 
 export function createRelayCore(wss: WebSocketServer, opts: RelayOptions = {}): Relay {
@@ -299,11 +303,14 @@ export function createRelayCore(wss: WebSocketServer, opts: RelayOptions = {}): 
     }
   };
 
+  /** When each socket last said anything. */
+  const heard = new WeakMap<WebSocket, number>();
   wss.on('connection', (ws: WebSocket, _req: IncomingMessage, ip: string) => {
     let peer: Peer = { id: `p${nextPeer++}`, name: 'Player', ws, room: null, token: randomUUID(), ip, clientId: '', missed: [], lost: false, directPeers: new Set(), lostTimer: null };
     byId.set(peer.id, peer);
     const alive = ws as WebSocket & { __alive?: boolean };
     alive.__alive = true;
+    heard.set(ws, Date.now());
     ws.on('pong', () => (alive.__alive = true));
 
     const badJoin = (message: string) => {
@@ -317,6 +324,7 @@ export function createRelayCore(wss: WebSocketServer, opts: RelayOptions = {}): 
     };
 
     ws.on('message', (raw: RawData, isBinary: boolean) => {
+      heard.set(ws, Date.now());
       const room = peer.room;
       if (isBinary) {
         // Only the host streams binary (snapshots) → every other peer in the room. A peer whose link can't
@@ -407,7 +415,9 @@ export function createRelayCore(wss: WebSocketServer, opts: RelayOptions = {}): 
           if (old !== ws) old.terminate();
           byId.delete(peer.id); // the placeholder made for this socket
           peer = ghost;
-          send(peer, { op: 'joined', room: r.code, peerId: peer.id, hostId: r.host.id, token: peer.token, resumed: true });
+          send(peer, { op: 'joined', room: r.code, peerId: peer.id, hostId: r.host.id, token: peer.token, resumed: true,
+            // A half-open host was never marked lost, so what it missed isn't in `missed`: give it the whole room.
+            ...(r.host === peer ? { peers: [...r.peers.values()].map((o) => ({ peerId: o.id, name: o.name })) } : {}) });
           for (const ev of peer.missed.splice(0)) send(peer, ev);
           if (r.host === peer) {
             for (const o of r.peers.values()) if (o !== peer) send(o, { op: 'host-back' });
@@ -494,7 +504,11 @@ export function createRelayCore(wss: WebSocketServer, opts: RelayOptions = {}): 
 
   const ping = setInterval(() => {
     presence.sweep();
-    for (const ws of opts.serverPings === false ? [] : wss.clients) {
+    // A machine that vanished without closing its socket would hold its seat (or the host's) until the platform noticed.
+    if (opts.serverPings === false) {
+      const limit = opts.silenceLimitMs ?? SILENCE_LIMIT_MS;
+      for (const ws of [...wss.clients]) if (Date.now() - (heard.get(ws) ?? Date.now()) > limit) ws.terminate();
+    } else for (const ws of wss.clients) {
       const w = ws as WebSocket & { __alive?: boolean };
       if (w.__alive === false) {
         ws.terminate();

@@ -63,9 +63,9 @@ it('a run\'s score and timeline have penalties taken off', () => {
   world.free();
 });
 
-it('a match that used the practice boost is not a run', () => {
+it('a match that used the practice boost is recorded like any other', () => {
   const { run, world } = play(true);
-  expect(run).toBeNull();
+  expect(run).not.toBeNull();
   world.free();
 });
 

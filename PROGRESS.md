@@ -46,7 +46,7 @@ intake retracts near empty to push the last balls in.
 - [x] Intake only grabs balls it actually touches (`42aad27`, with `?hopper=all`)
 - [x] Intake folds in near empty to squeeze the last FUEL into the indexer or rotor (2910, 4414): with real balls the moving walls push them; 2910 empties 50/50, 4414 103/105
 - [ ] Balls going into the 4414 hopper land, roll and pile up on the load (no popping into place)
-- [x] Real-body hoppers ON BY DEFAULT for every robot (StowBay; `?hopper=mech` for the old separate world). Same Rapier body in and out of the hopper, no swap on a spill. 3v3 with six full hoppers: 0.8 ms/step, 1.1 ms (p95 2.2) all feeding; browser worker step 2.2 ms (`aa800e6`)
+- [x] Real-body hoppers ON BY DEFAULT for every robot (StowBay; the old separate-world `MechHopper` is gone). Same Rapier body in and out of the hopper, no swap on a spill. 3v3 with six full hoppers: 0.8 ms/step, 1.1 ms (p95 2.2) all feeding; browser worker step 2.2 ms (`aa800e6`)
 - [x] Indexer only takes a ball at its entry; driven floor (feed rollers / dye rotor / whole floor) carries floor balls to it while firing; nothing sucked out of the heap (`aa800e6`)
 - [x] 2910 and 4414 capture by roller contact; rollers drive a ball only while touching; a dropped ball is a field ball again (no timed drop-in) (`aa800e6`)
 - [x] Dumpers launch each ball where it reaches the rollers across their width, no fixed streams (`9867347`)

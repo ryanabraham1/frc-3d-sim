@@ -41,20 +41,6 @@ export class FieldFrame {
   velToWorld(vx: number, vy: number, vz = 0, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(vx, vz, -vy);
   }
-
-  /** Rotationally-symmetric counterpart of a point (standard for most FRC fields). */
-  mirrorRotational(p: FieldPoint): FieldPoint {
-    return { x: this.length - p.x, y: this.width - p.y };
-  }
-
-  /** Mirror across the center line only (for mirror-symmetric fields). */
-  mirrorX(p: FieldPoint): FieldPoint {
-    return { x: this.length - p.x, y: p.y };
-  }
-
-  inField(p: FieldPoint, margin = 0): boolean {
-    return p.x >= -margin && p.x <= this.length + margin && p.y >= -margin && p.y <= this.width + margin;
-  }
 }
 
 /** Field heading of a body's forward axis (local +x) projected onto the floor — correct for tilted bodies too. */

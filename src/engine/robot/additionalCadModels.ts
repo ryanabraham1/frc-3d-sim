@@ -217,7 +217,7 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   // pile stops short of it instead of spilling toward the shooter.
   const pile=fuel(k,-.60,.025,.1905,.5461,.67,-.32,undefined,x=>Math.min(.5461,.456+(x+.52)));
   let deploy=1,angle=0;
-  // Physical hopper hooks (robot/mechHopper.ts). Intake rollers measured from the deployed source CAD (side slice at
+  // Hopper hooks. Intake rollers measured from the deployed source CAD (side slice at
   // z = 0.1): A, the outer top drum at (-.611, .160) r 27 mm, then the lower pair C (-.484, .043) and B (-.452, .102)
   // r 17 mm that lift the ball up the bumper face; positions here are in the intake pivot's frame. A counter-rotates
   // against C and B to pinch the ball and roll it up over the bumper. Surface speeds [EST]. The ten feeder shafts are the
@@ -225,19 +225,11 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   // the hood hinge.
   const mech:HopperMechanism={
     rollers:[
-      {node:intake,at:[-.338,-.0099,0],axis:'z',radius:.027,length:.62,speed:4.5,run:'intake',capture:true},
-      {node:intake,at:[-.211,-.127,0],axis:'z',radius:.017,length:.62,speed:-4.5,run:'intake',capture:true},
-      {node:intake,at:[-.179,-.068,0],axis:'z',radius:.017,length:.62,speed:-4.5,run:'intake',capture:true},
-      // The drawn shafts turn at 35 rad/s below. A ~34 mm tread therefore moves ~1.2 m/s [EST]; the old 4.5 m/s
-      // contact speed flung the final ball back out of the floor instead of conveying it toward the flywheel.
-      ...feederRollers.map((node,i)=>({node,axis:'z' as const,speed:-1.2,run:'feed' as const,grip:i>=feederRollers.length-3})),
+      {node:intake,at:[-.338,-.0099,0],axis:'z',radius:.027,length:.62,run:'intake',capture:true},
+      {node:intake,at:[-.211,-.127,0],axis:'z',radius:.017,length:.62,run:'intake',capture:true},
+      {node:intake,at:[-.179,-.068,0],axis:'z',radius:.017,length:.62,run:'intake',capture:true},
+      ...feederRollers.map(node=>({node,axis:'z' as const,run:'feed' as const})),
     ],
-    // Contact belongs to the flywheel shaft, not the hood hinge 97 mm above it. The source pivot is its left bearing,
-    // so recenter the contact segment across the drum; rotation about z leaves this axis point unchanged.
-    // Mechanism-hopper mode: FUEL resting on the bumper and intake behind the roller floor only moves once the hopper
-    // compresses, so it starts folding at half full.
-    squeezeBelow:.5,
-    shooter:[{node:flywheel,at:[0,0,.3309938],axis:'z',length:.62,radius:.142}],
     // A ball squashed to 0.9 r slips between the 17-18 mm feeder shafts and the intake drums; held FUEL in this roller
     // hopper is only lightly loaded, so it keeps more of its size.
     packRadius:.95,

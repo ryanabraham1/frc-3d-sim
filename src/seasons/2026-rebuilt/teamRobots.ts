@@ -129,21 +129,13 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
   const deploy = { v: 0 };
   let rotorRate = 0;
   const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
-  // Physical hopper hooks (robot/mechHopper.ts): the intake drums carry FUEL up the ramp over the bumper (their tops run
-  // inward), the spinning rotor floor and its fin sweep it into the open throat, the three lift wheels push it up the
-  // column, and the turret's flywheel takes it at the top. Surface speeds [EST].
-  const full = c.hopperExpansion?.fullHeight ?? H;
+  // Hopper hooks: the intake drums carry FUEL over the bumper, the rotor floor sweeps it to the throat, the lift wheels feed it up.
   const mech: HopperMechanism = {
     rollers: [
-      ...intake.rollers.map((node, i) => ({ node, axis: 'z' as const, speed: side * 4, run: 'intake' as const, capture: i < 2, grip: true })),
-      ...dye.lift.map(node => ({ node, axis: 'z' as const, speed: 4, run: 'feed' as const, grip: true })),
+      ...intake.rollers.map((node, i) => ({ node, axis: 'z' as const, run: 'intake' as const, capture: i < 2 })),
+      ...dye.lift.map(node => ({ node, axis: 'z' as const, run: 'feed' as const })),
     ],
-    drive: [dye.floor],
-    rotor: { node: dye.floor, radius: dye.radius + .01, top: .004, inward: 1.5 },
-    // The turret's flywheel stands in the top of the throat: a ball the lift wheels bring up to it is pinched against
-    // the hood. Only a ball inside the column gets there (a ball on top of the pile beside it does not).
-    shooter: [{ node: sh.flywheel, at: [0, 0, 0], axis: 'z', length: .12, radius: .13, gate: (x, _y, z) => Math.hypot(x - dye.tower.position.x, z) < .11 }],
-    net: { rim: H - .01, full, inside: () => true, area: { min: [side < 0 ? -L / 2 - .25 : -outline.hx, -W * .485], max: [side < 0 ? outline.hx : L / 2 + .25, W * .485] } },
+    rotor: { node: dye.floor, radius: dye.radius + .01 },
   };
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],

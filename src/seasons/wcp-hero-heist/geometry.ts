@@ -153,7 +153,6 @@ export const LAUNCH_ZONES: FieldPoint[][] = [
   [{ x: 0, y: 4.818 }, { x: 4.572, y: 2.896 }, { x: 4.572, y: FIELD_WIDTH }, { x: 1.574, y: FIELD_WIDTH }, { x: 0, y: 6.909 }],
   mirror('red', [{ x: 0, y: 4.818 }, { x: 4.572, y: 2.896 }, { x: 4.572, y: FIELD_WIDTH }, { x: 1.574, y: FIELD_WIDTH }, { x: 0, y: 6.909 }]),
 ];
-export const CENTER_LINE = CX;
 
 // ───────────────────────── towers, stations, staging ─────────────────────────
 

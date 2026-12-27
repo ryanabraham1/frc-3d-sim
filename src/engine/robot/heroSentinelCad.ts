@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { intakeDeployTarget } from './models';
 import { scoringEase } from './scoringReadiness';
@@ -27,13 +28,7 @@ export const SENTINEL_BUBBLES: [number, number, number][] = [[.19, .19, 0], [.02
 const BUBBLE_R = .0889 * .96;
 
 export function buildSentinel1923Cad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number, number, number], parts: string[], parent: THREE.Object3D = root) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at); parent.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o = get(part); if (o) g.attach(o); }
-    return g;
-  };
+  const { pivot } = cadRig(root);
   const intake = pivot('intake', INTAKE_HINGE, ['intake-arm']);
   const arm = pivot('arm', ARM_HINGE, ['arm']);
   const slide = pivot('arm-slide', [0, 0, 0], ['arm-slide'], arm);

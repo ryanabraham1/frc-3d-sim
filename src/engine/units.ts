@@ -3,10 +3,8 @@
 export const METERS_PER_INCH = 0.0254;
 
 export const inch = (v: number): number => v * METERS_PER_INCH;
-export const ft = (v: number): number => v * 12 * METERS_PER_INCH;
 export const lb = (v: number): number => v * 0.45359237;
 export const deg = (v: number): number => (v * Math.PI) / 180;
-export const toDeg = (rad: number): number => (rad * 180) / Math.PI;
 export const toInch = (m: number): number => m / METERS_PER_INCH;
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));

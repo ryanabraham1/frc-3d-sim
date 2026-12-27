@@ -10,6 +10,8 @@ import { SnapshotEncoder, type SnapshotSource } from './snapshotEncoder';
 const MAX_BUFFERED = 16 * 1024;
 /** Shortest gap between keyframes sent because guests reported a lost snapshot (ms). */
 const RESYNC_KEYFRAME_MS = 400;
+/** A relay guest this many snapshots (about a second) behind gets no more until what is queued for it has arrived. */
+const MAX_BEHIND = 30;
 /** Four keep-alives may be missed before a driver goes idle. */
 export const COMMAND_TIMEOUT_MS = 1000;
 
@@ -51,6 +53,9 @@ export class HostSync {
   private readonly waitStarted = performance.now();
   bytesSent = 0;
   private lastResyncKey = -Infinity;
+  private lastSentSeq = 0;
+  /** Relay guests that reported late; once `held`, the newest snapshot queued for each and the last one it reported. */
+  private readonly behind = new Map<string, { until: number; seen: number; held: boolean }>();
 
   constructor(
     private readonly client: NetClient,
@@ -67,8 +72,11 @@ export class HostSync {
     this.offs.push(client.on('peer-left', ({ peerId }) => this.onPeerLeft(peerId)));
     // A dropped driver's robot goes idle at once; when they resume they get a full keyframe.
     this.offs.push(client.on('peer-lost', ({ peerId }) => this.onPeerLost(peerId)));
-    this.offs.push(client.on('peer-back', ({ peerId }) => { this.lost.delete(peerId); this.requestKeyframe(); }));
-    this.offs.push(client.on('reconnecting', () => { this.cmds.clear(); this.link?.dropCommands(); }));
+    this.offs.push(client.on('peer-back', ({ peerId }) => { this.lost.delete(peerId); this.behind.delete(peerId); this.requestKeyframe(); }));
+    // Drivers on a direct link are still being heard.
+    this.offs.push(client.on('reconnecting', () => {
+      for (const r of setup.robots) if (r.peerId && this.cmds.has(r.id) && !client.hasDirect(r.peerId)) { this.cmds.delete(r.id); this.link?.dropCommands(r.id); }
+    }));
     this.offs.push(client.on('reconnected', () => this.requestKeyframe()));
     this.readyTimer = setTimeout(() => this.readyTimeout(), readyTimeoutMs);
     queueMicrotask(() => this.checkReady());
@@ -77,7 +85,7 @@ export class HostSync {
   /** Latest command from a remote robot's driver (null if none / disconnected). */
   command(robotId: number): RobotCommand | null {
     const latest = this.cmds.get(robotId);
-    if (!latest || !this.client.connected || performance.now() - latest.at > COMMAND_TIMEOUT_MS) return null;
+    if (!latest || !this.client.gameLinked || performance.now() - latest.at > COMMAND_TIMEOUT_MS) return null;
     return latest.cmd;
   }
 
@@ -104,6 +112,8 @@ export class HostSync {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'ready':
+        // A page that (re)built its match may number its commands from the start again.
+        this.dropCommand(this.robotForPeer(from));
         this.requestKeyframe();
         this.waitingFor.delete(from);
         this.checkReady();
@@ -122,6 +132,9 @@ export class HostSync {
       case 'hp':
         this.hooks.humanPlayer(this.robotForPeer(from), from, Number(m.n) || 1);
         break;
+      case 'seen':
+        this.onSeen(from, Number(m.s) || 0);
+        break;
       case 'resync': {
         // Several guests on lossy links each ask about once a second; one keyframe serves them all.
         const now = performance.now();
@@ -133,6 +146,28 @@ export class HostSync {
     }
   }
 
+  /**
+   * The relay can't see how much is queued towards each guest (Cloudflare doesn't say), so a guest on a slow link would
+   * fall further behind for the whole match. Stop feeding it until the queue has drained, then start afresh from a keyframe.
+   * One late report is only a hiccup (a stalled page, a burst on its way), so it takes two in a row.
+   */
+  private onSeen(peerId: string, seq: number): void {
+    const b = this.behind.get(peerId);
+    if (b?.held) {
+      // Drained: the last one queued arrived, or nothing more is coming (it was dropped on the way).
+      if (seq >= b.until || seq === b.seen) {
+        this.behind.delete(peerId);
+        this.client.holdRelaySnapshots(peerId, false);
+        this.requestKeyframe();
+      } else b.seen = seq;
+    } else if (this.lastSentSeq - seq <= MAX_BEHIND || this.client.hasDirect(peerId)) {
+      this.behind.delete(peerId);
+    } else {
+      this.behind.set(peerId, { until: this.lastSentSeq, seen: -1, held: !!b });
+      if (b) this.client.holdRelaySnapshots(peerId, true);
+    }
+  }
+
   private dropCommand(robot: Robot | null): void {
     if (!robot) return;
     this.cmds.delete(robot.id);
@@ -141,7 +176,9 @@ export class HostSync {
 
   private onPeerLost(peerId: string): void {
     this.lost.add(peerId);
-    this.dropCommand(this.robotForPeer(peerId));
+    this.behind.delete(peerId);
+    // Only its relay socket dropped: over a direct link the driver is still there.
+    if (!this.client.hasDirect(peerId)) this.dropCommand(this.robotForPeer(peerId));
   }
 
   private onPeerLeft(peerId: string): void {
@@ -179,7 +216,7 @@ export class HostSync {
 
   /** Is the link taking snapshots right now? (A skip keeps pending deltas for the next one.) */
   get linkClear(): boolean {
-    return this.client.connected && this.client.relaySnapshotBacklog <= MAX_BUFFERED;
+    return this.client.gameLinked && this.client.relaySnapshotBacklog <= MAX_BUFFERED;
   }
 
   /** Build + send one snapshot. `time` = host sim time (s). */
@@ -191,6 +228,7 @@ export class HostSync {
   /** Send a snapshot that is already encoded (by the simulation worker). */
   sendEncoded(buf: ArrayBuffer): void {
     this.bytesSent += buf.byteLength;
+    this.lastSentSeq = new DataView(buf).getUint32(1, true);
     this.client.sendBinary(buf);
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cadRig } from './cadRig';
 import type { ModelKit, RobotModel } from './models';
 import { scoringEase } from './scoringReadiness';
 
@@ -10,13 +11,7 @@ import { scoringEase } from './scoringReadiness';
  * the robot's left side; placement is still drawn at the front, so the held panel rides it and moves to the placement pose.
  */
 export function build9408Cad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
-  const get = (name: string) => root.getObjectByName(name);
-  const pivot = (name: string, at: [number, number, number], parts: string[]) => {
-    const g = new THREE.Group(); g.name = `cad-${name}-pivot`; g.position.fromArray(at); root.add(g);
-    root.updateMatrixWorld(true);
-    for (const part of parts) { const o = get(part); if (o) g.attach(o); }
-    return g;
-  };
+  const { get, pivot } = cadRig(root);
   // Intake: pivoting arm (binder: 50:1 pivot, stows upright) on the 28.5 in hex shaft at source (y .198, z .177).
   const intake = pivot('intake', [-.198, .177, 0], ['intake']);
   // Elevator: 2-stage cascade. The carriage (arm shoulder + end effector) rides the stage, which moves half as far.

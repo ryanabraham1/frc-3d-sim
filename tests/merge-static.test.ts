@@ -50,20 +50,23 @@ beforeAll(async () => { await RAPIER.init(); });
 function geometrySignature(root: THREE.Object3D): number[] {
   root.updateMatrixWorld(true);
   const sum = [0, 0, 0, 0, 0, 0, 0];
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const v = new THREE.Vector3();
   root.traverseVisible((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
     const pos = m.geometry.attributes.position;
-    const idx = m.geometry.index;
-    const n = idx ? idx.count : pos.count;
+    const idx = m.geometry.index?.array;
+    const world = new Float64Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).toArray(world, i * 3);
+    const n = idx ? idx.length : pos.count;
     for (let t = 0; t + 2 < n; t += 3) {
-      const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
-      a.fromBufferAttribute(pos, i0).applyMatrix4(m.matrixWorld);
-      b.fromBufferAttribute(pos, i1).applyMatrix4(m.matrixWorld);
-      c.fromBufferAttribute(pos, i2).applyMatrix4(m.matrixWorld);
-      const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
-      sum[0] += x; sum[1] += y; sum[2] += z; sum[3] += x * x; sum[4] += y * y; sum[5] += z * z; sum[6]++;
+      const a = 3 * (idx ? idx[t] : t), b = 3 * (idx ? idx[t + 1] : t + 1), c = 3 * (idx ? idx[t + 2] : t + 2);
+      for (let k = 0; k < 3; k++) {
+        const mid = (world[a + k] + world[b + k] + world[c + k]) / 3;
+        sum[k] += mid;
+        sum[3 + k] += mid * mid;
+      }
+      sum[6]++;
     }
   });
   return sum;
@@ -94,26 +97,22 @@ function poses(r: Robot, step: number): void {
   r.body.setAngvel({ x: 0, y: k === 8 ? 1.5 : 0, z: 0 }, true);
 }
 
-it('baking static robot parts keeps every team model looking and moving exactly the same, with far fewer meshes', () => {
-  let checked = 0;
-  for (const season of SEASONS) {
-    for (const t of season.teamRobots ?? []) {
-      const [plain, fast] = robotPair(season, t.config);
-      const label = `${season.id}/${t.id}`;
-      expect(fast.stats!.after, label).toBeLessThan(fast.stats!.before * 0.75);
-      for (let step = 0; step < 36; step++) {
-        for (const { robot } of [plain, fast]) {
-          poses(robot, step);
-          robot.syncVisual(0.05);
-        }
-        const a = geometrySignature(plain.robot.visual), b = geometrySignature(fast.robot.visual);
-        expect(b[6], `${label} triangles @${step}`).toBe(a[6]);
-        for (let i = 0; i < 6; i++) expect(b[i], `${label} sig[${i}] @${step}`).toBeCloseTo(a[i], 2);
-      }
-      plain.physics.free();
-      fast.physics.free();
-      checked++;
+const TEAM_ROBOTS = SEASONS.flatMap((season) => (season.teamRobots ?? []).map((t) => ({ season, t, label: `${season.id}/${t.id}` })));
+
+it('covers the team robots', () => expect(TEAM_ROBOTS.length).toBeGreaterThan(15));
+
+it.each(TEAM_ROBOTS)('baking static parts keeps $label looking and moving exactly the same, with far fewer meshes', ({ season, t, label }) => {
+  const [plain, fast] = robotPair(season, t.config);
+  expect(fast.stats!.after, label).toBeLessThan(fast.stats!.before * 0.75);
+  for (let step = 0; step < 36; step++) {
+    for (const { robot } of [plain, fast]) {
+      poses(robot, step);
+      robot.syncVisual(0.05);
     }
+    const a = geometrySignature(plain.robot.visual), b = geometrySignature(fast.robot.visual);
+    expect(b[6], `${label} triangles @${step}`).toBe(a[6]);
+    for (let i = 0; i < 6; i++) expect(b[i], `${label} sig[${i}] @${step}`).toBeCloseTo(a[i], 2);
   }
-  expect(checked).toBeGreaterThan(15);
+  plain.physics.free();
+  fast.physics.free();
 });

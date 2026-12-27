@@ -10,7 +10,7 @@ function sample(exits: number, unevenFeed: boolean, turret = false) {
   const config = cloneConfig(season.robotDefaults);
   Object.assign(config.launcher, { exits, unevenFeed, turret });
   if (turret) { config.launcher.exits = 1; config.launcher.mounts = [{ forward: 0, side: -.2 }, { forward: 0, side: .2 }]; }
-  const sim = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: { x: 2, y: 2, yaw: 0 }, mechHopper: false });
+  const sim = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: { x: 2, y: 2, yaw: 0 } });
   sims.push(sim);
   const robot = sim.robot;
   robot.shootWhileTracking = true;

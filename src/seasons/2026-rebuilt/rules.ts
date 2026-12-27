@@ -248,11 +248,6 @@ export class RebuiltRules implements SeasonRules {
     return this.ctx.pool.countIn('reserve', CHUTE_TAG(a));
   }
 
-  /** G418 seconds currently counted against this robot for pinning (0 when it isn't pinning anyone). */
-  pinCount(robotId: number): number {
-    return this.pins.countFor(robotId);
-  }
-
   /** Opponents this robot has an open G418 count against: it has to get 6 ft away from each to clear it. */
   pinnedBy(robotId: number): number[] {
     return this.pins.pinnedBy(robotId);

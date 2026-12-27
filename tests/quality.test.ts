@@ -41,7 +41,7 @@ it('a full hopper can be shed to the particle pile mid-match without losing a ba
     for (let k = 0; k < 120; k++) sim.step(IDLE_COMMAND);
     expect(r.bay!.count).toBe(r.held.length);
     const held = r.held.length;
-    r.detachPool(sim.pool);
+    r.shedHopper(sim.pool);
     expect(r.bay).toBeNull();
     expect(sim.pool.bays.has(r.id)).toBe(false);
     for (const i of r.held) expect(sim.pool.bodies[i].isEnabled()).toBe(false);
@@ -55,12 +55,13 @@ it('a full hopper can be shed to the particle pile mid-match without losing a ba
 }, 60000);
 
 
-it('multiplayer reserves rendering headroom and disables real hoppers on every quality tier', () => {
+it('multiplayer never simulates hoppers, and reserves rendering headroom on all but strong devices', () => {
   for (const profile of Object.values(QUALITY)) {
     const light = multiplayerQuality(profile);
     expect(light.hopperHost).toBe('none');
-    expect(light.shadows).toBe(false);
-    expect(light.pixelRatioCap).toBeLessThanOrEqual(1.25);
+    const strong = profile.tier === 'high';
+    expect(light.shadows).toBe(strong);
+    expect(light.pixelRatioCap).toBe(strong ? profile.pixelRatioCap : Math.min(profile.pixelRatioCap, 1.25));
     expect(profile.hopperSolo).not.toBe('none');
   }
   expect(QUALITY.high.shadows).toBe(true);

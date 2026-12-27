@@ -19,9 +19,16 @@ const SNAP_DT = 1 / 30;
 const MAX_EXTRAPOLATE = 0.1;
 /** Minimum spacing between keyframe requests after missed snapshots (ms). */
 const RESYNC_EVERY_MS = 1000;
+/** Relay guests report the newest snapshot they have this often (ms). */
+const SEEN_EVERY_MS = 500;
+/** A drive command that differs this much from the last one sent goes out at once. */
+const URGENT_DRIVE = 1; // m/s
+const URGENT_TURN = 2; // rad/s
 /** Host-clock estimate: largest step one snapshot may move it (s), so a burst of late packets can't drag
  * the render time backwards. */
 const MAX_OFFSET_STEP = 0.1;
+/** Farther than a launched piece flies in a couple of snapshots (m). */
+const MAX_SLIDE = 1.5;
 /** Packets this much later than the estimate, this many times in a row, mean the latency really changed:
  * re-anchor instead of creeping there. */
 /** Render time may run this much slower than real time (s/s) when the target jumps back. */
@@ -91,6 +98,7 @@ export class ClientSync {
   private lastSeq = -1;
   private lastResyncAt = -Infinity;
   private lastReadyAt = -Infinity;
+  private lastSeenAt = -Infinity;
   private needsKeyframe = true;
   /** Last full rules state (rules patches are merged into it). */
   private rulesState: Record<string, unknown> | null = null;
@@ -106,6 +114,7 @@ export class ClientSync {
   private lastSentAt = -Infinity;
   private lastKey = '';
   private lastButtons = '';
+  private lastDrive: [number, number, number] = [0, 0, 0];
 
   constructor(
     private readonly client: NetClient,
@@ -120,17 +129,22 @@ export class ClientSync {
     for (const r of target.robots) this.robotsById.set(r.id, r);
   }
 
-  /** Sequence number of the last command sent. */
-  get commandSeq(): number {
-    return this.seq;
-  }
-
   /** Loading and reconnects can lose the first ready message. Retry until authority confirms startup. */
   maintainReady(localMs: number): void {
-    if (!this.client.connected || (this.gotKeyframe && this.netState !== 'waiting')) return;
+    if (!this.client.gameLinked || (this.gotKeyframe && this.netState !== 'waiting')) return;
     if (localMs - this.lastReadyAt < RESYNC_EVERY_MS) return;
     this.lastReadyAt = localMs;
     this.client.send({ t: 'ready' });
+  }
+
+  /**
+   * Over the relay: tell the host how far its snapshots have got. Call every tick, not on arrival: a host that has paused
+   * this guest to let its queue drain sends nothing more, and waits for exactly this report.
+   */
+  reportProgress(localMs: number): void {
+    if (!this.gotKeyframe || !this.client.gameLinked || this.client.directPeerCount || localMs - this.lastSeenAt < SEEN_EVERY_MS) return;
+    this.lastSeenAt = localMs;
+    this.client.send({ t: 'seen', s: this.lastSeq });
   }
 
   /** Estimated current host sim time. */
@@ -152,14 +166,15 @@ export class ClientSync {
     this.snapshots++;
     this.lastReceivedAt = localMs;
     // Snapshots go missing (the relay and the direct link drop frames for peers that fall behind). Every
-    // value in a snapshot is absolute (piece poses and states, rules keys), so later ones still apply; only
-    // what changed in the lost frame and not since is stale, and a keyframe fills that in. Freezing the
+    // value in a snapshot is absolute (piece poses and states, rules keys), so later ones still apply. What changed in
+    // the lost frame and not since is repeated by the next few (`rep`); after a longer gap a keyframe fills it in. Freezing the
     // pieces until the keyframe arrived (a round trip, after a cascade of dropped keyframes on a slow
     // link) made every lost packet a visible hitch.
     const gap = this.lastSeq >= 0 && s.seq !== this.lastSeq + 1 && !s.meta.key;
     if (gap) {
-      this.missed += Math.max(1, s.seq - this.lastSeq - 1);
-      this.needsKeyframe = true;
+      const lost = Math.max(1, s.seq - this.lastSeq - 1);
+      this.missed += lost;
+      if (lost > (s.meta.rep ?? 0)) this.needsKeyframe = true;
     }
     if (s.meta.key) this.needsKeyframe = false;
     this.requestResync(localMs);
@@ -179,8 +194,12 @@ export class ClientSync {
       if (m.rules !== undefined) {
         this.rulesState = m.rules && typeof m.rules === 'object' && !Array.isArray(m.rules) ? { ...(m.rules as Record<string, unknown>) } : null;
         rules.applyNetState(m.rules);
-      } else if (m.rulesPatch && this.rulesState) {
+      } else if ((m.rulesPatch || m.rulesEntries) && this.rulesState) {
         Object.assign(this.rulesState, m.rulesPatch);
+        for (const [k, entries] of Object.entries(m.rulesEntries ?? {})) {
+          const news = new Map(entries.map((e) => [e[0], e]));
+          this.rulesState[k] = (this.rulesState[k] as [number, unknown][]).map((e) => news.get(e[0]) ?? e);
+        }
         rules.applyNetState(this.rulesState);
       }
     }
@@ -200,11 +219,12 @@ export class ClientSync {
       if (!this.gotKeyframe || Math.abs(s.time - this.latestTime) > 1) for (let i = 0; i < pool.count; i++) fresh.add(i);
       this.gotKeyframe = true;
     }
+    const returned = new Set<number>();
     for (const [i, code, owner, tag] of m.pieces ?? []) {
       if (i < 0 || i >= pool.count) continue;
       const st = STATES[code] ?? 'reserve';
-      // After a gap the piece may have left the field and come back in between: place it, don't slide it.
-      if (st === 'field' && (gap || pool.state[i] !== 'field')) fresh.add(i);
+      if (st === 'field' && pool.state[i] !== 'field') fresh.add(i);
+      else if (st === 'field' && gap) returned.add(i);
       this.settled[i] = 0;
       pool.applyReplicaState(i, st, owner, tag);
     }
@@ -213,7 +233,9 @@ export class ClientSync {
       if (i >= pool.count) continue;
       const j = i * 3;
       this.settled[i] = 0;
-      if (fresh.has(i)) {
+      // After a gap the piece may have left the field and come back somewhere else: place it, don't slide it across.
+      const jumped = returned.has(i) && Math.hypot(s.piecePos[k * 3] - this.pp1[j], s.piecePos[k * 3 + 1] - this.pp1[j + 1], s.piecePos[k * 3 + 2] - this.pp1[j + 2]) > MAX_SLIDE;
+      if (jumped || fresh.has(i)) {
         this.pt0[i] = this.pt1[i] = s.time;
         for (let d = 0; d < 3; d++) this.pp0[j + d] = this.pp1[j + d] = s.piecePos[k * 3 + d];
         continue;
@@ -315,11 +337,6 @@ export class ClientSync {
     }
   }
 
-  /** Render time of the last `interpolate` (host seconds). */
-  get renderTime(): number {
-    return this.lastRt;
-  }
-
   /**
    * The host's newest sample of piece i: position, host time, and velocity from the last two samples (zero when it
    * has been at rest since).
@@ -369,17 +386,21 @@ export class ClientSync {
    * link, where commands also go unreliable and a lost one must be replaced quickly; 4 Hz over the relay).
    */
   sendCommand(cmd: RobotCommand, localMs: number): number | null {
-    if (!this.client.connected || this.client.buffered > 16 * 1024) return null;
+    if (!this.client.gameLinked || (this.client.buffered > 16 * 1024 && !this.client.directPeerCount)) return null;
     const packed = packCommand(cmd);
     const key = packed.join(',');
     const buttons = `${packed[3]},${packed[4]},${packed[5] ?? ''}`;
     const since = localMs - this.lastSentAt;
     const resend = this.client.directPeerCount > 0 ? RESEND_DIRECT_MS : RESEND_RELAY_MS;
-    if (buttons === this.lastButtons && !(key !== this.lastKey && since >= 33) && since < resend) return null;
+    // Starting, stopping and reversing shouldn't wait out the 30 Hz gate; the small steps of a moving stick can.
+    const [vx, vy, omega] = this.lastDrive;
+    const urgent = Math.hypot(packed[0] - vx, packed[1] - vy) >= URGENT_DRIVE || Math.abs(packed[2] - omega) >= URGENT_TURN;
+    if (buttons === this.lastButtons && !(key !== this.lastKey && (since >= 33 || (urgent && since >= 8))) && since < resend) return null;
+    this.lastDrive = [packed[0], packed[1], packed[2]];
     this.lastKey = key;
     this.lastButtons = buttons;
     this.lastSentAt = localMs;
-    const msg: ClientMsg = { t: 'cmd', s: ++this.seq, c: packed };
+    const msg: ClientMsg = { t: 'cmd', s: (this.seq = this.client.nextCommandSeq()), c: packed };
     this.client.send(msg);
     return this.seq;
   }

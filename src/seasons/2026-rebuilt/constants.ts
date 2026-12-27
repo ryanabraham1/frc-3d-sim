@@ -16,7 +16,6 @@ export const CENTER_Y = FIELD_WIDTH / 2;
 
 // ─── Zones [M 5.3] ──────────────────────────────────────────────────────────
 export const ALLIANCE_ZONE_DEPTH = inch(158.6); // from alliance wall; includes ROBOT STARTING LINE
-export const NEUTRAL_ZONE_DEPTH = inch(283);
 export const TAPE_WIDTH = inch(2);
 export const OUTPOST_AREA_WIDTH = inch(71);
 
@@ -25,7 +24,6 @@ export const HUB_SIZE = inch(47);
 export const HUB_CENTER = { x: 4.6256, y: 4.0346 }; // [TAG] midpoint of hub tags 18-21,24-27
 export const HUB_OPENING_HEX = inch(41.7); // across flats
 export const HUB_RIM_HEIGHT = inch(72); // front edge of opening
-export const HUB_CUP_FLOOR = inch(58); // [EST] internal floor where the sensor array sits
 export const HUB_WALL = inch(2.5); // [EST]
 export const HUB_NET_HEIGHT = inch(40); // [EST] net above the rim on the neutral-zone side
 export const HUB_EXIT_COUNT = 4; // [M 5.4 Fig 5-8]
@@ -41,7 +39,6 @@ export const BUMP_RAMP_DEG = 15;
 export const TRENCH_WIDTH = inch(65.65); // guardrail → bump
 export const TRENCH_DEPTH = inch(47);
 export const TRENCH_HEIGHT = inch(40.25);
-export const TRENCH_OPENING_WIDTH = inch(50.34);
 export const TRENCH_CLEARANCE = inch(22.25);
 /** Tallest a robot may swell to under the TRENCH and still roll: Rapier needs ~1 cm to spare or it contacts the arm. */
 export const TRENCH_SAFE_HEIGHT = TRENCH_CLEARANCE - inch(0.5);
@@ -90,8 +87,6 @@ export const OUTPOST_CENTER_Y = 0.666; // [TAG] centered outpost tag 29
 export const CHUTE_OPENING_W = inch(31.8);
 export const CHUTE_OPENING_H = inch(7);
 export const CHUTE_OPENING_Z = inch(28.1); // bottom of opening
-export const CHUTE_CAPACITY = 25;
-export const CORRAL_OPENING_W = inch(32);
 export const CORRAL_OPENING_H = inch(7);
 export const CORRAL_OPENING_Z = inch(1.88);
 export const CORRAL_WIDTH = inch(35.8);

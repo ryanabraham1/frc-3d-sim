@@ -35,6 +35,8 @@ export class OcclusionFader {
   constructor(private readonly root: THREE.Object3D) {
     // Only the nearest triangle of each mesh matters, not every triangle behind it.
     this.raycaster.firstHitOnly = true;
+    // Field meshes drawn by a RenderBatch sit on a layer no camera shows; they still block the view.
+    this.raycaster.layers.enableAll();
   }
 
   /** Fade whatever blocks the view from `eye` to any of `targets`; pass no targets to fade everything back in. */
@@ -106,6 +108,8 @@ export class OcclusionFader {
         const c = m.clone();
         c.transparent = true;
         c.depthWrite = false;
+        // Two passes for a see-through double-sided panel make three rebuild the material twice a frame.
+        c.forceSinglePass = true;
         return c;
       });
       mesh.material = Array.isArray(original) ? faded : faded[0];

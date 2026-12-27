@@ -171,6 +171,8 @@ export type ClientMsg =
   | { t: 'hp'; n?: number }
   /** A snapshot went missing (sequence gap, e.g. dropped by the relay for a slow link): send a keyframe. */
   | { t: 'resync' }
+  /** Relay guests, twice a second: the newest snapshot that has arrived, so the host sees a link falling behind. */
+  | { t: 'seen'; s: number }
   /** Lobby chat line. */
   | { t: 'chat'; text: string }
   /** Ranked draft: ban or pick this robot id on my turn. */
@@ -180,7 +182,7 @@ export type HostMsg =
   | { t: 'lobby'; lobby: LobbyState }
   | { t: 'start'; setup: MatchSetup }
   /** New authority's setup; clients rebuild their snapshot baseline after a handoff. */
-  | { t: 'resume'; setup: MatchSetup }
+  | { t: 'resume'; setup: MatchSetup; /** The same match, never interrupted: a guest that still has it open ignores this. */ soft?: boolean }
   | { t: 'toast'; msg: string; kind: ToastKind; alliance?: Alliance }
   | { t: 'cue'; text: string; cls?: string }
   | { t: 'to-lobby' }
@@ -238,6 +240,10 @@ export interface SnapshotMeta {
   rules?: unknown;
   /** Only the top-level keys of the rules state that changed since the previous snapshot. */
   rulesPatch?: Record<string, unknown>;
+  /** Changed `[id, state]` entries of rules keys that hold a list of them (per-robot state). */
+  rulesEntries?: Record<string, [number, unknown][]>;
+  /** Everything that changed in this many snapshots before this one is in it too: losing them needs no keyframe. */
+  rep?: number;
   results?: MatchResults;
   /** Keyframe: every field piece position is included. */
   key?: boolean;

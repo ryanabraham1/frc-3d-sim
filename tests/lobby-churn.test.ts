@@ -117,7 +117,7 @@ describe('join/leave churn', () => {
     await sleep(30);
     guest.leave(); // the guest leaves while the host is away
     await until(() => host.client.connected && !host.reconnecting, 6000);
-    await sleep(300);
+    await until(() => host.lobby!.players.length === 1, 6000);
     expect(host.lobby!.players.map((p) => p.name)).toEqual(['Host']);
   });
 });
@@ -131,15 +131,29 @@ describe('lobby host recovery', () => {
     host.setBots(true, 'hard');
     await until(() => guest.lobby?.fillBots === true);
     host.leave();
-    await until(() => guest.isHost);
+    await until(() => guest.canStart()); // host, with the lobby and robot choices restored
     expect(guest.client.room).toBe(code);
     expect(guest.lobby!.players.map(p => p.name)).toEqual(['Guest']);
     expect(guest.lobby!.players[0].host).toBe(true);
-    expect(guest.canStart()).toBe(true);
     let lineup = 0;
     guest.onStart = setup => { lineup = setup.robots.length; };
     guest.startMatch();
     expect(lineup).toBe(6);
+  });
+
+  it('keeps the last lobby change when the host leaves right after it, however slow compression is', async () => {
+    vi.stubGlobal('CompressionStream', class extends TransformStream {
+      constructor() { super({ transform: async (chunk, out) => { await sleep(1000); out.enqueue(chunk); } }); }
+    });
+    try {
+      const host = player(); await host.create('Host');
+      const guest = player(); await guest.join(host.client.room, 'Guest');
+      await until(() => host.lobby!.players.some(p => p.name === 'Guest' && p.slot));
+      host.setBots(true, 'hard');
+      host.leave();
+      await until(() => guest.canStart());
+      expect(guest.lobby!.fillBots).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('a promoted host sends the checkpoint setup to clients and a reconnecting driver retains their station', async () => {
@@ -167,5 +181,62 @@ describe('lobby host recovery', () => {
     await until(() => clientResumes === 2, 6000);
     expect(observer.me!.slot).toBe(slot);
     expect(observer.client.hostId).toBe(guest.client.peerId);
+  });
+});
+
+describe('a dropped connection during a match', () => {
+  async function match() {
+    const host = player(), guest = player();
+    await host.create('Host');
+    await guest.join(host.client.room, 'Guest');
+    await until(() => host.lobby!.players.length === 2 && !!guest.lobby);
+    const starts: string[] = [], recovers: string[] = [], ends: string[] = [];
+    let live: number | null = null;
+    guest.onStart = (setup) => { live = setup.seed; starts.push('start'); };
+    guest.onRecover = (setup) => { live = setup.seed; recovers.push('resume'); };
+    guest.hasLiveMatch = (setup) => setup.seed === live;
+    guest.onToLobby = () => { live = null; ends.push('end'); };
+    await until(() => host.canStart());
+    return { host, guest, starts, recovers, ends, forget: () => { live = null; } };
+  }
+  /** Cut the socket; `meanwhile` runs while the relay still has the seat down as lost. Resolves once reconnected. */
+  const drop = (l: LobbyController, meanwhile?: () => void) => new Promise<void>((resolve) => {
+    l.client.on('reconnecting', () => meanwhile?.());
+    l.client.on('reconnected', () => resolve());
+    (l.client as unknown as { ws: { close(code: number): void } }).ws.close(4999);
+  });
+
+  it('does not reload the match for a guest that still has it open, but does for one that lost it', async () => {
+    const { host, guest, starts, recovers, forget } = await match();
+    host.startMatch();
+    await until(() => starts.length === 1);
+    await drop(guest);
+    await sleep(150);
+    expect(recovers).toEqual([]);
+    forget();
+    await drop(guest);
+    await until(() => recovers.length === 1);
+  });
+
+  it('returns to the lobby when the match ended while the guest was away', async () => {
+    const { host, guest, starts, ends } = await match();
+    host.startMatch();
+    await until(() => starts.length === 1);
+    await drop(guest, () => host.backToLobby());
+    await until(() => ends.length === 1);
+    expect(guest.lobby?.inMatch).toBe(false);
+  });
+
+  it('chat during a match does not upload another checkpoint', async () => {
+    const { host, starts } = await match();
+    host.startMatch();
+    await until(() => starts.length === 1);
+    let uploads = 0;
+    host.client.checkpoint = () => { uploads++; };
+    host.updateRecovery({ version: 1 } as never);
+    await until(() => uploads === 1);
+    for (let i = 0; i < 3; i++) { host.sendChat(`line ${i}`); await sleep(20); }
+    await sleep(100);
+    expect(uploads).toBe(1);
   });
 });

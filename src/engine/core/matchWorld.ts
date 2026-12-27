@@ -27,12 +27,6 @@ export interface WorldOptions {
   playerId: number | null;
   /** Real-body hopper for this robot? */
   realHopper(rs: RobotSetup): boolean;
-  /**
-   * Which real-body hopper: 'stowbay' (default) = every FUEL robot's held balls are the field's own bodies in the main
-   * world, drawn directly by the indexer and caught by roller contact where the model has roller hooks; 'mech' = the
-   * separate-world mechanism hopper for models with hooks (`?hopper=mech`; robots without them keep the particle pile).
-   */
-  hopperMode?: 'mech' | 'stowbay';
   /** Draw pieces travelling through the robots (intake → hopper → shooter). */
   pieceFlow: boolean;
   /** Multiplayer uses visual held loads and bounded pile work, preserving field and robot physics. */
@@ -84,7 +78,7 @@ export class MatchWorld {
       // Held FUEL becomes real physics bodies only where it is worth the step time; everyone else draws the visual
       // particle pile.
       robot.setLightweight(opts.lightweight ?? false);
-      if (!opts.lightweight && opts.realHopper(rs)) robot.attachPool(this.pool, opts.hopperMode ?? 'stowbay');
+      if (!opts.lightweight && opts.realHopper(rs)) robot.attachPool(this.pool);
       if (opts.pieceFlow && season.pieceFlow !== false) {
         const piece = this.pool.mesh;
         const round = season.gamePiece.shape !== 'ring' && season.gamePiece.shape !== 'tube';

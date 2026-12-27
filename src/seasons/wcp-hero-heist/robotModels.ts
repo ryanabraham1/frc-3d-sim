@@ -141,4 +141,3 @@ for (const hero of ['commander', 'mystic', 'gadgeteer'] as const) {
     shooter: k.config.launcher.enabled ? (k.config.launcher.turret ? 'turret' : 'fixed') : undefined,
   }));
 }
-export const HERO_MODEL_IDS = [...Object.keys(presets), 'hero-commander', 'hero-mystic', 'hero-gadgeteer'];

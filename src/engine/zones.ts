@@ -30,8 +30,3 @@ export function convexOverlap(a: FieldPoint[], b: FieldPoint[]): boolean {
   }
   return true;
 }
-
-/** Every corner of `inner` lies inside `outer` (convex outer ⇒ fully contained). */
-export function containedIn(inner: FieldPoint[], outer: FieldPoint[]): boolean {
-  return inner.every((p) => pointInPolygon(p, outer));
-}

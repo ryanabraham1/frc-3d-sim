@@ -2,7 +2,7 @@ import { compressCheckpoint, decompressCheckpoint, type CompressedCheckpoint } f
 import type { GameRecovery } from '@engine/core/game';
 import { fillBotStations } from '@engine/ai/matchSetup';
 import { seasonLabel, type AiSkill, type GameSettings } from '@engine/core/season';
-import { NetClient } from '@engine/net/netClient';
+import { NetClient, type SavedSeat } from '@engine/net/netClient';
 import {
   CHAT_HISTORY,
   MAX_CHAT_LENGTH,
@@ -121,12 +121,16 @@ export class LobbyController {
   private recoveryGame: GameRecovery | CompressedCheckpoint | null = null;
   private publishingRecovery = false;
   private pendingRecovery: { room: string; json: string } | null = null;
+  /** Counts checkpoints made, so one still compressing never replaces a newer one. */
+  private recoverySeq = 0;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private turnDeadline = 0;
   private placeTimer: ReturnType<typeof setTimeout> | null = null;
   private browseTimer: ReturnType<typeof setInterval> | null = null;
   private browseMisses = 0;
   private lastMeta = '';
+  /** Who is in the room and where, as of the last checkpoint sent because of a lobby change. */
+  private lastRoster = '';
   private lastChatAt = new Map<string, number>();
 
   private readonly chatListeners = new Set<(chat: readonly ChatLine[]) => void>();
@@ -146,6 +150,8 @@ export class LobbyController {
   onToLobby: () => void = () => {};
   onRecover: (setup: MatchSetup, role: 'host' | 'client', recovery?: GameRecovery) => void = () => {};
   onClosed: (reason: string) => void = () => {};
+  /** Is this match already loaded (or loading) on this page? Then a short drop needs no reload: snapshots repair the gap. */
+  hasLiveMatch: (setup: MatchSetup) => boolean = () => false;
 
   // host-only state
   private readonly choices = new Map<string, PlayerChoice>();
@@ -178,7 +184,7 @@ export class LobbyController {
     });
     this.client.on('peer-back', ({ peerId }) => {
       this.broadcastLobby();
-      if (this.isHost && this.liveSetup && this.lobby?.inMatch) this.sendResume(peerId);
+      if (this.isHost && this.liveSetup && this.lobby?.inMatch) this.sendResume(peerId, true);
     });
     this.client.on('host-changed', ev => void this.recoverHost(ev));
     this.client.on('queued', ({ waiting }) => {
@@ -261,6 +267,8 @@ export class LobbyController {
       this.pendingRecovery = null;
       this.choices.clear();
       this.lastSent = '';
+      this.lastRoster = '';
+      this.client.keepSeatOnReload = false;
       this.clearAutoStart();
       if (was !== 'idle') this.error = reason === 'Left the room' ? '' : reason;
       this.onClosed(reason);
@@ -949,6 +957,13 @@ export class LobbyController {
     // During construction, keep the last complete lobby checkpoint until the game is ready.
     if (this.lobby.inMatch && !this.recoveryGame) return;
     const data: RoomRecovery = { version: 1, lobby: this.lobby, choices: [...this.choices], setup: this.liveSetup, game: this.recoveryGame };
+    this.recoverySeq++;
+    if (!this.lobby.inMatch) {
+      // A lobby is small: send it at once, so a host who leaves right after a change can't take that change along.
+      this.pendingRecovery = null;
+      this.client.checkpoint(data);
+      return;
+    }
     // Capture now; lobby and pool state keep changing while native compression is in progress.
     this.pendingRecovery = { room: this.client.room, json: JSON.stringify(data) };
     if (!this.publishingRecovery) void this.flushRecovery();
@@ -960,9 +975,10 @@ export class LobbyController {
       while (this.pendingRecovery) {
         const pending = this.pendingRecovery;
         this.pendingRecovery = null;
+        const seq = this.recoverySeq;
         const data = await compressCheckpoint(pending.json);
         // A newer checkpoint supersedes one still compressing; leaving a room cancels the upload.
-        if (this.pendingRecovery || !this.isHost || this.client.room !== pending.room) continue;
+        if (seq !== this.recoverySeq || !this.isHost || this.client.room !== pending.room) continue;
         this.client.checkpoint(data);
       }
     } catch {
@@ -978,9 +994,26 @@ export class LobbyController {
     this.sendResume();
   }
 
-  private sendResume(to?: string): void {
+  /** `soft`: the match itself never stopped, so a guest that still has it open just carries on. */
+  private sendResume(to?: string, soft = false): void {
     if (!this.liveSetup) return;
-    this.client.send({ t: 'resume', setup: this.liveSetup } satisfies HostMsg, to);
+    this.client.send({ t: 'resume', setup: this.liveSetup, ...(soft ? { soft } : {}) } satisfies HostMsg, to);
+  }
+
+  /** Back from a page reload mid-match: take the seat again; the host answers with the running match. */
+  async resumeSeat(seat: SavedSeat): Promise<void> {
+    this.status = 'connecting';
+    this.relayUrl = seat.url;
+    this.onChange();
+    try {
+      await this.client.resumeSeat(seat);
+      this.status = 'lobby';
+    } catch {
+      this.client.close('Left the room');
+      this.status = 'idle';
+      this.error = 'That match is no longer available';
+    }
+    this.onChange();
   }
 
   private async recoverHost(ev: { hostId: string; previousHostId: string; peers: { peerId: string; name: string }[]; checkpoint?: unknown }): Promise<void> {
@@ -1164,11 +1197,22 @@ export class LobbyController {
       this.client.send({ t: 'lobby', lobby: this.lobby } satisfies HostMsg, viewer.peerId);
     }
     this.pushMeta();
-    this.publishRecovery();
+    // Mid-match a checkpoint is tens of kilobytes and one goes out every few seconds anyway: a chat line isn't worth another.
+    const roster = this.lobby.players.map((p) => `${p.peerId}:${p.slot ?? ''}`).join();
+    if (!this.lobby.inMatch || roster !== this.lastRoster) this.publishRecovery();
+    this.lastRoster = roster;
     this.onChange();
   }
 
   // ─────────────────────────── client side ───────────────────────────
+
+  private endMatch(): void {
+    this.liveSetup = null;
+    this.recoveryGame = null;
+    this.client.keepSeatOnReload = false;
+    if (this.lobby) this.lobby.inMatch = false;
+    this.onToLobby();
+  }
 
   private onHostMsg(m: HostMsg): void {
     if (!m || typeof m !== 'object') return;
@@ -1179,22 +1223,27 @@ export class LobbyController {
         this.lobby = m.lobby;
         this.notifyChat();
         if (dragged && this.me) this.me.spot = dragged;
+        if (this.liveSetup && !m.lobby.inMatch) {
+          // The match ended while we were offline, and the message saying so was lost.
+          this.endMatch();
+          break;
+        }
         this.onChange();
         break;
       }
       case 'resume':
         this.liveSetup = m.setup;
+        this.client.keepSeatOnReload = true;
+        if (m.soft && this.hasLiveMatch(m.setup)) break;
         if (m.setup.peers.includes(this.client.peerId)) this.onRecover(m.setup, 'client');
         break;
       case 'start':
         this.liveSetup = m.setup;
+        this.client.keepSeatOnReload = true;
         if (m.setup.peers.includes(this.client.peerId)) this.onStart(m.setup, 'client');
         break;
       case 'to-lobby':
-        this.liveSetup = null;
-        this.recoveryGame = null;
-        if (this.lobby) this.lobby.inMatch = false;
-        this.onToLobby();
+        this.endMatch();
         break;
       case 'notice':
         this.error = m.message;
