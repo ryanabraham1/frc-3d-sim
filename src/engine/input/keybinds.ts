@@ -81,12 +81,6 @@ export class Keybinds {
     return this.map.get(id) ?? pad([]);
   }
 
-  /** The action a key is bound to, if any. */
-  actionFor(code: string): ActionId | null {
-    for (const a of ACTIONS) if (this.codes(a.id).includes(code)) return a.id;
-    return null;
-  }
-
   /**
    * Bind `code` to slot `slot` of an action. A key can only drive one action, so it is taken from
    * whichever action had it; that action is returned (and the displaced slot left unbound).
@@ -108,13 +102,6 @@ export class Keybinds {
     this.map.get(id)![slot] = code;
     this.save();
     return displaced;
-  }
-
-  resetAction(id: ActionId): void {
-    const d = ACTIONS.find((a) => a.id === id)!;
-    // Taking defaults back from other actions keeps the one-key-one-action invariant.
-    d.defaults.forEach((c, i) => this.set(id, i, c));
-    for (let i = d.defaults.length; i < SLOTS; i++) this.set(id, i, '');
   }
 
   resetAll(): void {

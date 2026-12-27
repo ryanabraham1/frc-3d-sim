@@ -4,10 +4,8 @@ import { TIMELINE } from '../src/seasons/2026-rebuilt/config';
 
 describe('MatchClock (REBUILT timeline, Table 6-2)', () => {
   it('has AUTO 20 s + TELEOP 2:20 of driving', () => {
-    const c = new MatchClock(TIMELINE);
     expect(TIMELINE.filter((p) => p.mode === 'auto').reduce((s, p) => s + p.duration, 0)).toBe(20);
     expect(TIMELINE.filter((p) => p.mode === 'teleop').reduce((s, p) => s + p.duration, 0)).toBe(140);
-    expect(c.totalDuration).toBe(20 + 3 + 140 + 3);
   });
 
   it('shows one continuous TELEOP countdown across transition/shifts/end game', () => {
@@ -34,12 +32,11 @@ describe('MatchClock (REBUILT timeline, Table 6-2)', () => {
     expect(c.mode).toBe('disabled');
   });
 
-  it('timeUntil / remainingInMode', () => {
+  it('timeUntil counts down to a later period', () => {
     const c = new MatchClock(TIMELINE);
     c.start();
     c.advance(5);
     expect(c.timeUntil('transition')).toBeCloseTo(18);
-    expect(c.remainingInMode('teleop')).toBe(140);
     expect(c.mode).toBe('auto');
   });
 });

@@ -56,10 +56,6 @@ export class MatchClock {
     return Math.max(0, this.current.duration - this.elapsedInPeriod);
   }
 
-  get totalDuration(): number {
-    return this.periods.reduce((s, p) => s + p.duration, 0);
-  }
-
   /** Seconds until robots are disabled for good (the end of the last enabled period, before final scoring). */
   get driveRemaining(): number {
     let end = 0, last = 0;
@@ -88,13 +84,6 @@ export class MatchClock {
       t += this.periods[i].duration;
     }
     return Infinity;
-  }
-
-  /** Seconds remaining in all periods of a given mode after now (e.g. teleop time left). */
-  remainingInMode(mode: RobotMode): number {
-    let t = this.current.mode === mode ? this.periodRemaining : 0;
-    for (let i = this.index + 1; i < this.periods.length; i++) if (this.periods[i].mode === mode) t += this.periods[i].duration;
-    return t;
   }
 
   next(): MatchPeriod | null {

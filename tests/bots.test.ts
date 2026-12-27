@@ -99,51 +99,6 @@ it('two AI robots pass head-on without needing the player to bump them', () => {
   } finally { sim.dispose(); }
 });
 
-// AI benchmark, skipped for the realism work: with real-ball hoppers the margin is within its own one-ball noise.
-it.skip('REBUILT defender role reduces a shooter’s physical scoring instead of just following it', () => {
-  const season = SEASONS[0];
-  const totals = [0, 0];
-  // One 12 s run swings by a few FUEL either way on contact details, so sum several lanes across the ALLIANCE ZONE.
-  for (const y of [4.5, 5.5, 6.5]) for (const defense of [false, true]) {
-    const config = season.botRobotConfig!('hard');
-    const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2,
-      pose: { x: 2.6, y, yaw: 0 }, extraRobots: [
-        { config, alliance: 'red', station: 3, pose: { x: 5.8, y, yaw: Math.PI }, id: 1 },
-        { config, alliance: 'red', station: 1, pose: season.startPose('red', 1), id: 2 },
-      ] });
-    try {
-      sim.ctx.settings.aiDifficulty = 'hard';
-      sim.ctx.settings.aiOpponent = { roles: { 3: 'defender' } };
-      sim.rules.stage();
-      sim.load(72);
-      for (const piece of sim.ctx.robots[1].held.splice(0)) sim.pool.reserve(piece);
-      sim.rules.onPeriodChange(sim.ctx.clock.start());
-      // SHIFT 1 with red's HUB inactive: the defender's moment.
-      while (sim.ctx.clock.current.id !== 'shift1') for (const change of sim.ctx.clock.advance(0.1)) sim.rules.onPeriodChange(change);
-      (sim.rules as unknown as { firstInactive: string }).firstInactive = 'red';
-      const defender = season.createBotPilot!(sim.ctx, sim.rules, sim.ctx.robots[1]);
-      const dt = sim.physics.dt;
-      for (let i = 0; i < 12 / dt; i++) {
-        for (const change of sim.ctx.clock.advance(dt)) sim.rules.onPeriodChange(change);
-        for (const [k, r] of sim.ctx.robots.entries()) {
-          r.enabled = true;
-          let cmd = k === 0 ? { ...IDLE_COMMAND, shoot: true } : k === 1 && defense ? defender.update(dt) : { ...IDLE_COMMAND };
-          const target = sim.rules.aimTarget(r);
-          cmd = r.autoAlign(cmd, target); r.lastCommand = cmd; r.drive(cmd, dt); r.tick(dt); r.aimTurretAt(target, dt);
-          if (cmd.shoot) {
-            const shot = r.launch(target, sim.rng);
-            if (shot) { const piece = r.held.pop()!; sim.pool.placeWorld(piece, shot.pos, shot.vel); r.noteLaunch(piece); sim.rules.onLaunch(r, piece); }
-          }
-        }
-        sim.rules.beforeStep(dt); sim.pool.updateDamping(); sim.physics.step(); sim.rules.afterStep(dt);
-      }
-      totals[defense ? 1 : 0] += sim.ctx.score.earned('blue');
-    } finally { sim.dispose(); }
-  }
-  console.log('REBUILT shooting without/with defense', totals);
-  expect(totals[1]).toBeLessThan(totals[0]);
-});
-
 it('routes to fuel inside a barrier lane instead of stopping at its exit', () => {
   const goal = { x: 2, y: 1.5 };
   expect(routeThroughBands({ x: 0.6, y: 1.5 }, goal, [{ xMin: 1, xMax: 3, gaps: [{ yMin: 0, yMax: 3 }] }], 0.4, 0.5)).toBe(goal);

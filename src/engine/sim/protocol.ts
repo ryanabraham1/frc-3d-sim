@@ -15,7 +15,7 @@ export type HopperPhysics = 'none' | 'player' | 'all';
 
 /** Screen → worker. */
 export type ToWorker =
-  | { t: 'warm'; models: readonly (string | undefined)[]; cadDetail?: 'full' | 'match' }
+  | { t: 'warm'; models: readonly (string | undefined)[] }
   | { t: 'start' }
   | {
       t: 'init';
@@ -25,7 +25,6 @@ export type ToWorker =
       role: 'local' | 'host';
       /** The robot driven from the screen (null = a spectating host). */
       playerId: number | null;
-      cadDetail?: 'full' | 'match';
       /** Real-body hoppers: none, the player's robot, or every robot. */
       hopper: HopperPhysics;
       /** StowBay.ACTIVE_MAX for this device. */

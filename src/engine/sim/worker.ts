@@ -64,7 +64,7 @@ function handle(m: ToWorker): void {
   try {
     if (early && m.t !== 'warm' && m.t !== 'init') early.push(m);
     else if (m.t === 'warm') {
-      warming = Promise.all([loadRapier(), prepareCadModels(m.models, { detail: m.cadDetail })]);
+      warming = Promise.all([loadRapier(), prepareCadModels(m.models)]);
       // init reports failures through the normal worker fallback.
       void warming.catch(() => {});
     } else if (m.t === 'init') void init(m);
@@ -122,7 +122,7 @@ async function init(m: Extract<ToWorker, { t: 'init' }>): Promise<void> {
     await warming;
     const R = await loadRapier();
     const season = getSeason(m.settings.seasonId);
-    await prepareCadModels(m.setup.robots.map((r) => r.config.model), { detail: m.cadDetail });
+    await prepareCadModels(m.setup.robots.map((r) => r.config.model));
     StowBay.ACTIVE_MAX = m.activeMax;
     speed = m.speed;
     const { playerId, role, setup } = m;

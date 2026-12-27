@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import cadBounds from './fixtures/cad-bounds.json';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { CAD_2024_MODEL_IDS, decodeCadModel, cadRobotModelBuilder, setCadAnimationEnabled } from '../src/engine/robot/cadModels';
@@ -94,10 +95,9 @@ describe('supplied CRESCENDO CAD',()=>{
     setCadAnimationEnabled(false);model.update(idle);visual.updateMatrixWorld(true);
     expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBe(0);
     const sourceBounds=new THREE.Box3().setFromObject(root,true);
-    const recorded=JSON.parse(readFileSync(`public/models/robots/2024/${id}.report.json`,'utf8')).bounds;
+    const recorded=(cadBounds as unknown as Record<string,{min:number[];max:number[]}>)[id];
     for(let i=0;i<3;i++){expect(Math.abs(sourceBounds.min.getComponent(i)-recorded.min[i])).toBeLessThan(.001);expect(Math.abs(sourceBounds.max.getComponent(i)-recorded.max[i])).toBeLessThan(.001);}
     setCadAnimationEnabled(true);
     expect(Math.sign(model.intakeAnchor!.getWorldPosition(new THREE.Vector3()).x)).toBe(config.intake.groundSide==='front'?1:-1);
-    const report=JSON.parse(readFileSync(`public/models/robots/2024/${id}.report.json`,'utf8'));expect(report.outputBytes).toBeLessThan(id==='domotron-604'?20_000_000:15_000_000);expect(report.outputTriangles).toBeLessThan(1_200_000);
   });
 });

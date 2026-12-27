@@ -10,3 +10,6 @@ data/
 # Cloudflare local state and server-only secrets
 .wrangler/
 .dev.vars*
+
+# Full-detail robot CAD imports (tools/prepare-robot-cad.mjs)
+cad-full/

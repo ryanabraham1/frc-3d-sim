@@ -67,7 +67,7 @@ export class CycleBot implements AutoPilot {
   private distanceToGoal = 0;
   private previous: FieldPoint;
   pace: number;
-  /** What the bot is doing right now, for match traces (tests/slow/einstein-bench.test.ts). */
+  /** What the bot is doing right now, for tests and match traces. */
   note = '';
   /** Shared alliance brain: roles, plan blackboard, rescues and radio. */
   readonly team: TeamBrain;

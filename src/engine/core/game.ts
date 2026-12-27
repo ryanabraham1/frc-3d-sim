@@ -488,7 +488,6 @@ export class Game {
     const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
     this.remote = new WorkerSim(this.world, {
       settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
-      cadDetail: new URLSearchParams(location.search).get('cadDetail') === 'full' ? 'full' : 'match',
     }, (e) => this.onSimEvent(e), (reason) => {
       if (this.disposed) return;
       console.warn('[sim] worker unavailable, simulating on the page:', reason);
