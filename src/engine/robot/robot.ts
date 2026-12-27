@@ -1170,6 +1170,13 @@ export class Robot {
       if (i<0) break;
       counts[i]++; current++; bins[i].userData.fuelPendingArrival = false;
     }
+    // A section that has just slid out starts empty: the heap beside it tumbles in, a ball at a time.
+    if (bins.length > 1 && current === load && load > 1) {
+      const full = (i: number) => counts[i] / Math.max(1, bins[i].userData.fuelSlots);
+      let hi = 0, lo = 0;
+      for (let i = 1; i < bins.length; i++) { if (full(i) > full(hi)) hi = i; if (full(i) < full(lo)) lo = i; }
+      if (full(hi) - full(lo) > .15) { counts[hi]--; counts[lo]++; }
+    }
     while (current > load) {
       const i=counts.findIndex(n=>n>0);
       if(i<0)break;

@@ -279,7 +279,7 @@ corrections take precedence: 2910 uses 40, 604 uses 85, 9128 uses 45, and 1678 u
 | 581 Rubble | 42 | +23 (to 27 in) | 65 |
 | 6800 Downpour | 31 | +20 (to 27.5 in) | 51 |
 | 254 Overload | 40 | +22 (to 27 in) | 62 |
-| 1323 MadTown | 50 | +24 (to 27 in) | 74 |
+| 1323 MadTown | 45 | +15 (to 25 in; match video shows about one ball above the rim) | 60 |
 | 4414 RIPCURRENT | 57 | +28 (to 29.5 in) | 85 (binder) |
 | 9470 Ctrl-Alt-Defeat | 40 [EST] | +22 (to 27.5 in) | 62 |
 | 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |

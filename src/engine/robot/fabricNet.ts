@@ -35,7 +35,7 @@ export const NET_STYLES: Record<string, FabricStyle> = {
   'roman-6329': FINE_NET,                                       // dense dark mesh, bunched at the drum end
   'chunk-7769': FINE_NET,                                       // [EST] thin net over the black hopper
   'ripcurrent-4414': { ...FINE_NET, slack: 1.004 },             // [EST] "very elastic net" (binder)
-  'madtown-2026-1323': { ...KNOTTED_NET, cell: 0.06, cord: 0.0035 }, // very open black sports net, tied by the knots
+  'madtown-2026-1323': { ...KNOTTED_NET, cell: 0.032, cord: 0.003, slack: 1.035 }, // four or five diamonds across a ball, sagging (2026 Daly Q87 video)
   'triple-threat-9128': { ...KNOTTED_NET, cell: 0.055, cord: 0.004 }, // open hexagonal net, drawn as diamonds
   'simbot-tim-1114': { ...FINE_NET, cell: 0.014, cord: 0.0025, color: 0xc4281c }, // red cover bulging over the load
 };

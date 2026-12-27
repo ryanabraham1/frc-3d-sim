@@ -56,7 +56,7 @@ describe('photo-fitted CAD mechanisms', () => {
       }
     }
     const roots: THREE.Object3D[] = []; visual.traverse(o => {if(o.userData.cadDonor) roots.push(o);});
-    expect(roots.length).toBe(id==='kepler-1690'?0:id==='croquembouche-5940'||id==='madtown-2026-1323'?2:1);
+    expect(roots.length).toBe(['kepler-1690','overload-254'].includes(id)?0:id==='croquembouche-5940'?2:1);
     for (let i=0;i<80;i++) {
       turret.rotation.y = (i/79-.5)*Math.PI*2;
       model.update({...idle,dt:.02,enabled:true,intaking:true,aiming:true,hood:.5+i/79*.75,fill:i/79,firing:.2});
@@ -72,7 +72,7 @@ describe('photo-fitted CAD mechanisms', () => {
     model.update(idle); visual.updateMatrixWorld(true);
     for(const root of roots) expect(new THREE.Box3().setFromObject(root,true).max.y).toBeLessThan(config.height+.02);
     if(!roots.length) {
-      const head=visual.getObjectByName(id==='kepler-1690'?'kepler-gear-shooter':'hightide-pancake-shooter');
+      const head=visual.getObjectByName(id==='kepler-1690'?'kepler-gear-shooter':id==='overload-254'?'overload-shooter':'hightide-pancake-shooter');
       expect(head).toBeDefined();
       // The compact idle head must not regress into a tall generic shooter above the hopper.
       expect(new THREE.Box3().setFromObject(head!,true).max.y).toBeLessThan(config.height+.09);

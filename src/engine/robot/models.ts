@@ -867,11 +867,12 @@ export function fourBarIntake(kit: ModelKit, o: { reach: number; frame: THREE.Ma
 export function decal(parent: THREE.Object3D, text: string, o: { w: number; h: number; color?: string; background?: string; round?: boolean; x?: number; y?: number; z?: number; rotY?: number; lit?: boolean; font?: string }): THREE.Mesh {
   const tex = makeTextTexture(text, { color: o.color ?? '#ffffff', background: o.background, font:o.font, width: 256, height: Math.round((256 * o.h) / o.w) });
   const geo = o.round ? new THREE.CircleGeometry(o.w / 2, 28) : new THREE.PlaneGeometry(o.w, o.h);
-  const material = o.lit ? new THREE.MeshStandardMaterial({map:tex,transparent:!o.background,roughness:.96,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}) : new THREE.MeshBasicMaterial({ map: tex, transparent: !o.background, polygonOffset: true, polygonOffsetFactor: -2 });
+  const material = o.lit ? new THREE.MeshStandardMaterial({map:tex,transparent:!o.background,roughness:.96,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}) : new THREE.MeshBasicMaterial({ map: tex, transparent: !o.background, depthWrite: !!o.background, polygonOffset: true, polygonOffsetFactor: -2 });
   const m = new THREE.Mesh(geo,material);
   m.position.set(o.x ?? 0, o.y ?? 0, o.z ?? 0);
   m.rotation.y = o.rotY ?? 0;
   m.userData.noShadow = true;
+  m.renderOrder = 4; // print sits on the clear panel, not behind it
   parent.add(m);
   return m;
 }

@@ -26,8 +26,8 @@ export function motor(parent: THREE.Object3D, x: number, y: number, z: number, l
   }
   box(g,0.022,0.014,0.019,rubber,0,-0.029,0.023);
 }
-export function fasteners(parent: THREE.Object3D, points: [number,number][], z: number): void {
-  const bolts = new THREE.InstancedMesh(boltGeometry,alloy,points.length);
+export function fasteners(parent: THREE.Object3D, points: [number,number][], z: number, m: THREE.Material = alloy): void {
+  const bolts = new THREE.InstancedMesh(boltGeometry,m,points.length);
   const dummy = new THREE.Object3D(); dummy.rotation.x = Math.PI/2;
   points.forEach(([x,y],i)=> { dummy.position.set(x,y,z); dummy.updateMatrix(); bolts.setMatrixAt(i,dummy.matrix); });
   parent.add(bolts);

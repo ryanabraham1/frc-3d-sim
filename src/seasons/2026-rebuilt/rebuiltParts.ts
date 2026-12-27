@@ -1,5 +1,5 @@
-import type * as THREE from 'three';
-import { approach, flowAt, type ModelKit, type RobotAnimState } from '@engine/robot/models';
+import * as THREE from 'three';
+import { approach, decal, flowAt, roller, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { inch } from '@engine/units';
 
 /** Small pieces the 2026 team robot models share. */
@@ -22,4 +22,25 @@ export function latchDeploy(state: { v: number }, s: RobotAnimState): number {
 
 export function flywheelSpeed(s: RobotAnimState): number {
   return s.enabled ? 45 + 45 * s.firing : 0;
+}
+
+/** Knurled roller: a dark drum with raised rings, a hex shaft and end caps. */
+export function knurled(parent: THREE.Object3D, r: number, length: number, m: THREE.Material, ringM: THREE.Material, x: number, y: number): THREE.Group {
+  const g = roller(parent, r, length, m, x, y);
+  const ring = new THREE.InstancedMesh(new THREE.TorusGeometry(r, .0012, 5, 20), ringM, Math.floor(length / .018));
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < ring.count; i++) ring.setMatrixAt(i, m4.makeTranslation(0, 0, -length / 2 + .009 + i * .018));
+  g.add(ring);
+  return g;
+}
+
+/** One line of white print on a hopper panel, at (u, v) from the panel's middle and foot, as it is read. */
+export interface Print { text: string; u: number; v: number; w: number; h: number; font?: string }
+/** Print a panel; `place` maps its (u, v) to the robot frame. */
+export function print(parent: THREE.Object3D, list: Print[], place: (u: number, v: number) => [number, number, number], rotY: number): void {
+  for (const p of list) {
+    const [x, y, z] = place(p.u, p.v), px = Math.round(256 * p.h / p.w * .8);
+    const font = p.font === 'black' ? `900 ${px}px Arial, sans-serif` : p.font === 'serif' ? `bold ${px}px Georgia, serif` : `bold ${px}px system-ui, sans-serif`;
+    decal(parent, p.text, { w: p.w, h: p.h, x, y, z, rotY, font });
+  }
 }
