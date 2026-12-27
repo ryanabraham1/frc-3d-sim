@@ -46,7 +46,7 @@ Robots and field are built as hundreds of meshes (their moving parts and materia
 - The source meshes stay in the scene graph and are only moved to layer 30, which no camera shows. Animation, the worker mirror and the season rules keep working on them unchanged. A raycaster that must hit robot parts needs `layers.enableAll()`.
 - A source that becomes something the batch can't draw (fading to see-through, another texture, vertices rewritten) draws itself until it is ordinary again. See-through panels, deforming nets, instanced meshes and flow tokens are never batched: see-through surfaces must blend in their original order.
 - `lodWorker.ts` simplifies each batch in the background with meshoptimizer, surface normals included. A level is used only while its largest deviation from the CAD stays under 0.6 device pixels, so the picture doesn't change; close up it is always the full CAD. The shadow pass uses the level that is accurate to 5 mm (a shadow-map texel is about 18 mm).
-- Merged vertices are dropped from the page's memory once they are on the GPU. A lost WebGL context builds the batches again.
+- Merged vertices are dropped from the page's memory once they are on the GPU. A lost WebGL context builds the batches (and the robots' reflections) again.
 
 `?batch=0` turns all of it off, for comparing pictures or timings.
 

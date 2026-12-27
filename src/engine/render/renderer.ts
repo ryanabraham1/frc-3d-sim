@@ -24,14 +24,13 @@ export class Renderer {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   private readonly onResize = () => this.resize();
-  private readonly onRestored = () => this.rebatch();
   /** Highest pixel ratio used (device ratio, capped); `adaptQuality` works between the floor and this. */
   private readonly maxPixelRatio: number;
   private readonly minPixelRatio: number;
   private pixelRatio: number;
   private slowWindows = 0;
   private fastWindows = 0;
-  private readonly environment: THREE.WebGLRenderTarget;
+  private environment: THREE.WebGLRenderTarget;
 
   constructor(
     readonly container: HTMLElement,
@@ -54,14 +53,7 @@ export class Renderer {
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
-    // Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate
-    // read as aluminum / smoked plastic instead of flat gray.
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.environment = pmrem.fromScene(room, 0.04);
-    setRobotEnvironment(this.environment.texture);
-    room.dispose();
-    pmrem.dispose();
+    this.environment = this.makeEnvironment();
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
     this.camera.position.set(0, 10, 12);
@@ -96,6 +88,31 @@ export class Renderer {
     window.addEventListener('resize', this.onResize);
     this.resize();
   }
+
+  /**
+   * Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate read as
+   * aluminum / smoked plastic instead of flat gray.
+   */
+  private makeEnvironment(): THREE.WebGLRenderTarget {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    setRobotEnvironment(environment.texture);
+    room.dispose();
+    pmrem.dispose();
+    return environment;
+  }
+
+  /** A lost GL context took what exists only on the GPU with it: the reflections and the merged vertices. */
+  private onRestored = (): void => {
+    const old = this.environment.texture;
+    this.environment = this.makeEnvironment();
+    this.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if ((m as THREE.MeshStandardMaterial).envMap === old) (m as THREE.MeshStandardMaterial).envMap = this.environment.texture;
+    });
+    this.rebatch();
+  };
 
   /**
    * Event venue around the field (visual only, no colliders): dark arena floor, tiered stands with a seated crowd
@@ -298,7 +315,6 @@ export class Renderer {
       for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
     });
     this.batcher = new SceneBatcher(this.scene, field, robots);
-    // The merged vertices live on the GPU only: after a lost context they have to be merged again.
     this.rebatch = () => this.batch(field, robots);
   }
 

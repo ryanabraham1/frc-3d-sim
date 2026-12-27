@@ -121,6 +121,8 @@ export class LobbyController {
   private recoveryGame: GameRecovery | CompressedCheckpoint | null = null;
   private publishingRecovery = false;
   private pendingRecovery: { room: string; json: string } | null = null;
+  /** Counts checkpoints made, so one still compressing never replaces a newer one. */
+  private recoverySeq = 0;
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private turnDeadline = 0;
   private placeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -955,6 +957,13 @@ export class LobbyController {
     // During construction, keep the last complete lobby checkpoint until the game is ready.
     if (this.lobby.inMatch && !this.recoveryGame) return;
     const data: RoomRecovery = { version: 1, lobby: this.lobby, choices: [...this.choices], setup: this.liveSetup, game: this.recoveryGame };
+    this.recoverySeq++;
+    if (!this.lobby.inMatch) {
+      // A lobby is small: send it at once, so a host who leaves right after a change can't take that change along.
+      this.pendingRecovery = null;
+      this.client.checkpoint(data);
+      return;
+    }
     // Capture now; lobby and pool state keep changing while native compression is in progress.
     this.pendingRecovery = { room: this.client.room, json: JSON.stringify(data) };
     if (!this.publishingRecovery) void this.flushRecovery();
@@ -966,9 +975,10 @@ export class LobbyController {
       while (this.pendingRecovery) {
         const pending = this.pendingRecovery;
         this.pendingRecovery = null;
+        const seq = this.recoverySeq;
         const data = await compressCheckpoint(pending.json);
         // A newer checkpoint supersedes one still compressing; leaving a room cancels the upload.
-        if (this.pendingRecovery || !this.isHost || this.client.room !== pending.room) continue;
+        if (seq !== this.recoverySeq || !this.isHost || this.client.room !== pending.room) continue;
         this.client.checkpoint(data);
       }
     } catch {

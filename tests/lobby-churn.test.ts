@@ -117,7 +117,7 @@ describe('join/leave churn', () => {
     await sleep(30);
     guest.leave(); // the guest leaves while the host is away
     await until(() => host.client.connected && !host.reconnecting, 6000);
-    await sleep(300);
+    await until(() => host.lobby!.players.length === 1, 6000);
     expect(host.lobby!.players.map((p) => p.name)).toEqual(['Host']);
   });
 });
@@ -131,15 +131,29 @@ describe('lobby host recovery', () => {
     host.setBots(true, 'hard');
     await until(() => guest.lobby?.fillBots === true);
     host.leave();
-    await until(() => guest.isHost);
+    await until(() => guest.canStart()); // host, with the lobby and robot choices restored
     expect(guest.client.room).toBe(code);
     expect(guest.lobby!.players.map(p => p.name)).toEqual(['Guest']);
     expect(guest.lobby!.players[0].host).toBe(true);
-    expect(guest.canStart()).toBe(true);
     let lineup = 0;
     guest.onStart = setup => { lineup = setup.robots.length; };
     guest.startMatch();
     expect(lineup).toBe(6);
+  });
+
+  it('keeps the last lobby change when the host leaves right after it, however slow compression is', async () => {
+    vi.stubGlobal('CompressionStream', class extends TransformStream {
+      constructor() { super({ transform: async (chunk, out) => { await sleep(1000); out.enqueue(chunk); } }); }
+    });
+    try {
+      const host = player(); await host.create('Host');
+      const guest = player(); await guest.join(host.client.room, 'Guest');
+      await until(() => host.lobby!.players.some(p => p.name === 'Guest' && p.slot));
+      host.setBots(true, 'hard');
+      host.leave();
+      await until(() => guest.canStart());
+      expect(guest.lobby!.fillBots).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('a promoted host sends the checkpoint setup to clients and a reconnecting driver retains their station', async () => {
