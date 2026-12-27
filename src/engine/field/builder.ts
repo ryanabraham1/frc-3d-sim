@@ -1,3 +1,4 @@
+import { carpetGeometry, carpetTexture } from '../render/carpetTexture';
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -234,7 +235,7 @@ export class FieldBuilder {
   carpet(color: THREE.ColorRepresentation, friction = 0.9): void {
     const L = this.frame.length;
     const W = this.frame.width;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L, W), this.material({ color, roughness: 1 }));
+    const mesh = new THREE.Mesh(carpetGeometry(L, W), new THREE.MeshStandardMaterial({ color, roughness: 1, map: carpetTexture(), vertexColors: true, envMapIntensity: 0.35 }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
     if (this.drawn) this.root.add(mesh);

@@ -16,6 +16,8 @@ export interface QualityProfile {
   /** Floor of the dynamic resolution. */
   minPixelRatio: number;
   shadows: boolean;
+  /** Shadow map side (texels) over the whole field: 2048 is about 9 mm a texel. */
+  shadowMapSize: number;
   /** Real-body hoppers when solo / when hosting a multiplayer match (remote drivers' hoppers are never simulated on the host). */
   hopperSolo: HopperPhysics;
   hopperHost: HopperPhysics;
@@ -26,9 +28,9 @@ export interface QualityProfile {
 }
 
 export const QUALITY: Record<QualityTier, QualityProfile> = {
-  low: { tier: 'low', pixelRatioCap: 1, minPixelRatio: 0.6, shadows: false, hopperSolo: 'player', hopperHost: 'none', hopperWorker: 'player', activeMax: 14 },
-  medium: { tier: 'medium', pixelRatioCap: 1.25, minPixelRatio: 0.7, shadows: true, hopperSolo: 'all', hopperHost: 'none', hopperWorker: 'all', activeMax: 20 },
-  high: { tier: 'high', pixelRatioCap: 1.5, minPixelRatio: 0.75, shadows: true, hopperSolo: 'all', hopperHost: 'none', hopperWorker: 'all', activeMax: 26 },
+  low: { tier: 'low', pixelRatioCap: 1, minPixelRatio: 0.6, shadows: false, shadowMapSize: 1024, hopperSolo: 'player', hopperHost: 'none', hopperWorker: 'player', activeMax: 14 },
+  medium: { tier: 'medium', pixelRatioCap: 1.25, minPixelRatio: 0.7, shadows: true, shadowMapSize: 1024, hopperSolo: 'all', hopperHost: 'none', hopperWorker: 'all', activeMax: 20 },
+  high: { tier: 'high', pixelRatioCap: 1.5, minPixelRatio: 0.75, shadows: true, shadowMapSize: 2048, hopperSolo: 'all', hopperHost: 'none', hopperWorker: 'all', activeMax: 26 },
 };
 
 /** Leave headroom for input, prediction and snapshots on every multiplayer device. */

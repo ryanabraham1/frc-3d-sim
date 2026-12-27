@@ -128,6 +128,6 @@ export const COLORS = {
   darkSteel: 0x3a3f47,
   alu: 0xb9bec6,
   poly: 0xcfe3ff,
-  fuel: 0xf5c518,
+  fuel: 0xf7cd1c,
   net: 0x222222,
 };

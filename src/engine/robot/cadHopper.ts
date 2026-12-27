@@ -19,7 +19,7 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
   const inside = (x: number, z: number) => !top || Math.hypot(x-.0254,z) > .09;
   // Allocate against the fully deployed cavity; the live roof must not discard the upper expansion's balls.
   let liveFront = front, liveRoof = raised;
-  const pile = fillBlock(group, { x:(front+back)/2, y0:base, length:back-front, width, height:raised-base-.006, exactFloor:true, color:0xf5c518, capacity:k.config.hopperCapacity, inside,
+  const pile = fillBlock(group, { x:(front+back)/2, y0:base, length:back-front, width, height:raised-base-.006, exactFloor:true, color:0xf7cd1c, capacity:k.config.hopperCapacity, inside,
     ceiling: limestone ? x => x < -.31 ? .51+(liveRoof-.51)*THREE.MathUtils.clamp((x-liveFront)/(-.31-liveFront),0,1) : liveRoof : top ? (x,z) => Math.hypot(x-.0254,z) < .23 ? .54 : liveRoof : netted ? hopperNetCeiling(k.config, roof) : undefined });
   const mesh = group.getObjectByName('hopper-fuel-pile')!;
   // 604's sliding section is a tray over the intake: in front of the main box its floor is the tray's, 0.26 m up (CAD

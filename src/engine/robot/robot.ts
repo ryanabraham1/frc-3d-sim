@@ -1,3 +1,4 @@
+import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
 import * as THREE from 'three';
@@ -167,6 +168,8 @@ export class Robot {
   blockerDeploy = 0;
   private expansionHeight = -1;
   private hopperNet?: FabricNet;
+  /** Dark carpet under the chassis; gone once the robot leaves the floor. */
+  private contact!: THREE.Mesh;
   private readonly tiedNets: { ties: THREE.Object3D; fabric: FabricHandle; net: FabricNet }[] = [];
   private netFuel: THREE.Mesh[] = [];
   /** Net bulge actually drawn (m above `height`) and its rate: a soft spring chasing the load-based envelope. */
@@ -700,6 +703,8 @@ export class Robot {
     this.statusLight.position.set(...(this.model?.lightAt ?? ([-L / 2 + 0.1, c.height + 0.02, 0] as const)));
     if (!c.model && c.launcher.exitInside) this.statusLight.position.set(-c.frameLength * .45, c.bumperTop + hopperH + .02, c.frameWidth * .425);
     this.visual.add(this.statusLight);
+    this.contact = contactShadow(this.fp.length, this.fp.width);
+    this.visual.add(this.contact);
 
     this.visual.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -1328,7 +1333,7 @@ export class Robot {
     this.visual.add(group);
     this.roundHopper = fillBlock(group, { x: -c.frameLength * 0.05, y0: c.bumperTop,
       length: c.frameLength * 0.84, width: c.frameWidth * 0.92,
-      height: Math.max(0.08, c.height - c.bumperTop - 0.08), color: 0xf5c518, capacity: c.hopperCapacity });
+      height: Math.max(0.08, c.height - c.bumperTop - 0.08), color: 0xf7cd1c, capacity: c.hopperCapacity });
     this.hopperFill.visible = false;
     group.traverse(o => {
       if (typeof o.userData.animateFuel === 'function') {
@@ -3146,6 +3151,7 @@ export class Robot {
     const hopperH = Math.max(0.08, this.config.height - this.config.bumperTop - 0.08);
     this.hopperFill.scale.y = Math.max(0.001, frac);
     this.hopperFill.position.y = this.config.bumperTop + (hopperH * frac) / 2;
+    this.contact.visible = t.y < 0.05 && 1 - 2 * (r.x * r.x + r.z * r.z) > 0.99;
     this.turret.rotation.y = wrapAngle(this.turretYaw - yawFromQuat(r));
     if (this.config.model === 'snoopy-6036') {
       this.turret.userData.simulatedShooter = true;

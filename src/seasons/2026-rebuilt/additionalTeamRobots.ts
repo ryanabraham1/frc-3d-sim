@@ -20,7 +20,7 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
   const black = mat(0x16191d), accent = tubeMat(color), smoke = mat(0x64707b, { opacity: 0.35 });
   const db = drivebase(k, { motorRing: color });
   hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: -L * 0.08, y0: bt, length: L * 0.8, width: W * 0.94, height: H - bt - 0.06, m: smoke });
-  const fill = fillBlock(k.visual, { x: -L * 0.08, y0: bt + 0.02, length: L * 0.78, width: W * 0.92, height: c.hopperExpansion!.fullHeight - bt - 0.07, color: 0xf5c518, capacity: c.hopperCapacity });
+  const fill = fillBlock(k.visual, { x: -L * 0.08, y0: bt + 0.02, length: L * 0.78, width: W * 0.92, height: c.hopperExpansion!.fullHeight - bt - 0.07, color: 0xf7cd1c, capacity: c.hopperCapacity });
   const roof = new THREE.Group(); k.visual.add(roof);
   let roofLift = 0;
   let skirt: THREE.Mesh;
@@ -116,7 +116,7 @@ registerRobotModel('reblitz-2910', (k: ModelKit) => {
   const silver=tubeMat(0xbcc4cd),black=mat(0x181b20),clear=mat(0xbac5cd,{opacity:.25}),green=mat(0x37963c);
   const db=drivebase(k,{motorRing:0x37963c});
   hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.08,y0:bt,length:L*.82,width:W*.94,height:H-bt-.06,m:clear});
-  const fill=fillBlock(k.visual,{x:-L*.08,y0:bt+.02,length:L*.78,width:W*.88,height:H-bt-.08,color:0xf5c518,capacity:c.hopperCapacity});
+  const fill=fillBlock(k.visual,{x:-L*.08,y0:bt+.02,length:L*.78,width:W*.88,height:H-bt-.08,color:0xf7cd1c,capacity:c.hopperCapacity});
   box(k.visual,L*.75,.006,W*.93,clear,-L*.1,H-.035,0);
   // Full-height cheek plates follow the sloping intake roof and support the drum bearings.
   sidePlates(k.visual,[[-L*.44,bt+.02],[L*.4,bt+.02],[L*.4,H-.04],[-L*.16,H-.04],[-L*.44,H-.16]],W*.46,clear);
@@ -161,7 +161,7 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
   const db=drivebase(k,{motorRing:0xbcc4cd});
   // Retaining walls behind the heads stay open at the shooter end.
   hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.18,y0:bt,length:L*.55,width:W*.92,height:H-bt-.035,m:clear});
-  const fill=fillBlock(k.visual,{x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,color:0xf5c518,capacity:c.hopperCapacity});
+  const fill=fillBlock(k.visual,{x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,color:0xf7cd1c,capacity:c.hopperCapacity});
   for(const sign of [-1,1]) {
     const z=sign*W*.46;
     lattice(k.visual,[-L*.44,bt,z],[L*.88,0,0],[0,H-bt-.08,0],{cells:4,w:.014,m:silver,zig:true});

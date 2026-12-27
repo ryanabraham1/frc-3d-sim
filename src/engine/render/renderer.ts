@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LIGHTING, normalizeLighting, normalizeBrightness, type LightingPreset } from './lighting';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { arenaEnvironment, disposeEnvironment } from './arenaEnvironment';
 import { getRobotEnvironment, setRobotEnvironment } from '../robot/models';
 import { mergeStatic } from './mergeStatic';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -10,6 +10,7 @@ const DEFAULT_MIN_PIXEL_RATIO = 0.75;
 
 export interface RendererOptions {
   shadows?: boolean;
+  shadowMapSize?: number;
   lighting?: LightingPreset;
   brightness?: number;
   pixelRatioCap?: number;
@@ -43,20 +44,21 @@ export class Renderer {
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     const look = LIGHTING[normalizeLighting(opts.lighting)];
     this.renderer.toneMappingExposure = look.exposure * normalizeBrightness(opts.brightness);
     this.renderer.shadowMap.enabled = opts.shadows ?? true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
-    // Studio reflections for team robot models only (the field keeps its plain lighting): metal and polycarbonate
-    // read as aluminum / smoked plastic instead of flat gray.
+    // Overhead event lights to reflect: metal and polycarbonate read as aluminum / smoked plastic instead of flat gray.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.environment = pmrem.fromScene(room, 0.04);
+    const room = arenaEnvironment();
+    this.environment = pmrem.fromScene(room, 0.02);
     setRobotEnvironment(this.environment.texture);
-    room.dispose();
+    disposeEnvironment(room);
+    this.scene.environment = this.environment.texture;
+    this.scene.environmentIntensity = look.reflections;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
@@ -72,7 +74,9 @@ export class Renderer {
     const sun = new THREE.DirectionalLight(look.key, look.keyPower);
     sun.position.set(look.keyPosition[0], look.keyPosition[1], look.keyPosition[2]);
     sun.castShadow = opts.shadows ?? true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(opts.shadowMapSize ?? 1024, opts.shadowMapSize ?? 1024);
+    sun.shadow.normalBias = 0.012;
+    sun.shadow.radius = 1.6;
     const half = Math.max(fieldLength, fieldWidth) / 2 + 1;
     sun.shadow.camera.left = -half;
     sun.shadow.camera.right = half;
