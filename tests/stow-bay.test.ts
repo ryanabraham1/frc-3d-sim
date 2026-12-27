@@ -9,7 +9,7 @@ import type { RobotCommand } from '../src/engine/robot/robot';
 
 const season = () => SEASONS.find(s => s.id === '2026-rebuilt')!;
 // The plain box robot: these tests are about where the balls are, not about a drawn mechanism.
-const box = () => ({ ...cloneConfig(season().robotDefaults), bodyModel: '' });
+const box = (): ReturnType<typeof cloneConfig> => ({ ...cloneConfig(season().robotDefaults), bodyModel: '' });
 const make = (config = box(), load = 0, pose = { x: 2, y: 2, yaw: 0 }) => {
   const sim = new HeadlessSim(season(), RAPIER, { robot: cloneConfig(config), alliance: 'blue', pose });
   sim.robot.enabled = true;
