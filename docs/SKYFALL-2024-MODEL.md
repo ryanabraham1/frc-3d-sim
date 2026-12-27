@@ -1,6 +1,8 @@
 # Skyfall 2.0 and mechanism corrections
 
-The six user-supplied CAD screenshots define the exposed Skyfall 2.0 model: a red open A-frame, broad red pivot tray, large concentric side gears, tan guide panels, purple inner wheels, three white outer rollers, and climbing hooks attached to the rotating arm. TBA's match photos include black sponsor covers; the model exposes the underlying CAD structure requested here. Dimensions, encoder-to-CAD angular datum, and actuator speeds are visual estimates. Gameplay tuning remains unchanged.
+The model shows **Skyfall 2.0**, the version that played from McMaster on: a silver sheet-metal arm with orange wheels and black end rollers, a red A-frame, black sponsor panels and climbing hooks on the rotating arm. In the team's own CAD release post (first source below) the silver arm with orange wheels is 2.0; the red sliding tray with three white outer rollers is **1.0**, used at one district event. An earlier version of this page, and the previous model built from six CAD screenshots, labelled the red tray 2.0. That was wrong.
+
+The hook tips, dimensions, encoder-to-CAD angular datum and actuator speeds are visual estimates [EST]. Gameplay tuning is unchanged.
 
 Sources: [Simbotics CAD release and AMP/climb explanation](https://www.chiefdelphi.com/t/team-1114-simbotics-2024-simbot-skyfall-1-0-2-0-cad-release/475819), [public ArmConstants](https://github.com/Simbotics/2024-Simbot-Skyfall/blob/main/src/main/java/frc/subsystems/arm/ArmConstants.java), [2024 TBA photos](https://www.thebluealliance.com/team/1114/2024).
 

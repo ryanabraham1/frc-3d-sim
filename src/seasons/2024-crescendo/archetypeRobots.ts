@@ -83,7 +83,7 @@ function conveyor(c: Ctx, a: P2, b: P2, foot = true): THREE.Group[] {
 }
 
 /** Ground side of the robot: intake, serializer into `to` (the tail of the shooter / arm, entered from the rear) and the path. */
-function groundFeed(c: Ctx, tail: P2 | null): { path(): THREE.Vector3[]; update(s: RobotAnimState): void } | null {
+function groundFeed(c: Ctx, tail: P2 | null, belly = true): { path(): THREE.Vector3[]; update(s: RobotAnimState): void } | null {
   const { k, hx } = c, cfg = k.config;
   if (!cfg.intake.enabled || cfg.intake.ground === false) return null;
   const intake = floorIntake(k, { front: c.accent, plate: BLACK }), rollers: THREE.Group[] = [], deck = Math.max(0.172, cfg.bumperTop + NOTE_H);
@@ -94,7 +94,7 @@ function groundFeed(c: Ctx, tail: P2 | null): { path(): THREE.Vector3[]; update(
   if (k.groundSide > 0) {
     // Collecting at the front: a flat belly run carries the NOTE to the back, where the lift reverses it into the tail.
     const end = Math.max(start[0] + 0.06, -hx + 0.14);
-    rollers.push(...conveyor(c, [hx - 0.11, deck], [end, deck]));
+    if (belly) rollers.push(...conveyor(c, [hx - 0.11, deck], [end, deck])); // (a turret robot's deck is the floor instead)
     pts.push(v3(0, deck + 0.004), v3(Math.max(-hx + 0.13, to[0] - 0.03), deck + 0.008));
   } else if (to[0] > start[0] + 0.2 || to[1] > deck + 0.2) pts.push(v3((start[0] + to[0]) / 2, (Math.max(start[1], deck) + to[1]) / 2));
   let speed = 0;
@@ -160,7 +160,7 @@ function shooterHead(c: Ctx, parent: THREE.Object3D, px: number, py: number, o: 
       const want = !useSlide || !square ? 0 : trap ? 0.46 : amp ? 0.27 : 0;
       ext = scoringSlew(ext, want, LIFT_RATE * 0.7, s.dt, 14);
       if (mid && end) { mid.position.x = ext / 2; end.position.x = ext; }
-      const go = trap && useSlide ? 0.2 - seatX : amp ? (useSlide ? wx + 0.18 : wx + 0.03) - seatX : 0;
+      const go = trap && useSlide ? slideX + 0.46 - 0.155 - seatX : amp ? (useSlide ? wx + 0.18 : wx + 0.03) - seatX : 0;
       adv = scoringSlew(adv, Math.min(go, useSlide ? Math.max(0, ext + 0.06) : go), 1.8, s.dt, 14);
       held.position.x = seatX + adv;
       const fs = !s.enabled ? 0 : amp || trap ? 10 : s.aiming || s.firing > 0 ? 70 + 30 * s.firing : 6, run = s.enabled && (s.intaking || s.firing > 0 || adv > 0.01) ? 28 : 0;
@@ -248,7 +248,7 @@ function shooterMech(c: Ctx): Mech {
   }
 
   raise?.(0);
-  const mouth = at(stow, h.tail[0], h.tail[1]), feed = groundFeed(c, low ? null : turret ? [Math.min(mouth[0], c.exitX - 0.3), mouth[1]] : mouth), sourceOnly = !feed && !fixed;
+  const mouth = at(stow, h.tail[0], h.tail[1]), feed = groundFeed(c, low ? null : turret ? [Math.min(mouth[0], c.exitX - 0.3), mouth[1]] : mouth, !turret), sourceOnly = !feed && !fixed;
   let pitch = stow, u = 0;
   return {
     held: h.held, light: turret ? [-hx + 0.05, deckY + 0.02, c.hz - 0.06] : [px, py + 0.03, c.zT],
@@ -282,7 +282,7 @@ function armMech(c: Ctx): Mech {
     beam(r, [ux, 0.072, s * zT], [ux, top, s * zT], 0.0254, 0.0254, tube); beam(r, [c.feet[0], 0.072, s * zT], [ux, H * 0.62, s * zT], 0.0254, 0.0254, tube);
     beam(stage, [ux, 0.1, s * zStage], [ux, top - 0.004, s * zStage], 0.0254, 0.0205, STEEL);
     box(r, 0.045, 0.05, 0.004, accent, ux, H * 0.62, s * (zT + 0.015));
-    cutPlate(car, [[ux - 0.03, qy - 0.13], [ux + 0.03, qy - 0.13], [ux + 0.03, qy + 0.012], [ux + 0.012, qy + 0.03], [ux - 0.012, qy + 0.03], [ux - 0.03, qy + 0.012]], 0.005, BLACK, s * (CHEEK + 0.016), [[[ux - 0.015, qy - 0.11], [ux + 0.015, qy - 0.11], [ux + 0.015, qy - 0.03], [ux - 0.015, qy - 0.03]]]);
+    cutPlate(car, [[ux - 0.03, qy - 0.15], [ux + 0.03, qy - 0.15], [ux + 0.03, qy + 0.012], [ux + 0.012, qy + 0.03], [ux - 0.012, qy + 0.03], [ux - 0.03, qy + 0.012]], 0.005, BLACK, s * (CHEEK + 0.016), [[[ux - 0.015, qy - 0.11], [ux + 0.015, qy - 0.11], [ux + 0.015, qy - 0.03], [ux - 0.015, qy - 0.03]]]);
     bearing(car, ux, qy, s * (CHEEK + 0.02)); for (const y of [qy - 0.12, qy - 0.02]) disc(car, ux + 0.02, y, s * (CHEEK + 0.021), 0.007, 0.008, STEEL, 10);
     beltRun(r, [ux - 0.024, 0.11], [ux - 0.024, top - 0.02], s * (zT + 0.002), 0.011, 0.011, 0.011);
   }
@@ -315,7 +315,7 @@ function armMech(c: Ctx): Mech {
       ang = scoringSlew(ang, want, ARM_SWING_RATE, s.dt, 12); arm.rotation.z = ang;
       // Lift only once the arm is over the front, and swing home only from low down.
       lift = scoringSlew(lift, trap && Math.abs(ang - want) < 0.5 ? travel : amp && !climbing ? Math.max(0, 0.6 - qy) : 0, LIFT_RATE, s.dt, 10);
-      car.position.y = lift; stage.position.y = lift / 2;
+      car.position.y = lift; stage.position.y = lift * 0.6;
       const q = !s.enabled ? 0 : s.firing > 0 || amp || trap ? -24 : s.intaking ? 24 : 0;
       rollers.forEach((o, i) => spin(o, i < 2 ? q : -q, s.dt));
     },
@@ -336,7 +336,7 @@ function deckMech(c: Ctx): Mech {
 function climber(c: Ctx, short: boolean): { anchor: THREE.Object3D; update(s: RobotAnimState): void } {
   const { r, hz, H, tube } = c, z = Math.max(hz - 0.051, c.zT + 0.029), g = C.chainGeometry('blue', 0);
   // CHAIN height at the hook, on the robot's centred hang (the field's parabola between the leg anchors).
-  const chainY = C.CHAIN_LOW_POINT + (C.CHAIN_ANCHOR_HEIGHT - C.CHAIN_LOW_POINT) * Math.min(1, (z / (g.span / 2)) ** 2), hang = chainY - HANG_LIFT;
+  const chainY = C.CHAIN_LOW_POINT + (C.CHAIN_ANCHOR_HEIGHT - C.CHAIN_LOW_POINT) * Math.min(1, (z / (g.span / 2 - C.STAGE_LEG_SIZE / 2 - inch(1))) ** 2), hang = chainY - HANG_LIFT;
   const yb = Math.min(short ? 0.3 : hang - 0.035, H - 0.08), y0 = 0.05, n = short || H < 0.4 ? 3 : 2, stowY = yb + 0.033, x = CHAIN_X - 0.036;
   const stages: THREE.Group[] = [];
   for (let i = 0; i < n; i++) stages.push(pivot(r, 0, 0));
@@ -357,9 +357,11 @@ function climber(c: Ctx, short: boolean): { anchor: THREE.Object3D; update(s: Ro
   return { anchor, update(s) {
     // `climb` runs 0 → 1 to reach, then 1 → 0.25 as the robot is winched up; on the way down it returns to 1 first.
     if (s.climb > 0.9 || (s.climb > 0.2 && s.climb < 0.3 && Math.abs(s.climb - was) < 1e-3)) held = 1; else if (s.climb < 0.15) held = 0;
+    // `climb` trails the lift by its 1/6 s smoothing: undo that, then follow the same ease as the chassis.
+    const rate = s.dt > 0 ? (s.climb - was) / s.dt : 0, p = THREE.MathUtils.clamp((1 - s.climb - rate / 6) / 0.75, 0, 1);
     was = s.climb;
-    const want = held && s.climb > 0.2 ? chainY + 0.004 - HANG_LIFT * Math.max(0, 1 - s.climb) / 0.75 : THREE.MathUtils.lerp(stowY, chainY + 0.03, held ? 0 : s.climb);
-    y += THREE.MathUtils.clamp((want - y) * (1 - Math.exp(-14 * s.dt)), -1.4 * s.dt, 1.4 * s.dt);
+    const want = held && s.climb > 0.2 ? chainY - HANG_LIFT * p * p * (3 - 2 * p) : THREE.MathUtils.lerp(stowY, chainY + 0.03, held ? 0 : s.climb);
+    y += THREE.MathUtils.clamp((want - y) * (1 - Math.exp(-(held ? 40 : 14) * s.dt)), -1.4 * s.dt, 1.4 * s.dt);
     stages.forEach((st, i) => { st.position.y = ((y - stowY) * (i + 1)) / n; });
   } };
 }

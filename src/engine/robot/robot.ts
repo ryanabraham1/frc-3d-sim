@@ -3033,7 +3033,7 @@ export class Robot {
       return v(-c.frameLength * 0.1 + (Math.random() - 0.5) * c.frameLength * 0.4, c.bumperTop + pieceR + hopperH * fill * 0.85,
         (Math.random() - 0.5) * c.frameWidth * 0.5);
     };
-    const custom = model?.flow?.intake?.();
+    const custom = model?.flow?.intake?.(from);
     // Keep the pickup lane instead of snapping captured balls sideways to a randomized intake path.
     if (custom && from && this.fuelPiles.length) {
       const lane = clamp(from.z, -c.intake.width * 0.42, c.intake.width * 0.42);

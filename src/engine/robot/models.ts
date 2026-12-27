@@ -157,7 +157,7 @@ export interface RobotModel {
    * `feed` runs from the stow point up into the shooter. Anything omitted uses the generic path.
    */
   flow?: {
-    intake?(): THREE.Vector3[];
+    intake?(from?: THREE.Vector3 | null): THREE.Vector3[];
     stow?(): THREE.Vector3;
     feed?(shotIndex?: number): THREE.Vector3[];
     /** Floor CORAL transfer: intake → conveyor/cradle → end effector, re-read as mechanisms move. */
