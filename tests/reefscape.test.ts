@@ -285,7 +285,8 @@ describe('2025 REEFSCAPE manual implementation', () => {
   it('enforces one CORAL and one ALGAE even with an oversized submitted hopper', () => {
     const sim = make('blue', { x: 2, y: 2, yaw: 0 }, 2, preset('all-rounder')); sim.robot.config.hopperCapacity = 80;
     teleop(sim);
-    for (const i of [0, 1, 126, 127]) sim.pool.placeField(i, 1.37, 2);
+    for (const i of [0, 1]) sim.pool.placeField(i, 1.37, 2); // CORAL intake at the back
+    for (const i of [126, 127]) sim.pool.placeField(i, 2.63, 2); // ALGAE claw at the front
     run(sim, 0.2, { ...IDLE_COMMAND, intake: true });
     run(sim, 0.2, { ...IDLE_COMMAND, intake: true, algaeMode: true });
     expect(sim.robot.held.filter((i) => i < 126)).toHaveLength(1);
