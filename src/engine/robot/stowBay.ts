@@ -153,6 +153,18 @@ export class StowBay {
   /** Collider radius of the balls in this hopper (m). */
   get ballRadius(): number { return this.radius * this.ballScale; }
 
+  /**
+   * The hopper with its walls moved in by what the drawn ball sticks out of its squashed collider, plus the solver's
+   * give: without it every ball against a clear panel shows as a bright disc on the outside.
+   */
+  private liveCavity(): Cavity | null {
+    const cav = this.robot.fuelCavity();
+    if (!cav) return null;
+    const inset = Math.min(0.009, this.pool.spec.radius - this.ballRadius + 0.004); // a tightly packed load keeps its room
+    cav.min.x += inset; cav.max.x -= inset; cav.min.z += inset; cav.max.z -= inset;
+    return cav;
+  }
+
   private frame(): THREE.Vector3 {
     const t = this.robot.body.translation(), r = this.robot.body.rotation();
     this.q.set(r.x, r.y, r.z, r.w);
@@ -174,7 +186,7 @@ export class StowBay {
   accept(i: number): void {
     const body = this.pool.bodies[i];
     this.frame();
-    if (!this.cavity) this.cavity = this.robot.fuelCavity();
+    if (!this.cavity) this.cavity = this.liveCavity();
     const cav = this.cavity;
     if (!cav) { this.pool.setStowed(i, GROUPS.stowed, this.ballScale); this.stowed.add(i); return; }
     if (body.isEnabled()) {
@@ -433,7 +445,7 @@ export class StowBay {
     if (staged !== undefined) return staged;
     if (!this.stowed.size && this.buried.size) this.wakeLayer(true);
     this.frame();
-    const cav = this.cavity ?? this.robot.fuelCavity();
+    const cav = this.cavity ?? this.liveCavity();
     if (!cav) return -1;
     // A wide drum takes balls all across its width: aim for the lane this shot leaves from, not the feed path's first
     // lane, or the side nearest that one empties first and the whole load leaves as one stream.
@@ -467,7 +479,7 @@ export class StowBay {
   update(dt: number): void {
     this.time += dt;
     this.carryTeleport();
-    const cav = this.robot.fuelCavity();
+    const cav = this.liveCavity();
     if (!cav) return;
     this.cavity = cav;
     this.syncWalls(cav);
@@ -711,7 +723,7 @@ export class StowBay {
   /** Called once per rendered frame, after the physics steps: undo any pop through a wall before it is drawn. */
   settle(): void {
     if (!this.stowed.size) return;
-    this.cavity = this.robot.fuelCavity();
+    this.cavity = this.liveCavity();
     if (this.cavity) { this.frame(); this.contain(this.cavity, new THREE.Vector3(), this.radius); }
   }
 
