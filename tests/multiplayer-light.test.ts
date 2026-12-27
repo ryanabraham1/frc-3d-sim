@@ -31,7 +31,6 @@ it('six loaded multiplayer robots use no hopper bodies, keep field physics and c
     const piles: FuelPile[] = [];
     for (const robot of world.robots) {
       expect(robot.bay).toBeNull();
-      expect(robot.mech).toBeNull();
       for (let n = robot.held.length; n < 15; n++) {
         const id = world.pool.state.findIndex(state => state === 'reserve');
         expect(id).toBeGreaterThanOrEqual(0);

@@ -231,8 +231,7 @@ export class MatchSim {
       const zones: { r: Robot; z: IntakeZone }[] = [];
       for (const r of robots) {
         r.tickIntake(dt);
-        // Physical hoppers (MechHopper, StowBay) capture floor FUEL by roller contact; the rest swallow from the zone.
-        const z = r.lastCommand.intake && r.intakeRoom > 0 && !r.mech ? r.intakeZone() : null;
+        const z = r.lastCommand.intake && r.intakeRoom > 0 ? r.intakeZone() : null;
         // A real-body hopper catches floor FUEL by roller contact (StowBay); only its station funnel is a zone.
         if (z && r.capturesByContact) z.ground = null;
         if (z && (z.ground || z.station)) zones.push({ r, z });
@@ -305,7 +304,7 @@ export class MatchSim {
     const { world } = this;
     if (state.version !== 1 || state.seasonId !== this.season.id || !world.rules.restoreRecovery) throw new Error('Incompatible match checkpoint');
     world.clock.restore(state.clock); world.score.restore(state.score); world.rng.restore(state.rng);
-    for (const robot of world.robots) { robot.bay?.clear(); robot.mech?.clear(); }
+    for (const robot of world.robots) robot.bay?.clear();
     world.pool.restoreRecovery(state.pool);
     world.rules.restoreRecovery(state.rules);
     for (const saved of state.robots) {

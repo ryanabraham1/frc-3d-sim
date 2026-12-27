@@ -17,7 +17,6 @@ import { fillBlock, pointIn, robotModelBuilder, type ModelPart, type PlaceAnim, 
 import { PieceFlow } from './pieceFlow';
 import { FuelContacts } from './fuelContacts';
 import { StowBay, type Cavity } from './stowBay';
-import { MechHopper } from './mechHopper';
 import { GamePiecePool } from '../gamepiece/pool';
 import { mergeStatic, poseKey, poseSnapshot } from '../render/mergeStatic';
 import { ProfiledAxis } from './profiledAxis';
@@ -198,8 +197,7 @@ export class Robot {
       while (n < this.config.hopperCapacity && loadedRobotHeight(this.config, n + 1) <= this.overheadLimit) n++;
       room = Math.min(room, n - this.held.length);
     }
-    // A physical hopper takes what its rollers can pull in: no separate intake-rate budget.
-    if (this.config.intake.rate && !this.mech) room = Math.min(room, Math.floor(this.intakeBudget));
+    if (this.config.intake.rate) room = Math.min(room, Math.floor(this.intakeBudget));
     return Math.max(0, room);
   }
   /** Pieces the intake can swallow right now at `config.intake.rate`: refills with time, spent as pieces are taken. */
@@ -467,17 +465,6 @@ export class Robot {
    */
   measuredTop = -1;
 
-  /**
-   * Highest held ball top (robot frame) of a physical hopper, or the rim when nothing is above it. (The legacy StowBay
-   * is not measured: its wall-slab cavity is not the drawn hopper, so its heaps say nothing about the real net.)
-   */
-  private measureRealHopper(): void {
-    if (!this.config.hopperExpansion || this.manualHopper || !this.mech) return;
-    let top = this.config.height;
-    this.mech.forEachLocal((_x, y) => { top = Math.max(top, y + Robot.NET_FUEL_R); });
-    this.measuredTop = top;
-  }
-
   private updateHopperNet(dt: number): void {
     const net = this.hopperNet;
     if (!net) return;
@@ -505,8 +492,7 @@ export class Robot {
       if (y >= rim - .06) tops.push({ x, z, y });
     };
     this.bay?.forEachLocal((x, y, z) => addTop(x, y + Robot.NET_FUEL_R, z));
-    this.mech?.forEachLocal((x, y, z) => addTop(x, y + Robot.NET_FUEL_R, z));
-    for (const mesh of this.bay || this.mech ? [] : this.fuelPiles) {
+    for (const mesh of this.bay ? [] : this.fuelPiles) {
       const surface = mesh.userData.fuelSurface?.();
       if (!surface || !mesh.visible) continue;
       for (let i = 0; i < surface.count; i++) {
@@ -515,7 +501,7 @@ export class Robot {
         addTop(point.x, point.y + surface.radius, point.z);
       }
     }
-    if (!this.mech) this.measuredTop = this.manualHopper || this.bay ? -1 : highest;
+    this.measuredTop = this.manualHopper || this.bay ? -1 : highest;
     // Tight over each ball top, sagging between neighbours by about 3.5 % of the hopper's smaller side, tied at the rim
     // (it can only rise so steeply from the tie line) and never past the fully stretched dome.
     // Beyond a ball's own top the fabric falls away as a taut tent (slope continuous with the sag) until it meets the
@@ -898,23 +884,11 @@ export class Robot {
   private static readonly OVERFLOW_ROOM = 4;
   /** Held FUEL as real physics bodies in the hopper (host / single-player). Null: the visual-only particle pile draws the load. */
   bay: StowBay | null = null;
-  /** Held FUEL simulated in this robot's own frame and moved by its mechanisms (robot/mechHopper.ts). */
-  mech: MechHopper | null = null;
 
-  /**
-   * Make held FUEL the pool's own bodies. Skipped on multiplayer replicas and for robots with no FUEL hopper.
-   * `mode`: 'mech' = the physical hopper for models with mechanism hooks (`RobotModel.mech`; robots without them keep
-   * the particle pile); 'stowbay' = the older wall-slab hopper (StowBay) for any FUEL robot.
-   */
-  attachPool(pool: GamePiecePool, mode: 'mech' | 'stowbay' = 'stowbay'): void {
-    if (this.bay || this.mech || !this.fuelPiles.length) return;
+  /** Make held FUEL the pool's own bodies. Skipped on multiplayer replicas and for robots with no FUEL hopper. */
+  attachPool(pool: GamePiecePool): void {
+    if (this.bay || !this.fuelPiles.length) return;
     this.measuredTop = -1; // a drawn-pile measurement no longer describes the load
-    if (mode === 'mech') {
-      if (!this.model?.mech) return;
-      this.mech = new MechHopper(this, pool, this.model.mech);
-      pool.bays.set(this.id, this.mech);
-      return;
-    }
     this.bay = new StowBay(this, pool);
     pool.bays.set(this.id, this.bay);
   }
@@ -927,11 +901,9 @@ export class Robot {
    * pile is filled from the held count on the next visual sync.
    */
   detachPool(pool: GamePiecePool): void {
-    const bay = this.mech ?? this.bay;
-    if (!bay) return;
-    bay.park();
-    this.mech?.dispose();
-    this.mech = this.bay = null;
+    if (!this.bay) return;
+    this.bay.park();
+    this.bay = null;
     pool.bays.delete(this.id);
     for (const pile of this.fuelPiles) pile.userData.setFuelCount?.(0);
   }
@@ -1165,7 +1137,7 @@ export class Robot {
   /** One conserved load across main and deployed extension bins. */
   private distributeFuel(): void {
     if (!this.fuelPiles.length) return;
-    if (this.bay || this.mech) {
+    if (this.bay) {
       // The pool's own bodies are the load: the particle piles stay empty.
       for (const pile of this.fuelPiles) pile.userData.setFuelCount?.(0);
       return;
@@ -2582,7 +2554,7 @@ export class Robot {
     const c = c0.launcher;
     // Wanting to fire runs the hopper's floor rollers toward the indexer, between shots too.
     if (this.bay && c.enabled && this.held.length) this.bay.demandFeed();
-    if (!c.enabled || this.held.length === 0 || (this.fireCooldown > 0 && !this.mech) || this.climbPhase !== 'none' || this.tippedOver) return null;
+    if (!c.enabled || this.held.length === 0 || this.fireCooldown > 0 || this.climbPhase !== 'none' || this.tippedOver) return null;
     // Auto-align robots hold fire until the chassis first points at the target (launcher.alignTolerance, default
     // ~3°). Once a burst is under way they keep firing whatever the heading error: standing still or creeping, the
     // servo keeps every ball on target, but a hard shove or a sudden sprint leaves the chassis behind and the balls
@@ -2635,22 +2607,13 @@ export class Robot {
       }
     }
     if (!this.shootWhileTracking && (Math.abs(theta-this.shooterPitch) > .035 || !this.scoringMechanismReady)) return null;
-    if (this.mech) {
-      // The running indexer draws a held ball; the launcher cooldown controls throughput.
-      this.mech.demandFeed();
-      if (this.fireCooldown > 0) return null;
-      const pick = this.mech.takeShot();
-      if (pick < 0) return null;
-      const k = this.held.lastIndexOf(pick);
-      if (k >= 0) { this.held.splice(k, 1); this.held.push(pick); }
-    }
     // Fire from the current actuator pose; tracking lag remains a physical aiming error.
     if (this.shootWhileTracking) theta = this.shooterPitch;
     this.lastShotAngle = theta;
     // The drawn feed lane nearest where the ball actually left.
     this.lastShotExit = ballSide === null ? this.exitIndex % offsets.length
       : offsets.reduce((best, o, k) => (Math.abs(o - ballSide!) < Math.abs(offsets[best] - ballSide!) ? k : best), 0);
-    if (!this.mech) this.flow?.noteShot(this.lastShotExit);
+    this.flow?.noteShot(this.lastShotExit);
     // A wide drum empties as one rope of side-by-side clumps (DumperStream); other shooters take single balls.
     const rope = c.unevenFeed && !c.turret && offsets.length > 1;
     if (rope && this.burstTime <= 0) this.dumperStream.reset();
@@ -2713,8 +2676,6 @@ export class Robot {
     this.updateClimb(dt);
     this.updateTipped(dt);
     this.bay?.update(dt);
-    this.mech?.update(dt);
-    this.measureRealHopper();
   }
 
   // ───────────────────────── climbing (simplified, kinematic) ─────────────────────────
@@ -2920,7 +2881,6 @@ export class Robot {
     this.dumperStream.reset();
     this.lastShotExit = null;
     this.bay?.clear();
-    this.mech?.clear();
     this.held.length = 0;
     this.flow?.clear(0);
     this.blockerDeploy = 0;
@@ -2944,7 +2904,6 @@ export class Robot {
       arrive: this.fuelPiles.length ? position => this.receiveFuel(position) : undefined,
       take: roll && this.fuelPiles.length ? entry => {
         if (this.bay) return this.bay.takeForFeed(entry);
-        if (this.mech) return null; // the physical hopper's balls travel to the shooter themselves
         const bins = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0 && (p as THREE.InstancedMesh).count > 0);
         let best: THREE.Object3D | undefined, distance = Infinity;
         const local = new THREE.Vector3();
@@ -3037,7 +2996,7 @@ export class Robot {
 
   /** A piece was just captured at this world position (animates it into the robot when piece flow is on). */
   noteCapture(world: { x: number; y: number; z: number }): void {
-    if (!this.bay && !this.mech) this.flow?.noteCapture(world);
+    if (!this.bay) this.flow?.noteCapture(world);
   }
 
   /** Held pieces still animating into the robot (not yet drawn in the hopper / held position). */
@@ -3088,7 +3047,6 @@ export class Robot {
   /** `alpha`: how far the clock is between the previous physics step and the latest (1 = draw the latest). */
   syncVisual(frameDt?: number, alpha = 1): void {
     this.bay?.settle();
-    this.mech?.pose();
     const now = (globalThis.performance?.now?.() ?? Date.now()) / 1000;
     const dt = frameDt ?? (this.lastSync < 0 ? 0 : clamp(now - this.lastSync, 0, 0.1));
     this.updateHopperEnvelope();
@@ -3104,7 +3062,7 @@ export class Robot {
       this.visual.position.lerpVectors(this.prevPos, this.visual.position, alpha);
       this.visual.quaternion.slerpQuaternions(this.prevQuat, this.visual.quaternion, alpha);
     }
-    if (!this.mech) this.flow?.update(dt, this.held.length, 1 / Math.max(0.1, this.config.launcher.rate), this.netAct !== null, this.anim.aiming && this.anim.enabled);
+    this.flow?.update(dt, this.held.length, 1 / Math.max(0.1, this.config.launcher.rate), this.netAct !== null, this.anim.aiming && this.anim.enabled);
     if (this.bay && this.flow && this.piecesInTransit === 0) this.bay.releaseStaged();
     const cap = Math.max(1, this.config.hopperCapacity);
     const frac = clamp((this.held.length - this.piecesInTransit) / cap, 0, 1);

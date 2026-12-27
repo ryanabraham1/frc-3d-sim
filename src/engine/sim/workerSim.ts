@@ -29,7 +29,6 @@ export interface WorkerSimInit {
   playerId: number | null;
   cadDetail?: 'full' | 'match';
   hopper: HopperPhysics;
-  hopperMode?: 'mech' | 'stowbay';
   activeMax: number;
   log: boolean;
   ghost: boolean;

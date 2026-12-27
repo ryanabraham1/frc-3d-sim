@@ -291,7 +291,6 @@ export class Game {
       scene: this.renderer.scene,
       playerId: mine?.id ?? null,
       realHopper: (rs) => !worker && this.wantsRealHopper(rs, net),
-      hopperMode: this.role === 'local' && new URLSearchParams(location.search).get('hopper') === 'mech' ? 'mech' : 'stowbay',
       pieceFlow: true,
       lightweight: this.role !== 'local',
       optimize: true,
@@ -484,14 +483,12 @@ export class Game {
   private startWorker(R: RapierModule): void {
     for (const r of this.robots) r.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
     const piece = this.pool.mesh;
-    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers; `?hopper=mech` puts the robots
-    // with mechanism hooks on the separate-world mechanism hopper (MechHopper) instead of StowBay.
+    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers (StowBay).
     const asked = new URLSearchParams(location.search).get('hopper');
     const host = this.role === 'host';
-    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : asked === 'mech' ? 'all' : this.quality.hopperWorker;
-    const hopperMode = asked === 'mech' ? 'mech' as const : 'stowbay' as const;
+    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
     this.remote = new WorkerSim(this.world, {
-      settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, hopperMode, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
+      settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
       cadDetail: new URLSearchParams(location.search).get('cadDetail') === 'full' ? 'full' : 'match',
     }, (e) => this.onSimEvent(e), (reason) => {
       if (this.disposed) return;
@@ -671,7 +668,7 @@ export class Game {
     if (this.role === 'client' || net?.recovering) return false;
     const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
     const asked = this.role === 'local' ? new URLSearchParams(location.search).get('hopper') : null;
-    const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : asked === 'mech' ? 'all' : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
+    const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
     if (mode === 'none') return false;
     if (this.role === 'host' && rs.peerId && rs.peerId !== net!.client.peerId) return false;
     return mode === 'all' || rs.id === mine?.id;
@@ -679,7 +676,7 @@ export class Game {
 
   /** The machine can't keep up: turn the farthest-from-the-player real hoppers into particle piles, the player's last. */
   private shedHopperPhysics(): boolean {
-    const live = this.robots.filter((r) => r.bay || r.mech);
+    const live = this.robots.filter((r) => r.bay);
     const victim = live.find((r) => r !== this.player) ?? live[0];
     if (!victim) return false;
     victim.shedHopper(this.pool);
@@ -1366,7 +1363,7 @@ export class Game {
       drawCalls: this.renderer.renderer.info.render.calls,
       triangles: this.renderer.renderer.info.render.triangles,
       tier: ['low', 'medium', 'high'].indexOf(this.quality.tier),
-      realHoppers: this.remote ? this.remote.perf.realHoppers : this.robots.filter((r) => r.bay || r.mech).length,
+      realHoppers: this.remote ? this.remote.perf.realHoppers : this.robots.filter((r) => r.bay).length,
       workerStepMs: Math.round((this.remote?.perf.stepMs ?? 0) * 100) / 100,
       workerFrameMs: Math.round((this.remote?.perf.frameMs ?? 0) * 100) / 100,
       workerFrames: this.remote?.frames ?? 0,

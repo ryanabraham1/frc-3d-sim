@@ -51,7 +51,7 @@ export function highTideRotor(parent: THREE.Object3D, x: number, y0: number, rad
   box(tower,.012,height-.005,.11,black,-.108,(height+.005)/2,0).name='hightide-lift-gearbox';
   // The signature curved fin turns with the floor: one full turn of low spiral rib from the rim to the throat. Turning
   // the right way it works as a screw, walking every ball on the plate inward to the lift wheels at the centre (the
-  // physical hopper models that as the plate's driven surface: mechHopper `rotor`). [EST: rib height, pitch, full turn]
+  // physical hopper models that as the plate's driven surface: `HopperMechanism.rotor`). [EST: rib height, pitch, full turn]
   const fin = new THREE.Group(); fin.name='hightide-dolphin-fin'; rotor.floor.add(fin);
   const steps=48;
   for (let i=0;i<steps;i++) {

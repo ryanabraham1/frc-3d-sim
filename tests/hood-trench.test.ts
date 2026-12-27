@@ -16,8 +16,8 @@ afterEach(() => { for (const sim of sims.splice(0)) sim.dispose(); });
 
 const ARM_NEAR = C.HUB_CENTER.x - C.TRENCH_ARM_DEPTH / 2;
 
-function sim(config: RobotConfig = season.robotDefaults, x = C.HUB_CENTER.x - 2.2, mechHopper = false): HeadlessSim {
-  const s = new HeadlessSim(season, RAPIER, { robot: cloneConfig(config), alliance: 'blue', pose: { x, y: C.TRENCH_OPENING_CENTER_Y, yaw: 0 }, mechHopper });
+function sim(config: RobotConfig = season.robotDefaults, x = C.HUB_CENTER.x - 2.2): HeadlessSim {
+  const s = new HeadlessSim(season, RAPIER, { robot: cloneConfig(config), alliance: 'blue', pose: { x, y: C.TRENCH_OPENING_CENTER_Y, yaw: 0 } });
   sims.push(s);
   s.robot.held.length = 0;
   return s;
@@ -123,8 +123,8 @@ describe('a raised shooter hood blocks at the TRENCH', () => {
 });
 
 describe('every trench-height team robot with a hood', () => {
-  it.each([1690, 4414])('%i escapes a beam contact with the live physical hopper', (n) => {
-    const s = sim(team(n), undefined, true);
+  it.each([1690, 4414])('%i escapes a beam contact with the real-body hopper', (n) => {
+    const s = sim(team(n));
     driveIntoArm(s);
     s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.held).toHaveLength(0);
@@ -203,12 +203,11 @@ const trenchApproaches = [C.HUB_CENTER.x, C.FIELD_LENGTH - C.HUB_CENTER.x].flatM
   [C.TRENCH_OPENING_CENTER_Y, C.FIELD_WIDTH - C.TRENCH_OPENING_CENTER_Y].flatMap(y =>
     [-1, 1].map(direction => ({ hubX, y, direction }))));
 
-function loadedTrenchSim(approach: typeof trenchApproaches[number], physical: boolean): HeadlessSim {
+function loadedTrenchSim(approach: typeof trenchApproaches[number]): HeadlessSim {
   const { hubX, y, direction } = approach;
-  const s = sim(team(4414), hubX - direction * 2.2, physical);
+  const s = sim(team(4414), hubX - direction * 2.2);
   s.robot.resetTo({ x: hubX - direction * 2.2, y, yaw: direction > 0 ? 0 : Math.PI });
-  // The browser uses either the rendered particle pile or the optional mechanism hopper, never StowBay for 4414.
-  if (!physical) s.robot.detachPool(s.pool);
+  s.robot.detachPool(s.pool);
   return s;
 }
 
@@ -219,11 +218,11 @@ function driveWithVisuals(s: HeadlessSim, seconds: number, direction: number): v
   }
 }
 
-describe.each([false, true])('4414 loaded passage (physical hopper: %s)', physical => {
+describe('4414 loaded passage', () => {
   // About 85 FUEL still pass under the slack net; a near-full stretched load (100) is stopped by the arm.
   it.each(trenchApproaches.flatMap(a => [42, 57, 80, 100].map(load => ({ ...a, load }))))
   ('row $hubX lane $y toward $direction with $load FUEL', ({ hubX, y, direction, load }) => {
-    const s = loadedTrenchSim({ hubX, y, direction }, physical);
+    const s = loadedTrenchSim({ hubX, y, direction });
     s.load(load);
     driveWithVisuals(s, 4, direction);
     expect(s.robot.held).toHaveLength(load);
@@ -232,7 +231,7 @@ describe.each([false, true])('4414 loaded passage (physical hopper: %s)', physic
   });
 
   it.each(trenchApproaches)('row $hubX lane $y toward $direction recovers after unloading at the beam', approach => {
-    const s = loadedTrenchSim(approach, physical);
+    const s = loadedTrenchSim(approach);
     s.load(100);
     driveWithVisuals(s, 3, approach.direction);
     expect(approach.direction * (s.robot.pose.x - approach.hubX)).toBeLessThan(0);
@@ -244,7 +243,7 @@ describe.each([false, true])('4414 loaded passage (physical hopper: %s)', physic
 });
 
 it.each(trenchApproaches)('4414 recovers from hood contact at row $hubX lane $y toward $direction with 42 FUEL', approach => {
-  const s = loadedTrenchSim(approach, true);
+  const s = loadedTrenchSim(approach);
   s.run(1.8, { ...IDLE_COMMAND, shoot: true });
   s.run(4, { ...IDLE_COMMAND, shoot: true, vx: approach.direction * 4.4 });
   s.load(42);
