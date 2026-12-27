@@ -6,8 +6,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * nearest moving ancestor is baked into one mesh per material on that ancestor. Moving nodes (`dynamic`) and
  * everything under them keep their own transforms; their own static content is merged the same way, one level down.
  *
- * Skipped (left as they are): invisible meshes, instanced meshes, transparent materials (they need per-object depth
- * sorting), multi-material meshes and meshes flagged `userData.keep`.
+ * Instanced parts that never change (bolts, belt teeth, chain links) are written out into the merge as well, where the
+ * scene batcher can draw them with everything else and simplify them at a distance. Clear panels of one material become
+ * one mesh centred on the lot, so it still sorts against decals and FUEL.
+ *
+ * Skipped (left as they are): invisible meshes, live instanced meshes (FUEL piles, travelling chains), textured or
+ * depth-writing transparent materials (they need per-object sorting), multi-material meshes and `userData.keep`.
  */
 export function mergeStatic(root: THREE.Object3D, dynamic: Set<THREE.Object3D> = new Set()): { before: number; after: number } {
   let before = 0;
@@ -19,11 +23,24 @@ export function mergeStatic(root: THREE.Object3D, dynamic: Set<THREE.Object3D> =
 }
 
 function mergeable(m: THREE.Mesh): boolean {
-  if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as unknown as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  if (!m.isMesh || (m as unknown as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  if ((m as THREE.InstancedMesh).isInstancedMesh && !staticInstances(m as THREE.InstancedMesh)) return false;
   if (!m.visible || m.userData.keep || Array.isArray(m.material)) return false;
   const mat = m.material as THREE.Material;
-  if (mat.transparent || mat.opacity < 1) return false;
+  if ((mat.transparent || mat.opacity < 1) && !clearPanel(mat as THREE.MeshStandardMaterial)) return false;
   return !m.geometry.morphAttributes || Object.keys(m.geometry.morphAttributes).length === 0;
+}
+
+/** Instances placed once and never touched again. */
+export function staticInstances(m: THREE.InstancedMesh): boolean {
+  return m.count > 0 && m.count === m.instanceMatrix.count && m.instanceMatrix.usage === THREE.StaticDrawUsage && !m.instanceColor
+    && !m.morphTexture && !m.userData.mirrorGeometry && m.name !== 'hopper-fuel-pile';
+}
+
+/** Plain see-through sheet: panels of one colour blend the same whichever is drawn first. */
+function clearPanel(m: THREE.MeshStandardMaterial): boolean {
+  return m.isMeshStandardMaterial && !(m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && m.transparent && !m.depthWrite && !m.map && !m.alphaMap
+    && m.blending === THREE.NormalBlending;
 }
 
 function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): void {
@@ -44,7 +61,7 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
       if (mesh.isMesh && mergeable(mesh)) {
         const mat = mesh.material as THREE.Material;
         // Identical-looking materials (models create one per part) merge together; the first instance is drawn.
-        const key = `${materialKey(mat)}|${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}|${!!mesh.userData.fuelCadContact}|${!!mesh.userData.fuelDrivenSurface}`;
+        const key = `${materialKey(mat)}|${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}|${!!mesh.userData.fuelCadContact}|${!!mesh.userData.fuelDrivenSurface}|${noContact(mesh)}`;
         let g = groups.get(key);
         if (!g) groups.set(key, (g = { mat, cast: mesh.castShadow, receive: mesh.receiveShadow, order: mesh.renderOrder, meshes: [] }));
         g.meshes.push(mesh);
@@ -56,13 +73,13 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
 
   const rel = new THREE.Matrix4();
   for (const g of groups.values()) {
-    if (g.meshes.length < 2) continue;
+    if (g.meshes.length < 2 && !isInstanced(g.meshes[0])) continue;
     const textured = g.mat as THREE.MeshStandardMaterial;
     const needUv = !!(textured.map || textured.normalMap || textured.bumpMap || textured.roughnessMap || textured.metalnessMap || textured.alphaMap || textured.emissiveMap);
     const geos: THREE.BufferGeometry[] = [];
     const indexed = g.meshes.every((m) => !!m.geometry.index);
-    for (const m of g.meshes) {
-      rel.multiplyMatrices(inv, m.matrixWorld);
+    for (const { m, matrix } of g.meshes.flatMap(placements)) {
+      rel.multiplyMatrices(inv, matrix);
       let geo = !indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       for (const name of Object.keys(geo.attributes)) {
         if (name !== 'position' && name !== 'normal' && !(needUv && name === 'uv')) geo.deleteAttribute(name);
@@ -95,6 +112,13 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
     if (!merged) continue;
     merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, g.mat);
+    if (g.mat.transparent) {
+      // Transparent draws sort by the mesh's origin: put it in the middle of the panels.
+      const c = merged.boundingSphere!.center.clone();
+      merged.translate(-c.x, -c.y, -c.z);
+      mesh.position.copy(c);
+    }
+    if (noContact(g.meshes[0])) mesh.userData.fuelNoContact = true;
     mesh.castShadow = g.cast;
     mesh.receiveShadow = g.receive;
     mesh.renderOrder = g.order;
@@ -111,6 +135,21 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
   for (const sub of subAnchors) mergeCluster(sub, dynamic);
 }
 
+const isInstanced = (m: THREE.Mesh): m is THREE.InstancedMesh => !!(m as THREE.InstancedMesh).isInstancedMesh;
+
+/** FUEL never touches instanced hardware (see FuelContacts), so it must not end up in a mesh it does touch. */
+const noContact = (m: THREE.Mesh): boolean => !!m.userData.fuelNoContact || isInstanced(m);
+
+/** World matrix of every copy of a mesh. */
+function placements(m: THREE.Mesh): { m: THREE.Mesh; matrix: THREE.Matrix4 }[] {
+  if (!isInstanced(m)) return [{ m, matrix: m.matrixWorld }];
+  return Array.from({ length: m.count }, (_, i) => {
+    const matrix = new THREE.Matrix4();
+    m.getMatrixAt(i, matrix);
+    return { m, matrix: matrix.premultiply(m.matrixWorld) };
+  });
+}
+
 /**
  * Appearance signature of a material: two materials with the same key render identically. Only safe for materials
  * nobody mutates after the merge (robot model parts; per-frame lights are kept out of merges as dynamic nodes).
@@ -122,7 +161,7 @@ function materialKey(m: THREE.Material): string {
   return [m.type, c(s.color), c(s.emissive), s.emissiveIntensity, s.metalness, s.roughness, s.map?.uuid, s.envMap?.uuid,
     (m as THREE.MeshStandardMaterial).roughnessMap?.uuid, (m as THREE.MeshStandardMaterial).bumpMap?.uuid, (m as THREE.MeshStandardMaterial).bumpScale,
     s.envMapIntensity, m.side, s.flatShading, m.polygonOffset, m.polygonOffsetFactor, m.vertexColors, m.depthWrite,
-    m.alphaTest, s.wireframe].join(',');
+    m.alphaTest, s.wireframe, m.transparent, m.opacity].join(',');
 }
 
 function flipWinding(geo: THREE.BufferGeometry): THREE.BufferGeometry {

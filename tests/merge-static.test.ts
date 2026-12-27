@@ -6,7 +6,7 @@ import { PhysicsWorld } from '../src/engine/physics/world';
 import { FieldFrame } from '../src/engine/coords';
 import { cloneConfig } from '../src/engine/robot/config';
 import { IDLE_COMMAND, Robot } from '../src/engine/robot/robot';
-import { mergeStatic } from '../src/engine/render/mergeStatic';
+import { mergeStatic, staticInstances } from '../src/engine/render/mergeStatic';
 
 it('retains shared indexed vertices when batching CAD, including mirrored parts', () => {
   const root = new THREE.Group(), material = new THREE.MeshStandardMaterial();
@@ -55,7 +55,22 @@ function geometrySignature(root: THREE.Object3D): number[] {
     const m = o as THREE.Mesh;
     // The hopper net is cloth: it sways on its own from step to step, so only its presence is compared.
     if (m.userData.mirrorGeometry) { sum[6]++; return; }
-    if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+    const inst = m as unknown as THREE.InstancedMesh;
+    if (!m.isMesh || (inst.isInstancedMesh && !staticInstances(inst))) return;
+    // Bolts and belt teeth are written out by the merge: count every copy.
+    if (inst.isInstancedMesh) {
+      const at = new THREE.Matrix4(), index = m.geometry.index, p = m.geometry.attributes.position, tri = [0, 1, 2].map(() => new THREE.Vector3());
+      for (let i = 0; i < inst.count; i++) {
+        inst.getMatrixAt(i, at); at.premultiply(m.matrixWorld);
+        for (let t = 0; t + 2 < (index?.count ?? p.count); t += 3) {
+          tri.forEach((c, k) => c.fromBufferAttribute(p, index ? index.getX(t + k) : t + k).applyMatrix4(at));
+          v.copy(tri[0]).add(tri[1]).add(tri[2]).divideScalar(3);
+          v.toArray().forEach((mid, k) => { sum[k] += mid; sum[3 + k] += mid * mid; });
+          sum[6]++;
+        }
+      }
+      return;
+    }
     const pos = m.geometry.attributes.position;
     const idx = m.geometry.index?.array;
     const world = new Float64Array(pos.count * 3);
