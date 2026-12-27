@@ -36,7 +36,7 @@ export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   const drum = p('flywheel', [.127, .454, 0]);
   const feeders = [.28, .334, .388].map((y, i) => p(`feeder-roller-${i}`, [.158, y, 0]));
   const tip = new THREE.Object3D(); tip.position.set(-.60, .085, 0); root.add(tip); intake.attach(tip);
-  const net = flatNet(root, 0, 1, .556, .66); net.visible = !k.config.hopperExpansion;
+  const net = flatNet(root, 0, 1, .556, .66, undefined, !k.config.hopperExpansion);
   net.position.x = -.64; net.scale.x = .64 + .14;
   const pile = fuel(k, -.60, .14, .17, .54, .64, -.36);
   let deploy = 1, spinShot = 0, spinFeed = 0;

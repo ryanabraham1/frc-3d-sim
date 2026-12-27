@@ -48,7 +48,7 @@ export function build6329Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   // Mouth: just under and behind the lower head roller, where FUEL is pinched against the carpet.
   const tip = new THREE.Object3D(); tip.position.set(-.555, .09, 0); root.add(tip); head.attach(tip);
   // The net stops behind the hood rollers so the shot leaves the drum gap unobstructed (TBA drum-end photo).
-  const net = flatNet(root, 0, 1, .548, .76); net.visible = !k.config.hopperExpansion;
+  const net = flatNet(root, 0, 1, .548, .76, undefined, !k.config.hopperExpansion);
   // FUEL sits on the sloped roller floor and, when deployed, over the four-bar head; it stays clear of the feed column.
   const pile = fuel(k, -.53, .015, .17, .535, .70, -.28);
   let deploy = 1, spinFloor = 0, spinShot = 0;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FINE_NET, fabricHandle, type FabricStyle } from './fabricNet';
 
 /**
  * Small shared pieces for the second batch of 2026 REBUILT CAD rigs (6329, 1706, 7769, 1987, 9496). Each robot keeps
@@ -35,20 +36,11 @@ export function fourBar(a: [number, number], b: [number, number], c0: [number, n
   } };
 }
 
-/** Flat black net over an open-topped CAD hopper (fabric is never in the exports). Robot frame; hidden when a stretch net is drawn. */
-export function flatNet(parent: THREE.Object3D, x0: number, x1: number, y: number, width: number, cells = 18): THREE.LineSegments {
-  const pts: number[] = [];
-  for (let i = 0; i <= cells; i++) {
-    const t = i / cells;
-    pts.push(x0 + (x1 - x0) * t, y, -width / 2, x0 + (x1 - x0) * t, y, width / 2);
-    pts.push(x0, y, (t - .5) * width, x1, y, (t - .5) * width);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const net = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x15171a, transparent: true, opacity: .8 }));
-  net.name = 'cad-hopper-net';
-  parent.add(net);
-  return net;
+/** Net over an open-topped CAD hopper (fabric is never in the exports). Robot frame; pass `strung` false when a stretch net is drawn instead. */
+export function flatNet(parent: THREE.Object3D, x0: number, x1: number, y: number, width: number, style: FabricStyle = FINE_NET, strung = true): THREE.Object3D {
+  if (strung) return fabricHandle(parent, { name: 'cad-hopper-net', style, x0, x1, y, width });
+  const none = new THREE.Object3D(); none.name = 'cad-hopper-net-ties'; parent.add(none);
+  return none;
 }
 
 /** Clear polycarbonate finish for CAD sheets exported as opaque swatches. */

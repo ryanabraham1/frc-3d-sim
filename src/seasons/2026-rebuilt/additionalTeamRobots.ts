@@ -6,6 +6,7 @@ import { approach, bar, box, deployableIntake, drivebase, fillBlock, flowAt, hoo
 import { belt, camera, fasteners, motor } from '@engine/robot/mechanicalDetail';
 import { hoodFor } from '@engine/robot/turretShooter';
 import { inch } from '@engine/units';
+import { KNOTTED_NET, fabricHandle, fabricPanel } from '@engine/robot/fabricNet';
 import { launcherExitOffsets } from '@engine/robot/config';
 import { slidingHopper } from '@engine/robot/slidingHopper';
 import { build, normalizeRebuiltConfig, setRebuiltAccuracy } from './config';
@@ -19,9 +20,10 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
   const black = mat(0x16191d), accent = tubeMat(color), smoke = mat(0x64707b, { opacity: 0.35 });
   const db = drivebase(k, { motorRing: color });
   hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: -L * 0.08, y0: bt, length: L * 0.8, width: W * 0.94, height: H - bt - 0.06, m: smoke });
-  const fill = fillBlock(k.visual, { x: -L * 0.08, y0: bt + 0.02, length: L * 0.78, width: W * 0.92, height: c.hopperExpansion!.fullHeight - bt - 0.07, color: 0xf2c200, capacity: c.hopperCapacity });
+  const fill = fillBlock(k.visual, { x: -L * 0.08, y0: bt + 0.02, length: L * 0.78, width: W * 0.92, height: c.hopperExpansion!.fullHeight - bt - 0.07, color: 0xf5c518, capacity: c.hopperCapacity });
   const roof = new THREE.Group(); k.visual.add(roof);
-  let net: THREE.LineSegments | undefined;
+  let roofLift = 0;
+  let skirt: THREE.Mesh;
   {
     roof.name = 'telescoping-hopper-roof';
     for (const x of [-L * 0.45,L * 0.18]) for (const sign of [-1,1]) {
@@ -35,12 +37,13 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
     }
     for (const sign of [-1,1]) bar(roof,[-L*.45,H-.025,sign*W*.46],[L*.18,H-.025,sign*W*.46],.019,accent);
     for (const x of [-L*.45,L*.18]) bar(roof,[x,H-.025,-W*.46],[x,H-.025,W*.46],.019,accent);
-    const positions = new Float32Array(17*16*2*2*3*2);
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
-    net = new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x222827}));
-    net.name = 'telescoping-hopper-net'; k.visual.add(net);
-    net.userData.mirrorGeometry = true;
-    // Intake-side retaining net skirts stay tethered to the raised rim.
+    // Net tied to the roof frame; its front section bridges down to the fixed shooter/intake frame.
+    fabricHandle(k.visual, { name: 'telescoping-hopper-net', style: KNOTTED_NET, x0: -L*.45, x1: L*.45, width: W*.92,
+      y: x => H-.025+roofLift*THREE.MathUtils.clamp((L*.45-x)/(L*.27),0,1) });
+    // Intake-side retaining net stays tethered to the raised rim.
+    skirt = fabricPanel(KNOTTED_NET, .4, W*.92);
+    skirt.name = 'telescoping-hopper-skirt'; skirt.userData.mirrorGeometry = true; skirt.frustumCulled = false;
+    k.visual.add(skirt);
   }
   for (const z of [-1,1]) bar(k.visual, [-L * 0.46,bt,z * W * 0.46], [-L * 0.46,H - 0.035,z * W * 0.46], 0.024, accent);
   const wheels: THREE.Group[] = [], hoods: THREE.Group[] = [];
@@ -63,7 +66,7 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
   lattice(k.visual,[L*.2,H-.12,-W*.46],[0,0,W*.92],[0,.09,0],{cells:5,w:.013,m:accent,zig:true});
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, width: W * 0.9, frame: accent, stow: Math.PI * .95, rollerMaterial: black });
   const slide = slidingHopper(k);
-  let deploy = 0, hood = 0, roofLift = 0;
+  let deploy = 0, hood = 0;
   camera(k.visual,L*.4,bt+.08,W*.35);
   const r = inch(5.91) / 2;
   const pile = hopperStow({ x: -L * 0.08, y0: bt + 0.02, length: L * 0.72, width: W * 0.86, height: H - bt - 0.07, r });
@@ -90,28 +93,14 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
         roofLift = s.dt > 0 ? approach(roofLift,lift,6,s.dt) : lift;
         if (Math.abs(roofLift-lift) < 1e-4) roofLift = lift;
         roof.position.y = roofLift;
-        const p = net!.geometry.getAttribute('position') as THREE.BufferAttribute;
-        let n = 0;
-        const point = (u:number,v:number) => {
-          const x = -L*.45+u*L*.9;
-          // The front section bridges down from the telescoping roof to the fixed shooter/intake frame.
-          const blend = u < .7 ? 1 : (1-u)/.3;
-          // Fabric tied to the roof frame sags between its ties like the stretching nets (≈3.5 % of the smaller side).
-          p.setXYZ(n++,x,H-.025+roofLift*blend-.035*Math.min(L*.9,W*.92)*Math.sqrt(Math.sin(Math.PI*u)*Math.sin(Math.PI*v)),(v-.5)*W*.92);
-        };
-        for (let axis=0;axis<2;axis++) for(let line=0;line<=16;line++) for(let step=0;step<16;step++) {
-          point(axis ? step/16 : line/16,axis ? line/16 : step/16);
-          point(axis ? (step+1)/16 : line/16,axis ? line/16 : (step+1)/16);
-        }
         k.visual.updateMatrixWorld(true);
         const lip = k.visual.worldToLocal(intake.tip.getWorldPosition(new THREE.Vector3()));
-        const skirtPoint = (u:number,v:number) => p.setXYZ(n++, -L*.45*(1-u)+lip.x*u,
-          (H-.025+roofLift)*(1-u)+(lip.y-.03)*u, (v-.5)*W*.92);
-        for(let axis=0;axis<2;axis++) for(let line=0;line<=16;line++) for(let step=0;step<16;step++) {
-          skirtPoint(axis ? step/16 : line/16,axis ? line/16 : step/16);
-          skirtPoint(axis ? (step+1)/16 : line/16,axis ? line/16 : (step+1)/16);
+        const q = skirt.geometry.getAttribute('position') as THREE.BufferAttribute; // plane corners: top edge first
+        for (let i = 0; i < 4; i++) {
+          const z = (i % 2 - .5) * W * .92;
+          if (i < 2) q.setXYZ(i, -L*.45, H-.025+roofLift, z); else q.setXYZ(i, lip.x, lip.y-.03, z);
         }
-        p.needsUpdate=true; net!.geometry.computeBoundingSphere();
+        q.needsUpdate = true;
       }
       // Hood folds flat when idle and swings to the solved angle while aiming (see turretShooter).
       hood = scoringApproach(hood, hoodLive(s) ? hoodFor(s.hood) : -0.35, 5, s.dt); for (const h of hoods) h.rotation.z = hood;
@@ -127,7 +116,7 @@ registerRobotModel('reblitz-2910', (k: ModelKit) => {
   const silver=tubeMat(0xbcc4cd),black=mat(0x181b20),clear=mat(0xbac5cd,{opacity:.25}),green=mat(0x37963c);
   const db=drivebase(k,{motorRing:0x37963c});
   hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.08,y0:bt,length:L*.82,width:W*.94,height:H-bt-.06,m:clear});
-  const fill=fillBlock(k.visual,{x:-L*.08,y0:bt+.02,length:L*.78,width:W*.88,height:H-bt-.08,color:0xf2c200,capacity:c.hopperCapacity});
+  const fill=fillBlock(k.visual,{x:-L*.08,y0:bt+.02,length:L*.78,width:W*.88,height:H-bt-.08,color:0xf5c518,capacity:c.hopperCapacity});
   box(k.visual,L*.75,.006,W*.93,clear,-L*.1,H-.035,0);
   // Full-height cheek plates follow the sloping intake roof and support the drum bearings.
   sidePlates(k.visual,[[-L*.44,bt+.02],[L*.4,bt+.02],[L*.4,H-.04],[-L*.16,H-.04],[-L*.44,H-.16]],W*.46,clear);
@@ -172,7 +161,7 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
   const db=drivebase(k,{motorRing:0xbcc4cd});
   // Retaining walls behind the heads stay open at the shooter end.
   hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.18,y0:bt,length:L*.55,width:W*.92,height:H-bt-.035,m:clear});
-  const fill=fillBlock(k.visual,{x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,color:0xf2c200,capacity:c.hopperCapacity});
+  const fill=fillBlock(k.visual,{x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,color:0xf5c518,capacity:c.hopperCapacity});
   for(const sign of [-1,1]) {
     const z=sign*W*.46;
     lattice(k.visual,[-L*.44,bt,z],[L*.88,0,0],[0,H-bt-.08,0],{cells:4,w:.014,m:silver,zig:true});

@@ -19,7 +19,7 @@ registerRobotModel('ctrl-alt-defeat-9470',(k:ModelKit)=>{
   const wheel=roller(k.visual,.052,.59,dark,.24765,.492823,0);
   const intake=deployableIntake(k,{reach:.20,rollers:2,frame:k.mats.alu,rollerMaterial:dark});
   const extension=slidingHopper(k,{wall:clear,frame:k.mats.alu,length:.22});
-  const pile=fillBlock(k.visual,{x:-.03,y0:.17,length:.59,width:.61,height:.37,color:0xf2c200,capacity:k.config.hopperCapacity});
+  const pile=fillBlock(k.visual,{x:-.03,y0:.17,length:.59,width:.61,height:.37,color:0xf5c518,capacity:k.config.hopperCapacity});
   return {replaces:['chassis','launcher','hopper','intakeRollers'],intakeAnchor:intake.tip,
     update(s){db.update(s);const deploy=s.enabled||s.deployed?1:0;intake.update(s,deploy);extension.set(deploy,s.fill);pile.set(s.fill);wheel.rotation.z+=s.enabled?45*s.dt:0;}};
 });

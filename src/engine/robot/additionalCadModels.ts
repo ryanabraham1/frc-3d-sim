@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { box, bar, mat, fillBlock, drivebase, roller, hoodShell } from './models';
 import type { HopperMechanism, ModelKit, RobotModel } from './models';
 import { hopperNetCeiling } from './config';
+import { flatNet } from './rebuiltCadKit';
 import { articulateRollers } from './rollerArticulation';
 
 // Source: user-supplied 9470 MAIN, Valor VR26A and 971 Championship assemblies.
@@ -33,7 +34,7 @@ export function fuel(k:ModelKit,front:number,back:number,base:number,rim:number,
   const g=new THREE.Group();g.name='cad-hopper-fuel';k.visual.add(g);
   // A stretching net roof lets FUEL rise above the rigid rim into the net's dome.
   const e=k.config.hopperExpansion,netted=!!e&&e.mechanism!=='telescoping',roof=netted?e!.fullHeight:rim;
-  const pile=fillBlock(g,{x:(front+back)/2,y0:base,length:back-front,width,height:roof-base-.006,exactFloor:true,allowAboveRim:!netted&&!e&&!k.config.hopperCovered,color:0xf2c200,capacity:k.config.hopperCapacity,inside,keepouts:k.visual.userData.fuelKeepouts,ceiling:netted?hopperNetCeiling(k.config,rim):roofAt});
+  const pile=fillBlock(g,{x:(front+back)/2,y0:base,length:back-front,width,height:roof-base-.006,exactFloor:true,allowAboveRim:!netted&&!e&&!k.config.hopperCovered,color:0xf5c518,capacity:k.config.hopperCapacity,inside,keepouts:k.visual.userData.fuelKeepouts,ceiling:netted?hopperNetCeiling(k.config,rim):roofAt});
   const mesh=g.getObjectByName('hopper-fuel-pile')!;
   let fill=0,deploy=0;
   return {update(f:number,d:number){fill=f;deploy=d;
@@ -123,13 +124,8 @@ export function build6800Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const intake=p('intake',[0,0,0]),slide=root.getObjectByName('hopper-slide');
   const tip=new THREE.Object3D();tip.position.set(-.592211,.218235,0);intake.add(tip);
   // Fabric roof is absent from the CAD; the gallery photo shows a black net.
-  const roof=new THREE.Group();roof.name='cad-6800-hopper-net';root.add(roof);
-  // With a stretching net configured, Robot draws that net over the load instead of this flat one.
-  roof.visible=!k.config.hopperExpansion;
-  const pts:number[]=[];
-  for(let i=0;i<=24;i++){const t=i/24;pts.push(t,.514,-.31,t,.514,.31,0,.514,(t-.5)*.62,1,.514,(t-.5)*.62);}
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  roof.add(new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x181b20,transparent:true,opacity:.8})));
+  // With a stretching net configured, Robot draws that net over the load instead of this one.
+  const roof=flatNet(root,0,1,.514,.62,undefined,!k.config.hopperExpansion);
   roof.position.x=-.63;roof.scale.x=.655;
   // The usable roller floor is above the chassis bellypan; FUEL must not settle into that dead space.
   const pile=fuel(k,-.615,.025,.19,.515,.65,-.4095);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fillBlock } from './models';
 import type { ModelKit } from './models';
 import { hopperNetCeiling } from './config';
+import { KNOTTED_NET, fabricHandle, fabricPanel } from './fabricNet';
 
 /** Imported assemblies omit fabric and deployed configurations. Fit these to the CAD frame. */
 export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3D;lift?:THREE.Object3D;front?:THREE.Object3D}) {
@@ -18,18 +19,28 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
   const inside = (x: number, z: number) => !top || Math.hypot(x-.0254,z) > .09;
   // Allocate against the fully deployed cavity; the live roof must not discard the upper expansion's balls.
   let liveFront = front, liveRoof = raised;
-  const pile = fillBlock(group, { x:(front+back)/2, y0:base, length:back-front, width, height:raised-base-.006, exactFloor:true, color:0xf2c200, capacity:k.config.hopperCapacity, inside,
+  const pile = fillBlock(group, { x:(front+back)/2, y0:base, length:back-front, width, height:raised-base-.006, exactFloor:true, color:0xf5c518, capacity:k.config.hopperCapacity, inside,
     ceiling: limestone ? x => x < -.31 ? .51+(liveRoof-.51)*THREE.MathUtils.clamp((x-liveFront)/(-.31-liveFront),0,1) : liveRoof : top ? (x,z) => Math.hypot(x-.0254,z) < .23 ? .54 : liveRoof : netted ? hopperNetCeiling(k.config, roof) : undefined });
   const mesh = group.getObjectByName('hopper-fuel-pile')!;
   // 604's sliding section is a tray over the intake: in front of the main box its floor is the tray's, 0.26 m up (CAD
   // 'hopper-slide' spans y 0.26-0.70), not the main floor, which there is the intake's space.
   if (top) mesh.userData.fuelFloor = (x: number) => x < -.30 ? .265 : base;
   const extension = new THREE.Group(); extension.name = 'cad-hopper-extension'; k.visual.add(extension);
-  const netGeometry = new THREE.BufferGeometry();
-  const net = new THREE.LineSegments(netGeometry, new THREE.LineBasicMaterial({color:0x24292b, transparent:true,opacity:.8}));
-  net.name = 'cad-hopper-net';
-  net.userData.mirrorGeometry = true;
-  if (limestone) extension.add(net);
+  // Net roof over the raised frame, sloping down to the slide-out section's lip, with net skirts up the sides.
+  const skirts: THREE.Mesh[] = [];
+  let liveTop = roof;
+  if (limestone) {
+    fabricHandle(extension, { name: 'cad-hopper-net', style: KNOTTED_NET, x0: 0, x1: 1, width,
+      y: x => .51 + (liveTop - .51) * THREE.MathUtils.clamp((x - liveFront) / Math.max(.001, -.31 - liveFront), 0, 1) });
+    for (const side of [-1, 1]) {
+      const skirt = fabricPanel(KNOTTED_NET, back + .31, raised - roof);
+      skirt.name = 'cad-hopper-net-skirt';
+      skirt.position.set((back - .31) / 2, roof, side * width / 2);
+      extension.add(skirt);
+      skirts.push(skirt);
+    }
+  }
+  const ties = extension.getObjectByName('cad-hopper-net-ties');
   // Clear side panels of the slide-out front section: they telescope with it, from the floor up to the sloped retention
   // net, so FUEL in the extension is walled in at the sides (the GLB only has the stowed body's panels).
   const sidePanels: THREE.Mesh[] = [];
@@ -64,30 +75,10 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
     if(parts.lift) parts.lift.position.y=y-roof;
     // The vertical roof remains inside the chassis; only the intake-end wall translates.
     if(parts.front) parts.front.position.x=xf+.31;
-    const vertices:number[]=[];
-    const segment=(a:number[],b:number[])=>vertices.push(...a,...b);
     const bodyFront=-.31;
-    // Roof fabric tied round the rim sags between its ties (≈3.5 % of the smaller side), like the stretching nets.
-    const sagAt=(x:number,z:number)=>y-.035*Math.min(back-bodyFront,width)*Math.sqrt(Math.max(0,Math.sin(Math.PI*(x-bodyFront)/(back-bodyFront))*Math.cos(Math.PI*z/width)));
-    for(let i=0;i<=20;i++) {
-      const t=i/20,x=bodyFront+(back-bodyFront)*t,z=(t-.5)*width;
-      for(let j=0;j<20;j++){
-        const a=(j/20-.5)*width,b=((j+1)/20-.5)*width;
-        segment([x,sagAt(x,a),a],[x,sagAt(x,b),b]);
-        const xa=bodyFront+(back-bodyFront)*j/20,xb=bodyFront+(back-bodyFront)*(j+1)/20;
-        segment([xa,sagAt(xa,z),z],[xb,sagAt(xb,z),z]);
-      }
-      for(const side of [-1,1]) segment([x,roof-.015,side*width/2],[x,y,side*width/2]);
-      // Front retention net slopes down to the horizontally extended CAD intake lip.
-      const bx=xf+(bodyFront-xf)*t,by=.51+(y-.51)*t;
-      segment([bx,by,-width/2],[bx,by,width/2]);
-      segment([xf,.51,z],[bodyFront,y,z]);
-    }
-    for(let i=0;i<=8;i++) {
-      const h=roof+(y-roof)*i/8;
-      for(const z of [-width/2,width/2]) segment([bodyFront,h,z],[back,h,z]);
-    }
-    netGeometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3)); netGeometry.computeBoundingSphere();
+    liveTop=y;
+    if(ties){ties.position.x=xf;ties.scale.x=back-xf;}
+    for(const skirt of skirts){const h=Math.max(.004,y-roof);skirt.scale.set(back-bodyFront,h,1);skirt.position.y=roof+h/2;skirt.visible=h>.01;}
     // Side panels: a quad from the extended lip (xf) to the body front, floor to the sloping net (lip .51 → body y).
     for (const panel of sidePanels) {
       const pos = panel.geometry.getAttribute('position') as THREE.BufferAttribute;

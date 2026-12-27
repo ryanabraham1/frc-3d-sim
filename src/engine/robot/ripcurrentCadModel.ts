@@ -56,7 +56,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.245,.0014,5,96),thread);
   collar.rotation.x=Math.PI/2;collar.position.y=rim;collar.name='cad-4414-net-turret-opening';collar.userData.fuelNoContact=true;k.visual.add(collar);
   const ceiling = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
-  const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:area.sz*2,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf2c200,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
+  const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:area.sz*2,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf5c518,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
     inside:(x,z)=>x+Math.abs(z)<.61});
   const tip = new THREE.Object3D(); tip.name = 'cad-4414-intake-anchor';
   tip.position.set(-.59, .10, 0); root.add(tip);root.updateMatrixWorld(true);slide.node.attach(tip);

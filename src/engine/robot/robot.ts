@@ -8,13 +8,14 @@ import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
 import { clamp, lerp, smoothstep, wrapAngle } from '../units';
 import { Rng } from '../random';
 import { DumperStream } from './dumperStream';
-import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, netDomeShape, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
+import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
 import { fillBlock, pointIn, robotModelBuilder, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
 import { PieceFlow } from './pieceFlow';
+import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
 import { StowBay, type Cavity } from './stowBay';
 import { MechHopper } from './mechHopper';
@@ -165,7 +166,8 @@ export class Robot {
   /** Shot blocker deployment: 0 = stowed, 1 = fully out (config.shotBlocker). */
   blockerDeploy = 0;
   private expansionHeight = -1;
-  private hopperNet?: THREE.LineSegments;
+  private hopperNet?: FabricNet;
+  private readonly tiedNets: { ties: THREE.Object3D; fabric: FabricHandle; net: FabricNet }[] = [];
   private netFuel: THREE.Mesh[] = [];
   /** Net bulge actually drawn (m above `height`) and its rate: a soft spring chasing the load-based envelope. */
   private lastSync = -1;
@@ -424,36 +426,19 @@ export class Robot {
   }
 
   private buildHopperNet(): void {
-    if (!this.config.hopperExpansion || this.config.hopperExpansion.mechanism === 'telescoping') return;
-    // Real crossed strands, anchored at the hopper rim, with a bowed flexible center.
-    const segments = this.config.model === 'ripcurrent-4414' ? 40 : 24, positions: number[] = [];
-    for (let axis = 0; axis < 2; axis++) for (let line = 0; line <= segments; line++) for (let step = 0; step < segments; step++) {
-      for (const endpoint of [step, step + 1]) {
-        // Clip two diagonal strand families to the rim: diamond openings stay open around protruding FUEL.
-        const offset = line / segments * 4 - 2;
-        const start = Math.max(-1, -1 - offset), end = Math.min(1, 1 - offset);
-        const x = lerp(start, end, endpoint / segments), z = x + offset;
-        positions.push(x, 0, axis ? -z : z);
-      }
+    this.visual.updateMatrixWorld(true);
+    const e = this.config.hopperExpansion;
+    if (e && e.mechanism !== 'telescoping') {
+      const { sx, sz } = this.liveNetArea();
+      this.hopperNet = new FabricNet('stretching-hopper-net', NET_STYLES[this.config.model ?? ''] ?? KNOTTED_NET, sx, sz);
+      this.visual.add(this.hopperNet.mesh);
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    this.hopperNet = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial(this.visual.userData.hopperNetProfile ? { color: 0x25282b, transparent: true, opacity: .78 } : {color:0x141516}));
-    this.hopperNet.name = 'stretching-hopper-net';
-    this.hopperNet.userData.mirrorGeometry = true;
-    this.hopperNet.userData.segments = segments;
-    this.hopperNet.userData.grid = positions;
-    this.hopperNet.userData.heights = new Float32Array(positions.length/3);
-    // Sewn reinforcement cords give the flexible roof a readable silhouette against dark CAD and yellow FUEL.
-    // Two soft seams follow the same contact surface; they never lift into a separate cage above the balls.
-    const cords = new THREE.InstancedMesh(new THREE.CylinderGeometry(this.visual.userData.hopperNetProfile ? .0012 : .002, this.visual.userData.hopperNetProfile ? .0012 : .002, 1, 5),
-      new THREE.MeshStandardMaterial({ color: 0x25282d, roughness: .9 }), 2 * segments);
-    cords.name = 'stretching-hopper-cords';
-    cords.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    cords.frustumCulled = false;
-    this.hopperNet.add(cords);
-    this.visual.add(this.hopperNet);
-
+    // Nets the model itself strings over its hopper (a plain net lid, 1678's telescoping roof).
+    this.visual.traverse(ties => {
+      const fabric = ties.userData.fabric as FabricHandle | undefined;
+      if (fabric) this.tiedNets.push({ ties, fabric, net: new FabricNet(fabric.name, fabric.style, (fabric.x1 - fabric.x0) * ties.scale.x / 2, fabric.width / 2) });
+    });
+    for (const t of this.tiedNets) this.visual.add(t.net.mesh);
   }
 
   private static readonly NET_FUEL_R = 0.075; // real FUEL radius: balls under the net are full size
@@ -478,107 +463,84 @@ export class Robot {
     this.measuredTop = top;
   }
 
+  private netBalls = new Float32Array(0);
+  private readonly netGravity = new THREE.Vector3(0, -9.81, 0);
+  private readonly netLastV = new THREE.Vector3();
+
+  /** Apparent gravity on the net this frame, in the robot frame: a braking or tipping chassis swings the cloth. */
+  private updateNetGravity(dt: number): void {
+    const v = this.body.linvel(), r = this.body.rotation(), g = this.netGravity;
+    const target = new THREE.Vector3(0, -9.81, 0);
+    if (dt > 0) {
+      const a = new THREE.Vector3(v.x, v.y, v.z).sub(this.netLastV).divideScalar(dt);
+      if (a.lengthSq() < 45 * 45) target.sub(a);
+    }
+    this.netLastV.set(v.x, v.y, v.z);
+    target.applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert());
+    g.lerp(target, dt > 0 ? 1 - Math.exp(-30 * dt) : 1);
+  }
+
   private updateHopperNet(dt: number): void {
-    const net = this.hopperNet;
-    if (!net) return;
+    if (!this.hopperNet && !this.tiedNets.length) return;
     const c = this.config;
     const rim = this.visual.userData.hopperNetProfile?.rim ?? c.height;
-    net.userData.rim = rim;
-    this.netLift ??= netDomeLift(c, rim);
-    // The pile may rise into the whole dome: how far the net actually bulges is decided by the balls under it.
-    for (const mesh of this.fuelPiles) {
-      const ceiling = mesh.userData.fuelCeiling;
-      if (!ceiling?.setStretch || mesh.userData.netStretch === 1) continue;
-      ceiling.setStretch(1);
-      mesh.userData.wakeFuel?.();
-      mesh.userData.netStretch = 1;
+    if (this.hopperNet) {
+      this.hopperNet.mesh.userData.rim = rim;
+      // The pile may rise into the whole dome: how far the net actually bulges is decided by the balls under it.
+      for (const mesh of this.fuelPiles) {
+        const ceiling = mesh.userData.fuelCeiling;
+        if (!ceiling?.setStretch || mesh.userData.netStretch === 1) continue;
+        ceiling.setStretch(1);
+        mesh.userData.wakeFuel?.();
+        mesh.userData.netStretch = 1;
+      }
     }
-    const { cx, sx, sz } = this.liveNetArea();
-    // The net drapes over the balls actually in the hopper: their tops are where the strands rest.
-    const tops: { x: number; z: number; y: number }[] = [];
     this.visual.updateMatrixWorld(true);
-    const point = new THREE.Vector3();
-    let highest = rim;
-    // Buried layers cannot touch the net; only balls near the rim are draped over.
-    const addTop = (x: number, y: number, z: number) => {
-      highest = Math.max(highest, y);
-      if (y >= rim - .06) tops.push({ x, z, y });
+    // Balls the cloth can touch: buried layers are left out.
+    const R = Robot.NET_FUEL_R, low = Math.min(this.hopperNet ? rim : Infinity, ...this.tiedNets.map(t => this.netLow(t))) - 0.09 - R;
+    let highest = rim, count = 0;
+    const add = (x: number, y: number, z: number) => {
+      highest = Math.max(highest, y + R);
+      if (y < low) return;
+      if (this.netBalls.length < count * 3 + 3) { const more = new Float32Array(count * 3 + 180); more.set(this.netBalls); this.netBalls = more; }
+      this.netBalls[count * 3] = x; this.netBalls[count * 3 + 1] = y; this.netBalls[count * 3 + 2] = z; count++;
     };
-    this.bay?.forEachLocal((x, y, z) => addTop(x, y + Robot.NET_FUEL_R, z));
-    this.mech?.forEachLocal((x, y, z) => addTop(x, y + Robot.NET_FUEL_R, z));
+    this.bay?.forEachLocal(add);
+    this.mech?.forEachLocal(add);
+    const point = new THREE.Vector3();
     for (const mesh of this.bay || this.mech ? [] : this.fuelPiles) {
       const surface = mesh.userData.fuelSurface?.();
       if (!surface || !mesh.visible) continue;
       for (let i = 0; i < surface.count; i++) {
-        point.fromArray(surface.positions, i * 3);
-        this.visual.worldToLocal(mesh.localToWorld(point));
-        addTop(point.x, point.y + surface.radius, point.z);
+        this.visual.worldToLocal(mesh.localToWorld(point.fromArray(surface.positions, i * 3)));
+        add(point.x, point.y, point.z);
       }
     }
-    if (!this.mech) this.measuredTop = this.manualHopper || this.bay ? -1 : highest;
-    // Tight over each ball top, sagging between neighbours by about 3.5 % of the hopper's smaller side, tied at the rim
-    // (it can only rise so steeply from the tie line) and never past the fully stretched dome.
-    // Beyond a ball's own top the fabric falls away as a taut tent (slope continuous with the sag) until it meets the
-    // fabric spanning from its ties or a neighbouring ball.
-    const sag = .035 * Math.min(2 * sx, 2 * sz), R = Robot.NET_FUEL_R, slope = Math.max(.8, 2 * sag / R);
-    const grid = net.userData.grid as number[], p = net.geometry.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const x = grid[i * 3], z = grid[i * 3 + 2];
-      let px = cx + x * sx, pz = z * sz;
-      const chamfer=this.visual.userData.hopperChamfer;
-      const clipped=chamfer && chamfer.fixedSide*px+Math.abs(pz)>chamfer.hx+chamfer.hz-chamfer.cut;
-      if(clipped)px=chamfer.fixedSide*(chamfer.hx+chamfer.hz-chamfer.cut-Math.abs(pz));
-      // Slack, the fabric dips a little below the rim between its ties.
-      let y = rim - 0.012 * netDomeShape(x, z);
-      for (const t of tops) {
-        const d2 = (px - t.x) ** 2 + (pz - t.z) ** 2, reach = R + (t.y - y + sag) / slope;
-        if (d2 >= reach * reach) continue;
-        const d = Math.sqrt(d2), cap = d < R ? t.y - sag * d2 / (R * R) : t.y - sag - slope * (d - R);
-        const k = 0.02, h = Math.max(k - Math.abs(y - cap), 0) / k; // polynomial smooth max
-        y = Math.max(y, cap) + h * h * k * 0.25;
-      }
-      const edge = Math.max(0, Math.min((1 - Math.abs(x)) * sx, (1 - Math.abs(z)) * sz));
-      y = Math.min(y, rim + this.netLift(x, z), rim + 1.6 * edge);
-      if(clipped)y=rim;
-      // Fabric follows contact changes with damping instead of snapping to each particle on each frame.
-      const heights=net.userData.heights as Float32Array;
-      const previous = heights[i];
-      const shown = previous === 0 || dt <= 0 ? y : lerp(previous, y, 1 - Math.exp(-(y > previous ? 18 : 8) * Math.min(dt,.1)));
-      heights[i]=shown;
-      p.setXYZ(i, px, shown, pz);
+    if (!this.mech && this.hopperNet) this.measuredTop = this.manualHopper || this.bay ? -1 : highest;
+    this.updateNetGravity(dt);
+    const common = { balls: this.netBalls, count, radius: R, gravity: this.netGravity };
+    if (this.hopperNet) {
+      const profile = this.visual.userData.hopperNetProfile;
+      const openings = ((this.visual.userData.fuelKeepouts ?? []) as { x: number; z: number; radius: number; bottom: number; top: number }[])
+        .filter(o => o.top >= rim && o.bottom <= rim).map(o => ({ x: o.x, z: o.z, radius: Math.max(o.radius, profile?.openingRadius ?? 0) }));
+      this.hopperNet.update(dt, { ...common, ...this.liveNetArea(), rim, maxY: Math.max(rim, NET_HEIGHT_LIMIT), openings, chamfer: this.visual.userData.hopperChamfer });
     }
-    const openings = this.visual.userData.fuelKeepouts as {x:number;z:number;radius:number;bottom:number;top:number}[] | undefined;
-    if (openings) for (let i=0;i<p.count;i+=2) {
-      const ax=p.getX(i),az=p.getZ(i),bx=p.getX(i+1),bz=p.getZ(i+1);
-      for (const opening of openings) {
-        const o = opening;
-        const radius = Math.max(o.radius, this.visual.userData.hopperNetProfile?.openingRadius ?? 0);
-        if (o.top < rim || o.bottom > rim) continue;
-        const dx=bx-ax,dz=bz-az,t=THREE.MathUtils.clamp(((o.x-ax)*dx+(o.z-az)*dz)/(dx*dx+dz*dz||1),0,1);
-        if (Math.hypot(ax+t*dx-o.x,az+t*dz-o.z)>=radius) continue;
-        // Collapse segments intersecting the aperture; no fabric covers the moving turret.
-        const rimB=Math.abs(grid[(i+1)*3])===1||Math.abs(grid[(i+1)*3+2])===1;
-        if(rimB)p.setXYZ(i,bx,p.getY(i+1),bz);
-        else p.setXYZ(i+1,ax,p.getY(i),az);
-      }
+    for (const t of this.tiedNets) {
+      let shown = true;
+      for (let o: THREE.Object3D | null = t.ties; o && o !== this.visual; o = o.parent) shown &&= o.visible;
+      t.net.mesh.visible = shown;
+      if (!shown) continue;
+      const at = this.relativeMatrix(t.ties), f = t.fabric;
+      const a = point.set(f.x0, 0, 0).applyMatrix4(at).x, base = point.y, b = point.set(f.x1, 0, 0).applyMatrix4(at).x;
+      const y = f.y;
+      t.net.update(dt, { ...common, cx: (a + b) / 2, sx: Math.max(.01, Math.abs(b - a) / 2), sz: f.width / 2,
+        rim: typeof y === 'number' ? y + base : (x, z) => y(x, z) + base, maxY: NET_HEIGHT_LIMIT + .02, openings: f.openings });
     }
-    p.needsUpdate = true; net.geometry.computeBoundingSphere();
-    const cords = net.getObjectByName('stretching-hopper-cords') as THREE.InstancedMesh;
-    const transform = new THREE.Object3D(), from = new THREE.Vector3(), to = new THREE.Vector3();
-    const direction = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    let cord = 0;
-    const segments=net.userData.segments as number;
-    for (const axis of [1]) for (const line of [Math.round(segments*.2),Math.round(segments*.8)]) for (let step = 0; step < segments; step++) {
-      const index = (axis * (segments+1) * segments + line * segments + step) * 2;
-      from.fromBufferAttribute(p, index); to.fromBufferAttribute(p, index + 1);
-      direction.subVectors(to, from);
-      const length = direction.length();
-      transform.position.copy(from).add(to).multiplyScalar(.5);
-      transform.quaternion.setFromUnitVectors(up, direction.normalize());
-      transform.scale.set(1, length, 1);
-      transform.updateMatrix(); cords.setMatrixAt(cord++, transform.matrix);
-    }
-    cords.instanceMatrix.needsUpdate = true;
+  }
+
+  private netLow(t: { ties: THREE.Object3D; fabric: FabricHandle }): number {
+    const y = t.fabric.y;
+    return typeof y === 'number' ? y + t.ties.position.y : Math.min(y(t.fabric.x0, 0), y(t.fabric.x1, 0));
   }
 
   private buildVisual(scene: THREE.Scene): void {
@@ -1366,7 +1328,7 @@ export class Robot {
     this.visual.add(group);
     this.roundHopper = fillBlock(group, { x: -c.frameLength * 0.05, y0: c.bumperTop,
       length: c.frameLength * 0.84, width: c.frameWidth * 0.92,
-      height: Math.max(0.08, c.height - c.bumperTop - 0.08), color: 0xf2c200, capacity: c.hopperCapacity });
+      height: Math.max(0.08, c.height - c.bumperTop - 0.08), color: 0xf5c518, capacity: c.hopperCapacity });
     this.hopperFill.visible = false;
     group.traverse(o => {
       if (typeof o.userData.animateFuel === 'function') {

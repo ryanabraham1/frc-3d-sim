@@ -42,6 +42,10 @@ const WAKE_G = 0.6;          // change in apparent gravity (m/s²) that wakes a 
 const MAX_ACCEL = 45;        // a single-step velocity jump beyond this (m/s²) is a teleport or a solver spike: ignored
 const STOWED_SCALE = FUEL_PACK_RADIUS; // foam FUEL squashes in a packed hopper (shared with the drawn pile)
 
+const NET_TENSION = 260;      // net pull per metre a ball stands proud of the cloth around it (m/s² per m) [EST]
+/** Share of the edge span's inward pull left at distance d from the tied rim. */
+const edge = (d: number): number => Math.max(0, 1 - Math.max(0, d) / 0.16);
+
 interface Part {
   node: THREE.Object3D;
   body: RAPIER.RigidBody;
@@ -715,22 +719,47 @@ export class MechHopper {
     if (MechHopper.debug && Math.round(this.time / dt) % 90 === 0) console.log('[mech] rotor rate', rate.toFixed(2), 'driven', driven, 'c', c.toArray().map(x => x.toFixed(3)).join(), 'u', u.toArray().map(x => x.toFixed(2)).join());
   }
 
-  /** A stretching net roof: soft above the slack rim, stiff past full stretch. Only moving balls feel it. */
+  private readonly netTops: number[] = [];
+
+  /**
+   * A stretching net roof pressing back on the load. Cords pull along the cloth, so what a ball feels depends on how far
+   * it stands proud of what holds the net up around it: a level load is pressed gently, a lone ball thrown up by a hard
+   * stop is pulled straight back down, and one at the edge is also drawn in by the short span to the tied rim.
+   * Only moving balls feel it (a settled pile may sleep).
+   */
   private net(dt: number): void {
     const net = this.mech.net;
     if (!net) return;
-    const rb = this.radius;
+    const rb = this.radius, tops = this.netTops;
+    tops.length = 0;
+    for (const b of this.balls.values()) {
+      const t = b.translation();
+      if (t.y + rb > net.rim - 0.03 && net.inside(t.x, t.z)) tops.push(t.x, t.y + rb, t.z);
+    }
+    const reach = 0.24;
     for (const b of this.balls.values()) {
       if (b.isSleeping()) continue;
-      const t = b.translation();
-      if (!net.inside(t.x, t.z)) continue;
-      const over = t.y + rb - net.rim, past = t.y + rb - net.full;
-      if (over <= 0) continue;
+      const t = b.translation(), top = t.y + rb, over = top - net.rim;
+      if (over <= 0 || !net.inside(t.x, t.z)) continue;
+      // Height of the cloth around the ball: its neighbours' tops, with the rim standing in where there are none.
+      let sum = net.rim * 2, weight = 2;
+      for (let k = 0; k < tops.length; k += 3) {
+        const d = Math.hypot(tops[k] - t.x, tops[k + 2] - t.z);
+        if (d < 0.02 || d > reach) continue;
+        sum += Math.max(net.rim, tops[k + 1]); weight++;
+      }
+      const proud = Math.max(0, top - sum / weight - 0.02), past = top - net.full;
       const lv = b.linvel();
-      let dv = -over * 45 * dt;
+      let dv = -(over * 45 + proud * NET_TENSION) * dt;
       if (past > 0) dv -= past * 900 * dt;
-      if (lv.y > 0) dv -= lv.y * Math.min(1, 6 * dt);
-      b.setLinvel({ x: lv.x, y: lv.y + dv, z: lv.z }, false);
+      if (lv.y > 0) dv -= lv.y * Math.min(1, 14 * dt);
+      let vx = lv.x, vz = lv.z;
+      if (net.area) {
+        const [x0, z0] = net.area.min, [x1, z1] = net.area.max, pull = NET_TENSION * 0.35 * dt * Math.min(over, 0.1);
+        vx += pull * (edge(t.x - x0) - edge(x1 - t.x));
+        vz += pull * (edge(t.z - z0) - edge(z1 - t.z));
+      }
+      b.setLinvel({ x: vx, y: lv.y + dv, z: vz }, false);
     }
   }
 

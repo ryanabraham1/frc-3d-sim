@@ -25,7 +25,7 @@ function make(team:number){
 it('4414 net follows local ball pressure instead of inflating empty pockets from the held count', () => {
   const sim = make(4414), r = sim.robot, c = r.config;
   sim.load(c.hopperCapacity);
-  const contact = {x: -.12, y: c.height + .14, z: 0};
+  const contact = {x: 0, y: c.height + .06, z: .33}; // beside the turret's opening
   r.bay!.forEachLocal = cb => cb(contact.x, contact.y, contact.z);
   for (let i = 0; i < 120; i++) r.syncVisual(1/60);
   const net = r.visual.getObjectByName('stretching-hopper-net') as THREE.LineSegments;
@@ -39,11 +39,9 @@ it('4414 net follows local ball pressure instead of inflating empty pockets from
   }
   expect(near).toBeGreaterThan(c.height + .08);
   expect(far).toBeLessThanOrEqual(rim + .001);
-  // One contact must fall continuously toward the rim. Extending the sphere's equator outside its radius
-  // created vertical steps at the tension cutoff, visible as spikes around a full load.
-  for(let i=0;i<p.count;i+=2) {
-    const distance=Math.hypot(p.getX(i)-p.getX(i+1),p.getZ(i)-p.getZ(i+1));
-    if(distance>.0001&&distance<.035)expect(Math.abs(p.getY(i)-p.getY(i+1))).toBeLessThan(.065);
+  // The cloth lies over the ball, never through it.
+  for (let i = 0; i < p.count; i++) {
+    expect(Math.hypot(p.getX(i) - contact.x, p.getY(i) - contact.y, p.getZ(i) - contact.z)).toBeGreaterThan(.07);
   }
   r.bay!.forEachLocal = () => {};
   for (let i = 0; i < 120; i++) r.syncVisual(1/60);

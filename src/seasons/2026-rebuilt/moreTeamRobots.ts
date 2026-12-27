@@ -6,6 +6,7 @@ import { approach, bar, box, dyeRotor, decal, deployableIntake, drivebase, fillB
 import { hoodFor, turretShooter } from '@engine/robot/turretShooter';
 import { inch } from '@engine/units';
 import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
+import { FINE_NET, KNOTTED_NET, fabricHandle, type FabricStyle } from '@engine/robot/fabricNet';
 import { motor } from '@engine/robot/mechanicalDetail';
 import { slidingHopper } from '@engine/robot/slidingHopper';
 import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAPACITY, chunkCad, romanII, stretchNet } from './config';
@@ -70,30 +71,9 @@ function spindexer(parent: THREE.Object3D, o: { x: number; y0: number; R: number
   return { floor };
 }
 
-/** A black net lid: a grid of fine lines across the top of the hopper. */
-function netRoof(parent: THREE.Object3D, o: { x: number; y: number; length: number; width: number; nx?: number; nz?: number; color?: number; dome?: number; opening?: { x: number; z: number; radius: number } }): void {
-  const pts: number[] = [];
-  const nx = o.nx ?? 12, nz = o.nz ?? 10, dome = o.dome ?? 0;
-  const h = (u: number, v: number) => o.y + dome * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-  const seg = 6;
-  for (let i = 0; i <= nx; i++) for (let j = 0; j < nz * seg; j++) {
-    const u = i / nx, v0 = j / (nz * seg), v1 = (j + 1) / (nz * seg);
-    pts.push(o.x - o.length / 2 + u * o.length, h(u, v0), -o.width / 2 + v0 * o.width, o.x - o.length / 2 + u * o.length, h(u, v1), -o.width / 2 + v1 * o.width);
-  }
-  for (let j = 0; j <= nz; j++) for (let i = 0; i < nx * seg; i++) {
-    const v = j / nz, u0 = i / (nx * seg), u1 = (i + 1) / (nx * seg);
-    pts.push(o.x - o.length / 2 + u0 * o.length, h(u0, v), -o.width / 2 + v * o.width, o.x - o.length / 2 + u1 * o.length, h(u1, v), -o.width / 2 + v * o.width);
-  }
-  // Leave clearance around a turret so the net never crosses the moving shooter.
-  const positions: number[] = [];
-  for (let i = 0; i < pts.length; i += 6) {
-    const hole = o.opening;
-    if (hole && Math.hypot((pts[i] + pts[i + 3]) / 2 - hole.x, (pts[i + 2] + pts[i + 5]) / 2 - hole.z) < hole.radius) continue;
-    positions.push(...pts.slice(i, i + 6));
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  parent.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: o.color ?? 0x15171a })));
+/** A net lid tied across the top of the hopper (simulated cloth, see fabricNet.ts). */
+function netRoof(parent: THREE.Object3D, o: { x: number; y: number; length: number; width: number; style?: FabricStyle; opening?: { x: number; z: number; radius: number } }): void {
+  fabricHandle(parent, { name: 'hopper-net-lid', style: o.style ?? KNOTTED_NET, x0: o.x - o.length / 2, x1: o.x + o.length / 2, y: o.y, width: o.width, openings: o.opening ? [o.opening] : undefined });
 }
 
 /** Pocketed sheet-metal side plate along the lower part of a long side (a row of lightening holes). */
@@ -232,7 +212,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   const sh0 = shell(k, { wall: mat(0x6b5a14, { opacity: 0.28, rough: 0.3 }), frame: gunTube, top });
   for (const sz of [-1, 1]) lattice(k.visual, [-L * 0.48, bt + 0.01, sz * (W * 0.48 + 0.004)], [L * 0.96, 0, 0], [0, sh0.h - 0.02, 0], { cells: 7, w: 0.012, m: gun, zig: true });
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: sh0.h * 0.9, color: FUEL, capacity: c.hopperCapacity, inside: (x,z) => Math.hypot(x-tx,z-tz) > .17 && Math.hypot(x-tx,z+tz) > .17 });
-  netRoof(k.visual, { x: -L*.23, y: top + 0.012, length: L * 0.50, width: W * 0.96, dome: 0.03 });
+  netRoof(k.visual, { x: -L*.23, y: top + 0.012, length: L * 0.50, width: W * 0.96, style: FINE_NET });
   // Two turrets, one over each half of the robot; both follow the single aim.
   const turrets: { g: THREE.Group; sh: ReturnType<typeof turretShooter> }[] = [];
   for (const sz of [-1, 1]) {
@@ -358,7 +338,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
     k.visual.add(hex);
   }
   const fill = fillBlock(k.visual, { x: hx, y0: bt + 0.03, length: hl * 0.98, width: W * 0.96, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
-  if (!c.hopperExpansion) netRoof(k.visual, { x: hx, y: H - 0.03, length: hl, width: W * 0.96, nx: 9, nz: 7, dome: 0.045 });
+  if (!c.hopperExpansion) netRoof(k.visual, { x: hx, y: H - 0.03, length: hl, width: W * 0.96 });
   // Three fixed lanes at the front: dividers, a tubing-wrapped roller per lane and one static hood across all three.
   const sx = L / 2 - 0.09, rolls: THREE.Group[] = [];
   for (const z of [-W * 0.46, -W * 0.15, W * 0.15, W * 0.46]) plate(k.visual, [[sx - 0.09, bt], [sx + 0.08, bt], [sx + 0.08, H - 0.12], [sx + 0.02, H - 0.04], [sx - 0.09, H - 0.04]], 0.008, black, z);
@@ -479,7 +459,7 @@ registerRobotModel('rubble-581', (k: ModelKit) => {
     decal(k.visual, 'BLAZING BULLDOGS', { w: 0.34, h: 0.035, x: 0, y: bt + 0.12, z: sz * W * 0.485, rotY: sz > 0 ? 0 : Math.PI });
   }
   // With a stretching net configured, Robot draws it over the actual load instead of this fixed lid.
-  if (!c.hopperExpansion) netRoof(k.visual, { x: 0, y: H - 0.015, length: L * 0.9, width: W * 0.9, dome: 0.01 });
+  if (!c.hopperExpansion) netRoof(k.visual, { x: 0, y: H - 0.015, length: L * 0.9, width: W * 0.9 });
   const drum = roller(k.visual, inch(4) / 2, W * 0.83, black, tx, sy - 0.02);
   const hood = pivot(k.visual, tx, sy - 0.02);
   hoodShell(hood, 0.065, W * 0.86, silver);

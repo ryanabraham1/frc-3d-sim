@@ -31,7 +31,7 @@ export interface RobotVisualFrame {
   inst: InstanceFrame[];
   tokens: Float32Array;
   /** Deforming fabric cannot be mirrored through Object3D transforms alone. */
-  geometry: { k: number; positions: Float32Array }[];
+  geometry: { k: number; positions: Float32Array; /** Sent when the net's open cells change. */ index?: Uint16Array }[];
   /** Seasonal pieces can move from their tool into a robot-local transfer path. */
   parents?: [number, number][];
 }
@@ -49,6 +49,7 @@ export class RobotMirror {
   private readonly deforming: (THREE.LineSegments | THREE.Mesh)[] = [];
   private readonly geometryAttributes: (THREE.BufferAttribute | undefined)[] = [];
   private readonly geometryVersions: number[] = [];
+  private readonly indexVersions: number[] = [];
   private readonly nodeIndices = new Map<THREE.Object3D, number>();
   private readonly parentState = new Map<number, number>();
 
@@ -124,7 +125,12 @@ export class RobotMirror {
       if (!p || (!force && p === this.geometryAttributes[k] && p.version === this.geometryVersions[k])) continue;
       this.geometryAttributes[k] = p;
       this.geometryVersions[k] = p.version;
-      geometry.push({ k, positions: new Float32Array(p.array) });
+      const cells = this.deforming[k].geometry.index, frame: RobotVisualFrame['geometry'][number] = { k, positions: new Float32Array(p.array) };
+      if (cells?.array instanceof Uint16Array && (force || cells.version !== this.indexVersions[k])) {
+        this.indexVersions[k] = cells.version;
+        frame.index = cells.array.slice();
+      }
+      geometry.push(frame);
     }
     const parents: [number, number][] = [];
     for (let i = 0; i < this.nodes.length; i++) {
@@ -142,7 +148,7 @@ export class RobotMirror {
   /** Copy instanced meshes and materials from the newest frame (no blending: they change in steps). */
   applyDiscrete(f: RobotVisualFrame): void {
     for (const [node, parent] of f.parents ?? []) this.parentState.set(node, parent);
-    for (const { k, positions } of f.geometry) {
+    for (const { k, positions, index } of f.geometry) {
       const mesh = this.deforming[k];
       if (!mesh) continue;
       let p = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
@@ -151,6 +157,8 @@ export class RobotMirror {
         mesh.geometry.setAttribute('position', p);
       } else p.array.set(positions);
       p.needsUpdate = true;
+      const cells = mesh.geometry.index;
+      if (index && cells && cells.array.length === index.length) { cells.array.set(index); cells.needsUpdate = true; }
       if (mesh instanceof THREE.Mesh) mesh.geometry.computeVertexNormals();
       mesh.geometry.computeBoundingSphere();
     }

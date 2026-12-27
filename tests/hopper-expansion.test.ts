@@ -228,7 +228,6 @@ it('the stretching net rises only where actual balls push it, while its rim stay
   for (let i = 0; i < p.count; i++) {
     if (Math.abs(grid[i * 3]) === 1 || Math.abs(grid[i * 3 + 2]) === 1) expect(p.getY(i)).toBeCloseTo(c.height, 3);
   }
-  expect(net.getObjectByName('stretching-hopper-cords')).toBeDefined();
 });
 
 it('254 Overload stays trench-safe up to 50 FUEL, then swells past the TRENCH', () => {

@@ -118,7 +118,7 @@ registerRobotModel('matterhorn-9496', (k: ModelKit) => {
   for (const sz of [-1, 1]) roller(k.visual, .051, .02, brass, .127, .454, sz * W * .37);
   const feeders = [.28, .334, .388].map(y => roller(k.visual, .022, W * .76, black, .158, y));
   for (const sz of [-1, 0, 1]) box(k.visual, .05, .15, .17, orange, .31, .48, sz * .19); // printed shot guides
-  const net = flatNet(k.visual, -L / 2, .1, H, W * .9);
+  flatNet(k.visual, -L / 2, .1, H, W * .9, undefined, !c.hopperExpansion);
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: black, rollerMaterial: orange });
   const d = { v: 0 };
   const pile = hopperStow({ x: -L * .2, y0: bt + .03, length: L * .5, width: W * .85, height: H - bt - .12, r: FUEL_R });
@@ -129,7 +129,6 @@ registerRobotModel('matterhorn-9496', (k: ModelKit) => {
       feed: (shot = 0) => { const z = ((shot % 3) - 1) * .19; return [new THREE.Vector3(.05, bt + .1, z), new THREE.Vector3(.23, .3, z), new THREE.Vector3(.23, .45, z), new THREE.Vector3(.25, .6, z)]; } },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      net.visible = !c.hopperExpansion;
       intake.update(s, latch(d, s.enabled, s.dt));
       spin(drum, s.enabled && (s.aiming || s.firing > 0) ? 40 : 0, s.dt);
       for (const f of feeders) spin(f, s.enabled && (s.intaking || s.firing > 0) ? 20 : 0, s.dt);

@@ -49,7 +49,7 @@ export function build7769Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     decal(root, 'APTIV', { w: .16, h: .035, color: '#ffffff', background: '#101114', x: -.07, y: .49, z, rotY });
     decal(root, 'CHUNK', { w: .2, h: .06, color: '#ffffff', background: '#101114', x: -.07, y: .40, z, rotY });
   }
-  const net = flatNet(root, 0, 1, .557, .70); net.visible = !k.config.hopperExpansion;
+  const net = flatNet(root, 0, 1, .557, .70, undefined, !k.config.hopperExpansion);
   net.position.x = -.62; net.scale.x = .62 + .02;
   // FUEL rests on the hopper floor between the intake walls and the feeder.
   const pile = fuel(k, -.58, .04, .16, .545, .64, -.36);
