@@ -60,7 +60,7 @@ export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {
   // One Stealth-wheel feeder (.106, .3175) and the fixed hood guide above it, against the curved front guides.
   'chunk-7769': {
     throat: { wall: [[-.002, .72], [-.002, .48], [.03, .42], [.075, .345], [.082, .292]], floor: [[-.58, .205], [-.50, .175], [-.30, .180], [-.20, .210], [.01, .163], [.085, .155], [.12, .150], [.19, .170], [.24, .215]], to: .25 },
-    column: [[.092, .226], [.150, .238], [.190, .290], [.186, .35], [.150, .41]], wheel: [.2285, .4955], reach: .113 },
+    column: [[.092, .226], [.150, .238], [.196, .290], [.195, .35], [.155, .415]], wheel: [.2285, .4955], reach: .109 },
   // FUEL rises in FRONT of the feeder rollers (x .158) and the drum, against the printed shooter-path guides.
   'matterhorn-9496': {
     throat: { wall: [[.055, .72], [.055, .45], [.10, .39], [.140, .34], [.145, .27]], floor: [[-.60, .295], [-.50, .272], [-.44, .205], [-.30, .197], [-.19, .180], [.02, .142], [.127, .125], [.19, .122], [.23, .145], [.27, .19]], to: .29 },

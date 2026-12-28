@@ -495,7 +495,7 @@ export class StowBay {
       const x = Math.min(from.x, throatLip(t)[0] - this.radius);
       rest.unshift(new THREE.Vector3(x, throatFloor(t, x) + this.radius * 1.15, end));
     }
-    rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, (k + 1) / rest.length); });
+    rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, Math.min(1, (k + 1) / 3)); }); // lined up before the column's side plates
     const pts = [from, ...rest];
     this.take(i);
     this.channel.set(i, { pts, cum: lengths(pts), u: 0, eta: StowBay.THROUGH_TIME, asked: this.time, z: from.z });
