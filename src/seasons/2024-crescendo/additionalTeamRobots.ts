@@ -151,8 +151,8 @@ registerRobotModel('twister-118', (k: ModelKit) => {
 export function additionalCrescendoTeamRobots(): TeamRobot[] {
   return [
     { id: 'madtown-2024-1323', team: 1323, name: 'MadTown 2024',
-      description: '1323 MadTown Robotics. Low, fast ground-intake SPEAKER cycler: one long pivoting shooter arm that lies flat across the robot, swings up to aim and past vertical for the AMP, plus a chain climb. Simulator estimates: 5.2 m/s drive, 10 m/s² acceleration, 1.5 s per climb level.',
-      source: 'https://www.thebluealliance.com/team/1323/2024 — 2024 pit photo; performance [EST]',
+      description: '1323 MadTown Robotics. Low, fast ground-intake SPEAKER cycler: a short blue shooter pivoting at mid-robot between the climber arms; for the AMP it tips up and a folding roller box swings over the top to turn the NOTE into the opening. Two gas-sprung outer beams climb the chain. Simulator estimates: 5.2 m/s drive, 10 m/s² acceleration, 1.5 s per climb level.',
+      source: 'https://www.youtube.com/watch?v=chskc15AZ9o — Behind the Bumpers; Newton qualification 101; TBA 2024 pit photo; performance [EST]',
       config: config(1323, 'madtown-2024-1323', false, 5.2, 10, 1.5, 24, 24) },
     { id: 'twister-118', team: 118, name: 'Twister',
       description: '118 Robonauts. 27 in square robot with a dual-sided dust-pan intake feeding up through the belly into a 420° turret: eight-wheel leadscrew-pitched shooter, AMP/TRAP diverter arm, chain arms + skis climb. Simulator estimates: 4.8 m/s drive and 2.1 s per climb level; trades sprint speed for aiming freedom.',
