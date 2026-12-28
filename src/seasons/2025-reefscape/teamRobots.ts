@@ -159,7 +159,7 @@ export function reefscapeTeamRobots(): TeamRobot[] {
       config: teamConfig(2910, 'spectre-2910', { coral: 'l4', intake: 'both', algae: 'reefGround', algaeScore: 'both', climb: 2, align: true }, (c) => {
         c.frameLength=.7112;c.frameWidth=.6604;c.height=.54; // measured source frame, stow height fit
         c.intake.groundYaw=0;c.intake.groundSide='front';c.intake.stationSide='front';
-        c.options={...c.options,dualPieceStorage:true};
+        c.options={...c.options,dualPieceStorage:false}; // one claw: a CORAL or an ALGAE
         c.placement!.scoreSide='ends';
         c.climber.gripOffset=[-.43,0];
         // Onshape "Spectre": compliant wheels pull the CAGE into one-way latches, then the arm pulls down and locks,
@@ -177,6 +177,10 @@ export function reefscapeTeamRobots(): TeamRobot[] {
         c.frameLength = c.frameWidth = inch(28); // 2025 binder p4
         c.height = inch(41); // [EST] scaled from the photos: tool upright at rest
         c.placement!.scoreSide = 'ends'; // the pivoting elevator scores front and back (team, CD 500435 #7)
+        // Behind the Bumpers interview 2:45-3:15: ALGAE comes in under the roller arm at the back, and the elevator lies
+        // down over the back to feed the PROCESSOR.
+        c.intake.algaeGroundSide = 'back'; c.placement!.processorSide = 'back';
+        c.placement!.standoff = [undefined, .52, undefined, undefined]; // the shortest elevator reaches L2 from here [EST]
       }),
     },
     {

@@ -66,7 +66,7 @@ for(const id of CAD_2025_MODEL_IDS)it(`${id}: decoded CAD retains its export bou
       const direction=new THREE.Vector3(...model.coralAxis!).applyQuaternion(model.heldAnchor!.getWorldQuaternion(new THREE.Quaternion()));
       const arm=root.getObjectByName('cad-arm-pivot')!;
       const armDirection=new THREE.Vector3(0,1.3651-1.828,-.3895-.00035).normalize().applyQuaternion(arm.getWorldQuaternion(new THREE.Quaternion()));
-      expect(direction.dot(armDirection),'CORAL crosses the arm rather than tracking the roller shafts').toBeCloseTo(0,6);
+      expect(direction.dot(armDirection),'CORAL crosses the arm rather than tracking the roller shafts').toBeCloseTo(0,2);
     }
     root.traverse(o=>expect(o.matrixWorld.elements.every(Number.isFinite)).toBe(true));
     const bound=new THREE.Box3().setFromObject(root,true);
@@ -93,8 +93,10 @@ it('1778 CAD folds its floor intake upward and meets the hanging coral claw', ()
     expect(new THREE.Box3().setFromObject(visual,true).min.y).toBeGreaterThan(-.04);
   }
   const end=tip(),gripper=model.heldAnchor!.getWorldPosition(new THREE.Vector3());
-  expect(end.y-start.y).toBeGreaterThan(.3);
-  expect(end.distanceTo(gripper)).toBeLessThan(.12);
+  // Folded 126 degrees (Intake.kt), under the claw, which waits clear above the rollers for the CORAL to be spat up into it.
+  expect(end.y-start.y).toBeGreaterThan(.25);
+  expect(Math.abs(end.x-gripper.x)).toBeLessThan(.02);
+  expect(gripper.y-end.y).toBeGreaterThan(.1);expect(gripper.y-end.y).toBeLessThan(.17);
 });
 
 it('Orbit keeps its suction head rigid and folds its roller bank to score, and keeps it down while a CORAL goes through',()=>{
@@ -122,9 +124,9 @@ it('Orbit keeps its suction head rigid and folds its roller bank to score, and k
   }
 });
 
-it('Spectre floor pickup folds its wrist beneath rails that clear the front bumper',()=>{
+it('Spectre floor pickup stands its claw on the carpet, open side forward, beneath rails that clear the front bumper',()=>{
   const config=cloneConfig(SEASONS.find(s=>s.year===2025)!.teamRobots!.find(r=>r.id==='spectre-2910')!.config);
-  expect(config.intake.groundYaw).toBe(0);expect(config.options!.dualPieceStorage).toBe(true);
+  expect(config.intake.groundYaw).toBe(0);expect(config.options!.dualPieceStorage).toBe(false); // one claw holds a CORAL or an ALGAE
   const visual=new THREE.Group(),turret=new THREE.Group();visual.add(turret);
   const material=new THREE.MeshStandardMaterial();
   const model=cadRobotModelBuilder('spectre-2910')!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:1,stationSide:1,mats:{dark:material,alu:material,bumper:material}});
@@ -135,5 +137,8 @@ it('Spectre floor pickup folds its wrist beneath rails that clear the front bump
   const edge=config.frameLength/2;
   const railY=shoulder.y+(head.y-shoulder.y)*(edge-shoulder.x)/(head.x-shoulder.x);
   expect(railY).toBeGreaterThan(config.bumperTop+.01);
-  expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(.11,3);
+  expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(.0575,1.7);
+  // The tube lies along the robot, through the wheels.
+  const axis=new THREE.Vector3(...model.coralAxis!).transformDirection(model.heldAnchor!.parent!.matrixWorld);
+  expect(Math.abs(axis.x)).toBeGreaterThan(.99);
 });

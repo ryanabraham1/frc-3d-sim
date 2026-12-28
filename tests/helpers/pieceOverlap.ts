@@ -107,7 +107,8 @@ export function skinGap(parts: THREE.Mesh[], matrix: THREE.Matrix4, shape: Piece
   for (const mesh of parts) {
     if (!shown(mesh) || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) continue;
     inv.copy(mesh.matrixWorld).invert();
-    for (const q of pts) if (bvhOf(mesh.geometry).closestPointToPoint(local.copy(q).applyMatrix4(matrix).applyMatrix4(inv), hit, 0, 0.5)) gap = Math.min(gap, hit.distance - r);
+    const scale = mesh.matrixWorld.getMaxScaleOnAxis(); // quantized CAD meshes carry their size in the matrix
+    for (const q of pts) if (bvhOf(mesh.geometry).closestPointToPoint(local.copy(q).applyMatrix4(matrix).applyMatrix4(inv), hit, 0, 3 / scale)) gap = Math.min(gap, hit.distance * scale - r);
   }
   return Math.max(0, gap);
 }

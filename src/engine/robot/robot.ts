@@ -10,7 +10,7 @@ import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
 import { clamp, lerp, smoothstep, wrapAngle } from '../units';
 import { Rng } from '../random';
 import { DumperStream, type DumperBall } from './dumperStream';
-import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
+import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationFace, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
@@ -83,7 +83,7 @@ export interface IntakeZone {
   sin: number;
   halfLength: number;
   ground: { yaw?: number; halfLength?: number; side: number; reach: number; halfWidth: number; maxHeight: number } | null;
-  station: { side: number; halfWidth: number; minHeight: number; maxHeight: number } | null;
+  station: { yaw: number; half: number; halfWidth: number; minHeight: number; maxHeight: number } | null;
 }
 
 /**
@@ -105,8 +105,8 @@ export function intakeZoneContains(z: IntakeZone, p: { x: number; y: number; z: 
   }
   const s = z.station;
   if (!s) return false;
-  const out = s.side * f - z.halfLength;
-  return out > -0.4 && out < 0.06 + pieceRadius && Math.abs(l) < s.halfWidth && h > s.minHeight && h < s.maxHeight;
+  const out = f * Math.cos(s.yaw) + l * Math.sin(s.yaw) - s.half, across = l * Math.cos(s.yaw) - f * Math.sin(s.yaw);
+  return out > -0.4 && out < 0.06 + pieceRadius && Math.abs(across) < s.halfWidth && h > s.minHeight && h < s.maxHeight;
 }
 
 export type ClimbPhase = 'none' | 'align' | 'rise' | 'hanging' | 'lower';
@@ -812,6 +812,9 @@ export class Robot {
   get modelHandoffPath(): THREE.Vector3[] | undefined {
     return this.model?.flow?.handoff?.();
   }
+
+  /** The robot's own chute from the station mouth to its end effector (robot frame). */
+  get modelStationPath(): THREE.Vector3[] | undefined { return this.model?.flow?.station?.(); }
 
   /** Tube axis once the model's conveyor has turned a CORAL (robot frame), and where along it a buffered one waits. */
   get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
@@ -2073,11 +2076,11 @@ export class Robot {
     const c = this.config;
     if (!c.intake.enabled || !c.intake.station || this.climbPhase !== 'none' || this.tippedOver) return false;
     const { f, l, h } = this.toLocal(p);
-    const s = stationSideSign(c);
-    const out = s * f - this.fp.length / 2; // + = outside the bumper on that side
+    const s = stationFace(c);
+    const out = f * Math.cos(s.yaw) + l * Math.sin(s.yaw) - s.half, across = l * Math.cos(s.yaw) - f * Math.sin(s.yaw); // + = outside the bumper on that side
     const halfW = Math.max(c.intake.width, 0.5) / 2 + 0.04;
     // The mouth is at the bumper face: a piece must come out of the station (not be caught through its wall).
-    return out > -0.4 && out < 0.06 + pieceRadius && Math.abs(l) < halfW && h > Math.max(minHeight, c.height * 0.55) && h < c.height + 0.35;
+    return out > -0.4 && out < 0.06 + pieceRadius && Math.abs(across) < halfW && h > Math.max(minHeight, c.height * 0.55) && h < c.height + 0.35;
   }
 
   /**
@@ -2095,7 +2098,7 @@ export class Robot {
       x: t.x, y: t.y, z: t.z, cos: Math.cos(yaw), sin: Math.sin(yaw), halfLength: this.fp.length / 2,
       ground: ground ? { yaw:c.intake.groundYaw,halfLength:c.intake.groundYaw===undefined?this.fp.length/2:(Math.abs(Math.cos(c.intake.groundYaw))*this.fp.length+Math.abs(Math.sin(c.intake.groundYaw))*this.fp.width)/2, side:c.intake.groundYaw===undefined?groundSideSign(c):1, reach: c.intake.reach, halfWidth: c.intake.width / 2, maxHeight: c.intake.maxHeight } : null,
       station: c.intake.station
-        ? { side: stationSideSign(c), halfWidth: Math.max(c.intake.width, 0.5) / 2 + 0.04, minHeight: Math.max(0.25, c.height * 0.55), maxHeight: c.height + 0.35 }
+        ? { ...stationFace(c), halfWidth: Math.max(c.intake.width, 0.5) / 2 + 0.04, minHeight: Math.max(0.25, c.height * 0.55), maxHeight: c.height + 0.35 }
         : null,
     };
   }

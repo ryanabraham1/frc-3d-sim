@@ -321,7 +321,7 @@ describe('2025 physical piece storage', () => {
     });
   }
 
-  for(const id of ['firefly-118','sublime-1678','spectre-2910'])it(`${id}: independent holders place CORAL while retaining ALGAE`,()=>{
+  for(const id of ['firefly-118','sublime-1678'])it(`${id}: independent holders place CORAL while retaining ALGAE`,()=>{
     const config=team(id);expect(config.options?.coralBuffer).toBe(false);expect(config.hopperCapacity).toBe(2);
     const sim=make('blue',season.testing!.scoringSpots('blue')[0],config);teleop(sim);
     for(const i of sim.robot.held.splice(0))sim.pool.reserve(i);load(sim,0);load(sim,126);
@@ -357,7 +357,8 @@ describe('2025 physical piece storage', () => {
     sim.pool.placeField(0,2,1.37,C.CORAL_RADIUS);
     run(sim,.5,{...IDLE_COMMAND,intake:true}); expect(sim.robot.held).toEqual([126,0]);
     sim.robot.held.pop();sim.pool.reserve(0);
-    sim.pool.placeField(0,1.55,2,config.height+.1);
+    // The arm takes station CORAL over the side opposite the floor intake (team code CORAL_STATION_BACK).
+    sim.pool.placeField(0,2,2.45,config.height+.1);
     run(sim,.15,{...IDLE_COMMAND,intake:true}); expect(sim.robot.held).toEqual([126,0]);
   });
 

@@ -66,8 +66,9 @@ build environment, so motion timing is still estimated.
   follows the release angle instead of snapping to it (`followRelease`).
 - **254 Undertow.** Rigid 0.39 m arm on the elevator; scoring angle from the reach (`acos`), stow / handoff at the
   team's angles, climber on the left.
-- **2910 Spectre.** Claw pitch from the team's absolute claw setpoints (L4 110.5°, L3 151°, L2 156°), mirrored for
-  the back side.
+- **2910 Spectre.** One claw, one piece at a time. The code's claw angle (`ArmPoseConstants`) is the way its open side
+  faces: a CORAL for L2-L4 runs through the four wheels along it (carpet -2°, L4 110.5°, L3 151°, L2 156°), an L1
+  CORAL lies across them, and ALGAE sits on the two black rollers (carpet -53°, NET and carry 70°). Mirrored for the back side.
 - **1323 MadTown.** Wrist IK puts the seat on the target off either end (`scoreSide: 'ends'`).
 - **341, 971.** Score off either end; 341 stows arm up and dunks on release. 581 and 1778 also dunk.
 - **604 Quixilver.** Arm pivot at 31.75 in, real claw angles per level, elbow-down reach for L2/L3.

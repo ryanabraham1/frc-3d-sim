@@ -149,13 +149,15 @@ registerRobotModel('redundancy-190', (k: ModelKit) => {
     } };
 });
 
-function team(teamNumber: number, model: string, o: { frame: [number, number]; height: number; lift: number; release: number; harvest: number; speed: number; climb: number; intake: 'ground' | 'funnel' | 'both'; algae: 'reef' | 'reefGround'; algaeScore: 'processor' | 'net' | 'both'; storage: 'shared' | 'separate' | 'buffered'; floorAlgaeFront?: boolean }) {
+function team(teamNumber: number, model: string, o: { frame: [number, number]; height: number; lift: number; release: number; harvest: number; speed: number; climb: number; intake: 'ground' | 'funnel' | 'both'; algae: 'reef' | 'reefGround'; algaeScore: 'processor' | 'net' | 'both'; storage: 'shared' | 'separate' | 'buffered'; floorAlgaeFront?: boolean; netBack?: boolean }) {
   const c = build({ coral: 'l4', intake: o.intake, algae: o.algae, algaeScore: o.algaeScore, climb: 2, align: true, speed: o.speed });
   c.teamNumber = teamNumber; c.model = model;
   c.frameLength = inch(o.frame[0]); c.frameWidth = inch(o.frame[1]); c.height = o.height;
   c.options = { ...c.options, dualPieceStorage: o.storage !== 'shared', coralBuffer: o.storage === 'buffered' };
   c.placement!.liftSpeed = o.lift; c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
   c.climber.secondsToClimb = o.climb;
+  if (o.netBack) c.placement!.netSide = 'back';
+  if (model === 'relay-3005') c.placement!.standoff = [.51, .62, .62, .62]; // the laterator slides .385 m out for L2-L4 (LateratorConstants)
   if (o.floorAlgaeFront) c.intake.groundYaw = 0; // floor ALGAE enters the front roller; CORAL stays station-fed
   return normalizeReefscapeConfig(c);
 }
@@ -177,10 +179,10 @@ export function topEpaCadRobots(): TeamRobot[] {
     { id: 'relay-3005', team: 3005, name: 'Relay',
       description: '3005 RoboChargers. About 29 in square (CAD). Three-stage continuous-chain elevator carrying a "laterator" (sideways slide) with a CORAL ejector and a pivoting ALGAE gripper, so it holds one of each. CORAL is fed from the rear station chute up through the elevator. Right-side deep-cage hook climber. Rates are simulator estimates.',
       source: 'Public Onshape "3005 2025: FULL ROBOT (PUBLIC)" https://cad.onshape.com/documents/be7ecb57773083221899273d; CAD release https://www.chiefdelphi.com/t/504887, reveal https://www.chiefdelphi.com/t/493529',
-      config: team(3005, 'relay-3005', { frame: [29.2, 29.2], height: 1.04, lift: 2.2, release: .3, harvest: .4, speed: 4.6, climb: 2, intake: 'funnel', algae: 'reef', algaeScore: 'both', storage: 'separate' }) },
+      config: team(3005, 'relay-3005', { frame: [29.2, 29.2], height: 1.04, lift: 2.2, release: .3, harvest: .4, speed: 4.6, climb: 2, intake: 'funnel', algae: 'reefGround', algaeScore: 'both', storage: 'separate', floorAlgaeFront: true }) },
     { id: 'redundancy-190', team: 190, name: 'Redundancy',
       description: '190 Gompei and the H.E.R.D. (V2). About 28 in square (CAD). Two-stage elevator with "Gustav", a CORAL end effector whose star wheels flip CORAL onto L4, and an ALGAE claw. Rear "clapping" station funnel, front over-the-bumper roller for floor ALGAE, gas-spring grappling-hook climber at the back. Rates are simulator estimates.',
       source: 'Public Onshape "A-25B-0000" (V2 Redundancy) https://frc190.onshape.com/documents/b6c840749d995b1ac1b29215; CAD release https://www.chiefdelphi.com/t/503355, reveal https://www.chiefdelphi.com/t/493653',
-      config: team(190, 'redundancy-190', { frame: [28, 28], height: 1.063, lift: 2.4, release: .3, harvest: .4, speed: 4.6, climb: 2, intake: 'funnel', algae: 'reefGround', algaeScore: 'both', storage: 'separate', floorAlgaeFront: true }) },
+      config: team(190, 'redundancy-190', { frame: [28, 28], height: 1.063, lift: 2.4, release: .3, harvest: .4, speed: 4.6, climb: 2, intake: 'funnel', algae: 'reefGround', algaeScore: 'both', storage: 'separate', floorAlgaeFront: true, netBack: true }) },
   ];
 }

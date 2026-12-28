@@ -14,7 +14,7 @@ import * as C from '../src/seasons/2025-reefscape/constants';
 /** The five 2025 Spectrum-collection imports after the original set: 5940, 422, 1706, 3005, 190 (EPA order). */
 const IDS = ['taiyaki-5940', 'wisp-422', 'singularity-1706', 'relay-3005', 'redundancy-190'] as const;
 const FLOOR_CORAL = new Set(['taiyaki-5940', 'wisp-422']);
-const FRONT_FLOOR_ALGAE = new Set(['singularity-1706', 'redundancy-190']);
+const FRONT_FLOOR_ALGAE = new Set(['relay-3005', 'singularity-1706', 'redundancy-190']);
 const idle: RobotAnimState = { dt: 0, time: 0, enabled: false, intaking: false, firing: 0, passing: false, aiming: false, hood: .9, fill: 0, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0 };
 const team = (id: string): RobotConfig => cloneConfig(season.teamRobots!.find(t => t.id === id)!.config);
 const sims: HeadlessSim[] = [];
@@ -71,7 +71,11 @@ describe('2025 top-EPA CAD rigs', () => {
       const pivot = root.getObjectByName('cad-intake-pivot')!;
       settle(model, {});
       const stowedBox = new THREE.Box3().setFromObject(pivot, true);
-      settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1 } });
+      if (id === 'redundancy-190') { // a held intake button alone (station CORAL) leaves the ALGAE roller in
+        settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1 } });
+        expect(new THREE.Box3().setFromObject(pivot, true).max.x).toBeCloseTo(stowedBox.max.x, 3);
+      }
+      settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1, ...(FRONT_FLOOR_ALGAE.has(id) ? { reach: 'floor' as const, algaeMode: true } : {}) } });
       const deployedBox = new THREE.Box3().setFromObject(pivot, true);
       if (FRONT_FLOOR_ALGAE.has(id)) expect(deployedBox.max.x - stowedBox.max.x, id).toBeGreaterThan(.2);
       else expect(stowedBox.min.x - deployedBox.min.x, id).toBeGreaterThan(.15); // rear intakes reach out the back
