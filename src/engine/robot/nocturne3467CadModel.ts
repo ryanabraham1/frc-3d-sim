@@ -17,6 +17,10 @@ import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
  * - Scoring end: front (+X). The head exits forward between the flywheels: -26 deg in the CAD pose, where the
  *   arm is 78 deg from its stop, so the exit is 52 deg minus the arm angle (SUBWOOFER 1 -> 51 deg, PODIUM 23,
  *   WING 30, AMP 93, CLIMB 88, HARMONY 122).
+ * - AMP: front first, arm nearly vertical (setpoint 93, both wheel shafts at the same slow speed [code]), so the head reaches
+ *   over the front bumper and shoots down into the opening; BtB tmRQ12MZrVo 1:39 "single jointed arm ... that's how we do
+ *   amp". No footage of the moment itself was found: how far the NOTE levels out as it leaves the wheels (24 deg) is [EST],
+ *   picked so it clears the lip; the published PODIUM angle suggests the true head angle is a few degrees flatter than the CAD.
  * - Colours: black/dark-grey structure and black "NOCTURNE" head, red bumpers (TBA 2024 photo
  *   refs/3467-2024/sheet.jpg); the CAD's grey parts are kept.
  * - Capacity 1 NOTE (rule). Arm cruise 4 rad/s [code]. The hanging arm angle (30 deg) is [EST].
@@ -27,14 +31,16 @@ export function buildNocturneCad(root: THREE.Group, k: ModelKit, animated: () =>
   const arm = cadJoint(root,['arm','shooter'],[.165,.5145,0],'cad-shooter-pivot');
   const intake = cadAnchor(root,root,[-.4,.07,0],'cad-intake-mouth');
   const exit = THREE.MathUtils.degToRad(-26);
-  const held = cadAnchor(root,arm,[.002,.903,0],'cad-held-note',exit);
+  const held = cadAnchor(root,arm,[-.029,.918,0],'cad-held-note',exit); // front edge just short of the flywheels
   const shot = cadAnchor(root,arm,[.17,.84,0],'cad-shot-mouth',exit);
+  const amp = cadAnchor(root,arm,[.146,.833,0],'cad-amp-exit',exit+THREE.MathUtils.degToRad(24));
   cadAnchor(root,arm,[-.03,.85,0],'cad-climb-hook');
   let angle = EXPORT_ARM;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.36,.2,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    amp:{exit:amp},
     update(s) {
       const active = animated(), climbing = s.climb > 0, aim = s.aiming || s.firing > 0;
       // Arm setpoints in degrees from the stowed stop (Skip-5.14-Nocturne Constants).
