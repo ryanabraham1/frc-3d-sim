@@ -172,7 +172,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
     },
     update(s) {
       db.update(s); pile.setFill(s.fill); fill.set(s.fill);
-      out = approach(out, !(s.enabled || s.deployed) ? 0 : s.firing > 0 ? 0.35 : 1, 5, s.dt); it.update(s, out);
+      out = approach(out, s.enabled || s.deployed ? s.out ?? 1 : 0, 5, s.dt); it.update(s, out);
       const fs = flywheelSpeed(s), feed = s.firing > 0 || s.intaking ? 25 : 0;
       for (const d of discs) spin(d, -fs, s.dt);
       for (const r of [...stack, ...floor]) spin(r, -f * feed, s.dt);

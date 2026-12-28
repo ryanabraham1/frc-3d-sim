@@ -54,7 +54,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       feed: () => [...[[2.35, .18, .19], [2.7, .14, .19], [2.8, .06, .25]].map(([a, d, y]) => new THREE.Vector3(AXIS_X + Math.cos(a + rotor.rotation.y) * d, y, -Math.sin(a + rotor.rotation.y) * d)), new THREE.Vector3(AXIS_X, .40, 0), point(k, flywheel, .06, .02), point(k, flywheel, -.02, .11)],
     },
     update(s) {
-      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? 1 : 0, s.dt);
+      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
       pile.update(s.fill, deploy);
       if (!isAnimated()) return;
       intake.position.x = (1 - deploy) * CYCLONE_TRAVEL;

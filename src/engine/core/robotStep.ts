@@ -29,8 +29,8 @@ export function driveRobot(ctx: SeasonContext, rules: SeasonRules, r: Robot, cmd
   drainSpilled(r, pool);
   r.aimTurretAt(target, dt);
   if (!rules.handleMechanisms) r.advanceScoringMechanisms(dt);
-  if (!enabled || rules.handleMechanisms?.(r, cmd, dt) || !(cmd.shoot || cmd.pass)) return;
-  const shot = r.launch(target, ctx.rng);
+  if (!enabled || rules.handleMechanisms?.(r, cmd, dt) || !(cmd.shoot || cmd.pass || r.midShot)) return;
+  const shot = r.launch(target, ctx.rng, !(cmd.shoot || cmd.pass));
   if (!shot) return;
   const idx = r.held.pop()!;
   pool.placeWorld(idx, shot.pos, shot.vel, shot.rot);

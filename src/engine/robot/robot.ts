@@ -8,7 +8,7 @@ import { Alliance, FieldFrame, FieldPoint, FieldPose, yawFromQuat } from '../coo
 import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
 import { clamp, lerp, smoothstep, wrapAngle } from '../units';
 import { Rng } from '../random';
-import { DumperStream } from './dumperStream';
+import { DumperStream, type DumperBall } from './dumperStream';
 import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
@@ -19,6 +19,7 @@ import { PieceFlow } from './pieceFlow';
 import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
 import { StowBay, type Cavity } from './stowBay';
+import { mechanismGroups, type MechanismGroup } from './mechanism';
 import { GamePiecePool } from '../gamepiece/pool';
 import { mergeStatic, poseKey, poseSnapshot } from '../render/mergeStatic';
 import { ProfiledAxis } from './profiledAxis';
@@ -985,6 +986,7 @@ export class Robot {
       return { x: v.x, z: v.z, radius: rotor.radius, rate: this.rotorRates[i] ?? 0, inward: rotor.inward ?? 0 };
     });
   }
+  rotorNodes(): THREE.Object3D[] { return this.rotorSpecs.map(r => r.node); }
   get hasFloorRotor(): boolean { return this.rotorSpecs.length > 0; }
 
   private get rotorSpecs(): FloorRotor[] {
@@ -1242,13 +1244,8 @@ export class Robot {
    * parts if the copy's structure doesn't match.
    */
   optimizeVisual(): { before: number; after: number } {
-    const dynamic = new Set<THREE.Object3D>([this.turret, this.climberArm, this.hopperFill, this.statusLight, ...this.netFuel]);
-    for (const o of this.intakeGuide) o.userData.keep = true;
-    if (this.model && !this.probeModelDynamics(dynamic)) {
-      // Unknown which model parts move: keep the whole model as it is.
-      for (const o of this.visual.children.slice(this.modelStart[0])) dynamic.add(o);
-      for (const o of this.turret.children.slice(this.modelStart[1])) dynamic.add(o);
-    }
+    const dynamic = this.movingParts();
+    if (this.fuelPiles.length && !this.lightweight) this.mechanism(); // needs the parts as the model built them
     // Small parts don't need to cast shadows (bolts, wires, decals): the shadow pass is a second draw of everything.
     this.visual.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -1260,6 +1257,35 @@ export class Robot {
     const result = mergeStatic(this.visual, dynamic);
     this.wireFuelPiles(); // Contact surfaces must refer to the final merged render geometry.
     return result;
+  }
+  private moving: Set<THREE.Object3D> | null = null;
+  /** Every node that moves on its own (measured, see `probeModelDynamics`). Ask before the visual is merged. */
+  private movingParts(): Set<THREE.Object3D> {
+    if (this.moving) return this.moving;
+    const dynamic = new Set<THREE.Object3D>([this.turret, this.climberArm, this.hopperFill, this.statusLight, ...this.netFuel]);
+    for (const o of this.intakeGuide) o.userData.keep = true;
+    if (this.model && !this.probeModelDynamics(dynamic)) {
+      // Unknown which model parts move: keep the whole model as it is.
+      for (const o of this.visual.children.slice(this.modelStart[0])) dynamic.add(o);
+      for (const o of this.turret.children.slice(this.modelStart[1])) dynamic.add(o);
+    }
+    return this.moving = dynamic;
+  }
+
+  private mechanismCache: MechanismGroup[] | null = null;
+  /** The drawn mechanisms as collision shapes for held FUEL (see mechanism.ts). */
+  mechanism(): MechanismGroup[] {
+    if (this.mechanismCache) return this.mechanismCache;
+    const c = this.config, cav = this.fuelCavity(), hx = c.frameLength / 2 + 0.32, hz = c.frameWidth / 2 + 0.05;
+    const zone = new THREE.Box3(new THREE.Vector3(-hx, (cav?.min.y ?? c.bumperTop) - 0.02, -hz), new THREE.Vector3(hx, (cav?.max.y ?? c.height) + 0.12, hz));
+    const columns = cav?.keepouts ?? [];
+    return this.mechanismCache = mechanismGroups(this.visual, this.movingParts(), zone,
+      p => columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
+  }
+  /** Is a node (and everything above it) switched on, and where is it now (robot frame)? */
+  partPose(o: THREE.Object3D): THREE.Matrix4 | null {
+    for (let p: THREE.Object3D | null = o; p && p !== this.visual; p = p.parent) if (!p.visible) return null;
+    return this.liveMatrix(o);
   }
   private modelMats: { dark: THREE.Material; alu: THREE.Material; bumper: THREE.Material } | null = null;
   private modelStart: [number, number] = [0, 0];
@@ -1414,6 +1440,7 @@ export class Robot {
     a.firing = Math.max(0, a.firing - a.dt / 0.35);
     a.hood = this.shooterPitch;
     a.fill = clamp((this.held.length - this.piecesInTransit) / Math.max(1, this.config.hopperCapacity), 0, 1);
+    a.out = this.shootingIntake(a);
     const progress = this.netAct !== null ? (this.replicaClimbProgress ?? this.climbProgress) : this.climbProgress;
     const target = this.climbPhase === 'none' ? (this.climbReady && this.config.model !== 'spectre-2910' && this.config.climber.maxLevel > 0 ? 1 : 0)
       : this.climbPhase === 'align' ? 1 : this.climbPhase === 'rise' ? 1 - .75 * progress
@@ -2553,12 +2580,14 @@ export class Robot {
    * Compute a launch (world position + velocity) toward `target` or straight ahead.
    * Returns null if the launcher can't fire this tick.
    */
-  launch(target: AimTarget | null, rng: Rng): { pos: THREE.Vector3; vel: THREE.Vector3; rot?: THREE.Quaternion } | null {
+  launch(target: AimTarget | null, rng: Rng, finishing = false): { pos: THREE.Vector3; vel: THREE.Vector3; rot?: THREE.Quaternion } | null {
     const c0 = this.config;
     const c = c0.launcher;
     // Wanting to fire runs the hopper's floor rollers toward the indexer, between shots too.
-    if (this.bay && c.enabled && this.held.length) this.bay.demandFeed();
-    if (!c.enabled || this.held.length === 0 || this.fireCooldown > 0 || this.climbPhase !== 'none' || this.tippedOver) return null;
+    if (this.bay && c.enabled && this.held.length && !finishing) this.bay.demandFeed();
+    // A wide drum over a real hopper: its next few balls are already on their way through it (see planRope).
+    const through = !!this.bay && this.wideShooter;
+    if (!c.enabled || this.held.length === 0 || (this.fireCooldown > 0 && !through) || this.climbPhase !== 'none' || this.tippedOver) return null;
     // Auto-align robots hold fire until the chassis first points at the target (launcher.alignTolerance, default
     // ~3°). Once a burst is under way they keep firing whatever the heading error: standing still or creeping, the
     // servo keeps every ball on target, but a hard shove or a sudden sprint leaves the chassis behind and the balls
@@ -2569,23 +2598,13 @@ export class Robot {
       console.warn('[robot] robot.projectile was never set from the season game piece — shot solver is using defaults.');
     }
     let ballSide: number | null = null;
-    if (this.bay) {
-      // Only a ball the indexer actually has (one that reached its entry) can leave; the floor rollers run meanwhile.
-      const lanes = launcherExitOffsets(c0), exit = this.launcherExit(lanes[this.exitIndex % lanes.length]);
-      const pick = this.bay.pickForLaunch(new THREE.Vector3(exit.forward, exit.up, -exit.side));
+    if (through) ballSide = this.rope[0]?.side ?? null;
+    else if (this.bay) {
+      // Only the ball that has reached the wheels can leave.
+      const pick = this.bay.pickForLaunch(this.exitIndex % launcherExitOffsets(c0).length);
       // (Pieces held but never put in the hopper, e.g. scripted, still go the old way.)
       if (pick < 0 && this.bay.occupied) return null;
-      const k = pick >= 0 ? this.held.lastIndexOf(pick) : -1;
-      if (k >= 0) { this.held.splice(k, 1); this.held.push(pick); }
-      this.launchedFrom = pick >= 0 ? this.bay.localOf(pick) : null;
-      // A wide shooter (dumper) launches each ball within this shot's (randomly chosen) lane, nudged toward where the
-      // ball lies across the rollers but never past the lane's share of the drum. Launching from wherever the ball lay let
-      // a load slumped against one wall stream out of the edge of the drum, where it missed.
-      const wide = launcherExitOffsets(c0);
-      if (pick >= 0 && !c.turret && wide.length > 1) {
-        const halfLane = Math.abs(wide[1] - wide[0]) / 2, z = this.bay.localOf(pick)?.z, lane = exit.side;
-        if (z !== undefined) ballSide = lane + THREE.MathUtils.clamp(-z - lane, -halfLane * 0.5, halfLane * 0.5);
-      }
+      this.nextUp(pick);
     }
     const rv = this.body.linvel();
     const heading = this.pose.yaw;
@@ -2619,6 +2638,14 @@ export class Robot {
       if (this.feedTime < this.feedSeconds) return null;
       this.feedTime = 0;
     }
+    if (through) {
+      const first = this.planRope(rng, finishing);
+      if (this.fireCooldown > 0) return null;
+      if (first < 0) { if (finishing || this.bay!.occupied) return null; }
+      else this.nextUp(first);
+      // The ball may have been assigned only now: it leaves from where it came through.
+      if (ballSide !== this.rope[0].side) { ballSide = this.rope[0].side; pos.copy(this.localToWorld(ex.forward, ex.up, -ballSide, new THREE.Vector3())); }
+    }
     // Fire from the current actuator pose; tracking lag remains a physical aiming error.
     if (this.shootWhileTracking) theta = this.shooterPitch;
     this.lastShotAngle = theta;
@@ -2628,8 +2655,9 @@ export class Robot {
     this.flow?.noteShot(this.lastShotExit);
     // A wide drum empties as one rope of side-by-side clumps (DumperStream); other shooters take single balls.
     const rope = c.unevenFeed && !c.turret && offsets.length > 1;
-    if (rope && this.burstTime <= 0) this.dumperStream.reset();
-    const ball = rope ? this.dumperStream.next(rng, offsets.length, c.spread, c.speedError, c.rate, this.held.length / Math.max(1, c0.hopperCapacity)) : null;
+    if (rope && !through && this.burstTime <= 0) this.dumperStream.reset();
+    const ball = through ? this.rope.shift()!.ball
+      : rope ? this.dumperStream.next(rng, offsets.length, c.spread, c.speedError, c.rate, this.held.length / Math.max(1, c0.hopperCapacity)) : null;
     this.exitIndex = ball ? ball.nextLane : this.exitIndex + 1;
     this.burstTime = BURST_HOLD_S;
     this.anim.firing = 1;
@@ -2659,6 +2687,55 @@ export class Robot {
 
   /** Cap the fire rate so balls in one line stay a full ball apart at the apex of their arc, where they are slowest. */
   packLimit = false;
+
+  /** The launched piece is the last one on the list. */
+  private nextUp(i: number): void {
+    const k = i >= 0 ? this.held.lastIndexOf(i) : -1;
+    if (k >= 0) { this.held.splice(k, 1); this.held.push(i); }
+  }
+
+  /**
+   * The shots a wide drum is about to make, soonest first. A ball needs a moment to get from the kicker through the wheels,
+   * so each shot claims the ball lying nearest its spot on the kicker that much ahead of time; it then moves through the
+   * shooter without ever stopping and leaves from where it came through, anywhere across the drum.
+   */
+  /** The trigger was let go with FUEL already past the kicker: it can only go out. */
+  get midShot(): boolean { return this.rope.some(s => s.i >= 0); }
+  private readonly rope: { ball: DumperBall; at: number; side: number; i: number }[] = [];
+  private ropeLane = 0;
+  private ropeIdle = 0;
+  /** Extend the plan and move its balls along. Returns the ball that is at the exit now, or -1. */
+  private planRope(rng: Rng, finishing: boolean): number {
+    const c = this.config.launcher, offsets = launcherExitOffsets(this.config), bay = this.bay!, half = Math.abs(offsets[1] - offsets[0]) / 2;
+    this.ropeIdle = 0;
+    if (finishing) for (let k = this.rope.length - 1; k >= 0; k--) if (this.rope[k].i < 0) this.rope.splice(k, 1);
+    if (finishing && !this.rope.length) return -1;
+    let eta = Math.max(0, this.fireCooldown);
+    for (let k = 0; k < (finishing ? this.rope.length : 12) && (k === 0 || eta <= StowBay.THROUGH_TIME); k++) {
+      let shot = this.rope[k];
+      if (!shot) {
+        const at = offsets[this.ropeLane % offsets.length] + rng.range(-half, half);
+        const ball = c.unevenFeed ? this.dumperStream.next(rng, offsets.length, c.spread, c.speedError, c.rate, this.held.length / Math.max(1, this.config.hopperCapacity))
+          : { nextLane: (this.ropeLane + 1) % offsets.length, interval: 1 / c.rate, yawError: rng.gauss(0, c.spread), pitchError: rng.gauss(0, c.spread), speedError: rng.gauss(0, c.speedError) };
+        this.ropeLane = ball.nextLane;
+        shot = { ball, at: clamp(at, offsets[0], offsets[offsets.length - 1]), side: at, i: -1 };
+        this.rope.push(shot);
+      }
+      if (shot.i >= 0 && !bay.inChannel(shot.i)) shot.i = -1;
+      if (shot.i < 0) {
+        const got = bay.takeThrough(-shot.at, half, Math.max(Math.abs(offsets[0]), Math.abs(offsets[offsets.length - 1])));
+        if (got) { shot.i = got.i; shot.side = -got.z; }
+      }
+      if (shot.i >= 0) bay.moveThrough(shot.i, 1 - eta / StowBay.THROUGH_TIME);
+      eta += shot.ball.interval;
+    }
+    const first = this.rope[0];
+    if (first.i >= 0 && bay.isThrough(first.i)) return first.i;
+    // The pile hasn't reached the kicker at this spot: whichever ball is through already goes now.
+    const k = this.rope.findIndex(s => s.i >= 0 && bay.isThrough(s.i));
+    if (k > 0) { const other = this.rope[k]; [first.i, other.i] = [other.i, first.i]; [first.side, other.side] = [other.side, first.side]; return first.i; }
+    return -1;
+  }
 
   /** Next exit a multi-exit dumper fires from. */
   private exitIndex = 0;
@@ -2706,12 +2783,9 @@ export class Robot {
     return { position: s.position.applyQuaternion(q).add(t as THREE.Vector3), normal: s.normal.applyQuaternion(q) };
   }
 
-  /** Where the hopper ball picked for this shot lay (robot frame), for a shot no indexer lane had staged. */
-  private launchedFrom: THREE.Vector3 | null = null;
   noteLaunch(i: number): void {
     this.launchedRecently.set(i, 0.6);
-    this.flow?.noteLaunched(i, this.launchedFrom);
-    this.launchedFrom = null;
+    this.flow?.noteLaunched(i, null);
   }
   justLaunched(i: number): boolean {
     return this.launchedRecently.has(i);
@@ -2728,6 +2802,8 @@ export class Robot {
       if (t <= dt) this.launchedRecently.delete(i);
       else this.launchedRecently.set(i, t - dt);
     }
+    this.ropeIdle += dt;
+    if (this.ropeIdle > 0.12 && this.rope.length) { this.rope.length = 0; this.dumperStream.reset(); }
     if (!this.feedRunning) this.feedTime = Math.max(0, this.feedTime - dt); // let go mid-feed: the rollers back it down
     this.feedRunning = false;
     this.updateClimb(dt);
@@ -2936,6 +3012,7 @@ export class Robot {
     this.fireCooldown = 0;
     this.feedTime = 0;
     this.exitIndex = 0;
+    this.rope.length = 0;
     this.dumperStream.reset();
     this.lastShotExit = null;
     this.bay?.clear();
@@ -2954,15 +3031,12 @@ export class Robot {
   enablePieceFlow(make: () => THREE.Object3D, roll: boolean): void {
     this.flow?.dispose();
     const c = this.config;
-    const model = this.model;
     const pieceR = this._projectile.halfHeight ?? this._projectile.radius;
-    const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     this.flow = new PieceFlow(this.visual, make, {
       intake: (from) => this.intakePath(from ?? null),
       seat: roll ? undefined : () => this.stowedPose(),
       arrive: this.fuelPiles.length ? position => this.receiveFuel(position) : undefined,
       take: roll && this.fuelPiles.length ? entry => {
-        if (this.bay) return this.bay.takeForFeed(entry);
         const bins = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0 && (p as THREE.InstancedMesh).count > 0);
         let best: THREE.Object3D | undefined, distance = Infinity;
         const local = new THREE.Vector3();
@@ -2983,23 +3057,9 @@ export class Robot {
         } };
       } : undefined,
       // One indexer lane per shooter exit (dumper lanes, twin turrets), re-read from the model as it moves.
-      feed: c.launcher.enabled && c.hopperCapacity > 1 ? (lane: number) => {
-        const custom = model?.flow?.feed?.(lane)?.map(p => p.clone()); // models may hand back cached points
-        const offsets = launcherExitOffsets(c);
-        const ex = this.launcherExit(offsets[lane % offsets.length]);
-        if (custom?.length) {
-          // A full-width drum takes FUEL anywhere across it, so each lane lines up with the exit its shot really leaves
-          // from (`launcherExit`): the staged FUEL no longer vanishes in one lane while the shot appears in another.
-          const end = custom[custom.length - 1];
-          if (!c.launcher.turret && offsets.length > 1) {
-            const dz = -ex.side - end.z;
-            for (const p of custom) p.z += dz;
-          }
-          return custom;
-        }
-        const top = ex.up - pieceR - 0.04;
-        return [v(-c.frameLength * 0.05, c.bumperTop + pieceR + 0.02, -ex.side), v(ex.forward - 0.1, (c.bumperTop + top) / 2, -ex.side), v(ex.forward, top, -ex.side)];
-      } : undefined,
+      feed: c.launcher.enabled && c.hopperCapacity > 1 ? (lane: number) => this.feedPath(lane) : undefined,
+      // Real-body hoppers feed their own balls (StowBay); a wide drum never lines balls up in front of its wheels.
+      unstaged: () => !!this.bay || this.wideShooter,
       lanes: launcherExitOffsets(c).length,
       launched: roll ? (i) => {
         const pool = this.piecePool;
@@ -3011,6 +3071,28 @@ export class Robot {
       // Host: the exit the last shot actually left from. Replicas don't know it and alternate.
       shotLane: () => this.netAct === null ? this.lastShotExit : null,
     }, roll, pieceR, !this.lightweight && Robot.CAD_FUEL_CONTACTS && roll && this.fuelPiles.length && this.visual.userData.fuelCadContacts ? new FuelContacts(this.visual, this.visual, true, true) : undefined);
+  }
+
+  /** A drum as wide as the robot: FUEL goes through wherever it meets the kicker. */
+  get wideShooter(): boolean { return !this.config.launcher.turret && (this.config.launcher.exits ?? 1) > 1; }
+
+  /** The model's feed lane (robot frame): from where the indexer takes a ball out of the hopper up to the wheels. */
+  feedPath(lane = 0): THREE.Vector3[] {
+    const c = this.config, pieceR = this._projectile.halfHeight ?? this._projectile.radius;
+    const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const custom = this.model?.flow?.feed?.(lane)?.map(p => p.clone()); // models may hand back cached points
+    const offsets = launcherExitOffsets(c), ex = this.launcherExit(offsets[lane % offsets.length]);
+    if (custom?.length) {
+      // A full-width drum takes FUEL anywhere across it, so each lane lines up with the exit its shot leaves from.
+      const end = custom[custom.length - 1];
+      if (!c.launcher.turret && offsets.length > 1) {
+        const dz = -ex.side - end.z;
+        for (const p of custom) p.z += dz;
+      }
+      return custom;
+    }
+    const top = ex.up - pieceR - 0.04;
+    return [v(-c.frameLength * 0.05, c.bumperTop + pieceR + 0.02, -ex.side), v(ex.forward - 0.1, (c.bumperTop + top) / 2, -ex.side), v(ex.forward, top, -ex.side)];
   }
 
   /**
@@ -3095,6 +3177,26 @@ export class Robot {
     this.hasPrevPose = true;
   }
 
+  private shootTime = 0;
+  /** How far out the intake is wanted while this robot shoots (see `ShootIntake`). */
+  private shootingIntake(a: RobotAnimState): number {
+    const m = this.model?.shootIntake;
+    if (!m) return 1;
+    const shooting = a.aiming && !a.intaking && this.held.length > 0;
+    this.shootTime = shooting ? this.shootTime + a.dt : 0;
+    let want = 1;
+    const to = m.to ?? 0, t = this.shootTime - (m.after ?? 0.4);
+    if (shooting && t > 0) {
+      if (m.kind === 'retract') want = to;
+      else {
+        // Shakes about a middle that creeps in as the load goes, then shuts on the last few.
+        const stroke = m.stroke ?? 0.3, middle = 0.25 + 0.6 * clamp(a.fill / 0.6, 0, 1);
+        want = a.fill < 0.12 ? to : clamp(middle + (Math.sin(t * Math.PI * 2 / (m.period ?? 0.5)) > 0 ? -1 : 1) * stroke / 2, to, 1);
+      }
+    }
+    const now = a.out ?? 1, rate = want > now && !(shooting && m.kind === 'agitate') ? 2.5 : m.kind === 'agitate' ? 2.2 : 1 / (m.time ?? 1.1);
+    return now + clamp(want - now, -a.dt * rate, a.dt * rate);
+  }
   /** Keep render interpolation in the same coordinate frame after a prediction correction. */
   shiftPreviousPose(dx: number, dz: number, dyaw: number): void {
     if (!this.hasPrevPose) return;
@@ -3129,7 +3231,6 @@ export class Robot {
       this.visual.quaternion.slerpQuaternions(this.prevQuat, this.visual.quaternion, alpha);
     }
     this.flow?.update(dt, this.held.length, 1 / Math.max(0.1, this.config.launcher.rate), this.netAct !== null, this.anim.aiming && this.anim.enabled);
-    if (this.bay && this.flow && this.piecesInTransit === 0) this.bay.releaseStaged();
     const cap = Math.max(1, this.config.hopperCapacity);
     const frac = clamp((this.held.length - this.piecesInTransit) / cap, 0, 1);
     this.roundHopper?.set(frac);

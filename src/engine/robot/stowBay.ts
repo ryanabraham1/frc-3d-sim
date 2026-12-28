@@ -32,16 +32,34 @@ const BURIED_SEAT = 0.45;
 const TIGHT_PACK = 0.48;
 /** FUEL under a stretched net keeps nearly its full size and fills the net [EST]. */
 const NET_PACK = 0.965;
-/** A rotor's throat waits this long for the plate to bring it a ball before one is drawn from across the hopper (s). */
-const THROAT_WAIT = 0.25;
+/** Feeding with an empty lane this long (s), the ball nearest the throat is taken from wherever it lies. */
+const STARVED = 0.4;
+/** How fast a taken ball closes the last gap onto the feed lane (m/s), and how fast one backs out of a stopped shooter. */
+const CATCH_SPEED = 3, BACK_SPEED = 1.5;
 /** How near the throat (in ball radii) a ball counts as brought there. */
 const THROAT_REACH = 2.6;
+/** How fast the feeder draws those balls in (m/s) [EST]. */
+const THROAT_PULL = 2;
 /** How long one "wants to fire" keeps the floor rollers running (s): covers the gaps between shots. */
 const FEED_HOLD = 0.25;
 /** Compliant intake tread: how far past the rigid roller a ball is still gripped (m). */
 const GRIP = 0.015;
 /** A ball the intake has let go of that is not in the hopper by then is a field ball again (s). */
 const LOOSE_AFTER = 0.25;
+/** Fastest a drawn part turns the FUEL it touches (rad/s): wheels faster than this only slip on it. */
+const PART_SPIN = 30;
+
+const lengths = (pts: THREE.Vector3[]): number[] => {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  return cum;
+};
+/** Point at arc length `s` along a polyline. */
+const along = (pts: THREE.Vector3[], cum: number[], s: number, out: THREE.Vector3): THREE.Vector3 => {
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < s) i++;
+  return out.lerpVectors(pts[i - 1], pts[i], Math.min(1, Math.max(0, (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1))));
+};
 
 /**
  * Keeps a robot's held FUEL as the very same Rapier bodies that roll on the field (the pool's own pieces, drawn by the
@@ -84,14 +102,11 @@ export class StowBay {
   static ACTIVE_MIN = 8;
   /** Balls being pulled in: elapsed time, the model's intake lane (robot frame) and the waypoint they are heading for. */
   private readonly feeding = new Map<number, { t: number; pts: THREE.Vector3[]; k: number; loose: number }>();
-  /** The model's own meshes in the hopper region as static trimesh colliders (re-posed when their node moves). */
-  private cad: { mesh: THREE.Mesh; built: THREE.Matrix4; inverse: THREE.Matrix4; now: THREE.Matrix4; collider: RAPIER.Collider }[] | null = null;
-  private tick = 0;
+  /** The drawn mechanisms as colliders (see buildCad). */
+  private cad: { node: THREE.Object3D | null; body: RAPIER.RigidBody | null; collider: RAPIER.Collider; last: { pos: THREE.Vector3; quat: THREE.Quaternion } | null }[] | null = null;
   private lastPos = new THREE.Vector3();
   private lastQuat = new THREE.Quaternion();
   private hasLast = false;
-  static MAX_HULLS = 48;
-  static MAX_PART = 0.32;
   /** Diagnostics: balls released over the rim / out of the cavity, intake pulls that timed out. */
   readonly stats = { released: 0, timeouts: 0, captured: 0 };
   private walls: RAPIER.Collider[] = [];
@@ -116,22 +131,6 @@ export class StowBay {
     if (e) return out.copy(e);
     const r = this.radius * this.ballScale;
     return out.set(cav.max.x - r, cav.min.y + this.floorLift + r, (cav.min.z + cav.max.z) / 2);
-  }
-
-  /**
-   * A ball the indexer has: at its entry (within a ball and a half of it along the robot, across the whole width for a
-   * wide feeder, within two balls across for a single lane) and low enough to be on the entry rather than on the pile.
-   * Generic robots without a drawn feed path take it anywhere along the front of the floor.
-   */
-  private atEntry(p: THREE.Vector3, entry: THREE.Vector3): boolean {
-    const r = this.radius;
-    // Low enough: on the entry, or on the floor at it (a feed path may start a little above the floor balls).
-    const floor = (this.cavity?.min.y ?? -Infinity) + this.floorLift + r;
-    if (Math.abs(p.x - entry.x) > r * 1.6 || p.y > Math.max(entry.y, floor) + r * 0.8) return false;
-    // A wide feeder (dumper) takes balls across the whole hopper; so does a generic robot with no drawn feed path (a
-    // full-width roller indexer along the front of the floor).
-    const wide = (this.robot.config.launcher.exits ?? 1) > 1 || !this.robot.feedEntry(0);
-    return wide || Math.abs(p.z - entry.z) < r * 2.2;
   }
 
   private get radius(): number { return this.pool.colliderRadius; }
@@ -252,7 +251,9 @@ export class StowBay {
 
   forget(i: number): void {
     this.staging.delete(i);
-    this.pool.drawnElsewhere.delete(i);
+    this.fedAt.delete(i);
+    this.channel.delete(i);
+    for (const line of this.lines) { const k = line.findIndex(b => b.i === i); if (k >= 0) line.splice(k, 1); }
     this.stowed.delete(i);
     this.feeding.delete(i);
     if (this.buried.delete(i) && !this.buried.size) this.floorLift = 0;
@@ -271,7 +272,7 @@ export class StowBay {
     for (const c of this.solids) this.robot.physics.world.removeCollider(c, false);
     this.solids = [];
     this.key = this.solidKey = '';
-    if (this.cad) for (const c of this.cad) this.robot.physics.world.removeCollider(c.collider, false);
+    if (this.cad) for (const c of this.cad) { if (c.body) this.robot.physics.world.removeRigidBody(c.body); else this.robot.physics.world.removeCollider(c.collider, false); }
     this.cad = null;
   }
 
@@ -380,79 +381,145 @@ export class StowBay {
     }
   }
 
-  /** When a rotor's throat last took a ball the plate had brought to it. */
-  private lastFeed = -Infinity;
-  /** Stable ball identities currently drawn by the indexer instead of by the pool. */
+  /** Balls the feeder has hold of: still their own bodies, but moved along the feed lane instead of by the pile. */
   private readonly staging = new Set<number>();
+  /** Single-file feeders: the balls in each lane, the one nearest the wheels first. `off` is what is left of the gap from
+   * where a ball was picked up to the lane; `s` how far along the lane it is (m). */
+  private readonly lines: { i: number; s: number; off: THREE.Vector3 }[][] = [];
+  /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and chases `goal`. */
+  private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; goal: number; asked: number; z: number }>();
+  /** Where the feeder wants each of its balls at the end of this step (robot frame). */
+  private readonly fedAt = new Map<number, THREE.Vector3>();
+  /** How long each lane (or the wide kicker, lane 0) has wanted a ball and had none (s). */
+  private readonly starving: number[] = [];
+  /** From the kicker out past the wheels of a wide drum (s). */
+  static readonly THROUGH_TIME = 0.14;
 
-  /** Move one conserved ball into the conveyor, keeping the handoff at its actual settled position. */
-  takeForFeed(entry: THREE.Vector3): { position: THREE.Vector3; release(position: THREE.Vector3): void } | null {
-    if (this.stowed.size <= this.staging.size && this.buried.size) this.wakeLayer();
-    this.frame();
-    const idx = this.nearestForFeed(entry);
-    if (idx < 0) return null;
-    const position = this.toLocal(this.pool.bodies[idx].translation(), new THREE.Vector3());
-    if (this.robot.hasFloorRotor && position.distanceTo(entry) > this.radius * THROAT_REACH) {
-      if (this.time - this.lastFeed < THROAT_WAIT) return null; // the plate is still bringing one round
-    } else this.lastFeed = this.time;
-    this.staging.add(idx);
-    this.pool.drawnElsewhere.add(idx);
-    // Conveyor motion is bounded animation; the hidden duplicate does not need ball-to-ball physics.
-    this.pool.bodies[idx].setEnabled(false);
-    return { position, release: local => {
-      if (!this.staging.delete(idx)) return; // Already launched or released by the pool.
-      this.pool.drawnElsewhere.delete(idx);
-      this.pool.bodies[idx].setEnabled(true);
-      this.place(idx, local);
-    } };
+  private take(i: number): void {
+    this.staging.add(i);
+    this.pool.setStowed(i, GROUPS.feeding, this.ballScale); // its lane goes through the mechanism, but it still shoves other FUEL
   }
-
-  /** The indexer has nothing in flight: any ball still claimed for it goes back to being a hopper ball where it is. */
-  releaseStaged(): void {
-    if (!this.staging.size) return;
-    for (const i of this.staging) {
-      this.pool.drawnElsewhere.delete(i);
-      if (this.stowed.has(i)) this.pool.bodies[i].setEnabled(true);
-    }
-    this.staging.clear();
+  private giveBack(i: number): void {
+    if (!this.staging.delete(i)) return;
+    this.fedAt.delete(i);
+    if (this.stowed.has(i)) this.pool.setStowed(i, GROUPS.stowed, this.ballScale);
   }
-
   private clearStaging(): void {
-    for (const i of this.staging) this.pool.drawnElsewhere.delete(i);
-    this.staging.clear();
+    for (const i of [...this.staging]) this.giveBack(i);
+    this.lines.length = this.starving.length = 0;
+    this.channel.clear();
+    this.fedAt.clear();
   }
 
-  /** Prefer a ball at the entry, otherwise draw the nearest unstaged ball from anywhere in the hopper. */
-  private nearestForFeed(entry: THREE.Vector3, acrossOnly = false): number {
-    let best = -1, distance = Infinity, atEntry = false;
-    const p = new THREE.Vector3();
+  /** The hopper ball the feeder can grab at `entry` right now, or (after waiting in vain) the nearest one anywhere. */
+  private grab(entry: THREE.Vector3, lane: number, wideZ?: number): number {
+    if (this.stowed.size <= this.staging.size && this.buried.size) this.wakeLayer();
+    const r = this.radius, p = new THREE.Vector3(), wait = this.starving[lane] ?? 0, desperate = wait > STARVED;
+    // While nothing comes by itself it reaches further: the throat's wheels pull on whatever is nearest.
+    const grip = r * (1.7 + 5 * Math.max(0, wait - 0.08));
+    let best = -1, near = Infinity;
     for (const i of this.stowed) {
       if (this.staging.has(i)) continue;
       this.toLocal(this.pool.bodies[i].translation(), p);
-      // A wide drum ranks the balls already on its rollers by how close they sit to this shot's lane, so a pile slumped
-      // to one side doesn't hand the drum the same edge ball every shot.
-      const ready = this.atEntry(p, entry), d = ready && acrossOnly ? (p.z - entry.z) ** 2 : p.distanceToSquared(entry);
-      if ((ready && !atEntry) || (ready === atEntry && d < distance)) {
-        best = i; distance = d; atEntry = ready;
-      }
+      const dx = p.x - entry.x, dy = p.y - entry.y, dz = p.z - (wideZ ?? entry.z);
+      const reach = wideZ === undefined ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dy), d = wideZ === undefined ? reach : reach * 0.5 + Math.abs(dz);
+      if (d >= near || (!desperate && reach > grip)) continue;
+      // Two balls can't enter a drum through the same spot.
+      if (wideZ !== undefined && [...this.channel].some(([k, c]) => c.u < 0.7 && Math.abs(c.z - p.z) < r * 1.7 && this.toLocal(this.pool.bodies[k].translation(), this.w).distanceTo(p) < r * 1.9)) continue;
+      best = i; near = d;
     }
     return best;
   }
 
-  /** Consume the lead conveyor ball, otherwise draw directly from the hopper; -1 only when it is empty. */
-  pickForLaunch(exit: THREE.Vector3): number {
-    const staged = this.staging.values().next().value;
-    if (staged !== undefined) return staged;
-    if (!this.stowed.size && this.buried.size) this.wakeLayer(true);
+  /** Single-file feeders: balls ride the drawn lane nose to tail up to the wheels and wait there. */
+  private runLines(dt: number): void {
+    const r = this.radius, pitch = r * 2.04, feeding = this.feedingIndexer, c = this.robot.config.launcher;
+    const lanes = Math.max(1, c.turret && c.mounts?.length ? c.mounts.length : Math.round(c.exits ?? 1));
+    const speed = Math.min(6, Math.max(1.2, pitch * c.rate / lanes * 1.6)) * dt;
+    const at = new THREE.Vector3();
+    for (let l = 0; l < lanes; l++) {
+      const line = this.lines[l] ??= [];
+      if (!feeding && !line.length) { this.starving[l] = 0; continue; }
+      const pts = this.robot.feedPath(l);
+      if (pts.length < 2) continue;
+      const cum = lengths(pts), len = cum[cum.length - 1], slots = Math.max(1, Math.min(8, Math.floor(len / pitch) + 1)), tail = line[line.length - 1];
+      if (feeding && line.length < slots && (!tail || tail.s >= pitch * 0.9)) {
+        const i = this.grab(pts[0], l);
+        if (i >= 0) {
+          this.take(i);
+          line.push({ i, s: 0, off: this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3()).sub(pts[0]) });
+          this.starving[l] = 0;
+        } else this.starving[l] = (this.starving[l] ?? 0) + dt;
+      }
+      line.forEach((b, k) => {
+        const goal = Math.min(len - k * pitch, k ? line[k - 1].s - pitch * 0.96 : Infinity);
+        // Once it runs dry or the trigger is let go the feeder stops where it is.
+        if (feeding && b.s < goal) b.s = Math.min(goal, b.s + speed);
+        const gap = b.off.length();
+        if (gap > 1e-4) b.off.multiplyScalar(Math.max(0, 1 - CATCH_SPEED * dt / gap));
+        this.moveFed(b.i, along(pts, cum, Math.max(0, b.s), at).add(b.off), dt);
+      });
+    }
+  }
+
+  /** Wide drum: claim the ball lying nearest `z` along the kicker for a shot due in THROUGH_TIME. */
+  takeThrough(z: number, slack: number, span: number): { i: number; z: number } | null {
     this.frame();
-    const cav = this.cavity ?? this.liveCavity();
-    if (!cav) return -1;
-    // A wide drum takes balls all across its width: aim for the lane this shot leaves from, not the feed path's first
-    // lane, or the side nearest that one empties first and the whole load leaves as one stream.
-    const entry = this.entry(cav, new THREE.Vector3());
-    const wide = (this.robot.config.launcher.exits ?? 1) > 1 && !this.robot.config.launcher.turret;
-    if (wide) entry.z = exit.z;
-    return this.nearestForFeed(entry, wide);
+    const lane = this.robot.feedPath(0), i = this.grab(lane[0], 0, z);
+    if (i < 0) return null;
+    this.starving[0] = 0;
+    const from = this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3());
+    // It goes straight through from where it met the kicker, nudged only if it lies far from this shot's stretch of drum.
+    const end = THREE.MathUtils.clamp(THREE.MathUtils.clamp(from.z, z - slack, z + slack), -span, span), exit = this.robot.launcherExit(-end);
+    const rest = lane.slice(1); rest.push(new THREE.Vector3(exit.forward, exit.up, end));
+    rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, (k + 1) / rest.length); });
+    const pts = [from, ...rest];
+    this.take(i);
+    this.channel.set(i, { pts, cum: lengths(pts), u: 0, goal: 0, asked: this.time, z: from.z });
+    return { i, z: end };
+  }
+  inChannel(i: number): boolean { return this.channel.has(i); }
+  moveThrough(i: number, goal: number): void {
+    const c = this.channel.get(i);
+    if (c) { c.goal = Math.max(c.goal, Math.min(1, goal)); c.asked = this.time; }
+  }
+  isThrough(i: number): boolean { return (this.channel.get(i)?.u ?? 0) > 0.93; }
+
+  private runChannel(dt: number): void {
+    if (this.feedingIndexer && !this.channel.size) this.starving[0] = (this.starving[0] ?? 0) + dt;
+    const at = new THREE.Vector3();
+    for (const [i, c] of [...this.channel]) {
+      const len = c.cum[c.cum.length - 1];
+      if (this.time - c.asked > 0.12) {
+        // Trigger let go: it falls back onto the pile.
+        c.u -= BACK_SPEED * dt / len;
+        if (c.u <= 0) { this.channel.delete(i); this.giveBack(i); continue; }
+      } else c.u = Math.min(c.goal, c.u + 1.6 * dt / StowBay.THROUGH_TIME);
+      // Picked up by the kicker, then flung by the wheels: most of the speed comes at the end.
+      this.moveFed(i, along(c.pts, c.cum, len * c.u * (0.3 + 0.7 * c.u), at), dt);
+    }
+  }
+
+  /** Put a fed ball at `local` by the end of this step, as a velocity, so the balls it meets are pushed out of its way. */
+  private moveFed(i: number, local: THREE.Vector3, dt: number): void {
+    const body = this.pool.bodies[i], b = body.translation(), t = this.robot.body.translation(), lin = this.robot.body.linvel(), w = this.robot.body.angvel();
+    const keep = this.fedAt.get(i) ?? new THREE.Vector3();
+    this.fedAt.set(i, keep.copy(local));
+    this.toWorld(local, this.v);
+    const x = this.v.x - t.x, y = this.v.y - t.y, z = this.v.z - t.z;
+    body.setLinvel({
+      x: lin.x + w.y * z - w.z * y + (this.v.x - b.x) / dt,
+      y: lin.y + w.z * x - w.x * z + (this.v.y - b.y) / dt,
+      z: lin.z + w.x * y - w.y * x + (this.v.z - b.z) / dt,
+    }, true);
+  }
+
+  /** The ball at the wheels of feed lane `lane`, or -1 while one is still on its way. */
+  pickForLaunch(lane = 0): number {
+    const first = this.lines[lane]?.[0];
+    if (!first) return -1;
+    const pts = this.robot.feedPath(lane), cum = lengths(pts);
+    return first.s >= cum[cum.length - 1] - this.radius && first.off.length() < this.radius * 0.5 ? first.i : -1;
   }
 
   /**
@@ -484,7 +551,8 @@ export class StowBay {
     this.cavity = cav;
     this.syncWalls(cav);
     this.syncSolids(cav);
-    this.syncCad(cav);
+    this.frame();
+    this.syncCad(dt);
     this.carryBuried();
     // A hit, a hard start or stop, or a turn sloshes the whole pile: wake the buried layers at once, and don't bury
     // again until the chassis has been calm for a while (burying mid-slosh makes balls pop back in at stale spots).
@@ -546,6 +614,7 @@ export class StowBay {
       body.setLinvel({ x: lin.x + vel.x, y: lin.y + vel.y + 9.81 * dt, z: lin.z + vel.z }, true);
     }
     this.dampRelative(dt);
+    if (this.robot.wideShooter) this.runChannel(dt); else this.runLines(dt);
     if (this.feedingIndexer) this.driveFloor(cav);
     else if (this.robot.hasFloorRotor) this.driveFloor(cav, true);
     // A ball that is over a wall's top edge (open hopper) is an ordinary field ball again. A ball that is merely outside
@@ -588,16 +657,12 @@ export class StowBay {
       // Real rollers are never perfectly square: a slight skew (alternating per ball) lets a ball pushed head-on into a
       // post slide round it instead of balancing there.
       const ri = rotors.findIndex(q => Math.hypot(p.x - q.x, p.z - q.z) < q.radius + r * 0.5), rotor = rotors[ri];
-      const throat = throats[Math.max(0, ri)] ?? entry;
       if (rotor) {
         // The plate carries what lies on it at its own speed, the way it is drawn turning; the guide or fin walks the
         // ball in toward the throat as it goes round (out again when the plate runs backwards to agitate the load).
         const dx = p.x - rotor.x, dz = p.z - rotor.z, out = Math.hypot(dx, dz) || 1e-6, w = rotor.rate * ROTOR_GRIP;
         const walk = -rotor.inward * w / out;
         want.set(w * dz + walk * dx, 0, -w * dx + walk * dz);
-        // The throat's own wheels grab a ball the plate has brought to it.
-        const tx = throat.x - p.x, tz = throat.z - p.z, near = Math.hypot(tx, tz);
-        if (!agitate && near < r * THROAT_REACH && near > 1e-3) { want.x += tx / near; want.z += tz / near; }
         if (want.lengthSq() < 1e-4) continue;
       } else if (agitate) continue;
       else want.set(entry.x - p.x, 0, wide ? Math.abs(entry.x - p.x) * (i % 2 ? 0.15 : -0.15) : entry.z - p.z);
@@ -608,10 +673,31 @@ export class StowBay {
       }
       const v = body.linvel();
       rel.set(v.x, v.y, v.z).applyQuaternion(this.qi).sub(base);
-      rel.x += (want.x - rel.x) * 0.3; rel.z += (want.z - rel.z) * 0.3;
+      const grip = rotor ? 0.12 : 0.3; // the drawn plate and fins already drag it (see buildCad)
+      rel.x += (want.x - rel.x) * grip; rel.z += (want.z - rel.z) * grip;
       rel.add(base).applyQuaternion(this.q);
       body.setLinvel({ x: rel.x, y: rel.y, z: rel.z }, true);
     }
+    if (agitate) return;
+    // The feeder's own wheels at the throat (or all along a wide kicker) draw in what comes near; while none does, from
+    // further off, as the driver of a real one would shake the load down.
+    throats.forEach((throat, l) => {
+      const reach = r * (THROAT_REACH + 8 * Math.min(1, this.starving[wide ? 0 : l] ?? 0));
+      for (const i of this.stowed) {
+        if (this.staging.has(i)) continue;
+        const body = this.pool.bodies[i];
+        this.toLocal(body.translation(), p);
+        want.set(throat.x - p.x, throat.y - p.y, wide ? 0 : throat.z - p.z);
+        const d = want.length();
+        if (d > reach || d < r * 0.3) continue;
+        want.multiplyScalar(THROAT_PULL / d);
+        const v = body.linvel();
+        rel.set(v.x, v.y, v.z).applyQuaternion(this.qi).sub(base);
+        rel.lerp(want, 0.25);
+        rel.add(base).applyQuaternion(this.q);
+        body.setLinvel({ x: rel.x, y: rel.y, z: rel.z }, true);
+      }
+    });
   }
 
   /** Still riding the intake lane: within a ball and a bit of the segment it is heading along (robot frame). */
@@ -724,6 +810,10 @@ export class StowBay {
   settle(): void {
     if (!this.stowed.size) return;
     this.cavity = this.liveCavity();
+    if (this.fedAt.size) {
+      this.frame();
+      for (const [i, l] of this.fedAt) { const w = this.toWorld(l, this.v); this.pool.bodies[i].setTranslation({ x: w.x, y: w.y, z: w.z }, true); }
+    }
     if (this.cavity) { this.frame(); this.contain(this.cavity, new THREE.Vector3(), this.radius); }
   }
 
@@ -809,76 +899,54 @@ export class StowBay {
   }
 
   /**
-   * Static trimesh colliders from the robot model's visible meshes that reach the hopper region (CAD rails, plates,
-   * feeders, shooter, and the recreated models' panels). Held balls collide with exactly the geometry that is drawn.
+   * The drawn mechanisms as colliders. What is fixed to the chassis rides on the chassis body. Every part that moves on its
+   * own (the dye rotor with its fins, rollers, a folding intake) gets a kinematic body that carries the part's real speed,
+   * so it pushes and drags the FUEL it touches just as it is drawn doing.
    */
-  private buildCad(cav: Cavity): void {
+  private buildCad(): void {
+    const { R, world } = this.robot.physics;
     this.cad = [];
-    const robot = this.robot, visual = robot.visual, R = robot.physics.R, world = robot.physics.world;
-    visual.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(visual.matrixWorld).invert();
-    const zone = new THREE.Box3(cav.min.clone().subScalar(0.1), cav.max.clone().addScalar(0.1));
-    const candidates: { mesh: THREE.Mesh; rel: THREE.Matrix4; d: number; tris: number }[] = [];
-    visual.traverseVisible(o => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || mesh.userData.flowToken || mesh.userData.fuelNoContact) return;
-      const g = mesh.geometry, pos = g.getAttribute('position');
-      if (!pos) return;
-      // Nets are soft roofs handled by the cavity (their hull would be a solid dome).
-      for (let q: THREE.Object3D | null = mesh; q && q !== visual; q = q.parent) {
-        if (q.userData.flowToken || q.userData.fuelNoContact || /net|fabric|mesh-roof/i.test(q.name)) return;
+    const rotors = this.robot.rotorNodes();
+    for (const g of this.robot.mechanism()) {
+      const shape = R.ColliderDesc.trimesh(g.vertices, g.indices).setMass(0).setRestitution(0.12).setCollisionGroups(GROUPS.stowWall);
+      if (!g.node) {
+        this.cad.push({ node: null, body: null, collider: world.createCollider(shape.setFriction(0.35), this.robot.body), last: null });
+        continue;
       }
-      g.computeBoundingBox();
-      const rel = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
-      const bounds = g.boundingBox!.clone().applyMatrix4(rel);
-      if (!bounds.intersectsBox(zone)) return;
-      const centre = bounds.getCenter(new THREE.Vector3());
-      // Parts of a column that is already solid as a whole.
-      if (cav.keepouts?.some(k => Math.hypot(centre.x - k.x, centre.z - k.z) < k.radius && centre.y > k.bottom - 0.05 && centre.y < k.top + 0.05)) return;
-      candidates.push({ mesh, rel, d: centre.distanceTo(zone.getCenter(new THREE.Vector3())), tris: g.index ? g.index.count / 3 : pos.count / 3 });
-    });
-    candidates.sort((a, b) => a.d - b.d);
-    // Convex hulls of the compact parts only (pillars, rollers, brackets, shooter pods): a hull costs a few contact tests,
-    // a CAD trimesh costs thousands. Large panels are covered by the cavity walls. Hollow shapes never get a hull.
-    let count = 0;
-    const v = new THREE.Vector3(), size = new THREE.Vector3();
-    for (const c of candidates) {
-      if (count >= StowBay.MAX_HULLS) break;
-      const g = c.mesh.geometry, pos = g.getAttribute('position');
-      g.boundingBox!.clone().applyMatrix4(c.rel).getSize(size);
-      const dims = [size.x, size.y, size.z].sort((a, b) => a - b);
-      if (dims[2] > StowBay.MAX_PART || dims[0] < 0.012) continue;
-      const stride = Math.max(1, Math.floor(pos.count / 160));
-      const points: number[] = [];
-      for (let k = 0; k < pos.count; k += stride) { v.fromBufferAttribute(pos, k).applyMatrix4(c.rel); points.push(v.x, v.y, v.z); }
-      const desc = R.ColliderDesc.convexHull(new Float32Array(points));
-      if (!desc) continue;
-      const collider = world.createCollider(desc.setMass(0).setFriction(0.45).setRestitution(0.15).setCollisionGroups(GROUPS.stowWall), robot.body);
-      this.cad.push({ mesh: c.mesh, built: c.rel.clone(), inverse: c.rel.clone().invert(), now: c.rel.clone(), collider });
-      count++;
+      const turning = rotors.some(r => { for (let q: THREE.Object3D | null = g.node; q; q = q.parent) if (q === r) return true; return false; });
+      const body = world.createRigidBody(R.RigidBodyDesc.kinematicVelocityBased());
+      this.cad.push({ node: g.node, body, collider: world.createCollider(shape.setFriction(turning ? 0.9 : 0.6), body), last: null });
     }
   }
 
-  /** Re-pose model colliders whose node moved (deployed intake, lifted frame, turret). */
-  private syncCad(cav: Cavity): void {
-    if (!this.cad) { this.buildCad(cav); return; }
-    if (++this.tick % 3) return;
-    const delta = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
-    for (const c of this.cad) {
-      const m = this.relative(c.mesh);
-      if (!m.elements.some((e, k) => Math.abs(e - c.now.elements[k]) > 1e-5)) continue;
-      c.now.copy(m);
-      delta.multiplyMatrices(m, c.inverse).decompose(pos, quat, scale);
-      c.collider.setTranslationWrtParent({ x: pos.x, y: pos.y, z: pos.z });
-      c.collider.setRotationWrtParent({ x: quat.x, y: quat.y, z: quat.z, w: quat.w });
+  /** Move the kinematic parts to where they are drawn, at the speed they are moving. */
+  private syncCad(dt: number): void {
+    if (!this.cad) this.buildCad();
+    const base = this.robot.body, t = base.translation(), lin = base.linvel(), w = base.angvel();
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3(), turn = new THREE.Quaternion(), arm = new THREE.Vector3(), spin = new THREE.Vector3(), slide = new THREE.Vector3();
+    const live = this.stowed.size > 0;
+    for (const c of this.cad!) {
+      if (!c.node || !c.body) continue;
+      const m = live ? this.robot.partPose(c.node) : null;
+      if (c.body.isEnabled() !== !!m) c.body.setEnabled(!!m);
+      if (!m) { c.last = null; continue; }
+      m.decompose(pos, quat, scale);
+      spin.set(0, 0, 0); slide.set(0, 0, 0);
+      if (c.last) {
+        turn.copy(quat).multiply(c.last.quat.invert());
+        if (turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
+        const s = Math.hypot(turn.x, turn.y, turn.z), rate = Math.min(PART_SPIN, 2 * Math.atan2(s, turn.w) / dt);
+        if (s > 1e-6) spin.set(turn.x, turn.y, turn.z).multiplyScalar(rate / s).applyQuaternion(this.q);
+        slide.subVectors(pos, c.last.pos).divideScalar(dt).clampLength(0, 3).applyQuaternion(this.q);
+        c.last.pos.copy(pos); c.last.quat.copy(quat);
+      } else c.last = { pos: pos.clone(), quat: quat.clone() };
+      arm.copy(pos).applyQuaternion(this.q);
+      c.body.setTranslation({ x: t.x + arm.x, y: t.y + arm.y, z: t.z + arm.z }, false);
+      quat.premultiply(this.q);
+      c.body.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w }, false);
+      c.body.setLinvel({ x: lin.x + w.y * arm.z - w.z * arm.y + slide.x, y: lin.y + w.z * arm.x - w.x * arm.z + slide.y, z: lin.z + w.x * arm.y - w.y * arm.x + slide.z }, true);
+      c.body.setAngvel({ x: w.x + spin.x, y: w.y + spin.y, z: w.z + spin.z }, true);
     }
-  }
-
-  /** Robot-frame matrix of `o` from its nodes' live transforms (cached matrices are stale wherever nothing renders). */
-  private relative(o: THREE.Object3D): THREE.Matrix4 {
-    const m = new THREE.Matrix4(), t = new THREE.Matrix4();
-    for (let p: THREE.Object3D | null = o; p && p !== this.robot.visual; p = p.parent) m.premultiply(p.matrixAutoUpdate ? t.compose(p.position, p.quaternion, p.scale) : p.matrix);
-    return m;
   }
 
   private solids: RAPIER.Collider[] = [];

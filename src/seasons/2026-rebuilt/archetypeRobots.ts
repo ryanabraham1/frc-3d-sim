@@ -315,7 +315,7 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
     },
     update(s: RobotAnimState) {
       db.update(s); pile.setFill(s.fill); fill.set(s.fill);
-      if (it) { out = approach(out, s.enabled || s.deployed ? 1 : 0, 5, s.dt); it.update(s, out); }
+      if (it) { out = approach(out, s.enabled || s.deployed ? s.out ?? 1 : 0, 5, s.dt); it.update(s, out); }
       feedRate = approach(feedRate, s.enabled && s.firing > 0 ? 28 : 0, 10, s.dt); kick = feedRate * s.dt;
       for (const r of rollersFeed) spin(r, -feedRate, s.dt);
       for (const f of headSpin) f();

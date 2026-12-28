@@ -69,6 +69,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   return {
     replaces: ['bumpers','chassis','launcher','hopper','intakeRollers','climber','funnel'],
     lightAt: [0,.48,.32], intakeAnchor: tip,
+    shootIntake: { kind: 'agitate' }, // shakes in and out while shooting, then shuts [user, watching the robot]
     floorRotor: { node: joints.get('dye-rotor')!.node, radius: .3, inward: .3 / (Math.PI * 2) },
     flow: {
       intake: () => {k.visual.updateMatrixWorld(true);return [k.visual.worldToLocal(tip.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(-.28,.22,0)];},
@@ -90,7 +91,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
       hood.node.quaternion.setFromAxisAngle(hood.axis,-hoodAngle-Math.PI/180);
       hood.node.userData.hoodParked=hoodAngle>39.5*Math.PI/180;
       // Linear rack: latch deployed after enabling.
-      deploy=scoringEase(deploy,s.enabled||s.deployed||s.fill>.5?1:0,s.dt);
+      deploy=scoringEase(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);
       const retract=(1-deploy)*.31;
       slide.node.position.set(retract,retract*Math.sin(10.8*Math.PI/180),0);
       k.visual.userData.hopperNetProfile.area={cx:-.13+retract/2,sx:.48-retract/2,sz:.43};

@@ -31,6 +31,8 @@ export interface FlowPaths {
   arrive?(position: THREE.Vector3): void;
   /** Stow → shooter path of feed lane `lane` (multi-piece robots). Omit for no feed animation. */
   feed?(lane: number): THREE.Vector3[];
+  /** Nothing is lined up in the feed lanes: held balls are drawn by the hopper all the way out of the robot. */
+  unstaged?(): boolean;
   /** Feed lanes side by side (one per shooter exit / turret). Default 1. */
   lanes?: number;
   /** Robot-frame position of a launched ball's real body right now, or null once it is no longer in flight. */
@@ -130,7 +132,7 @@ export class PieceFlow {
 
   /** Which ball the latest launch (`noteShot`) was, and where in the hopper it lay if no lane had staged it. */
   noteLaunched(i: number, from: THREE.Vector3 | null): void {
-    if (this.paths.feed && this.paths.launched) this.launches.push({ i, from });
+    if (this.paths.feed && this.paths.launched && !this.paths.unstaged?.()) this.launches.push({ i, from });
   }
 
   /**
@@ -167,7 +169,7 @@ export class PieceFlow {
 
   /** A successful launch, even if an intake replaces it before the next visual update. */
   noteShot(lane: number): void {
-    if (this.paths.feed) this.shotLanes.push(lane);
+    if (this.paths.feed && !this.paths.unstaged?.()) this.shotLanes.push(lane);
   }
 
   private acquire(): THREE.Object3D {
@@ -380,7 +382,7 @@ export class PieceFlow {
    * shooter has been idle a moment. Staged pieces never outnumber the held pieces that are not still being intaken.
    */
   private index(dt: number, held: number, fireInterval: number, feeding: boolean): void {
-    if (!this.paths.feed) return;
+    if (!this.paths.feed || (!this.staged && this.paths.unstaged?.())) return;
     const n = this.laneCount;
     while (this.lanes.length < n) this.lanes.push([]);
     this.idleFor = feeding ? 0 : this.idleFor + dt;

@@ -69,6 +69,27 @@ export interface RobotAnimState {
    * periods (motors stop, mechanisms don't fold). False before the match starts, so robots set up stowed.
    */
   deployed?: boolean;
+  /** How far out an extended intake should be right now (1 = all the way): less than 1 while the robot shoots, on robots
+   * that pull it in to push their FUEL into the feeder (see `ShootIntake`). */
+  out?: number;
+}
+
+/**
+ * What a robot's extended intake does while it shoots. `retract`: runs in steadily and squeezes the load toward the feeder.
+ * `agitate`: jitters in and out to shake the load down, working its way in as the hopper empties, and closes for good at
+ * the end. Runs out again to intake or when the trigger is let go.
+ */
+export interface ShootIntake {
+  kind: 'retract' | 'agitate';
+  /** How far in it goes (0 = fully home). Default 0. */
+  to?: number;
+  /** Seconds of shooting before it starts. Default 0.4. */
+  after?: number;
+  /** Seconds it takes to come all the way in (`retract`). Default 1.1. */
+  time?: number;
+  /** Seconds per shake and how far each one goes, as a share of the travel (`agitate`). Default 0.5 s, 0.3. */
+  period?: number;
+  stroke?: number;
 }
 
 /**
@@ -149,6 +170,8 @@ export interface RobotModel {
    * with several. Models with `mech.rotor` don't need it.
    */
   floorRotor?: FloorRotor | FloorRotor[];
+  /** What the extended intake does while shooting. Only for robots seen doing it. */
+  shootIntake?: ShootIntake;
   /** Where the drawn mechanisms move held FUEL (see StowBay). */
   mech?: HopperMechanism;
   /**

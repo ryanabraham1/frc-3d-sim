@@ -15,8 +15,9 @@ export const FUEL_R = inch(5.91) / 2;
 
 
 /** Intakes that latch down at the start of the match (and stay down) — 4414 and 1690 both deploy once. */
-export function latchDeploy(state: { v: number }, s: RobotAnimState): number {
-  state.v = approach(state.v, s.enabled || state.v > 0.95 ? 1 : 0, 4, s.dt);
+export function latchDeploy(state: { v: number; out?: boolean }, s: RobotAnimState): number {
+  if (state.v > 0.95) state.out = true;
+  state.v = approach(state.v, s.enabled || state.out ? s.out ?? 1 : 0, 4, s.dt);
   return state.v;
 }
 
