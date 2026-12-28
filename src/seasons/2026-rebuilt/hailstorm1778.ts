@@ -205,7 +205,7 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
     { x: tx + 0.16, z: 0, radius: 0.13, bottom: bt - 0.1, top: H + 3 }, ...[-1, 1].map(s => ({ x: tx + 0.09, z: s * 0.215, radius: 0.12, bottom: bt - 0.1, top: H + 3 })), ...[-1, 1].map(s => ({ x: tx - 0.05, z: s * 0.24, radius: 0.1, bottom: deckY - 0.09, top: H + 3 }))];
   // The hopper floor is the spindexer's own level (exactFloor): on the chassis rails, FUEL beside the bowl would sit in a
   // pit under its fence and never reach the turret.
-  const h = H - bt - 0.03, fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: h * 0.9, color: FUEL, capacity: c.hopperCapacity, exactFloor: true, keepouts: k.visual.userData.fuelKeepouts });
+  const h = H - bt - 0.03, fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92 - 0.018, height: h * 0.9, color: FUEL, capacity: c.hopperCapacity, exactFloor: true, keepouts: k.visual.userData.fuelKeepouts });
   // The blue corner covers beside the bowl slope FUEL in over its fence.
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - cx, z) > R + 0.02 ? bt + 0.07 : bt + 0.018;
   const pile = hopperStow({ x: xb(-0.06), y0: bt + 0.03, length: L * 0.7, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };

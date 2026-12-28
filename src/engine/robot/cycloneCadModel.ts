@@ -45,7 +45,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   // The end wall stands on the roller head's guard, at the CAD's own extension side plates' ends (x -.60, y .30-.48).
   wall(intake, .008, .18, .74, -.60, .39, 0);
   for (const z of [-.305, .305]) wall(root, .72, .34, .008, -.04, .24, z);
-  const pile = fuel(k, -.47, .27, .1, .54, .70, -.29, (x, z) => Math.hypot(x - AXIS_X, z) > .13 || x < -.2);
+  const pile = fuel(k, -.47, .27, .1, .54, .622, -.29, (x, z) => Math.hypot(x - AXIS_X, z) > .13 || x < -.2);
   // FUEL comes in over the sloped intake ramp (it rides with the rack) and drops off its end into the bowl; round the
   // bowl it lies on the rim, 10 cm over the plate. [CAD sections]
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) =>

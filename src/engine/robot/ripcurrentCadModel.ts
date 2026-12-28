@@ -66,7 +66,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   // The net lies on the top plate round the turret: FUEL domes it up over the open hopper only, never onto the plate.
   const dome = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
   const ceiling = (x:number,z:number)=>x>.15?rim-.02:dome(x,z);
-  const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:area.sz*2,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf7cd1c,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
+  const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:.832,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf7cd1c,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
     inside:(x,z)=>x+Math.abs(z)<.61});
   const fuel=k.visual.getObjectByName('hopper-fuel-pile')!;
   // Beside the round tub FUEL lies on the printed "stadium" pieces, 9 cm over the plate. [CAD]

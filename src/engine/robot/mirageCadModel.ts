@@ -52,7 +52,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   for (const r of rollers) intake.attach(r);
   const tip = new THREE.Object3D(); tip.position.set(-.585, .08, 0); intake.add(tip);
   // FUEL rests on the spindexer floors and the extension box floor, behind the turret rings.
-  const pile = fuel(k, -.60, .03, .152, .535, .70, -.30);
+  const pile = fuel(k, -.60, .018, .152, .535, .70, -.30);
   // Over the bumper, up the sloped plate behind it (CD post 8), down onto the discs.
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) =>
     x < -.36 ? .17 : x < -.29 ? .17 + (x + .36) * .9 : x < -.25 ? .233 - (x + .29) * 1.8 : .161;

@@ -99,7 +99,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     } });
 
   // ── Extension: black end panel, smoked sides, silver corner angles, zip ties ──
-  const it = rackIntake(k, { name: 'enigma', travel: 0.24, drop: 0.05, extHeight: H - bt - 0.2 }), hd = it.head, X = it.x, ez = hz - 0.032, foot = bt + 0.19, eT = H - 0.022, inner = 0.31;
+  const it = rackIntake(k, { name: 'enigma', travel: 0.24, drop: 0.05, extHeight: H - bt - 0.2, extWidth: 2 * (hz - 0.064) }), hd = it.head, X = it.x, ez = hz - 0.032, foot = bt + 0.19, eT = H - 0.022, inner = 0.31;
   for (const s of [-1, 1]) {
     const z = s * ez;
     pocketPlate(hd, [[X(-0.004), foot - 0.012], [X(-0.004), eT], [X(-inner), eT + 0.006], [X(-inner), foot + 0.05], [X(-inner + 0.06), foot - 0.0]], [], smoke, z, 0.004).userData.fuelStructure = true;
@@ -149,7 +149,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     ...[-1, 1].flatMap(s => [0.09, 0.2, 0.31].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, flat: true, bottom: deckY - 0.01, top: x > 0.3 ? H + 3 : x > 0.15 ? H + 0.05 : deckY }))),
     // Corners of the fixed end: swerve modules and power distribution.
     ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, bottom: bt - 0.1, top: deckY }))];
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.056), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
+  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.064), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
     inside: (x, z) => Math.hypot(x - tx, z) > 0.175 && (x - tx) * xb(1) < 0.13 });
   // Beside the plate FUEL lies on its flush rim and rolls in over it. [EST] hidden in the photo
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - rx, z) > R + 0.02 ? rotorY + 0.01 : rotorY + 0.005;
