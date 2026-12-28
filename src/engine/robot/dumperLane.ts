@@ -87,6 +87,9 @@ export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {
     column: [[.140, .228], [.140, .32], [.140, .43], [.141, .54], [.148, .65]], wheel: [.27, .69], reach: .119 },
 };
 
+/** A dumper whose path comes from its own CAD (the others' own builders set theirs). */
+const PHOTO_BUILT = new Set(['overload-254', 'triple-threat-9128', 'sandspit-3476']);
+export const isCadDumper = (id: string): boolean => id in DUMPER_PATHS && !PHOTO_BUILT.has(id);
 /** Opens the model's hopper into its feeder and returns its `flow.feed`. */
 export function dumperFeed(visual: THREE.Object3D, id: string): (shot?: number) => THREE.Vector3[] {
   const p = DUMPER_PATHS[id];
