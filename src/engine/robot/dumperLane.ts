@@ -69,6 +69,22 @@ export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {
   'roman-6329': {
     throat: { wall: [[-.055, .72], [-.055, .53], [-.006, .50], [-.006, .46], [.020, .42], [.038, .375], [.052, .30], [.060, .284]], floor: [[-.53, .285], [-.47, .283], [-.42, .22], [-.2665, .220], [.0015, .144], [.10, .142], [.15, .155], [.20, .20]], to: .21 },
     column: [[.070, .212], [.125, .226], [.153, .277], [.149, .34], [.135, .41]], wheel: [.2285, .4825], reach: .1175 },
+  // The next four have no public shooter CAD: these are the builders' own rollers, placed from photos.
+  // Idlers up the back of the lane (cd0) against the lower feed rollers and the flywheel, then over the top drum.
+  'overload-254': {
+    throat: { wall: [[.018, .72], [.018, .50], [.022, .30], [.03, .283]], floor: [[-.67, .21], [-.60, .207], [-.45, .178], [-.34, .155], [-.30, .149], [.0, .135], [.14, .127], [.20, .16]], to: .205 },
+    column: [[.092, .200], [.128, .215], [.134, .28], [.132, .34]], wheel: [.26, .473], reach: .110 },
+  // Between the feed wheels and the black front sheet, then over the two grip drums.
+  'triple-threat-9128': {
+    throat: { wall: [[.026, .72], [.028, .41], [.032, .30], [.04, .277]], floor: [[-.58, .20], [-.42, .19], [-.34, .165], [.02, .142], [.12, .127], [.165, .127], [.20, .15]], to: .205 },
+    column: [[.085, .200], [.128, .212], [.145, .275]], wheel: [.281, .357], reach: .121 },
+  // A wall of rollers facing the hopper lifts FUEL up its face, under the hood and over the flywheel (no sheet in between).
+  'sandspit-3476': {
+    throat: { wall: [[-.02, .80], [-.02, .56], [.03, .51]], floor: [[-.62, .20], [-.45, .18], [-.34, .155], [-.27, .126], [.12, .126], [.19, .15]], to: .185 },
+    column: [[.108, .205], [.108, .30], [.108, .40], [.112, .48], [.122, .55]], wheel: [.2435, .597], reach: .117 },
+  'simbot-tim-1114': {
+    throat: { wall: [[.0, .85], [.0, .68], [.04, .60]], floor: [[-.70, .15], [.19, .15]], to: .21 },
+    column: [[.140, .228], [.140, .32], [.140, .43], [.141, .54], [.148, .65]], wheel: [.27, .69], reach: .119 },
 };
 
 /** Opens the model's hopper into its feeder and returns its `flow.feed`. */

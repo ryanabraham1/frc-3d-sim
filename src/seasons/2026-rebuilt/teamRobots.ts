@@ -229,10 +229,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
         // Capacity from packing real-size FUEL into this hopper: 40 under the rigid rim, +22 under the stretched net. [EST]
         c.hopperExpansion = { startCount: 40, fullHeight: inch(27), slack: { count: 50, height: inch(21.7) } }; // slack net: drives under the TRENCH (21.75 in safe) up to 50 FUEL
         c.launcher.exits = 3; // [EST] wide multi-wheel shooter
-        // Photos (refs/254-2026 BQxxojQ, 72hb2vC): the shooter fills the front of the frame and FUEL leaves over its top
-        // front roller, at the front edge of the robot, in columns across most of its width.
-        c.launcher.exitForward = c.frameLength / 2 - 0.04;
-        c.launcher.exitSpan = 0.85;
+        c.launcher.exitSpan = 0.7;
       }),
     },
     {
@@ -272,7 +269,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '3476 Code Orange — a tall closed-hopper BUMP bot: a wide multi-lane shooter (20 FUEL/s published, 24 in the sim) fed by a top roller, the intake retracts while shooting to compact FUEL into it, chassis-aimed.',
       source: 'Chief Delphi "Team 3476: Code Orange 2026 Sandspit Robot Reveal"; The Blue Alliance 2026 media',
       config: teamConfig(3476, 'sandspit-3476', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: true, rate: 24, climb: 0 }, (c) => {
-        c.launcher.exits = 3; // [EST] "2/3 lane shooter"
+        c.launcher.exits = 3; c.launcher.exitSpan = .6; // [EST] "2/3 lane shooter"
         c.hopperCapacity = 70; // [EST]
       }),
     },

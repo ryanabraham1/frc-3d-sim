@@ -1,6 +1,6 @@
 import { HOOD_SHOT_MAX, scoringEase, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
-import { box, bar, mat, fillBlock, drivebase, roller, hoodShell } from './models';
+import { box, bar, mat, fillBlock, drivebase, roller } from './models';
 import type { HopperMechanism, ModelKit, RobotModel } from './models';
 import { hopperNetCeiling } from './config';
 import { flatNet } from './rebuiltCadKit';
@@ -65,9 +65,18 @@ export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const dark=mat(0x17191c,{rough:.85}),silver=mat(0xbdc4cc,{metal:.7});
   const x=.27,y=k.config.launcher.height,width=.63;
   const drum=roller(k.visual,.051,width,dark,x,y);
-  const hood=new THREE.Group();hood.name='cad-hood-pivot';hood.position.set(x,y,0);k.visual.add(hood);
-  hoodShell(hood,.062,width+.015,silver);
-  const feeds=[.35,.46,.57].map(h=>roller(k.visual,.025,width,dark,.235,h));
+  // No public shooter CAD: E8vOusF, JyscuiL and DPhEQBo (TBA 2026) show a wall of red rollers facing the hopper from the
+  // floor up, a dark flywheel over it and, on the hopper's side, red hood rollers on silver lattice arms. Sizes are [EST].
+  const red=mat(0xc3242b,{rough:.6}),hood=new THREE.Group();hood.name='cad-hood-pivot';hood.position.set(x,y,0);k.visual.add(hood);
+  const RELEASE=64*Math.PI/180,arm=(a:number,r:number):[number,number]=>[Math.cos(a)*r,Math.sin(a)*r],hoodAt=[Math.PI/2+RELEASE,Math.PI/2+RELEASE+.42];
+  const hoodRolls=hoodAt.map(a=>roller(hood,.02,width-.02,red,...arm(a,.205)));
+  for(const z of [-1,1].map(s=>s*(width/2+.004))) {
+    const pts=[[hoodAt[0]-.09,.05],[hoodAt[0]-.09,.215],[hoodAt[1]+.09,.215],[hoodAt[1]+.09,.05]].map(([a,r])=>arm(a,r));
+    pts.forEach((p,i)=>{const q=pts[(i+1)%4];bar(hood,[...p,z],[...q,z],.009,silver);});
+    bar(hood,[...pts[0],z],[...pts[2],z],.007,silver);bar(hood,[...pts[3],z],[...pts[1],z],.007,silver);
+    bar(hood,[0,0,z],[...pts[0],z],.012,silver);bar(hood,[0,0,z],[...pts[3],z],.012,silver);
+  }
+  const feeds=[.24,.35,.46,.57].map(h=>roller(k.visual,.025,width,red,.235,h));
   // Supplemental telescoping supports keep the exported pickup carriage connected
   // to the frame throughout the approximated horizontal deployment.
   const rails=[-.365,.365].map(z=>{const rail=box(k.visual,1,.018,.018,silver,-.147,.195,z);rail.scale.x=.025;return rail;});
@@ -77,14 +86,14 @@ export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   let deploy=0,angle=0;
   return {replaces,lightAt:[x,y+.1,.32],intakeAnchor:tip,
     flow:{intake:()=>[point(k,tip,0,.075),new THREE.Vector3(-.30,.22,0),new THREE.Vector3(-.24,.30,0)],stow:pile.stow,
-      feed:(shot=0)=>{const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.15,.32,z),
-        ...feeds.map(r=>point(k,r,-.035,.055,z)),point(k,drum,-.035,.08,z)];}},
+      feed:dumperFeed(k.visual,'simbot-tim-1114')},
     update(s){db.update(s);deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return;
       intake.position.x=-.36*deploy;
       for(const rail of rails){rail.scale.x=.025+.36*deploy;rail.position.x=-.147-.18*deploy;}
       // Hood turns with the launch angle across the shot map [EST travel].
-      angle=scoringEase(angle,hoodLive(s) ? s.hood-.9 : -.2,s.dt);hood.rotation.z=angle;
+      angle=scoringEase(angle,hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX)-RELEASE : 0,s.dt);hood.rotation.z=angle;
+      for(const r of hoodRolls)r.rotation.z+=(s.enabled&&(s.aiming||s.firing>0)?30:0)*s.dt;
       drum.rotation.z+=(s.enabled&&(s.aiming||s.firing>0)?45:0)*s.dt;
       for(const r of feeds)r.rotation.z+=(s.enabled&&(s.intaking||s.firing>0)?32:0)*s.dt;
     }};

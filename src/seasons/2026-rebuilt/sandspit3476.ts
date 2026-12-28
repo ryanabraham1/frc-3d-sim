@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { approach, bar, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, type ModelKit } from '@engine/robot/models';
 import { adaptedDumper } from '@engine/robot/adaptedCadParts';
-import { launcherExitOffsets } from '@engine/robot/config';
+import { dumperFeed } from '@engine/robot/dumperLane';
 import { FUEL, FUEL_R, flywheelSpeed } from './rebuiltParts';
 import { cyl, drum, hardware, line, outline, print, rackIntake, rivets, roundPlate, sheet, type P2, type P3 } from './photoParts';
 import { webPlate } from './teamShooterDetail';
@@ -67,26 +67,26 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
     roundPlate(frame, [[peak[0] + xb(0.014), peak[1] + 0.012], [peak[0] - xb(0.03), peak[1] + 0.012], [peak[0] - xb(0.034), peak[1] - 0.075], [peak[0] - xb(0.012), peak[1] - 0.075]], 0.006, 0.006, teal, z + s * 0.017, [[[peak[0] + xb(0.002), peak[1]], [peak[0] - xb(0.02), peak[1]], [peak[0] - xb(0.017), peak[1] - 0.03]]]);
     rivets(frame, [[peak[0], peak[1] + 0.005, z + s * 0.021], [peak[0] - xb(0.022), peak[1] - 0.045, z + s * 0.021], [peak[0] - xb(0.022), peak[1] - 0.065, z + s * 0.021], [knee[0], knee[1] - 0.075, z + s * 0.021], [knee[0], knee[1] + 0.06, z + s * 0.021]], 'z', black);
     // Teal struts tie the leg to the shooter, black camera under the crossbar.
-    const [q0, q1]: [P3, P3] = [[knee[0], knee[1] + 0.03, z - s * 0.02], [xb(sx - 0.06), H - 0.06, z - s * 0.05]];
+    const [q0, q1]: [P3, P3] = [[knee[0], knee[1] + 0.03, z - s * 0.02], [xb(sx - 0.06), H - 0.06, z - s * 0.03]];
     bar(frame, q0, q1, 0.012, teal); bar(frame, [q0[0], q0[1] + 0.045, q0[2]], [q1[0] + xb(0.03), q1[1], q1[2]], 0.01, teal);
     for (let i = 1; i < 6; i++) { const u = i / 6, v = (i - 0.5) / 6; bar(frame, [q0[0] + (q1[0] - q0[0]) * u, q0[1] + (q1[1] - q0[1]) * u, q0[2] + (q1[2] - q0[2]) * u], [q0[0] + (q1[0] + xb(0.03) - q0[0]) * v, q0[1] + 0.045 + (q1[1] - q0[1] - 0.045) * v, q0[2] + (q1[2] - q0[2]) * v], 0.006, teal); }
     hw.camera(frame, peak[0] - xb(0.032), topY - 0.032, s * (W / 2 - 0.085), f > 0 ? Math.PI : 0);
     // Orange lattice upright carrying the feed rollers, doubled by a solid tube.
-    webPlate(frame, [[xb(sx - 0.05), bt - 0.02], [xb(sx + 0.035), bt - 0.02], [xb(sx + 0.035), H - 0.19], [xb(sx - 0.05), H - 0.19]], [xb(sx - 0.005), bt + 0.17], orange, s * (W / 2 - 0.04), { t: 0.006, ring: 0.3, web: 0.09, maxEdge: 0.055 }).name = 'sandspit-orange-upright';
-    bar(frame, [xb(sx + 0.045), bt - 0.03, s * (W / 2 - 0.045)], [xb(sx + 0.045), H - 0.17, s * (W / 2 - 0.045)], 0.026, orange);
+    webPlate(frame, [[xb(sx - 0.05), bt - 0.02], [xb(sx + 0.035), bt - 0.02], [xb(sx + 0.035), H - 0.235], [xb(sx - 0.05), H - 0.235]], [xb(sx - 0.005), bt + 0.17], orange, s * (W / 2 - 0.04), { t: 0.006, ring: 0.3, web: 0.09, maxEdge: 0.055 }).name = 'sandspit-orange-upright';
+    bar(frame, [xb(sx + 0.045), bt - 0.03, s * (W / 2 - 0.045)], [xb(sx + 0.045), H - 0.24, s * (W / 2 - 0.045)], 0.026, orange);
     rivets(frame, line([xb(sx + 0.045), bt + 0.08, s * (W / 2 - 0.03)], [xb(sx + 0.045), H - 0.22, s * (W / 2 - 0.03)], 8), 'z', black);
   }
   bar(frame, [peak[0], topY - 0.004, -W / 2 + 0.002], [peak[0], topY - 0.004, W / 2 - 0.002], 0.027, orange);
   rivets(frame, line([peak[0], topY + 0.009, -W * 0.42], [peak[0], topY + 0.009, W * 0.42], 17), 'y', black, 0.005, 0.004);
-  bar(frame, [xb(sx + 0.045), H - 0.18, -W / 2 + 0.03], [xb(sx + 0.045), H - 0.18, W / 2 - 0.03], 0.024, orange);
-  bar(frame, [xb(sx + 0.045), bt - 0.02, 0], [xb(sx + 0.045), H - 0.18, 0], 0.026, orange);
+  bar(frame, [xb(sx + 0.045), H - 0.25, -W / 2 + 0.03], [xb(sx + 0.045), H - 0.25, W / 2 - 0.03], 0.024, orange);
+  bar(frame, [xb(sx + 0.045), bt - 0.02, 0], [xb(sx + 0.045), H - 0.25, 0], 0.026, orange);
 
   // ── Shooter: black drum + hood between the uprights, solid steel discs outside, stacked feed rollers below ──
-  const donor = adaptedDumper(k.visual, { x: xb(sx), y: H - 0.095, width: W * 0.8, color: 0x17181b });
+  const donor = adaptedDumper(k.visual, { x: xb(sx), y: H - 0.165, width: W * 0.9, color: 0x17181b, scale: 1, frame: false });
   // The real feed wall is black; the donor's sheets are bright aluminium.
   donor?.root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && (m.userData.cadSheet || m.color.getHSL({ h: 0, s: 0, l: 0 }).l > 0.35)) { m.color.setHex(0x1b1d20); m.metalness = 0.2; m.roughness = 0.6; } });
   const discs = [-1, 1].map(s => {
-    const g = new THREE.Group(); g.position.set(xb(sx), H - 0.115, s * (W / 2 - 0.036)); g.name = 'sandspit-flywheel-disc'; g.userData.flowSpinAxis = 'z'; k.visual.add(g);
+    const g = new THREE.Group(); g.position.set(xb(sx), H - 0.165, s * (W / 2 - 0.036)); g.name = 'sandspit-flywheel-disc'; g.userData.flowSpinAxis = 'z'; k.visual.add(g);
     cyl(g, 0.062, 0.014, steel, 0, 0, 0, 'z', 40); cyl(g, 0.052, 0.0155, alu, 0, 0, 0, 'z', 36); cyl(g, 0.02, 0.022, steel, 0, 0, 0, 'z', 20); cyl(g, 0.009, 0.026, black, 0, 0, 0, 'z', 6);
     rivets(g, Array.from({ length: 6 }, (_, i) => [Math.cos(i * Math.PI / 3) * 0.034, Math.sin(i * Math.PI / 3) * 0.034, s * 0.008] as P3), 'z', black, 0.0035);
     return g;
@@ -165,10 +165,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
     flow: {
       intake: it.intake, stow: pile.stow,
       // Lanes across the width: along the spiky floor, up the face of the stacked rollers, over the drum.
-      feed: (shot = 0) => {
-        const exits = launcherExitOffsets(c), z = -exits[shot % exits.length];
-        return [new THREE.Vector3(xb(sx - 0.16), bt + 0.05 + FUEL_R, z), new THREE.Vector3(xb(sx - 0.142), H - 0.22, z), new THREE.Vector3(xb(sx), H - 0.1, z)];
-      },
+      feed: dumperFeed(k.visual, 'sandspit-3476'),
     },
     update(s) {
       db.update(s); pile.setFill(s.fill); fill.set(s.fill);
