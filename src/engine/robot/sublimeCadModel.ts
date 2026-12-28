@@ -56,7 +56,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
   const climb = mount(root, 'climber', CLIMB), latch = root.getObjectByName('climber-latch');
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
   const grip = k.config.climber.gripOffset, cage = anchor(root, climb, [grip?.[0] ?? CLIMB[0], CLIMB[1] + .1, grip?.[1] ?? CLIMB[2]]);
-  let y = STOW, code = -90, deploy = 0, pad = 0, fold = FOLDED, dwell = 0;
+  let y = STOW, code = -90, deploy = 0, pad = 0, fold = FOLDED;
   const lift = liftJoint(), swing = armJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -71,11 +71,8 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       if (!animated()) return;
       const p = placeOf(s), seat = p.algae ? ALGAE : CORAL;
       let goal = -90, to = STOW;
-      // The effector stays down until the pads have rolled a floor ALGAE into the horns.
-      dwell = p.reach === 'floor' ? .22 : p.carry ? Math.max(0, dwell - s.dt) : 0;
-      const down = p.reach === 'floor' || dwell > 0;
       if (p.reach === 'proc') to = p.height - above(ALGAE, turnFor(-90));
-      else if (down) to = STOW + .05;
+      else if (p.reach === 'floor') to = STOW + .05;
       else if (p.handoff) to = STOW;
       else if (placeParked(p)) { if (p.algae) { goal = -120; to = HOLD_ALGAE; } else if (p.coral) { goal = 60; to = HOLD_CORAL; } }
       else {
@@ -93,7 +90,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       upper.rotation.z = -t; lower.rotation.z = -link.lower; head.rotation.z = -link.head; head.position.set(-link.p[0], link.p[1], 0);
       for (const w of rollers) { w.userData.spins = true; if (deploy > .5 && s.enabled) spin(w, 30, s.dt); }
       // Down for a floor ALGAE, and out of the ball's way whenever it is low.
-      const low = p.reach === 'proc' ? -86 : down ? (dwell < .22 ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : 0;
+      const low = p.reach === 'proc' ? -86 : p.reach === 'floor' ? (p.algae ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : 0;
       pad = approach(pad, low * DEG, low ? 10 : 5, s.dt); pads.rotation.z = pad;
       fold = ease(fold, FOLDED * (1 - s.climb), s.dt); climb.rotation.x = fold;
     },

@@ -35,6 +35,8 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   algaeMode?: boolean;
   /** Carrying ALGAE with nothing to score or collect: straight to the carry pose, whatever `height` still reads. */
   carry?: boolean;
+  /** At its own CORAL STATION with the station side toward the chute: a claw that collects from both waits up there. */
+  station?: boolean;
   /** The robot holds a CORAL (in the tool, the conveyor or its buffer). */
   coral?: boolean }
 

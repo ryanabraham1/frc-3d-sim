@@ -65,7 +65,7 @@ export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
   }
   // Spectre's shared claw collects ahead of its low chassis. Upgrade saved
   // picks made before the supplied CAD established that pickup direction.
-  if(c.model==='spectre-2910'){c.intake.groundYaw=0;c.intake.groundSide='front';c.intake.stationSide='front';c.options={...c.options,dualPieceStorage:true};}
+  if(c.model==='spectre-2910'){c.intake.groundYaw=0;c.intake.groundSide='front';c.intake.stationSide='front';c.options={...c.options,dualPieceStorage:false};}
   if(c.model==='whisper-1690') {
     c.placement!.scoreSide='sides';
     // Its star intake only takes CORAL; the cup picks ALGAE off the carpet over the opposite bumper.

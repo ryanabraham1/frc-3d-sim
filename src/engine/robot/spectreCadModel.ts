@@ -1,11 +1,20 @@
 import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
-import type { ModelKit, RobotModel } from './models';
+import { placeParked, type ModelKit, type RobotModel } from './models';
 
 // 2910 Spectre: supplied 2025 CAD, TBA pit/match photos, team reveal and
 // FRCTeam2910/2025CompetitionRobot-Public ArmPoseConstants. Low silver/black
 // chassis, brass forward ballast, A-frame dead axle, two cascade stages, real
 // powered wrist, shared coral/algae claw, sliding cage intake on fixed stage.
+//
+// Claw (interview, youtu.be/tRGdwm2JD9c 6:32-7:20 and 6:48-7:48; TBA photo eY8SSKf; FRCTeam2910/2025CompetitionRobot-Public
+// ArmPoseConstants): two pairs of vertical wheels (blue, green) and one roller swallow a CORAL end first, so for L2-L4 the
+// tube runs THROUGH the claw, square to the wheel shafts, and leaves by the far side; for L1 it lies across the wheels
+// ("hot dog style"). A second roller on the long lever takes ALGAE, which sits on the two rollers and hangs over the arm
+// side. One claw, so one piece at a time (the driver's buttons depend on which one it is).
+// The code's claw angle (shoulder + wrist) is the way the open side faces. With this CAD's measured joints every pose of
+// that file then lands on its target: carpet CORAL center .068 m up, L2/L3 branch .80/1.20 m, L4 down onto its tip,
+// ALGAE .17 m on the carpet, .95/1.35 m on the REEF, 2.4 m at the NET.
 // Source -Y becomes forward, Z becomes up. Joints measured in meters; motion
 // solves simulator targets, with the team's 110° -> -5° climb shoulder poses.
 const shaft = new THREE.Vector3(-.26035,.32385,0);
@@ -19,8 +28,12 @@ const sourceExtension = 1.0287; // 40.5 in; CAD shows the fully extended nested 
 const baseReach = sourceReach-sourceExtension;
 const sourceToolPitch = 23*Math.PI/180; // measured roller-row centers in export.
 const rotationAxis = new THREE.Vector3(0,0,1);
+/** Claw pitch (its wheel shafts) for the code's absolute claw angle: shoulder + wrist, the way the open side faces. */
+const claw = (deg:number) => (deg-90)*Math.PI/180;
+const deg = (a:number) => a*Math.PI/180;
+const L_AXIS = new THREE.Vector3(-Math.sin(sourceToolPitch),Math.cos(sourceToolPitch),0), FLAT = new THREE.Vector3(0,0,1);
 
-export function buildSpectreCad(root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel {
+export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolean):RobotModel {
   function mount(name:string,at:THREE.Vector3){
     const part=root.getObjectByName(name)!;const g=new THREE.Group();g.name=`cad-${name}-pivot`;g.position.copy(at);root.add(g);
     root.updateMatrixWorld(true);g.attach(part);return g;
@@ -30,49 +43,52 @@ export function buildSpectreCad(root:THREE.Group,k:ModelKit,animated:()=>boolean
   const climber=mount('climber',shaft);
   root.updateMatrixWorld(true);arm.attach(mid);mid.attach(inner);inner.attach(head);arm.attach(climber);
   const midBind=mid.position.clone(),innerBind=inner.position.clone(),climbBind=climber.position.clone();
-  const held=anchor(head,new THREE.Vector3(.535,1.976,0));
-  const algae=anchor(head,new THREE.Vector3(.54,2.165,0));
+  // CORAL through the wheels (its side on the coral roller), or lying across them for L1; ALGAE on the two rollers.
+  const held=anchor(head,new THREE.Vector3(.517,2.017,0)),across=anchor(head,new THREE.Vector3(.492,2.07,0));
+  const algae=anchor(head,new THREE.Vector3(.285,2.209,0));
   const cage=anchor(climber,new THREE.Vector3(-.29,.514,0));
-  const gripOffset=held.position.clone();
-  const coralAxis:[number,number,number]=[0,0,1];
-  let pitch=.15,extension=0,toolPitch=125*Math.PI/180,slide=0;
+  const through=held.position.clone(),flatSeat=across.position.clone(),axis=L_AXIS.clone();across.removeFromParent();
+  const coralAxis:[number,number,number]=[axis.x,axis.y,0];
+  let pitch=0,extension=0,toolPitch=claw(125),slide=0,flat=0,taking=0;
   const pitchJoint = armJoint(), extensionJoint = liftJoint(), toolPitchJoint = armJoint(), slideJoint = liftJoint();
   return {
     replaces:['chassis','mast','hopper','intakeRollers','climber','funnel'],
-    heldAnchor:held,coralAxis,handoffStyle:'direct',algaeAnchor:algae,algaeGripScale:[.90,.82,.96],
+    heldAnchor:held,coralAxis,handoffStyle:'direct',algaeAnchor:algae,algaeGripScale:[.96,.9,1],
     intakeAnchor:held,climbAnchor:cage,lightAt:[-.26,.32,.12],
     flow:{handoff:()=>[]},
     update(s){
       if(!animated())return;
       const p=s.place??{height:.45,forward:.3,level:1};
-      const lengthwise=p.level!==1 || !!p.handoff || s.intaking;
-      coralAxis[0]=lengthwise?Math.cos(sourceToolPitch):0;
-      coralAxis[1]=lengthwise?Math.sin(sourceToolPitch):0;
-      coralAxis[2]=lengthwise?0:1;
-      const climbing=s.climb>.01;
-      const collecting=!!p.handoff || s.intaking&&p.height<=.46;
-      const parked=!collecting&&p.height<=.46&&!p.algae;
-      // Tool pitch here = the code's absolute claw angle (shoulder + wrist, ArmPoseConstants) + 180°.
-      const deg=(a:number)=>a*Math.PI/180;
-      // The exported wrist housing hangs below the arm centerline. A flat parked
-      // shoulder put it through the carpet; a 10° clearance pose keeps it above the floor. [EST]
-      let nextPitch=deg(10),nextExtension=0,nextTool=deg(125),nextSlide=0;
+      const climbing=s.climb>.01,parked=placeParked(p),empty=s.intaking&&parked&&!p.carry&&!p.coral;
+      // It keeps the collecting pose until the tube is through the wheels, then lifts.
+      taking=empty&&!p.handoff?.3:p.coral&&parked?Math.max(0,taking-s.dt):0;
+      const collecting=!!p.handoff||empty||taking>0;
+      // An L1 CORAL is turned across the wheels once it is aboard.
+      const goal=p.level===1&&!!p.coral&&!p.algaeMode&&!collecting?1:0;
+      flat=s.dt>0?flat+THREE.MathUtils.clamp(goal-flat,-s.dt/.3,s.dt/.3):goal;
+      axis.copy(L_AXIS).lerp(FLAT,flat).normalize();coralAxis[0]=axis.x;coralAxis[1]=axis.y;coralAxis[2]=axis.z;
+      held.position.lerpVectors(through,flatSeat,flat);
+      // Shoulder, extension and claw of the team's ArmPoseConstants; the scoring poses keep their claw angle and solve
+      // the arm for the exact target.
+      let nextPitch=0,nextExtension=0,nextTool=claw(125),nextSlide=0;
+      const back=p.side===2;
       if(climbing){
         const pull=THREE.MathUtils.clamp((1-s.climb)/.75,0,1);
-        nextPitch=THREE.MathUtils.lerp(110,-5,pull)*Math.PI/180;
-        nextTool=THREE.MathUtils.lerp(35,10,pull)*Math.PI/180;
+        nextPitch=deg(THREE.MathUtils.lerp(110,-5,pull));nextTool=claw(THREE.MathUtils.lerp(35,10,pull));
         nextSlide=.1905*(1-pull);nextExtension=.08255*pull;
-      }else if(parked&&s.fill>0){
-        // Holding CORAL: arm raised to 70.5° with the claw tipped toward the REEF (code: HOLDING_CORAL 70.5°, 80°).
-        nextPitch=deg(70.5);nextTool=deg(150.5-180);
-      }else if(!parked){
-        nextTool=collecting?(p.algae?Math.PI-.92:Math.PI-.035):p.algae?(p.height>1.7?1.0:0):p.level===4?deg(110.5-180):p.level===1?0:p.level===3?deg(151-180):deg(156-180);
-        // Back-side scoring mirrors the claw: L4 CORAL points down and aft (code: back L4 100°, 146°).
-        if(p.side===2&&!collecting)nextTool=Math.PI-nextTool;
-        const targetX=(p.side===2?-1:1)*(collecting?k.fp.length/2+k.config.intake.reach*.6:p.forward);
-        const targetY=collecting?(p.algae?.23:.11):p.height;
-        const offset=(p.algae?algae.position:gripOffset).clone().applyAxisAngle(rotationAxis,nextTool-sourceToolPitch);
-        const dx=targetX-offset.x-shaft.x,dy=targetY-offset.y-shaft.y;
+      }else if(p.reach==='floor'){nextPitch=deg(32);nextExtension=.045;nextTool=claw(-53); // the code's pose, out by a bumper's give [EST]
+      }else if(p.carry||p.algae&&!p.reach&&!p.coral&&s.fill>0&&p.height<1.4){ // carrying, and until the NET lift passes this height
+        nextPitch=deg(90);nextTool=claw(70);
+      }else if(collecting){
+        if(p.station){nextPitch=deg(69);nextExtension=.142;nextTool=claw(38);}
+        else nextTool=claw(-2);
+      }else if(parked){
+        if(p.coral){nextPitch=deg(70.5);nextTool=claw(150.5);}
+      }else{
+        const at=p.reach==='proc'?25:p.algae?(p.height>1.7?70:back?(p.height>1.1?217:205):-6):back?(p.level===4?246:p.level===3?215:229):[0,37,156,151,110.5][p.level]??151;
+        nextTool=claw(at);
+        const targetX=(back?-1:1)*p.forward,offset=(p.algae||p.reach==='proc'?algae.position:held.position).clone().applyAxisAngle(rotationAxis,nextTool-sourceToolPitch);
+        const dx=targetX-offset.x-shaft.x,dy=p.height-offset.y-shaft.y;
         const reach=Math.sqrt(Math.max(baseReach*baseReach,dx*dx+dy*dy-crossOffset*crossOffset));
         nextPitch=Math.atan2(dy,dx)-Math.atan2(crossOffset,reach);
         nextExtension=THREE.MathUtils.clamp(reach-baseReach,0,1.05);

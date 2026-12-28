@@ -321,7 +321,7 @@ describe('2025 physical piece storage', () => {
     });
   }
 
-  for(const id of ['firefly-118','sublime-1678','spectre-2910'])it(`${id}: independent holders place CORAL while retaining ALGAE`,()=>{
+  for(const id of ['firefly-118','sublime-1678'])it(`${id}: independent holders place CORAL while retaining ALGAE`,()=>{
     const config=team(id);expect(config.options?.coralBuffer).toBe(false);expect(config.hopperCapacity).toBe(2);
     const sim=make('blue',season.testing!.scoringSpots('blue')[0],config);teleop(sim);
     for(const i of sim.robot.held.splice(0))sim.pool.reserve(i);load(sim,0);load(sim,126);

@@ -32,7 +32,7 @@ export interface CoralPlacement { i: number; alliance: Alliance; level: number; 
  * unset = CORAL onto a BRANCH, `net` / `proc` = ALGAE into the NET / PROCESSOR, `spit` = CORAL out onto the carpet.
  * `reach` = a low ALGAE pose: down on the carpet for a loose ball (`floor`) or level with the PROCESSOR opening (`proc`).
  */
-interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number; out?: OutKind; reach?: 'floor' | 'proc'; algaeMode?: boolean; carry?: boolean }
+interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number; out?: OutKind; reach?: 'floor' | 'proc'; algaeMode?: boolean; carry?: boolean; grab?: number }
 type OutKind = 'net' | 'proc' | 'spit';
 
 /** One held piece's drawn motion (robot frame): what holds it, its last drawn pose, and the travel in progress (`from` null = seated). */
@@ -64,6 +64,8 @@ const NET_OUTTAKE = { up: 3.7, out: 1.5 };
 const OUT_SECONDS: Record<OutKind, number> = { net: 0.2, proc: 0.3, spit: 0.25 };
 /** Spitting CORAL back through the floor intake: it retraces the whole handoff route first. [EST] */
 const REVERSE_SECONDS = 0.5;
+/** How long the tool stays down on the carpet after it has touched a floor ALGAE, while its rollers pull it in (s). [EST] */
+const GRAB_SECONDS = 0.35;
 /** How squarely the end effector must face the PROCESSOR to feed it (rad). */
 const PROCESSOR_FACING = 0.3;
 /** Staged reef ALGAE: height of its center above the lower level's nominal height, and how long knocking it off the pipes takes (s). */
@@ -486,8 +488,10 @@ export class ReefscapeRules implements SeasonRules {
     const harvest = algae === undefined && cmd.intake && cmd.algaeMode && !cmd.shoot && hasTool && (face % 2 === 0 ? 3 : 2) <= mechanism.maxLevel && nearReef && this.reefAlgae(harvestAlliance, face);
     if (harvest && canHold) m.algae = true;
     m.algaeMode = cmd.intake && !!cmd.algaeMode;
-    m.carry = !!m.algae && !harvest && !deploy && !processing && !handingOff;
-    m.reach = processing ? 'proc' : cmd.intake && cmd.algaeMode && !cmd.shoot && canHold && !harvest && robot.config.options?.algaeGround && !robot.tippedOver ? 'floor' : undefined;
+    // A floor ALGAE is pulled into the tool while the tool is still down there; only then does it lift off with it.
+    m.grab = algae !== undefined && !processing && !deploy ? Math.max(0, (m.grab ?? 0) - dt) : 0;
+    m.carry = !!m.algae && !harvest && !deploy && !processing && !handingOff && !m.grab;
+    m.reach = processing ? 'proc' : m.grab ? 'floor' : cmd.intake && cmd.algaeMode && !cmd.shoot && canHold && !harvest && robot.config.options?.algaeGround && !robot.tippedOver ? 'floor' : undefined;
     if (harvest) {
       desiredHeight = this.reefAlgaePoint(harvestAlliance, face).z;
       // Reach out to the ALGAE, as far as the mechanism goes.
@@ -672,12 +676,14 @@ export class ReefscapeRules implements SeasonRules {
         ground = p.y <= 0.35 && robot.config.intake.ground !== false && robot.groundMouthContains(p, C.CORAL_RADIUS);
         take = ground || robot.stationContains(p, C.CORAL_RADIUS);
       } else if (isAlgae && robot.config.intake.secondary && robot.config.options?.algaeGround) {
-        take = p.y <= 0.65 && robot.groundMouthContains(p, C.ALGAE_RADIUS, 'algae');
+        // Only once the tool is down on the carpet: it picks the ball up, the ball never rises to it.
+        take = p.y <= 0.65 && this.mechanisms.get(robot.id)?.reach === 'floor' && robot.scoringMechanismReady && robot.groundMouthContains(p, C.ALGAE_RADIUS, 'algae');
       }
       if (!take) continue;
       pool.hold(i, robot.id); robot.held.push(i);
       // Floor CORAL is handed from the ground intake to the end effector before it can be scored.
       const m = this.mechanisms.get(robot.id);
+      if (isAlgae && m) m.grab = GRAB_SECONDS;
       if (ground && m && robot.config.placement!.enabled && (robot.config.placement!.handoffSeconds ?? 0) > 0) m.handoff = 1e-6;
     }
   }
@@ -829,7 +835,18 @@ export class ReefscapeRules implements SeasonRules {
   /** What the robot's model needs to pose its mechanisms. */
   private placeAnim(robot: Robot, m: MechanismState): PlaceAnim {
     return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side),
-      reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, coral: this.held(robot, false) !== undefined };
+      reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, station: this.atStation(robot), coral: this.held(robot, false) !== undefined };
+  }
+
+  /** Is this station-fed robot in front of one of its CORAL STATIONS, with its station side toward the chute? */
+  private atStation(robot: Robot): boolean {
+    const c = robot.config, { x, y, yaw } = robot.pose;
+    if (!c.intake.enabled || !c.intake.station) return false;
+    const face = yaw + (stationSideSign(c) < 0 ? Math.PI : 0);
+    return C.stations(robot.alliance).some((s) => {
+      const dx = x - s.x, dy = y - s.y, out = dx * Math.cos(s.yaw) + dy * Math.sin(s.yaw), along = dy * Math.cos(s.yaw) - dx * Math.sin(s.yaw);
+      return out < c.frameLength / 2 + 0.9 && Math.abs(along) < C.STATION_WALL_LENGTH / 2 && Math.cos(face - s.yaw - Math.PI) > 0.8;
+    });
   }
 
   /**
@@ -1518,12 +1535,14 @@ export class ReefscapeRules implements SeasonRules {
       if (t >= 1) g.from = null;
       else {
         // Up and over the bumper, never through it.
-        const route = overBumper([g.from, target], robot.footprint, robot.config.bumperTop, algae ? C.ALGAE_RADIUS : C.CORAL_RADIUS);
+        const route = overBumper([g.from, target], robot.footprint, robot.config.bumperTop, algae ? C.ALGAE_RADIUS : C.CORAL_RADIUS, undefined, algae && g.from.y < 0.3);
         const p = g.from.clone(), q = g.fromQ.clone();
         blendCoralPose(p, q, target, targetQ, t);
         if (route.length > 2) handoffPoint(route.slice(0, -1), route[route.length - 1], g.age / g.seconds, p);
+        // A ball on the carpet rolls up to the tool and climbs it at the end: nothing lifts it before the tool touches it.
+        else if (algae && g.from.y < 0.3 && target.y > g.from.y) p.y = g.from.y + (target.y - g.from.y) * t ** 4;
         // An ALGAE collected at the other end of the robot is lifted over it, not dragged through it.
-        if (algae && route.length === 2) p.y += Math.sin(Math.PI * t) * Math.min(0.25, 0.3 * Math.hypot(g.from.x - target.x, g.from.z - target.z));
+        if (algae && route.length === 2 && g.from.x * target.x + g.from.z * target.z < 0) p.y += Math.sin(Math.PI * t) * Math.min(0.25, 0.3 * Math.hypot(g.from.x - target.x, g.from.z - target.z));
         mesh.position.copy(parent.worldToLocal(visual.localToWorld(p.clone())));
         if (!algae) mesh.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(visual.getWorldQuaternion(new THREE.Quaternion())).multiply(q));
         target.copy(p); targetQ.copy(q);

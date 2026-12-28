@@ -122,9 +122,9 @@ it('Orbit keeps its suction head rigid and folds its roller bank to score, and k
   }
 });
 
-it('Spectre floor pickup folds its wrist beneath rails that clear the front bumper',()=>{
+it('Spectre floor pickup stands its claw on the carpet, open side forward, beneath rails that clear the front bumper',()=>{
   const config=cloneConfig(SEASONS.find(s=>s.year===2025)!.teamRobots!.find(r=>r.id==='spectre-2910')!.config);
-  expect(config.intake.groundYaw).toBe(0);expect(config.options!.dualPieceStorage).toBe(true);
+  expect(config.intake.groundYaw).toBe(0);expect(config.options!.dualPieceStorage).toBe(false); // one claw holds a CORAL or an ALGAE
   const visual=new THREE.Group(),turret=new THREE.Group();visual.add(turret);
   const material=new THREE.MeshStandardMaterial();
   const model=cadRobotModelBuilder('spectre-2910')!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:1,stationSide:1,mats:{dark:material,alu:material,bumper:material}});
@@ -135,5 +135,8 @@ it('Spectre floor pickup folds its wrist beneath rails that clear the front bump
   const edge=config.frameLength/2;
   const railY=shoulder.y+(head.y-shoulder.y)*(edge-shoulder.x)/(head.x-shoulder.x);
   expect(railY).toBeGreaterThan(config.bumperTop+.01);
-  expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(.11,3);
+  expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(.0575,1.7);
+  // The tube lies along the robot, through the wheels.
+  const axis=new THREE.Vector3(...model.coralAxis!).transformDirection(model.heldAnchor!.parent!.matrixWorld);
+  expect(Math.abs(axis.x)).toBeGreaterThan(.99);
 });

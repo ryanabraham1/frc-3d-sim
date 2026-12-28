@@ -159,7 +159,7 @@ export function reefscapeTeamRobots(): TeamRobot[] {
       config: teamConfig(2910, 'spectre-2910', { coral: 'l4', intake: 'both', algae: 'reefGround', algaeScore: 'both', climb: 2, align: true }, (c) => {
         c.frameLength=.7112;c.frameWidth=.6604;c.height=.54; // measured source frame, stow height fit
         c.intake.groundYaw=0;c.intake.groundSide='front';c.intake.stationSide='front';
-        c.options={...c.options,dualPieceStorage:true};
+        c.options={...c.options,dualPieceStorage:false}; // one claw: a CORAL or an ALGAE
         c.placement!.scoreSide='ends';
         c.climber.gripOffset=[-.43,0];
         // Onshape "Spectre": compliant wheels pull the CAGE into one-way latches, then the arm pulls down and locks,
