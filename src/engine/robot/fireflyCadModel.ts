@@ -21,7 +21,7 @@ import { anchor, ease, mount, placeOf, splitPart, type V3 } from './reefscapeCad
 const SHOULDER: V3 = [.0127, 1.02235, 0], WRIST: V3 = [.283, 1.164, 0];
 const CORAL: V3 = [.529, 1.116, 0], NOSE: V3 = [.77, -.638, 0], ALGAE: V3 = [.285, 1.492, 0];
 const INTAKE: V3 = [-.29, .22, 0], CLIMB: V3 = [.27, .205, 0], PADS: V3 = [.34, .155, 0];
-const LOWEST = .3, STAGE_FROM = .91, STAGE_TRAVEL = .86, HIGHEST = SHOULDER[1] + STAGE_TRAVEL;
+const LOWEST = .3, STAGE_FROM = 1, STAGE_TRAVEL = .86, HIGHEST = SHOULDER[1] + STAGE_TRAVEL;
 /** Arm turn from the exported pose with the nose pointing down the ramp (45°), and the carriage height that puts it on the ramp's line. */
 const HOME = -95.4 * Math.PI / 180, RAMP_Y = 1.211, CARRY_Y = 1.03;
 const polar = (p: V3) => ({ r: Math.hypot(p[0] - SHOULDER[0], p[1] - SHOULDER[1]), a: Math.atan2(p[1] - SHOULDER[1], p[0] - SHOULDER[0]) });
@@ -72,7 +72,7 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
       carriage.position.y = y - SHOULDER[1]; arm.rotation.z = turn;
       if (stage) stage.position.y = THREE.MathUtils.clamp(y - STAGE_FROM, 0, STAGE_TRAVEL);
       deploy = approach(deploy, passThroughTarget(s), 9, s.dt); intake.rotation.z = -(1 - deploy) * 1.2;
-      pad = approach(pad, p.reach ? -.4 : .5, 8, s.dt); padPivot.rotation.z = pad;
+      pad = approach(pad, p.reach ? -.3 : .5, 8, s.dt); padPivot.rotation.z = pad;
       fold = ease(fold, Math.PI / 2 * (1 - s.climb), s.dt); climb.rotation.z = fold;
     },
   };
