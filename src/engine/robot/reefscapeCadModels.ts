@@ -8,6 +8,7 @@ import { buildSingularityCad } from './singularityCadModel';
 import { buildRelayCad } from './relayCadModel';
 import { buildFireflyCad } from './fireflyCadModel';
 import { buildWhisperCad } from './whisperCadModel';
+import { buildZumaCad } from './zumaCadModel';
 import { buildSubzeroCad } from './subzeroCadModel';
 import { buildSublimeCad } from './sublimeCadModel';
 import { buildRedundancyCad } from './redundancyCadModel';
@@ -51,10 +52,7 @@ class SeatFix {
 type Fit = { shoulder:[number,number,number]; wrist:[number,number,number]; grip:[number,number,number];
   intake:[number,number,number]; tip:[number,number,number]; stageRaised:number; stageTop:number; climb:[number,number,number] };
 const fits:Record<string,Fit> = {
-  'whisper-1690': {shoulder:[-.2147,.8365,0],wrist:[0,.46,0],grip:[0,.35,0],intake:[0,.285,.07],tip:[0,.10,.67],stageRaised:0,stageTop:1.065,climb:[.26,.28,0]},
   'quixilver-604-2025': {shoulder:[.1016,1.208,0],wrist:[.62,1.08,0],grip:[.71,1.12,0],intake:[-.30,.70,0],tip:[-.3,.75,0],stageRaised:.4,stageTop:1.035,climb:[-.3429,.46355,0]},
-  'sublime-1678': {shoulder:[.1778,.52025,-.06],wrist:[.16,.82,-.06],grip:[.16,.82,-.06],intake:[-.055,.18,0],tip:[-.55,.09,0],stageRaised:0,stageTop:1.03,climb:[.03,.32,-.305]},
-  'zuma-581': {shoulder:[.1651,1.85,0],wrist:[-.1379,1.3651,-.3895],grip:[-.165,1.335,-.45],intake:[-.27,.18,0],tip:[-.58,.08,0],stageRaised:.7874,stageTop:1.05,climb:[0,.444,.343]},
 };
 
 export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel {
@@ -69,7 +67,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   if(id==='sublime-1678')return buildSublimeCad(root,k,animated);
   if(id==='wildstang-111')return wildstang(root,k,animated);
   if(id==='subzero-1778')return buildSubzeroCad(root,k,animated);
-  if(id==='zuma-581')return sideScorer(id,root,k,animated);
+  if(id==='zuma-581')return buildZumaCad(root,k,animated);
   const f=fits[id], carriage=pivot(root,'carriage',[0,0,0]), stage=root.getObjectByName('elevator-stage');
   const arm=pivot(root,'arm',f.shoulder), wrist=pivot(root,'effector',f.wrist);
   root.updateMatrixWorld(true);arm.attach(wrist);carriage.attach(arm);
@@ -182,46 +180,5 @@ function wildstang(root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel 
       if(!parked&&!p.handoff&&Math.abs(yc-targetY)<.03&&Math.abs(angle-targetAngle)<.05){const seat=point(k,p.algae?algaeHeld:held),out=p.side===-1?seat.z:-seat.z;seatFix.learn(p.level,!!p.algae,p.forward-out,p.height-seat.y);}
       if(stage)stage.position.y=Math.max(0,yc-.92);
       climb.rotation.z=ease(climb.rotation.z,1.5*(1-s.climb),s.dt);
-    }};
-}
-
-/** Zuma's shoulder rotates about the carriage face normal (+X), not a
- * front-facing pitch axis. Keep the source arm and claw roll connected. */
-function sideScorer(id:string,root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel {
-  const zuma=id==='zuma-581';
-  const shaft:[number,number,number]=zuma?[.175,1.828,.00035]:[.02,.306,-.042],end:[number,number,number]=zuma?[-.1379,1.3651,-.3895]:[-.0635,.68,.006];
-  const hasClimber=!!root.getObjectByName('climber');
-  const carriage=pivot(root,'carriage',[0,0,0]),arm=pivot(root,'arm',shaft),head=pivot(root,'effector',end);
-  root.updateMatrixWorld(true);arm.attach(head);carriage.attach(arm);
-  const held=anchor(root,head,zuma?[-.165,1.335,-.45]:[-.24,.756,.006]),algae=anchor(root,head,zuma?[-.15,1.245,-.49]:[-.43,.76,.01]);
-  const radial=new THREE.Vector3(0,end[1]-shaft[1],end[2]-shaft[2]);
-  algae.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),radial.clone().normalize());
-  const intake=pivot(root,'intake',[-.27,.18,0]),tip=anchor(root,intake,[-.58,.08,0]);
-  const climb=pivot(root,'climber',[0,.444,.343]),stage=root.getObjectByName('elevator-stage');
-  const climbHeld=anchor(root,climb,[0,.54,.49]);
-  const r=radial.length(),bindAngle=Math.atan2(radial.y,radial.z);
-  // Zuma's tube crosses its rigid arm in the source Y/Z plane, not along
-  // the wheel shafts or the uncorrected source Z axis.
-  const coralAxis:[number,number,number]=zuma?[0,-radial.z/r,radial.y/r]:[0,0,1];
-  const seatFix=new SeatFix();let yc=.42,phi=Math.PI/2,deploy=0,lastOut=1;
-  const ycJoint = liftJoint(), phiJoint = armJoint(), dunk = followThrough();
-  return {replaces:hasClimber?replaces:replaces.filter(p=>p!=='climber'),climbAnchor:hasClimber?climbHeld:undefined,heldAnchor:held,coralAxis,algaeAnchor:algae,algaeGripScale:zuma?[1,1,.96]:[.78,.94,.72],algaeGripThroat:zuma,intakeAnchor:tip,handoffStyle:zuma?'conveyor':'fold',lightAt:[.17,1.07,.15],
-    flow:{handoff:()=>[point(k,tip),new THREE.Vector3(-.27,.25,0),point(k,held)]},
-    update(s){if(!animated())return;const p=s.place??{height:.45,forward:.3,level:1},parked=p.height<=.46&&!p.handoff;
-      deploy=p.handoff?1-transferFold(p.handoff):ease(deploy,s.intaking?1:0,s.dt);
-      intake.rotation.z=-(1-deploy)*(zuma?1.2:1.98);
-      const transfer=point(k,tip);
-      let y=.42,angle=Math.PI/2;
-      if(p.handoff){y=(zuma?.32:transfer.y)+r;angle=-Math.PI/2;}
-      else if(!parked){lastOut=p.side===-1?-1:1;const c=seatFix.get(p.level,!!p.algae),reach=Math.min(r,Math.max(.02,p.forward+c.x)),rise=Math.sqrt(Math.max(0,r*r-reach*reach));y=Math.max(.32,p.height+c.y-rise);angle=Math.atan2(rise,(p.side===-1?1:-1)*reach);}
-      yc = ycJoint(yc,y, s.dt);phi = phiJoint(phi,angle, s.dt);carriage.position.y=yc-shaft[1];
-      if(stage)stage.position.y=zuma?Math.max(0,yc-.92)-.7874:Math.max(0,yc-shaft[1])*.5;
-      // Dunk follow-through as the CORAL leaves: both arms swing ~25° down to release (581 ArmState, 1778 Arm.kt).
-      arm.rotation.x=bindAngle-(phi+lastOut*.45*dunk(s.firing,s.dt));
-      if(!parked&&!p.handoff&&Math.abs(yc-y)<.03&&Math.abs(phi-angle)<.05){const seat=point(k,p.algae?algae:held),out=p.side===-1?seat.z:-seat.z;seatFix.learn(p.level,!!p.algae,p.forward-out,p.height-seat.y);}
-      // The head is rigidly mounted: preserve its CAD transform relative
-      // to the arm. CORAL follows that same rotation through its local axis.
-
-      climb.rotation.x=ease(climb.rotation.x,-1.1*(1-s.climb),s.dt);
     }};
 }

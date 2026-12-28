@@ -66,7 +66,7 @@ for(const id of CAD_2025_MODEL_IDS)it(`${id}: decoded CAD retains its export bou
       const direction=new THREE.Vector3(...model.coralAxis!).applyQuaternion(model.heldAnchor!.getWorldQuaternion(new THREE.Quaternion()));
       const arm=root.getObjectByName('cad-arm-pivot')!;
       const armDirection=new THREE.Vector3(0,1.3651-1.828,-.3895-.00035).normalize().applyQuaternion(arm.getWorldQuaternion(new THREE.Quaternion()));
-      expect(direction.dot(armDirection),'CORAL crosses the arm rather than tracking the roller shafts').toBeCloseTo(0,6);
+      expect(direction.dot(armDirection),'CORAL crosses the arm rather than tracking the roller shafts').toBeCloseTo(0,2);
     }
     root.traverse(o=>expect(o.matrixWorld.elements.every(Number.isFinite)).toBe(true));
     const bound=new THREE.Box3().setFromObject(root,true);

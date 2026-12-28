@@ -61,7 +61,7 @@ export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () =>
       if (low && s.dt > 0) to = Math.max(to, HANDOFF);
       y = lift(y, THREE.MathUtils.clamp(to, SHAFT[1], TOP), s.dt); turn = swing(turn, goal, s.dt);
       carriage.position.y = y - SHAFT[1]; if (stage) stage.position.y = carriage.position.y / 2;
-      arm.rotation.x = turn + last * .44 * dunk(p.algae ? 0 : s.firing, s.dt);
+      arm.rotation.x = turn + last * .44 * dunk(p.algae || p.coral ? 0 : s.firing, s.dt);
       deploy = p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : ease(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt, 8);
       intake.rotation.z = UP + (DOWN - UP) * deploy;
     },

@@ -174,6 +174,8 @@ const cfg = (team: number, model: string, o: { lift: number; release: number; ha
   if(model==='zuma-581')c.placement!.scoreSide='sides';
   // Zuma's arm plane is 6.6 in aft of center (team code CompConfig inchesFromCenter 6.615; supplied CAD 0.18 m).
   if(model==='zuma-581')c.placement!.toolOffset=[-0.168,0];
+  // Its arm lines up 35° (L1), 30° (L2/L3) and 21° (L4) above level (ArmState), so it stands that far off the REEF.
+  if(model==='zuma-581')c.placement!.standoff=[.57,.60,.60,.645];
   if (model === 'fiddler-971') c.placement!.handoffSeconds = 0; // claw picks directly from the floor
   // Both score off either end, mirroring their setpoints (341 Superstructure.poseAdjust, 971 superstructure_goal).
   if (model === 'miss-daisy-341' || model === 'fiddler-971') c.placement!.scoreSide = 'ends';
