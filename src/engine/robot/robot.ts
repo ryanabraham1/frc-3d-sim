@@ -22,7 +22,8 @@ import { FuelContacts } from './fuelContacts';
 import { StowBay, type Cavity } from './stowBay';
 import { mechanismGroups, type MechanismGroup } from './mechanism';
 import { GamePiecePool } from '../gamepiece/pool';
-import { mergeStatic, poseKey, poseSnapshot } from '../render/mergeStatic';
+import { mergeStatic, poseSnapshot } from '../render/mergeStatic';
+import { movedNodes } from './modelProbe';
 import { ProfiledAxis } from './profiledAxis';
 
 /** Field-frame drive request plus mechanism requests. Produced by input or a bot brain. */
@@ -1344,24 +1345,7 @@ export class Robot {
     if (!pair(visual.children, realVisual) || !pair(turret.children, realTurret)) return false;
     const base = poseSnapshot(visual);
     for (const [k, v] of poseSnapshot(turret)) base.set(k, v);
-    const s: RobotAnimState = { dt: 0.1, time: 0, enabled: false, intaking: false, firing: 0, passing: false, aiming: false, hood: c.launcher.angle, fill: 0, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0 };
-    const probes: Partial<RobotAnimState>[] = [
-      { enabled: false }, { enabled: true }, { intaking: true }, { firing: 1, aiming: true, hood: 0.45 }, { aiming: true, hood: 1.35 },
-      { passing: true }, { climb: 1 }, { climb: 0.25 }, { blocker: 1 }, { fill: 0.5 }, { fill: 1 },
-      { vx: 2, omega: 1.5 }, { vz: 2, omega: -1.5 },
-      { place: { height: 1.7, forward: 0.6, level: 4, side: 0 } }, { place: { height: 1.2, forward: 0.5, level: 3, side: 1 } },
-      { place: { height: 1.2, forward: 0.5, level: 3, side: -1 } }, { place: { height: 1.0, forward: 0.5, level: 2, side: 2 } },
-      { place: { height: 0.45, forward: 0.3, level: 1, handoff: 0.5 } }, { aiming: true }, { enabled: false },
-    ];
-    const moved = new Set<THREE.Object3D>();
-    for (const p of probes) {
-      for (let i = 0; i < 12; i++) {
-        Object.assign(s, { enabled: true, intaking: false, firing: 0, passing: false, aiming: false, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0, fill: 0 }, p);
-        s.time += s.dt;
-        model.update(s);
-      }
-      for (const [o, key] of base) if (!moved.has(o) && poseKey(o) !== key) moved.add(o);
-    }
+    const moved = movedNodes(model, base, c.launcher.angle);
     for (const o of moved) {
       const real = pairs.get(o);
       if (real) dynamic.add(real);
