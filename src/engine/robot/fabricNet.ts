@@ -37,7 +37,7 @@ export const NET_STYLES: Record<string, FabricStyle> = {
   'ripcurrent-4414': { ...FINE_NET, slack: 1.004 },             // [EST] "very elastic net" (binder)
   'madtown-2026-1323': { ...KNOTTED_NET, cell: 0.032, cord: 0.003, slack: 1.035 }, // four or five diamonds across a ball, sagging (2026 Daly Q87 video)
   'triple-threat-9128': { ...KNOTTED_NET, cell: 0.036, cord: 0.0028, slack: 1.03 }, // about four cells across a ball, loose (aQTnR2T)
-  'motomoto-4946': { cell: 0.013, cord: 0.0022, diamond: false, slack: 1.05, color: 0x6f7377 }, // gray fine mesh hanging loose from the crossbar (match photo bFXYefw)
+  'motomoto-4946': { cell: 0.013, cord: 0.0022, diamond: false, slack: 1.16, color: 0x6f7377 }, // gray fine mesh hanging loose from the crossbar (match photo bFXYefw)
   'simbot-tim-1114': { ...FINE_NET, cell: 0.014, cord: 0.0025, color: 0xc4281c }, // red cover bulging over the load
 };
 

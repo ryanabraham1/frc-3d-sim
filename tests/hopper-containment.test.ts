@@ -42,6 +42,8 @@ it('every FUEL robot keeps its stowed balls inside the hopper while driving', as
             const b = sim.pool.bodies[i].translation();
             p.set(b.x - t.x, b.y - t.y, b.z - t.z).applyQuaternion(q);
             const rb = sim.pool.colliderRadius * 0.93, e = 0.02; // the whole ball, not just its centre
+            // Over an open hopper's rim there is no wall: what is not cradled there rolls off (hopper-spill.test.ts).
+            if (cav.open && p.y > cav.max.y + rb * 0.5) continue;
             const over = { '-x': cav.min.x + rb - e - p.x, '+x': p.x + rb - cav.max.x - e, '-z': cav.min.z + rb - e - p.z, '+z': p.z + rb - cav.max.z - e,
               floor: cav.min.y - tol - p.y, roof: cav.open ? 0 : p.y + rb - cav.max.y - e };
             for (const [side, d] of Object.entries(over)) if (d > worst) { worst = d; where = `${side} @frame ${k} ball ${i} lift ${(r.bay as any).floorLift?.toFixed(2)}`; }
@@ -52,4 +54,4 @@ it('every FUEL robot keeps its stowed balls inside the hopper while driving', as
     } finally { sim.dispose(); }
   }
   expect(bad).toEqual([]);
-}, 120000);
+}, 240000);

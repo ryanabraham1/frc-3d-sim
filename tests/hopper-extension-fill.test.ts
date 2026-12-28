@@ -37,3 +37,24 @@ it.each(season.teamRobots!.map((t) => [t.id, t] as const))('%s: FUEL fills the h
     if (beyond > 0.1) expect(balls.filter((b) => b.x < -config.frameLength / 2).length / balls.length).toBeGreaterThan(0.12);
   } finally { s.dispose(); }
 }, 120_000);
+
+/**
+ * FUEL stays in an open hopper because the walls (and a net) hold it: a full load lies inside, not stacked over the rim, and driving
+ * about shakes hardly any out. There is no wall above the rim, so what is not cradled up there rolls off.
+ */
+it.each(season.teamRobots!.map((t) => [t.id, t] as const))('%s: an open hopper holds its full load inside its walls', (_id, team) => {
+  const config = cloneConfig(team.config), s = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: { x: 3, y: 2.2, yaw: 0 } });
+  try {
+    const r = s.robot, intake = { ...IDLE_COMMAND, intake: true };
+    if (!r.openHopper) return;
+    r.held.length = 0;
+    s.run(1.2, intake);
+    s.load(config.hopperCapacity);
+    s.run(2, intake);
+    for (const vx of [2, -2, 2, -2]) s.run(0.5, { ...intake, vx });
+    s.run(1, intake);
+    const rim = r.fuelCavity()!.max.y, over = r.held.filter((i) => (r.bay!.localOf(i)?.y ?? 0) > rim).length;
+    expect(r.held.length).toBeGreaterThanOrEqual(config.hopperCapacity * 0.89);
+    expect(over / r.held.length).toBeLessThan(0.2);
+  } finally { s.dispose(); }
+}, 120_000);

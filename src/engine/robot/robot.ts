@@ -881,6 +881,9 @@ export class Robot {
         this.fuelPiles.push(o);
       }
     });
+    // The main hopper first: it is the one that counts while the robot is empty.
+    const size = (o: THREE.Object3D) => { const b = o.userData.fuelBin as { length: number; width: number; height: number } | undefined; return b ? b.length * b.width * b.height : 0; };
+    this.fuelPiles.sort((p, q) => size(q) - size(p));
     this.wireFuelPiles();
   }
 
@@ -1131,9 +1134,18 @@ export class Robot {
     };
   }
 
-  /** Volume of every hopper bin the model declares, slides out (m³). */
+  /** Room for FUEL in every hopper bin the model declares, slides out (m³): less the cut-off corners and the turret column. */
   get hopperVolume(): number {
-    return this.fuelPiles.reduce((sum, p) => { const b = p.userData.fuelBin as { length: number; width: number; height: number } | undefined; return b ? sum + b.length * b.width * b.height : sum; }, 0);
+    const { fuelOutline, fuelKeepouts } = this.visual.userData as { fuelOutline?: [number, number][]; fuelKeepouts?: { radius: number; radiusTop?: number; flat?: boolean; bottom: number; top: number }[] };
+    let area = 0;
+    for (let i = 0; i < (fuelOutline?.length ?? 0); i++) { const a = fuelOutline![i], b = fuelOutline![(i + 1) % fuelOutline!.length]; area += (a[0] * b[1] - b[0] * a[1]) / 2; }
+    return this.fuelPiles.reduce((sum, p, i) => {
+      const b = p.userData.fuelBin as { length: number; width: number; height: number; y0: number } | undefined;
+      if (!b) return sum;
+      if (i) return sum + b.length * b.width * b.height;
+      const columns = (fuelKeepouts ?? []).reduce((v, k) => v + (k.flat ? 0 : Math.PI * ((k.radius + (k.radiusTop ?? k.radius)) / 2) ** 2 * Math.max(0, Math.min(k.top, b.y0 + b.height) - Math.max(k.bottom, b.y0))), 0);
+      return sum + Math.min(Math.abs(area) || Infinity, b.length * b.width) * b.height - Math.min(columns, 0.4 * b.length * b.width * b.height);
+    }, 0);
   }
 
   /** Box in the robot frame that the active FUEL bins (main plus deployed extensions) enclose. */
@@ -1145,6 +1157,12 @@ export class Robot {
       cav.max.x = throat.to;
     }
     return cav;
+  }
+
+  /** An empty hopper has no section in use: before FUEL is put straight into it, open the ones that are out now. */
+  openBins(): void {
+    if (this.fuelPiles.some(p => p.userData.fuelRequestedFill > 0)) return;
+    this.model?.update({ ...this.anim, dt: 0, fill: 0.1 });
   }
 
   /** The hopper's own box, up to the wall in front of the feeder. */

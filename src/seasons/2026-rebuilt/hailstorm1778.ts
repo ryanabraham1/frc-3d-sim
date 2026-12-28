@@ -15,7 +15,8 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //    - Hopper: clear box, white "CHILL OUT 1778" and black penguins on the end panel, "HAILSTORM" on the lid; white bowl
 //      fence, blue printed corner covers; tall perforated post with a white cap and the white sleeved cable loop.
 //    - Head: silver ladder arms, black rollers, gold-rimmed blue flywheels, cream hood, Krakens.
-//    - Capacity 47 and 11 FUEL/s kept from the config [EST]. Electronics layout under the turret is [EST].
+//    - The rack shakes in and out while shooting and ends shut: [EST], from other rack-intake robots; FUEL in the run-out section has no other way in.
+//    - Capacity 38: what fits under the hard lid (rE11grt) with the rack out, measured in the sim [EST]. 11 FUEL/s [EST]. Electronics layout under the turret is [EST].
 registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, f = -side;
   const hw = hardware(), { alu, steel, black, rubber, wires } = hw, xb = (x: number) => f * x;
@@ -207,13 +208,14 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   // pit under its fence and never reach the turret.
   const h = H - bt - 0.03, fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: h * 0.9, color: FUEL, capacity: c.hopperCapacity, exactFloor: true, keepouts: k.visual.userData.fuelKeepouts });
   // The blue corner covers beside the bowl slope FUEL in over its fence.
-  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - cx, z) > R + 0.02 ? bt + 0.07 : bt + 0.018;
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => { const d = Math.hypot(x - cx, z) - R; return d < -0.01 ? bt + 0.018 : bt + 0.03 + Math.min(0.055, Math.max(0, d) * 0.6); };
   const pile = hopperStow({ x: xb(-0.06), y0: bt + 0.03, length: L * 0.7, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };
   let rate = 0;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [xb(L / 2 - 0.09), bt + 0.0, -W * 0.36],
     floorRotor: { node: rotor, radius: R, deck: 0.005 },
+    shootIntake: { kind: 'agitate', to: 0.1, stroke: 0.4 }, // [EST] works the load toward the bowl, like other rack intakes
     flow: {
       intake: it.intake, stow: pile.stow,
       feed: () => [new THREE.Vector3(tx - 0.19, bt + 0.018 + FUEL_R, 0.1), new THREE.Vector3(tx - 0.14, bt + 0.018 + FUEL_R, 0.03), new THREE.Vector3(tx - 0.09, bt + 0.018 + FUEL_R, 0), new THREE.Vector3(tx - 0.035, bt + 0.055 + FUEL_R, 0), new THREE.Vector3(tx, deckY - 0.01, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
