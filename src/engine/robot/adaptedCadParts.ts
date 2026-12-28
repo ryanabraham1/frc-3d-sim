@@ -36,7 +36,7 @@ function hinge(root: THREE.Group, name: string, at: THREE.Vector3) {
 }
 
 /** Compact 971 left head: bearing plate, feeder, pocketed cheeks, drum and real hood sector. */
-export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number; topY: number; color?: number }): TurretShooter | undefined {
+export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number; topY: number; color?: number }): Omit<TurretShooter, 'path'> | undefined {
   const base = new THREE.Vector3(.147955,.334898,-.20955);
   const scale = new THREE.Vector3(.9,.95,o.width/.256413);
   const root = assembly('mixtape-971',['turret-left','hood-left','flywheel-left'],base,scale,o.color);

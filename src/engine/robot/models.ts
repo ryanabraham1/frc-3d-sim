@@ -371,7 +371,7 @@ export function hoodShell(parent: THREE.Object3D, radius: number, width: number,
 }
 
 /** Translucent box hopper walls (open top), centered at (x, y0 + h/2). */
-export function hopperWalls(parent: THREE.Object3D, o: { x: number; y0: number; length: number; width: number; height: number; m: THREE.Material; frame?: THREE.Material; intakeSide?: number; floorDepth?: number }): THREE.Group {
+export function hopperWalls(parent: THREE.Object3D, o: { x: number; y0: number; length: number; width: number; height: number; m: THREE.Material; frame?: THREE.Material; intakeSide?: number; /** Mouths in the end wall opposite the intake: centre z, width and height (m) of each opening FUEL leaves through. */ ports?: { z: number[]; w: number; h: number }; floorDepth?: number }): THREE.Group {
   const g = new THREE.Group();
   g.position.set(o.x, o.y0, 0);
   g.name = 'hopper-walls';
@@ -383,6 +383,10 @@ export function hopperWalls(parent: THREE.Object3D, o: { x: number; y0: number; 
     if (side === o.intakeSide) {
       // Open intake mouth, bounded by the side cheek plates. A solid sheet here would block pickup.
       for (const z of [-1, 1]) box(g, t, o.height, o.width * .08, o.m, side * o.length / 2, o.height / 2, z * o.width * .46);
+    } else if (o.ports) {
+      const { z, w, h } = o.ports, cuts = [-o.width / 2, ...[...z].sort((a, b) => a - b).flatMap(c => [c - w / 2, c + w / 2]), o.width / 2];
+      box(g, t, o.height - h, o.width, o.m, side * o.length / 2, (o.height + h) / 2, 0);
+      for (let i = 0; i < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > 0.004) box(g, t, h, cuts[i + 1] - cuts[i], o.m, side * o.length / 2, h / 2, (cuts[i] + cuts[i + 1]) / 2);
     } else box(g, t, o.height, o.width, o.m, side * o.length / 2, o.height / 2, 0);
   }
   // Floor and edge caps make the enclosure read as a finished hopper from above.
@@ -1216,6 +1220,52 @@ export function columnFeed(k: ModelKit, colX: number, wheel: THREE.Object3D, rot
 }
 
 /**
+ * A feed column: a tube FUEL (r = 0.075 m) fits up, open over one ball's height toward `facing` (rad about y, 0 = +x), between
+ * ring plates on standoffs, with lift rollers in its back wall. Its lane runs in at the mouth and up its axis.
+ */
+export function feedColumn(parent: THREE.Object3D, o: { x: number; y: number; z: number; radius: number; height: number; facing: number; wall: THREE.MeshStandardMaterial; accent: THREE.Material }): { tower: THREE.Group; rollers: THREE.Object3D[] } {
+  const { radius, facing, height, accent } = o, rollers: THREE.Object3D[] = [], rollerM = mat(0x111214, { rough: 0.8 });
+  const open = Math.min(1.35, Math.asin(Math.min(1, 0.079 / radius)) + 0.05), mouthTop = 0.172; // half angle and height of its mouth
+  const tower = new THREE.Group();
+  tower.position.set(o.x, o.y, o.z);
+  tower.userData.fuelNoContact = true; // the model's keepout is the column: its posts must not catch FUEL going round
+  parent.add(tower);
+  const ringM = accent.clone(); ringM.side = THREE.DoubleSide;
+  for (const y of [0.01, ...(height > mouthTop + 0.03 ? [Math.max(mouthTop + 0.004, height * 0.5)] : []), height - 0.01]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.022, 32), ringM);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = y;
+    tower.add(ring);
+  }
+  const postM = mat(0x2a2d32, { metal: 0.6 });
+  for (let i = 0; i < 6; i++) {
+    const a = -facing + open + 0.12 + (i / 5) * (Math.PI * 2 - 2 * open - 0.24); // clear of the mouth
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, height, 6), postM);
+    p.position.set(Math.cos(a) * (radius + 0.011), height / 2, Math.sin(a) * (radius + 0.011));
+    tower.add(p);
+  }
+  o.wall.side = THREE.DoubleSide;
+  const lip = Math.min(mouthTop, height - 0.01);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, lip - 0.012, 32, 1, true, facing + Math.PI / 2 + open, Math.PI * 2 - 2 * open), o.wall);
+  cuff.position.y = (lip + 0.012) / 2;
+  tower.add(cuff);
+  if (height - 0.01 > lip) { const tube = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height - 0.01 - lip, 32, 1, true), o.wall); tube.position.y = (lip + height - 0.01) / 2; tower.add(tube); }
+  // Lift rollers in the tube's walls, just touching the ball going up.
+  const high = lip + (height - lip) * 0.35;
+  for (const [y, s] of [[lip * 0.55, 1], [high, 1], [high, -1]]) {
+    if (s < 0 && high < lip + 0.03) continue; // the mouth is there
+    const at = Math.max(0.084, radius - 0.004), seat = new THREE.Group();
+    seat.position.set(-Math.cos(facing) * at * s, y, Math.sin(facing) * at * s);
+    seat.rotation.y = facing;
+    const lift = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, radius * 0.9, 10), rollerM);
+    lift.rotation.x = Math.PI / 2;
+    seat.add(lift); tower.add(seat);
+    rollers.push(lift);
+  }
+  return { tower, rollers };
+}
+
+/**
  * Dye rotor (2026 REBUILT indexer, as on 4414 / 1323 / 4946): a spinning pocketed floor plate inside a stationary
  * circular fence with a bolted top flange and standoffs; a spiral fin on the plate walks the FUEL inward to an open,
  * ring-framed tower that lifts it to the turret; Kraken motors drive the plate
@@ -1223,7 +1273,7 @@ export function columnFeed(k: ModelKit, colX: number, wheel: THREE.Object3D, rot
  * `floor` spins about y (positive = feeding); `feed(r)` is the path a ball of
  * radius r takes from the tower's open side into it and up it; \`rotor\` lets the plate carry the hopper's FUEL.
  */
-export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; rotor: FloorRotor; feed(r: number): THREE.Vector3[] } {
+export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: number; wallH: number; towerX: number; towerR: number; towerTop: number; plate: THREE.Material; pocket?: THREE.Material; accent?: THREE.Material; motors?: number; motorSide?: 1 | -1; guide?: boolean; /** -1 feeds clockwise from above (mirrored rib). */ hand?: 1 | -1 }): { floor: THREE.Group; tower: THREE.Group; rollers: THREE.Object3D[]; rotor: FloorRotor; feed(r: number): THREE.Vector3[] } {
   const { x, y0, R, wallH } = o;
   const pocketM = o.pocket ?? mat(0x34373d, { metal: 0.3, rough: 0.55 });
   const accent = o.accent ?? mat(0x24272c, { metal: 0.4, rough: 0.45 });
@@ -1276,53 +1326,17 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
   // The spiral fin is part of the plate: turning the feeding way (+) it works as a screw, walking every ball on the plate
   // in from the rim to the tower's open side. [4414's binder and 604's CAD: the ramp turns with the plate; pitch EST]
   const tx = o.towerX - x;
-  const entry = Math.PI * 1.3; // side of the tower that is open to the plate
+  const hand = o.hand ?? 1, entry = Math.PI * 1.3 * hand; // side of the tower that is open to the plate
   const wallM = mat(0x22252a, { rough: 0.45 });
   const FIN = o.guide === false ? 0 : 40, finR = (u: number) => o.towerR + 0.012 + (R - 0.012 - o.towerR) * u;
   for (let i = 0; i < FIN; i++) {
     const a = (i / FIN) * Math.PI * 2, b = ((i + 1) / FIN) * Math.PI * 2, r0 = finR(i / FIN), r1 = finR((i + 1) / FIN);
-    const p = new THREE.Vector3(Math.cos(a) * r0, 0, -Math.sin(a) * r0), q = new THREE.Vector3(Math.cos(b) * r1, 0, -Math.sin(b) * r1);
+    const p = new THREE.Vector3(Math.cos(a) * r0, 0, -Math.sin(a) * r0 * hand), q = new THREE.Vector3(Math.cos(b) * r1, 0, -Math.sin(b) * r1 * hand);
     box(floor, p.distanceTo(q) + 0.003, 0.02, 0.006, accent, (p.x + q.x) / 2, 0.014, (p.z + q.z) / 2).rotation.y = Math.atan2(p.z - q.z, q.x - p.x);
   }
-  const rollers: THREE.Object3D[] = [];
-  const rollerM = mat(0x111214, { rough: 0.8 });
-  // Feed column: a tube FUEL fits up, open toward the spiral over one ball's height, between ring plates on standoffs.
-  const open = Math.min(1.35, Math.asin(Math.min(1, 0.079 / o.towerR)) + 0.05), mouthTop = 0.172; // half angle and height of its mouth
-  const tower = new THREE.Group();
-  // On a dye rotor the infeed column rides on the plate and sweeps round with it. [604, 1987 and 4414 CAD]
-  tower.position.set(tx, 0, 0);
-  tower.userData.fuelNoContact = true; // the model's keepout is the column: its posts must not catch FUEL going round
-  (o.guide === false ? g : floor).add(tower);
   const th = o.towerTop - y0;
-  for (const y of [0.01, Math.max(mouthTop + 0.004, th * 0.5), th - 0.01]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(o.towerR, o.towerR + 0.022, 32), accent);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = y;
-    (ring.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-    tower.add(ring);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = -entry + open + 0.12 + (i / 5) * (Math.PI * 2 - 2 * open - 0.24); // clear of the mouth
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, th, 6), mat(0x2a2d32, { metal: 0.6 }));
-    p.position.set(Math.cos(a) * (o.towerR + 0.011), th / 2, Math.sin(a) * (o.towerR + 0.011));
-    tower.add(p);
-  }
-  wallM.side = THREE.DoubleSide;
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, mouthTop - 0.012, 32, 1, true, entry + Math.PI / 2 + open, Math.PI * 2 - 2 * open), wallM);
-  cuff.position.y = (mouthTop + 0.012) / 2;
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, Math.max(0.01, th - 0.01 - mouthTop), 32, 1, true), wallM);
-  tube.position.y = (mouthTop + th - 0.01) / 2;
-  tower.add(cuff, tube);
-  // Lift rollers in the tube's back wall, just touching the ball going up.
-  for (const [y, s] of [[mouthTop * 0.55, 1], [mouthTop + (th - mouthTop) * 0.35, 1], [mouthTop + (th - mouthTop) * 0.35, -1]]) {
-    const at = Math.max(0.084, o.towerR - 0.004), seat = new THREE.Group();
-    seat.position.set(-Math.cos(entry) * at * s, y, Math.sin(entry) * at * s);
-    seat.rotation.y = entry;
-    const lift = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, o.towerR * 0.9, 10), rollerM);
-    lift.rotation.x = Math.PI / 2;
-    seat.add(lift); tower.add(seat);
-    rollers.push(lift);
-  }
+  // On a dye rotor the infeed column rides on the plate and sweeps round with it. [604, 1987 and 4414 CAD]
+  const { tower, rollers } = feedColumn(o.guide === false ? g : floor, { x: tx, y: 0, z: 0, radius: o.towerR, height: th, facing: entry, wall: wallM, accent });
   // Krakens driving the plate from outside the fence.
   const ms = o.motorSide ?? -1;
   for (let i = 0; i < (o.motors ?? 2); i++) {
@@ -1340,7 +1354,7 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     floor,
     tower,
     rollers,
-    rotor: { node: floor, radius: R, inward: R / (Math.PI * 2), deck: 0.005 },
+    rotor: { node: floor, radius: R, inward: hand * R / (Math.PI * 2), deck: 0.005 },
     feed(r) {
       // The plate itself carries FUEL round and in to the tower (StowBay drives the real balls with it); the lane starts
       // where a ball reaches the tower's open side, turns in and is lifted from there.
@@ -1348,7 +1362,7 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
       const pt = (a: number, rad: number, y: number) => new THREE.Vector3(tx + Math.cos(a + turn) * rad, y, -Math.sin(a + turn) * rad);
       const y = r + 0.006, by = o.towerR + r;
       const over = o.guide === false ? y : r + 0.022; // rides over the rib's inner end
-      const pts = [pt(entry + 0.2, by + 0.02, over), pt(entry, by - 0.01, over), pt(entry, by * 0.45, r + 0.02), pt(entry, 0, r + 0.05), pt(entry, 0, Math.max(r + 0.08, th - r - 0.02))];
+      const pts = [pt(entry + 0.2 * hand, by + 0.02, over), pt(entry, by - 0.01, over), pt(entry, by * 0.45, r + 0.02), pt(entry, 0, r + 0.05), pt(entry, 0, Math.max(r + 0.08, th - r - 0.02))];
       return pts.map((p) => p.add(g.position));
     },
   };

@@ -1,6 +1,6 @@
 import { HOOD_SHOT_MAX, scoringApproach, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
-import { approach, hoodShell, mat, pivot, roller, sidePlates, spin, type RobotAnimState } from './models';
+import { approach, box, flowAt, mat, pivot, roller, sidePlates, spin, type ModelKit, type RobotAnimState } from './models';
 import { belt, fasteners, motor } from './mechanicalDetail';
 
 /**
@@ -18,6 +18,8 @@ export interface TurretShooter {
   /** Main flywheel (anchor for the piece-flow path into the shooter). */
   flywheel: THREE.Object3D;
   hood: THREE.Group;
+  /** Ball centres through the head: up the throat on the turret axis, round the back of the flywheel, off under the hood's lip. */
+  path(k: ModelKit): THREE.Vector3[];
 }
 
 export function turretShooter(turret: THREE.Object3D, o: {
@@ -52,11 +54,12 @@ export function turretShooter(turret: THREE.Object3D, o: {
   shape.absarc(half, 0, r, -Math.PI / 2, Math.PI / 2, false);
   shape.absarc(-half, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
   const throat = new THREE.Path();
-  throat.absellipse(0.01, 0, w * 0.42, w * 0.36, 0, Math.PI * 2, false, 0);
+  throat.absellipse(0, 0, 0.08, 0.08, 0, Math.PI * 2, false, 0);
   shape.holes.push(throat);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const cx = Math.cos(a) * (PL / 2 - 0.035), cz = Math.sin(a) * (PW / 2 - 0.03);
+    if (Math.hypot(cx, cz) < 0.1) continue;
     const slot = new THREE.Path();
     slot.absellipse(cx, cz, 0.016, 0.006, 0, Math.PI * 2, false, a + Math.PI / 2);
     shape.holes.push(slot);
@@ -82,14 +85,15 @@ export function turretShooter(turret: THREE.Object3D, o: {
   g.add(bolts);
 
   // A-frame side plates: front leg up to the apex roller, back leg down to the plate, triangular lightening holes.
-  const fx = 0.05; // flywheel x (front of the throat)
+  const rb = wr + 0.0625; // ball centre to flywheel axis, the foam pressed 12 mm
+  const fx = rb; // the ball comes up on the turret axis and touches the back of the wheel
   const fy = wr + 0.03;
-  const ax = -0.02;
+  const ax = -0.095; // back plate, behind the throat
   const ay = H;
-  const legs: [number, number][] = [[-PL / 2 + 0.04, 0], [fx + wr + 0.03, 0], [fx + wr + 0.02, fy + 0.02], [ax + 0.035, ay + 0.02], [ax - 0.035, ay + 0.02], [-PL / 2 + 0.03, 0.03]];
-  sidePlates(g, legs, w / 2 + 0.006, o.plate, [[fx, fy, 0.024], [ax, ay - 0.05, 0.018], [-0.06, 0.05, 0.022]]);
+  const legs: [number, number][] = [[-PL / 2 + 0.04, 0], [fx + wr + 0.03, 0], [fx + wr + 0.02, fy + 0.02], [ax + 0.05, ay + 0.02], [ax - 0.02, ay + 0.02], [-PL / 2 + 0.03, 0.03]];
+  sidePlates(g, legs, Math.max(w / 2, 0.076) + 0.006, o.plate, [[fx, fy, 0.024], [ax + 0.005, ay - 0.04, 0.016], [-0.04, 0.05, 0.022]]);
   // Standoffs tying the plates together.
-  for (const [x, y] of [[-PL / 2 + 0.05, 0.02], [ax, ay - 0.005], [fx + wr + 0.015, 0.02]] as const) {
+  for (const [x, y] of [[-PL / 2 + 0.05, 0.02], [ax - 0.005, ay + 0.008], [fx + wr + 0.015, 0.02]] as const) {
     const st = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, w + 0.012, 8), steel);
     st.rotation.x = Math.PI / 2;
     st.position.set(x, y, 0);
@@ -117,24 +121,26 @@ export function turretShooter(turret: THREE.Object3D, o: {
   shaft.rotation.x = Math.PI / 2;
   fly.add(shaft);
   // Backspin / top roller at the apex and a kicker in the throat.
-  const top = roller(g, 0.028, w * 0.95, o.plate, ax, ay - 0.015);
-  const kicker = roller(g, 0.018, w * 0.85, mat(0x1c1d20, { rough: 0.8 }), fx - wr - 0.02, 0.025);
+  const top = roller(g, 0.02, w * 0.95, o.plate, ax - 0.002, ay - 0.035);
+  const kicker = roller(g, 0.018, w * 0.85, mat(0x1c1d20, { rough: 0.8 }), 0.09, 0.006);
   // Belts up the front legs to the top roller, motors on the side plates.
   for (const sign of [-1, 1]) {
     const z = sign * (w / 2 + 0.02);
-    belt(g, [fx, fy], [ax, ay - 0.015], z, 0.022);
+    belt(g, [fx, fy], [ax, ay - 0.035], z, 0.022);
     motor(g, -PL / 2 + 0.085, 0.07, sign * (w / 2 + 0.055), 0x39d353);
     belt(g, [-PL / 2 + 0.085, 0.07], [fx, fy], z + sign * 0.012, 0.016);
-    fasteners(g, [[-PL / 2 + 0.06, 0.03], [ax, ay - 0.04], [fx + wr, 0.03], [-0.05, 0.11]], z - sign * 0.012);
+    fasteners(g, [[-PL / 2 + 0.06, 0.03], [ax, ay - 0.04], [fx + wr, 0.03], [-0.05, 0.1]], z - sign * 0.012);
   }
   // Hood: a curved shell over the flywheel, hinged at the back so it opens up / folds down over the wheel.
-  const hood = pivot(g, fx - wr * 0.2, fy + wr * 0.4);
-  const shell = hoodShell(hood, wr + 0.022, w * 0.98, o.accent);
-  shell.position.x = wr * 0.2;
-  shell.position.y = -wr * 0.4;
+  // Its lip (angle 0 in the hood's own frame) is where the ball leaves.
+  const hood = pivot(g, fx, fy), hr = rb + 0.077, bend = new THREE.Shape();
+  bend.absarc(0, 0, hr + 0.004, 0, 0.6, false); bend.absarc(0, 0, hr, 0.6, 0, true); bend.closePath();
+  const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(bend, { depth: w, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -w / 2), o.accent);
+  hood.add(shell); hood.userData.hood = true; hood.userData.hoodRotor = hood;
+  for (const s of [-1, 1]) for (const a of [0.06, 0.54]) { const arm = box(hood, hr - 0.02, 0.01, 0.004, o.plate, Math.cos(a) * (hr + 0.02) / 2, Math.sin(a) * (hr + 0.02) / 2, s * Math.max(w / 2, 0.078)); arm.rotation.z = a; }
   // Hood rack (the adjustment gear sector) on one side.
   const rack = new THREE.Mesh(new THREE.RingGeometry(wr + 0.03, wr + 0.045, 18, 1, Math.PI * 0.2, Math.PI * 0.55), o.plate);
-  rack.position.z = w / 2 + 0.002;
+  rack.position.z = w / 2 + 0.002; rack.rotation.z = -Math.PI * 0.2;
   (rack.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
   hood.add(rack);
 
@@ -143,10 +149,11 @@ export function turretShooter(turret: THREE.Object3D, o: {
   return {
     flywheel: fly,
     hood,
+    path: k => [[-rb, -0.06], [-rb, 0], [rb * -0.9, rb * 0.437]].map(([x, y]) => flowAt(k, fly, x, y, 0)),
     update(s) {
       // Stowed flat when idle; up to the solved angle while aiming (and just after a shot). Steeper launches
       // (close shots) open the hood further.
-      const want = hoodLive(s) ? hoodFor(s.hood) : HOOD_STOW;
+      const want = hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, 0.5, 1.3) : HOOD_STOW;
       hoodAng = scoringApproach(hoodAng, want, 10, s.dt);
       hood.rotation.z = hoodAng;
       flySpeed = approach(flySpeed, !s.enabled ? 0 : s.aiming || s.firing > 0 ? 70 : 20, 4, s.dt);
@@ -158,7 +165,7 @@ export function turretShooter(turret: THREE.Object3D, o: {
 }
 
 /** Hood angle (rad, about its hinge) at rest: folded down over the flywheel. */
-const HOOD_STOW = -0.35;
+const HOOD_STOW = Math.PI / 2 + 1.05;
 
 /** Hood angle for a launch elevation `theta` (rad): flatter shots (long range) close the hood, lobs open it. */
 export function hoodFor(theta: number): number {
