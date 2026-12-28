@@ -14,7 +14,11 @@ import { arcRib, beam, bearing, beltRun, BLACK, chainRun, cogBadge, cutPlate, di
  *  - Intake end: back, under the bumper: 2 in mecanum front roller, kicker + upper tube rollers, 3 in redirect roller.
  *  - AMP / TRAP: the "amplifier", a roller carriage on a 1x1 blue elevator standing on the INTAKE side plates (17 in travel),
  *    with a truss crossbar on the uprights and a curved smoked sheet carrying the NASA logo. It is NOT the climber and NOT on
- *    the turret (the previous model had both wrong). The feeder hands the NOTE over from the turret.
+ *    the turret (the previous model had both wrong). Hand-over (FRC-2024-Public moveNoteFromStage1IntoElevator, binder p.13, 15):
+ *    the turret points at the intake (180 deg) with the hood at 15 deg, the carriage waits at the bottom, shooter stage 1 and the
+ *    feeder run backwards, and the 3 in redirect roller turns the NOTE up into the carriage. Then the elevator goes to 16 in and the
+ *    two upper rollers "redirect them down into the Amp / Trap", out over the intake end (kBlueAmpPose: 90 deg, that end to the wall).
+ *    When not scored the NOTE goes back into the shooter the same way. [EST]: the 12 deg down angle and the roller spacing.
  *  - Climber: two blue 1x1 hook arms lying along the sides, raised by 15 lb gas springs and winched down by one Kraken on a
  *    hex jackshaft; hook plates with a long lead-in leg at the front ends.
  *  - Frame 27 x 27 in, 1/4 in blue side plates, printed triangular swerve covers (binder p.10).
@@ -52,7 +56,7 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   for (const s of [-1, 1]) for (const x of [tx - 0.11, tx + 0.11]) bar(r, [x, bt - 0.02, s * 0.13], [x, floorY, s * 0.13], 0.02, BLACK);
   const ringGear = gear(r, tx, 0, 0, 0.16, 72, 0.008, BLACK, 8); ringGear.rotation.x = Math.PI / 2; ringGear.position.y = floorY + 0.012;
   kraken(r, tx + 0.18, bt - 0.02, -0.06, 'y');
-  for (const [x, z] of [[tx - 0.12, 0.15], [tx + 0.03, 0.2], [tx + 0.03, -0.2]] as const) { // stealth feed wheels round the ring
+  for (const [x, z] of [[tx - 0.13, 0.2], [tx + 0.03, 0.2], [tx + 0.03, -0.2]] as const) { // stealth feed wheels round the ring
     const w = new THREE.Mesh(new THREE.CylinderGeometry(0.0254, 0.0254, 0.045, 18), RUBBER); w.position.set(x, floorY + 0.032, z); r.add(w);
   }
   // Electronics seen through the front of the deck.
@@ -65,11 +69,14 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   // ── Turret: disc, fixed sector plates, pitching flywheel head ──
   const t = k.turret;
   t.position.set(tx, deckY, 0);
-  const plateDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.007, 44), BLACK); t.add(plateDisc);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.004, 6, 48), NYLON); lip.rotation.x = Math.PI / 2; t.add(lip);
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = box(t, 0.09, 0.004, 0.007, NYLON, Math.cos(a) * 0.14, 0.0045, Math.sin(a) * 0.14); b.rotation.y = -a; }
+  // The plate stops behind the shooter: NOTES come up from the feeder there (binder p.13: open sector with the ramp).
+  const rim = Math.PI - Math.acos(0.05 / 0.215), plateShape = new THREE.Shape(); plateShape.absarc(0, 0, 0.215, -rim, rim, false); plateShape.closePath();
+  const plateGeo = new THREE.ExtrudeGeometry(plateShape, { depth: 0.007, bevelEnabled: false, curveSegments: 40 }); plateGeo.rotateX(-Math.PI / 2); plateGeo.translate(0, -0.0035, 0);
+  t.add(new THREE.Mesh(plateGeo, BLACK));
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.004, 6, 48, rim * 2), NYLON); lip.rotation.set(Math.PI / 2, 0, -rim); t.add(lip);
+  for (let i = -3; i <= 3; i++) { const a = (i / 12) * Math.PI * 2, b = box(t, 0.09, 0.004, 0.007, NYLON, Math.cos(a) * 0.14, 0.0045, Math.sin(a) * 0.14); b.rotation.y = -a; }
   const logo = sign(t, '254', 0.15, 0.0068, 0.05, 0.07, 0.035, { font: 'italic 900 $px sans-serif' }); logo.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
-  const pv = 0.118, half = 0.17; // hood pivot height over the disc, plate half gap
+  const pv = 0.118, half = 0.185; // hood pivot height over the disc, plate half gap
   for (const s of [-1, 1]) {
     const z = s * half, o: P2[] = [[0.018, 0.003], [-0.165, 0.003], [-0.17, 0.04], [-0.14, pv + 0.105], [-0.118, pv + 0.105], [0.012, pv + 0.018], [0.02, pv]];
     trussPlate(t, o, [[[-0.16, 0.05], [0.01, pv - 0.012]], [[-0.075, 0.004], [-0.055, pv + 0.06]], [[-0.03, 0.004], [0.0, pv]]], { w: 0.0095, t: 0.0064, m: BLACK, z, bosses: [[0, pv, 0.017], [-0.13, pv + 0.098, 0.015], [-0.148, 0.022, 0.014]] });
@@ -146,7 +153,7 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   chainRun(r, [fx(0.105), topY - 0.09, guardZ + 0.004], [fx(0.17), bt + 0.03, guardZ + 0.004]); box(r, 0.03, 0.035, 0.026, NYLON, fx(0.17), bt + 0.03, guardZ);
   // Redirect roller, clear chute and cross tubes between the side plates; intake / amplifier Krakens.
   const redirect = gripTube(r, fx(0.1), bt + 0.062, 0.036, W - 0.12, RUBBER);
-  const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, W - 0.2, 20, 1, true, -Math.PI / 2 - 0.4, 1.7), smoke); chute.rotation.x = Math.PI / 2; chute.position.set(fx(0.1), bt + 0.062, 0); if (side > 0) chute.rotation.z = Math.PI; r.add(chute);
+  const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, W - 0.12, 20, 1, true, -Math.PI / 2 - 0.35, 0.95), smoke); chute.rotation.x = Math.PI / 2; chute.position.set(fx(0.1), bt + 0.062, 0); if (side > 0) chute.rotation.z = Math.PI; r.add(chute);
   kraken(r, fx(0.15), bt + 0.03, uz - 0.075); kraken(r, fx(0.15), bt + 0.03, -(uz - 0.075), 'z', -1);
   beltRun(r, [fx(0.15), bt + 0.03], [fx(0.1), bt + 0.062], uz - 0.028, 0.012, 0.02);
 
@@ -155,15 +162,15 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
     cutPlate(carriage, [[fx(0.012), topY - 0.24], [fx(0.012), topY + 0.03], [fx(0.03), topY + 0.05], [fx(0.052), topY + 0.03], [fx(0.052), topY - 0.13], [fx(0.105), topY - 0.17], [fx(0.105), topY - 0.21], [fx(0.052), topY - 0.24]], 0.006, BLACK, s * (uz - 0.04), [], [[fx(0.075), topY - 0.19, 0.009], [fx(0.032), topY - 0.06, 0.008]]);
     disc(carriage, fx(0.03), topY + 0.032, s * (uz - 0.028), 0.021, 0.014, NYLON); bearing(carriage, fx(0.03), topY + 0.032, s * (uz - 0.02));
   }
-  const ampRollers = [gripTube(carriage, fx(0.03), topY + 0.032, 0.014, 2 * uz - 0.09), gripTube(carriage, fx(0.075), topY + 0.002, 0.014, 2 * uz - 0.09)];
-  for (const [d, y] of [[0.07, -0.16], [0.092, -0.195], [0.06, -0.225]]) disc(carriage, fx(d), topY + y, 0, 0.0075, 2 * uz - 0.08, BLACK, 10);
-  // Curved smoked sheet with the NASA mark, bolted to the top roller plates and the lower tubes.
+  const ampRollers = [gripTube(carriage, fx(0.032), topY + 0.037, 0.014, 2 * uz - 0.09), gripTube(carriage, fx(0.047), topY - 0.036, 0.014, 2 * uz - 0.09)];
+  for (const [d, y] of [[0.027, -0.13], [0.025, -0.17], [0.038, -0.235]]) disc(carriage, fx(d), topY + y, 0, 0.0075, 2 * uz - 0.08, BLACK, 10);
+  // Curved smoked sheet with the NASA mark behind the NOTE, from the lower of the two top rollers down to the tubes.
   const sheetPts: P2[] = [], sheetH = 0.24, sheetN = 10;
-  for (let i = 0; i <= sheetN; i++) { const u = i / sheetN; sheetPts.push([fx(0.062 + 0.03 * Math.sin(u * Math.PI)), topY + 0.005 - sheetH * u]); }
+  for (let i = 0; i <= sheetN; i++) { const u = i / sheetN; sheetPts.push([fx(0.05 - 0.012 * Math.sin(u * Math.PI)), topY - 0.045 - (sheetH - 0.045) * u]); }
   const sheetShape: P2[] = [...sheetPts, ...[...sheetPts].reverse().map(([x, y]): P2 => [x - side * 0.0025, y])];
   cutPlate(carriage, sheetShape, 0.4, mat(0x222a2b, { opacity: 0.72, metal: 0, rough: 0.12 }));
   for (const f of [1, -1]) {
-    const nasa = pivot(carriage, fx(0.092) - side * f * 0.004, topY - 0.1); nasa.rotation.y = -side * f * Math.PI / 2;
+    const nasa = pivot(carriage, fx(0.039) - side * f * 0.003, topY - 0.13); nasa.rotation.y = -side * f * Math.PI / 2;
     sign(nasa, 'NASA', 0, 0, 0, 0.092, 0.092, { round: true, background: '#1b47a8', font: '900 26px serif' });
     const swoosh = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.0018, 4, 24, 2.2), mat(0xd9281e, { rough: 0.7, metal: 0 })); swoosh.scale.set(0.42, 1.15, 0.3); swoosh.rotation.z = -0.75; swoosh.position.z = 0.002; nasa.add(swoosh);
   }
@@ -195,44 +202,37 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   disc(r, jx, bt + 0.004, 0, 0.0065, 2 * az, BLACK, 6); kraken(r, jx - 0.035, bt + 0.012, az - 0.09); gear(r, jx, bt + 0.004, az - 0.035, 0.03, 42, 0.008, BLACK, 5);
   const ropes = arms.map(({ s }) => wire(r, [[jx, bt + 0.004, s * az], [jx, bt + 0.05, s * az], [jx, armY - 0.03, s * az]], 0x69c7d8, 0.0018));
 
-  // The NOTE rides in the shooter; for the AMP / TRAP the feeder rolls it back round the turret and up into the amplifier.
-  const held = new THREE.Object3D(); held.name = 'vortex-note'; r.add(held);
-  const seat = pivot(head, -0.012, 0.157), ampSeat = pivot(carriage, fx(0.06), topY - 0.075); ampSeat.rotation.z = side < 0 ? 1.35 : Math.PI - 1.35;
-  const pts = [0, 1, 2, 3].map(() => new THREE.Vector3()), curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), inv = new THREE.Quaternion(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), flat = new THREE.Quaternion();
-  let pitch = 0.35, lift = 0, swing = 0, u = 0;
-  const poseNote = (): void => {
-    pointIn(r, seat, 0, 0, 0, pts[0]); r.getWorldQuaternion(inv).invert();
-    q0.copy(inv).multiply(seat.getWorldQuaternion(q1));
-    if (u <= 0) { held.position.copy(pts[0]); held.quaternion.copy(q0); return; }
-    pointIn(r, ampSeat, 0, 0, 0, pts[3]); q1.setFromEuler(ampSeat.rotation);
-    pts[1].set(tx * 0.5, deckY + 0.05, 0); pts[2].set(fx(0.17), bt + 0.1, 0);
-    curve.getPoint(u, held.position);
-    if (u < 0.45) held.quaternion.slerpQuaternions(q0, flat, u / 0.45); else held.quaternion.slerpQuaternions(flat, q1, (u - 0.45) / 0.55);
-  };
-  head.rotation.z = pitch; poseNote();
+  // The NOTE rides in shooter stage 1; `ampHold` is where the amplifier has it, `ampExit` where its upper rollers let it go.
+  const out = side < 0 ? Math.PI : 0, seat = pivot(head, -0.012, 0.157); seat.name = 'vortex-note';
+  const ampHold = pivot(carriage, fx(0.079), topY - 0.13); ampHold.rotation.z = Math.PI / 2;
+  const ampExit = pivot(carriage, fx(0.035), topY + 0.0); ampExit.rotation.z = out - side * -0.21;
+  const inlet = (): THREE.Vector3[] => [pointIn(r, t, -0.075, floorY + 0.03 - deckY, 0), pointIn(r, head, -0.115, -0.04, 0), pointIn(r, head, -0.11, 0.075, 0)];
+  let pitch = 0.35, lift = 0, swing = 0;
+  head.rotation.z = pitch;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held,
+    heldAnchor: seat,
+    amp: {
+      exit: ampExit, yaw: out, hold: ampHold, handoffYaw: out, trap: true,
+      path: () => [...inlet().reverse(), new THREE.Vector3(tx + side * 0.075, floorY + 0.03, 0), new THREE.Vector3(fx(0.16), floorY + 0.022, 0), new THREE.Vector3(fx(0.055), bt + 0.03, 0), new THREE.Vector3(fx(0.045), bt + 0.09, 0), new THREE.Vector3(fx(0.07), bt + 0.17, 0)],
+    },
     lightAt: [fx(0.05), topY - 0.1, -(uz - 0.06)],
     // Under the bumper, over the kicker onto the feeder deck, round to the turret centre and up the feed rollers.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), new THREE.Vector3(fx(0.2), floorY + 0.03, 0), new THREE.Vector3(tx, floorY + 0.035, 0), pointIn(r, head, feedAt[1][0] - 0.05, feedAt[1][1] + 0.03, 0)] },
+    flow: { intake: () => [...underBumperEntry(k, inch(1)), new THREE.Vector3(fx(0.2), floorY + 0.03, 0), ...inlet()] },
     update(s) {
       base.update(s); intake.update(s);
-      const amp = !!(s.amp ?? s.passing), trap = s.climb > 0.05 && s.climb <= 0.5;
-      pitch = scoringSlew(pitch, s.enabled && (s.aiming || s.firing > 0) ? THREE.MathUtils.clamp(s.hood, 0.17, 1.08) : 0.35, ARM_SWING_RATE, s.dt, 10);
+      const amp = !!(s.amp ?? s.passing), trap = s.climb > 0.05 && s.climb <= 0.5, load = s.ampLoad ?? 1;
+      pitch = scoringSlew(pitch, amp || trap ? 0.262 : s.enabled && (s.aiming || s.firing > 0) ? THREE.MathUtils.clamp(s.hood, 0.17, 1.08) : 0.35, ARM_SWING_RATE, s.dt, 10);
       head.rotation.z = pitch;
-      lift = scoringSlew(lift, trap ? 0.432 : amp ? 0.18 : 0, LIFT_RATE, s.dt, 7); carriage.position.y = lift;
-      // Hand the NOTE over (and back) at a real roller speed; the AMP waits for it.
-      u = scoringSlew(u, amp || trap ? 1 : 0, 4, s.dt, 14); if (Math.abs(u) < 0.002) u = 0;
+      lift = scoringSlew(lift, load < 1 ? 0 : trap ? 0.432 : amp ? 0.406 : 0, LIFT_RATE, s.dt, 7); carriage.position.y = lift;
       // Springs throw the arms up to the chain; the winch pulls them back to the deck.
       const want = s.climb > 0.5 ? 1.5 : s.climb > 0.05 ? 0.42 : 0; swing += (want - swing) * (1 - Math.exp(-5 * s.dt));
       for (const { a, s: sg, spring, foot, tip } of arms) { a.rotation.z = -side * (tilt + swing); spring.set(foot, pointIn(r, a, -side * 0.055, -0.013, -sg * 0.018, tip)); }
       for (const rope of ropes) rope.visible = swing < 0.2;
-      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 26 : 0;
+      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 26 : amp && load < 1 ? -26 : 0;
       spin(wheels[1], -fs * 1.2, s.dt); spin(wheels[0], fs, s.dt);
       spin(feed[0], run, s.dt); spin(feed[1], run, s.dt); spin(spokes, run * 0.5, s.dt); spin(redirect, amp ? 26 : -side * run, s.dt);
       for (const x of ampRollers) spin(x, amp || trap ? 24 : 0, s.dt);
-      poseNote();
     },
   };
 });

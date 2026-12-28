@@ -20,6 +20,9 @@ import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
  *   subwoofer 81 %, intoAmp 78 %; the 72 degree full travel is [EST]. Elevator: amp 15 / trap 5 of 29.8
  *   rotations; the 0.45 m stroke behind those rotations is [EST] from the 0.64 m rails. Climber slide stroke
  *   0.35 m is [EST] from the brace overlap.
+ * - AMP: from the launcher the NOTE rolls back down the ramp and up between the tower's lower roller and the indexer into the
+ *   AmpTrap, whose back panel turns it out over the intake end between the two top roller pairs (roller gaps measured in the CAD
+ *   section). [EST]: the route back out of the launcher; the code only shows that the launcher waits at the "intoAmp" pivot.
  */
 const LIFT = new THREE.Vector3(-.259,.966,0).normalize();
 const SLIDE = new THREE.Vector3(-.748,.663,0).normalize();
@@ -33,17 +36,19 @@ export function buildUltravioletCad(root: THREE.Group, k: ModelKit, animated: ()
   const held = cadAnchor(root,launcher,[.12,.3,0],'cad-held-note');
   const shot = cadAnchor(root,launcher,[.35,.305,0],'cad-shot-mouth');
   cadAnchor(root,slides,[-.17,.658,.26],'cad-climb-hook');
+  const ampHold = cadAnchor(root,amp,[-.199,.443,0],'cad-amp-hold',Math.atan2(LIFT.y,LIFT.x)), ampExit = cadAnchor(root,amp,[-.35,.627,0],'cad-amp-exit',Math.PI-.1);
   let pitch = 0, lift = 0, reach = 0;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,.3],
+    intakeAnchor:intake,heldAnchor:held,
+    amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.04,.285,0),new THREE.Vector3(-.12,.215,0),new THREE.Vector3(-.165,.27,0)]},lightAt:[0,.3,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), climbing = s.climb > 0, aim = s.aiming || s.firing > 0;
       const percent = s.amp ? 78 : climbing ? 3 : 1;
-      const angle = aim || s.passing ? THREE.MathUtils.clamp(s.hood,0,FULL) : FULL*percent/100;
+      const angle = (aim || s.passing) && !s.amp ? THREE.MathUtils.clamp(s.hood,0,FULL) : FULL*percent/100;
       pitch = active ? scoringActuator(pitch,angle,4,s.dt) : 0;
-      const rotations = climbing ? (s.climb <= .5 ? 5 : 0) : s.amp ? 15 : 0;
+      const rotations = (s.ampLoad ?? 1) < 1 ? 0 : climbing ? (s.climb <= .5 ? 5 : 0) : s.amp ? 15 : 0;
       lift = active ? scoringActuator(lift,.45*rotations/29.8,1.2,s.dt) : 0;
       // Code: topClimb 100 % to reach the chain, botClimb 0 % to hang.
       reach = active ? actuator(reach,climbing && s.climb > .5 ? .35 : 0,.7,s.dt) : 0;

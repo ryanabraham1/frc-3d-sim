@@ -364,9 +364,15 @@ export class CrescendoRules implements SeasonRules {
     const toward = (o: THREE.Object3D, k: number, path?: THREE.Vector3[]) => {
       const to = at(o, up);
       if (pose.axis.dot(to.axis) < 0) to.axis.negate();
-      pose.p = path ? handoffPoint([pose.p, ...path], to.p, k) : pose.p.lerp(to.p, k);
+      const route = path ? [pose.p.clone(), ...path] : [];
+      pose.p = path ? handoffPoint(route, to.p, k) : pose.p.lerp(to.p, k);
       const q = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), new THREE.Quaternion().setFromUnitVectors(pose.axis, to.axis), k);
       pose.axis.applyQuaternion(q);
+      if (path) { // between the rollers it lies along the route, not at the average of the two ends
+        const run = handoffPoint(route, to.p, k + 0.12).sub(handoffPoint(route, to.p, k - 0.12)), side = new THREE.Vector3(0, 0, 1).transformDirection(robot.nodeWorldMatrix(robot.visual));
+        const flat = run.cross(side).normalize();
+        if (flat.lengthSq() > 0.5) pose.axis.lerp(flat.multiplyScalar(flat.dot(pose.axis) < 0 ? -1 : 1), clamp(Math.min(k, 1 - k) * 5, 0, 1)).normalize();
+      }
       pose.dir = to.dir;
     };
     if (load > 0) toward(m!.hold!, load, m!.path?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual))));
