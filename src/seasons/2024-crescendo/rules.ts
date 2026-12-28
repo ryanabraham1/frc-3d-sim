@@ -314,7 +314,12 @@ export class CrescendoRules implements SeasonRules {
     const feeding = this.ampFeed.get(robot.id) ?? 0;
     if (cmd.intake && robot.config.intake.enabled && !robot.isClimbing) this.intake(robot);
     if (robot.isClimbing) {
-      if (cmd.shoot) this.scoreTrap(robot);
+      const m = robot.modelAmp, reached = robot.climbPhase === 'hanging' && robot.scoringMechanismReady;
+      // Without a separate holder the NOTE first runs from the shooter to the AMP's exit rollers, when those score the TRAP too.
+      if (cmd.shoot && this.trapOpen(robot) && m?.path && !m.hold && (m.trapYaw ?? m.yaw ?? 0) === (m.yaw ?? 0) && feeding < 1) {
+        if (reached || feeding > 0) this.ampFeed.set(robot.id, clamp(feeding + dt / (m.feedSeconds ?? AMP_FEED_SECONDS), 0, 1));
+      } else if (cmd.shoot) this.scoreTrap(robot);
+      else if (feeding > 0) this.ampFeed.set(robot.id, Math.max(0, feeding - dt / AMP_FEED_SECONDS));
       return true;
     }
     const note = this.heldNote(robot);
@@ -493,6 +498,12 @@ export class CrescendoRules implements SeasonRules {
     }
   }
 
+  /** This robot could put its NOTE in the TRAP above it now. */
+  private trapOpen(robot: Robot): boolean {
+    const c = robot.climbSlot;
+    return robot.climbPhase === 'hanging' && c !== null && robot.fireCooldown <= 0 && robot.config.climber.maxLevel >= 2 && this.heldNote(robot) !== undefined && !this.trapScored[robot.alliance][c];
+  }
+
   /** Assisted TRAP deposit while ONSTAGE on the chain below it [M 6.5.1]. */
   private scoreTrap(robot: Robot): void {
     const a = robot.alliance;
@@ -504,6 +515,7 @@ export class CrescendoRules implements SeasonRules {
     if (robot.modelAmp?.trap && (robot.ampLoad ?? 1) < 1) return;
     if (this.trapScored[a][c]) return this.tell(robot, 'This TRAP already holds a NOTE (max. 1 per TRAP)');
     this.slideFromRobot(robot, 'trap', c);
+    this.ampFeed.delete(robot.id);
     robot.held.splice(robot.held.indexOf(note), 1);
     this.ctx.pool.reserve(note, `trap:${a}:${c}`);
     this.trapScored[a][c] = true;
@@ -523,7 +535,8 @@ export class CrescendoRules implements SeasonRules {
   aimTarget(robot: Robot): AimTarget | null {
     const target = this.speakerTarget(robot);
     // A turret stays on the AMP until the arm has let go of the NOTE and come back in.
-    if (robot.ampDeploy && !robot.lastCommand.shoot && robot.config.launcher.turret) target.hold = { turret: this.ampHold(robot).turret };
+    const handing = robot.isClimbing && !!robot.modelAmp?.trap; // on the chain it turns to its TRAP holder
+    if (((robot.ampDeploy && !robot.lastCommand.shoot) || handing) && robot.config.launcher.turret) target.hold = { turret: this.ampHold(robot).turret };
     return target;
   }
   private speakerTarget(robot: Robot): AimTarget {
@@ -788,6 +801,12 @@ export class CrescendoRules implements SeasonRules {
     return best;
   }
 
+  /** Heading a robot hangs at on a chain: its TRAP mechanism toward the core (its front when it has none). */
+  hangYaw(robot: Robot, chain: number): number {
+    const m = robot.modelAmp, side = robot.config.climber.maxLevel < 2 ? 0 : m?.trapYaw ?? (m?.trap && !m.turret ? m.yaw ?? 0 : 0);
+    return C.chainGeometry(robot.alliance, chain).normal + Math.PI - side;
+  }
+
   requestClimb(robot: Robot, _level: number): void {
     if (!this.isTeleop()) return this.tell(robot, 'Chains can be climbed in TELEOP');
     const hit = this.chainFor(robot);
@@ -810,10 +829,10 @@ export class CrescendoRules implements SeasonRules {
     }
     if (along === null) return this.tell(robot, 'No room left on this chain');
     const hang = { x: g.mid.x + Math.cos(g.dir) * along + Math.cos(g.normal) * 0.05, y: g.mid.y + Math.sin(g.dir) * along + Math.sin(g.normal) * 0.05 };
-    const yaw=g.normal+Math.PI;
-    if(Math.hypot(robot.pose.x-hang.x,robot.pose.y-hang.y)>.4 || Math.abs(Math.atan2(Math.sin(robot.pose.yaw-yaw),Math.cos(robot.pose.yaw-yaw)))>Math.PI/6) return this.tell(robot,'Line up under the CHAIN and face the STAGE');
-    // Face the core so a TRAP mechanism reaches the TRAP above the robot.
-    robot.startClimb({ ...hang, yaw: g.normal + Math.PI }, 0.3, 1, hit.chain);
+    const yaw = this.hangYaw(robot, hit.chain), back = Math.cos(yaw - g.normal) > 0;
+    if(Math.hypot(robot.pose.x-hang.x,robot.pose.y-hang.y)>.4 || Math.abs(Math.atan2(Math.sin(robot.pose.yaw-yaw),Math.cos(robot.pose.yaw-yaw)))>Math.PI/6) return this.tell(robot,back ? 'Line up under the CHAIN with your back to the STAGE: this robot scores the TRAP over its back' : 'Line up under the CHAIN and face the STAGE');
+    // The end with the TRAP mechanism goes toward the core.
+    robot.startClimb({ ...hang, yaw }, 0.3, 1, hit.chain);
   }
 
   requestDescend(robot: Robot): void {

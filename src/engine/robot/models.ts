@@ -185,6 +185,8 @@ export interface AmpMechanism {
   standoff?: number;
   /** The TRAP is scored from `hold` too. */
   trap?: boolean;
+  /** Heading, relative to the chassis front, that hangs toward the TRAP: Math.PI for robots that score it over their back. Unset: `yaw` with `trap`, else 0. */
+  trapYaw?: number;
 }
 
 export interface RobotModel {

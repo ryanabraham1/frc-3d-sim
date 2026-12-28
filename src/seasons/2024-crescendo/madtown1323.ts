@@ -23,6 +23,7 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, cogBadge, cutP
  *    Soroptimist International of Madera, WCP.
  *  - [EST]: the arm's length and fold (a 0.2 m link and the box folded back over it: the box is ~0.35 m from the hub at the AMP but
  *    lies next to it when stowed), shooter pivot, feeding angle, where the NOTE waits, AMP pitch, hook shape, arm angle on the chain.
+ *    No source shows its TRAP: the simulator lets it use the AMP motion on the chain [EST].
  *  - Capacity 1 NOTE (G409).
  */
 const REST = 0.62, AMP_PITCH = 68 * Math.PI / 180, LINK = 0.2, REACH = 0.15; // shooter pitch; AMP arm link and wrist-to-box
@@ -198,7 +199,7 @@ registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, ramp, 0.0385)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
     update(s) {
       base.update(s); intake.update(s);
-      const amped = !!(s.amp ?? s.passing);
+      const amped = !!(s.amp ?? s.passing) || (s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0); // hanging with a NOTE: the same way up to the TRAP [EST]
       ang = scoringSlew(ang, amped ? AMP_PITCH : s.enabled && (s.aiming || s.firing > 0) ? s.hood : REST, ARM_SWING_RATE, s.dt, 12);
       fold = scoringSlew(fold, amped ? 1 : 0, 3.6, s.dt, 14); pose();
       const want = s.climb > 0.5 ? 1.2 : s.climb > 0.05 ? 0.35 : -stow; swing = swing === -stow && s.dt === 0 ? want : swing + (want - swing) * (1 - Math.exp(-6 * Math.max(s.dt, 0)));

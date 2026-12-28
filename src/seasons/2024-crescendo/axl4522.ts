@@ -130,7 +130,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
     climbAnchor: arms[1],
-    amp: { exit, yaw: Math.PI, path: () => [flowAt(k, head, -0.12, 0.0, 0), flowAt(k, head, -0.27, 0.002, 0)] },
+    amp: { exit, yaw: Math.PI, trapYaw: Math.PI, path: () => [flowAt(k, head, -0.12, 0.0, 0), flowAt(k, head, -0.27, 0.002, 0)] },
     lightAt: [f * (L / 2 - 0.05), bt + 0.05, f * 0.02],
     // Under the bumper, up the belted rollers at the back and into the head's rear wing.
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, lift.slice(1), 0.035), flowAt(k, head, -0.09, 0.0, 0)] },

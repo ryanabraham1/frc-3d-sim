@@ -24,7 +24,7 @@ export function buildPrestoCad(root: THREE.Group, k: ModelKit, animated: () => b
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[-.2,.3,.27],
-    amp:{exit,yaw:Math.PI,standoff:.3,feedSeconds:.45,path:()=>[cadPoint(k,back),cadPoint(k,gate),cadPoint(k,channel)]},
+    amp:{exit,yaw:Math.PI,trapYaw:Math.PI,standoff:.3,feedSeconds:.45,path:()=>[cadPoint(k,back),cadPoint(k,gate),cadPoint(k,channel)]},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.22,.15,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;
