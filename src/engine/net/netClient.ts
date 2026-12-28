@@ -458,10 +458,8 @@ export class NetClient extends Emitter<NetClientEvents> {
         const ev = await this.request({ op: 'rejoin', room: this.room, token: this.token }, Math.min(6000, Math.max(1, deadline - performance.now())));
         if (this.closedReason !== null || generation !== this.generation) return;
         if (ev.op !== 'joined') throw new RelayError('Unexpected relay reply');
-        this.hostId = ev.hostId;
         this.snapshotRoute = '';
         if (this.isHost) {
-          this.syncPeers(ev.peers);
           for (const peer of this.peers) if (!this.direct.isOpen(peer)) void this.direct.offer(peer);
         } else this.askForDirect();
         this.reconnecting = false;
@@ -685,6 +683,12 @@ export class NetClient extends Emitter<NetClientEvents> {
         break;
       case 'created':
       case 'joined':
+        // Apply a resumed seat's room before the next message, not when `resume` gets to run: someone leaving right behind
+        // this reply was removed first and then put back by its older list, a ghost for the rest of the session.
+        if (ev.op === 'joined' && this.pending && this.reconnecting) {
+          this.hostId = ev.hostId;
+          if (this.isHost) this.syncPeers(ev.peers);
+        }
         this.pending?.resolve(ev);
         this.pending = null;
         break;

@@ -260,6 +260,24 @@ describe('direct links', () => {
     expect(seen).toEqual(['-guest', '+B']);
   });
 
+  it('a player who leaves just as the host returns does not come back as a ghost', async () => {
+    const ws = await seated();
+    ws.message({ op: 'peer-joined', peerId: 'guest', name: 'G' });
+    const present = new Set(['guest']);
+    client.on('peer-joined', (p) => void present.add(p.peerId));
+    client.on('peer-left', (p) => void present.delete(p.peerId));
+    ws.close();
+    const retry = Socket.instances.at(-1)!;
+    retry.open();
+    await vi.advanceTimersByTimeAsync(0);
+    // Both frames arrive in one read: nothing awaited runs between them.
+    retry.message({ op: 'joined', room: 'ABCD', peerId: 'host', hostId: 'host', token: 'secret', resumed: true, peers: [{ peerId: 'host', name: 'Host' }, { peerId: 'guest', name: 'G' }] });
+    retry.message({ op: 'peer-left', peerId: 'guest' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.reconnecting).toBe(false);
+    expect([...present]).toEqual([]);
+  });
+
   it('maps the relay socket to its ICE endpoint', () => {
     expect(iceUrl('wss://relay.example.dev/ws')).toBe('https://relay.example.dev/ice');
     expect(iceUrl('ws://localhost:5173/ws?x=1')).toBe('http://localhost:5173/ice');

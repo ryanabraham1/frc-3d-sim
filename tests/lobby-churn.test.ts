@@ -167,12 +167,14 @@ describe('lobby host recovery', () => {
     await until(() => observer.lobby?.inMatch === true);
     // GameRecovery is independently verified with all four real season worlds.
     const game = { version: 1, seasonId: '2026-rebuilt', marker: 'same clock and score' } as unknown as import('../src/engine/core/game').GameRecovery;
+    // It is compressed first, for as long as a busy machine takes; a host who leaves before that takes it along.
+    const uploaded = vi.spyOn(host.client, 'checkpoint');
     host.updateRecovery(game);
     let restored: unknown;
     guest.onRecover = (s, role, state) => { expect(role).toBe('host'); expect(s.seed).toBe(setup!.seed); restored = state; };
     let clientResumes = 0;
     observer.onRecover = (s, role) => { expect(role).toBe('client'); expect(s.seed).toBe(setup!.seed); clientResumes++; };
-    await sleep(50);
+    await until(() => uploaded.mock.calls.length > 0);
     host.leave();
     await until(() => !!restored && clientResumes === 1);
     expect(restored).toEqual(game);
