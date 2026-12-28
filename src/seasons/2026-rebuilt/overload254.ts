@@ -22,6 +22,9 @@ import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebui
 //    - Hopper: near-black smoked polycarbonate; a loaded hopper glows olive-yellow through it (BQxxojQ). Bed of black
 //      rollers across the floor. White print, different on each side; NASA and Bellarmine College Preparatory on the end.
 //    - Colours: black everything, blue accents, blue / red bumpers with white 254.
+//    - Ball path: flap roller, bed of floor rollers sloping down to the front, under the lowest idler (the kicker), up
+//      between the idlers and the lower feed rollers (cd0), past the flywheel, over the front drum (72hb2vC). The
+//      intake comes in while it shoots (team254.com). Kicker height, floor slope and how far it comes in are [EST].
 //    - Capacity 62 and 29 FUEL/s are the existing config [EST].
 //    - Not confirmed: how the shot angle changes. Here the long roller behind the lane swings over the drum [EST], which
 //      puts it exactly where the photos show it when parked. The number of floor rollers is [EST].

@@ -4,6 +4,7 @@ import { box, bar, mat, fillBlock, drivebase, roller } from './models';
 import type { HopperMechanism, ModelKit, RobotModel } from './models';
 import { hopperNetCeiling } from './config';
 import { flatNet } from './rebuiltCadKit';
+import { NET_STYLES } from './fabricNet';
 import { articulateRollers } from './rollerArticulation';
 import { dumperFeed } from './dumperLane';
 
@@ -56,12 +57,19 @@ export const replaces:RobotModel['replaces']=['chassis','launcher','hopper','int
  * CAD origin is shifted 12 inches so the hopper lies over the existing chassis.
  * The lower pickup carriage translates for deployment; upper panels stay rigid.
  * Travel is a simulator approximation because the export contains only one pose.
+ * Ball path (Chief Delphi 522887: "active wall in front of the shooter tower", active floor rollers, passive side
+ * rollers): pickup roller, floor, up the face of the red roller wall, over the flywheel. On the real robot the clear
+ * box rides out with the pickup (UrV2T0c); here it stays still.
  */
 export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean):RobotModel {
   const db=drivebase(k,{motorRing:0xb93628});
   const intake=articulation(root)('intake',[0,0,0]);
   const tip=new THREE.Object3D();tip.position.set(-.15445,.085,0);intake.add(tip);
+  // The hopper's panels are clear polycarbonate (UrV2T0c, JyscuiL and FvYb4GA, TBA 2026); the export paints them grey.
+  for(const name of ['mesh_9','mesh_11']){const o=root.getObjectByName(name);if(o instanceof THREE.Mesh){o.material=mat(0xdfe8ec,{rough:.15,opacity:.2});o.castShadow=false;}}
   const pile=fuel(k,-.325,.245,.15,.695,.73);
+  // Red cloth roof over the panels, up to the hood (same photos); tie line [EST].
+  if(!k.config.hopperExpansion)flatNet(root,-.285,.13,.692,.66,NET_STYLES['simbot-tim-1114']);
   const dark=mat(0x17191c,{rough:.85}),silver=mat(0xbdc4cc,{metal:.7});
   const x=.27,y=k.config.launcher.height,width=.63;
   const drum=roller(k.visual,.051,width,dark,x,y);
@@ -85,6 +93,9 @@ export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   }
   let deploy=0,angle=0;
   return {replaces,lightAt:[x,y+.1,.32],intakeAnchor:tip,
+    // Robot code, AgitateIntake ("moving the intake slide while shooting"): waits 0.65 s, then pulls the slide from 13.5
+    // in to 6.3 in. Speed [EST].
+    shootIntake:{kind:'retract',to:.47,after:.65},
     flow:{intake:()=>[point(k,tip,0,.075),new THREE.Vector3(-.30,.22,0),new THREE.Vector3(-.24,.30,0)],stow:pile.stow,
       feed:dumperFeed(k.visual,'simbot-tim-1114')},
     update(s){db.update(s);deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);

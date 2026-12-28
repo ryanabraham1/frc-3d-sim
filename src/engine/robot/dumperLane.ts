@@ -34,6 +34,9 @@ export function drumExit(wheel: XY, reach: number, dir: 1 | -1 = 1): { exitForwa
  * All of them work alike: the floor rollers carry FUEL under the lowest back roller (the kicker), which with the ones
  * above it rolls the ball up a column against a curved sheet or a second roller stack, into the gap between the flywheel
  * and the hood rollers. `throat` is the inside of the hopper on that side.
+ *
+ * What the intake does meanwhile is `shootIntake` on each model, from the teams' published robot code (581, 1114, 1678,
+ * 2910, 3476). Nothing was found for 6329, 6800, 9470, 9496 and 9128: theirs stays out. 7769 and 254 have their own.
  */
 export interface DumperPath { throat: HopperThroat; column: readonly XY[]; wheel: XY; reach: number; dir?: 1 | -1 }
 export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {

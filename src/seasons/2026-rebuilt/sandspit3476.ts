@@ -17,9 +17,13 @@ import { webPlate } from './teamShooterDetail';
 //      on orange lattice uprights, orange legs that lean in from the bumper and kink out to an orange crossbar, teal
 //      gussets, a black camera under each end of the crossbar, amber RSL on the leg (+z side in both photos).
 //    - Colours: orange tube, teal printed lattice, black angles, clear sheet, frosted twin-wall lids, blue bumpers.
-//    - Rate 20 FUEL/s from the reveal (24 in the sim); 3 lanes and capacity 70 are [EST].
-//    - The shooter core (hood, drum, feed frame) is Rubble's CAD, recoloured black: the hood shape is [EST], hidden
-//      behind the legs in both photos.
+//    - Ball path: swing drum, black drum, spiky floor, then up the face of the three stacked rollers (they face the
+//      hopper; no sheet in between, SWq1lkY), under the hood and over the drum. No lane dividers: the team says early
+//      versions with them jammed (Chief Delphi 516875). Floor slope and roller heights are [EST] from SWq1lkY.
+//    - While shooting the intake squeezes the load toward the rollers (see shootIntake).
+//    - Rate 20 FUEL/s from the reveal (24 in the sim); capacity 70 is [EST].
+//    - The hood and drum are Rubble's CAD, recoloured black and set at the photo's height: the hood shape is [EST],
+//      hidden behind the legs in both photos.
 registerRobotModel('sandspit-3476', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, f = -side;
   const hw = hardware(), { alu, steel, black, rubber, wires } = hw;
@@ -162,6 +166,9 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [xb(L / 2 - 0.045), bt + 0.1, W / 2 - 0.02],
+    // Robot code, IntakeManager PUSHING_UP: squeezes the intake in on the load until it stalls, backs off, squeezes again.
+    // The team calls it a compactor (Chief Delphi 516875). How far and how fast [EST].
+    shootIntake: { kind: 'retract', to: 0, after: .9, time: 2.6 },
     flow: {
       intake: it.intake, stow: pile.stow,
       // Lanes across the width: along the spiky floor, up the face of the stacked rollers, over the drum.

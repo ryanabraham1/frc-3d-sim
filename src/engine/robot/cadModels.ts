@@ -111,11 +111,36 @@ export function cadRobotModelBuilder(id: string | undefined): RobotModelBuilder 
   return enabled && id && assets.has(id) ? kit => buildCadModel(id, kit) : undefined;
 }
 
+/** Exports with a 2 in cube left at the CAD origin (merged into other parts), which hangs under the belly. */
+const REBUILT_PLACEHOLDERS = ['rubble-581', 'limestone-1678', 'ctrl-alt-defeat-9470'];
+function dropPlaceholders(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || !o.geometry.index) return;
+    m.multiplyMatrices(toRoot, o.matrixWorld);
+    const pos = o.geometry.getAttribute('position'), index = o.geometry.index as THREE.BufferAttribute;
+    const cube = Array.from({ length: pos.count }, (_, i) => {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      return Math.abs(v.x) < .05 && Math.abs(v.z) < .05 && v.y > -.03 && v.y < .055;
+    });
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      if (!t.every(n => cube[n])) kept.push(...t);
+    }
+    if (kept.length === index.count) return;
+    o.geometry = o.geometry.clone();
+    o.geometry.setIndex(kept);
+  });
+}
+
 function buildCadModel(id: string, k: ModelKit): RobotModel {
   const root = ownedClone(assets.get(id)!, (CAD_2025_MODEL_IDS as readonly string[]).includes(id) ? id : undefined, id === 'ripcurrent-4414');
   root.name = `cad-${id}`;
   root.userData.cadModel = id;
   k.visual.add(root);
+  if ((REBUILT_PLACEHOLDERS as readonly string[]).includes(id)) dropPlaceholders(root);
   if (id === 'hero-fireweed-1540') return buildFireweed1540(id,root,k,()=>animated);
   if (id === 'hero-gadgeteer-9408') return build9408Cad(root,k,()=>animated);
   if (id === 'hero-multiclass-6731') return buildMulticlassCad(id,root,k,()=>animated);
@@ -182,6 +207,11 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   return {
     replaces: ['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     lightAt: [0,isToploader ? .65 : .56,k.config.frameWidth*.35], intakeAnchor: intakeTip,
+    // 1678: the robot code pumps the intake while it fires (contractHopper in fireCommand: 80, 25, 80 degrees of the 130
+    // between down and stowed), so it never comes in past 80. Period [EST].
+    // 581: SCORE_COMPACTION in the robot code: 0.7 s into the shot the slide runs from 11.8 in to 1 in. Speed [EST].
+    shootIntake: isLimestone ? { kind: 'agitate', to: .38, after: .7, stroke: .43, period: 1.2 }
+      : isToploader ? undefined : { kind: 'retract', to: .15, after: .7, time: 1.6 },
     floorRotor: serializer ? { node: serializer, radius: .29, inward: .08 } : undefined,
     flow: {
       intake: () => isLimestone

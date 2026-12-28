@@ -10,7 +10,11 @@ import { pocketPlate } from './teamShooterDetail';
 //    Sources: TBA 2026 refs/9128-2026: qQsNBG0 (scoring end, silver version), tTk1qAo (held up, from behind and above the
 //    intake end), aQTnR2T (Championship, extension out, shooting; shooter plates painted black there), sheet.jpg (match
 //    photos); Chief Delphi reveal Q&A for lanes and rates.
-//    - Archetype: FIXED three-lane dumper with a static hood, chassis aimed. LOW trench robot.
+//    - Archetype: FIXED full-width dumper with a static hood, chassis aimed. LOW trench robot. The reveal says three
+//      lanes; no photo shows dividers in the hopper or the shooter, so none are drawn.
+//    - Ball path: intake rollers, floor rollers sloping down to the front, under the feed wheels at the foot of the
+//      black sheet (the kicker), up between sheet and wheels, over the two drums. Feed wheel height and floor slope
+//      [EST]. Nothing found on what the intake does while shooting, so it stays out.
 //    - Scoring end: front. Two big black grip-wrapped drums side by side ARE the shooter (the old model had them on the
 //      intake), FUEL rises between them and the black sheet behind and leaves over their tops (aQTnR2T).
 //    - Intake end: back. Black rollers with red bands low between silver bearing rails, under the box's lifted back panel.
