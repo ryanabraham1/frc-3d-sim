@@ -212,7 +212,7 @@ export interface RobotNetState {
   climbLevel: number;
   climbSlot: number | null;
   climbProgress: number;
-  /** Mechanism bits: intake=1, pass=2, blocker=4, aim=8, AMP deployment=16. */
+  /** Mechanism bits: intake=1, pass=2, blocker=4, aim=8, AMP deployment=16, low roof=32, intake out for FUEL while shooting=64. */
   act?: number;
   hood?: number;
   /** Last client command sequence the host applied (for prediction/reconciliation). */

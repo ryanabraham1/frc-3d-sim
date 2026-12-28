@@ -109,7 +109,7 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const feeders = [-1, 1].map(s => { const w = wheelRow(col, s * 0.093, y2 + 0.045, [-0.034, 0, 0.034], 0.02, 0.022, rubber, silver, 0.15, steel); return w; });
   hw.kraken(col, 0.09, y2 + 0.05, 0.095, 'z', -1);
   hw.cable(col, [[-0.06, y2 + 0.02, 0.105], [-0.09, y2 + 0.06, 0.115], [-0.06, cam - 0.02, 0.13]], wires.red, 0.004); hw.cable(col, [[-0.04, y2 + 0.02, 0.112], [-0.07, y2 + 0.05, 0.125], [-0.03, cam - 0.02, 0.137]], wires.black, 0.005);
-  k.visual.userData.fuelKeepouts = [{ x: centerX, z: 0, radius: 0.1, radiusTop: 0.15, bottom: rotorY + 0.1, top: topY + 0.06 },
+  k.visual.userData.fuelKeepouts = [{ x: centerX, z: 0, radius: 0.1, radiusTop: 0.15, bottom: rotorY + 0.1, top: topY + 0.06 }, { x: centerX, z: 0, radius: 0.15, bottom: topY + 0.05, top: topY + 3 }, // nothing settles on the turning turret
     // FUEL that lands on the top plate rolls back off: the plate, the radio and the rails behind the goalpost.
     ...[-0.21, 0, 0.21].map(z => ({ x: flatX + f * 0.07, z, radius: 0.1, flat: true, bottom: topY - 0.02, top: topY }))];
   const depth = Math.abs(flatX - centerX) + R;

@@ -627,7 +627,7 @@ export class StowBay {
     }
     // Feeding moves the bottom of the pile (the balls on the floor rollers and at the indexer): it all has to be live.
     if (this.feedingIndexer && this.buried.size) this.wakeLayer(true);
-    if (this.robot.capturesByContact) { this.frame(); this.captureByContact(); }
+    if (this.robot.capturesByContact) { this.frame(); this.robot.watchForFuel(this.pool, dt); this.captureByContact(); }
     if (!this.stowed.size && !this.feeding.size) return;
     this.frame();
     const r = this.radius, p = new THREE.Vector3(), target = new THREE.Vector3(), vel = new THREE.Vector3();

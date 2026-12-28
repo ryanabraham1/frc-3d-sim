@@ -255,7 +255,7 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   // Bin from the clear hopper's own mesh: the roof slopes up from 0.456 at x = -0.59 to 0.546 at x = -0.50 (a ball centre
   // must keep its top under that slope, 0.075 m of it), and the roller floor/feeder ramp begins at x = -0.2556, so the
   // pile stops short of it instead of spilling toward the shooter.
-  const pile=fuel(k,-.60,.025,.1905,.5461,.67,-.32,undefined,x=>Math.min(.5461,.456+(x+.52)));
+  const pile=fuel(k,-.60,.025,.1905,.5461,.67,-.20,undefined,x=>Math.min(.5461,.456+(x+.52)));
   let deploy=1,angle=0;
   // Hopper hooks. Intake rollers measured from the deployed source CAD (side slice at
   // z = 0.1): A, the outer top drum at (-.611, .160) r 27 mm, then the lower pair C (-.484, .043) and B (-.452, .102)
@@ -274,16 +274,26 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
     // hopper is only lightly loaded, so it keeps more of its size.
     packRadius:.95,
   };
-  return {replaces,shootIntake:{kind:'retract'}, // comes in while it shoots [user, watching the robot]
+  // Intake arm: 114.3 deg of travel, held at 10 deg while shooting (FRCTeam2910/2026CompetitionRobot-Public
+  // IntakeConstants / IntakeSubsystem retractAngle). It swings up INSIDE the hopper: "the hard top design with the
+  // chamfered corner to match the intake sweep" (Nuttyman54, Chief Delphi 516325 #98). Timing [EST].
+  const SWING=THREE.MathUtils.degToRad(114.3);
+  let box=1;
+  return {replaces,shootIntake:{kind:'retract',to:10/114.3,after:.4,time:1.3},
     lightAt:[0,.55,.30],intakeAnchor:tip,mech,
     flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.26,.25,0),new THREE.Vector3(-.12,.27,0)],
       stow:pile.stow,feed:dumperFeed(k.visual,'reblitz-2910')},
-    update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
+    update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);
+      // FUEL lies in front of the arm: where a ball on the floor meets it at this angle, less the arm's own depth.
+      const lift=(1-deploy)*SWING,edge=lift<.05?-.60:THREE.MathUtils.clamp(-.273-.0955/Math.tan(lift)+.055,-.60,-.20);
+      pile.update(s.fill,(edge+.20)/-.40);
       if(!isAnimated())return;
       // Source pickup is deployed. Fold upward and inward about its real bearing.
-      intake.rotation.z=-(1-deploy)*2.65;
-      // Fitted horizontal compression; source supplies the extended hopper pose only.
-      if(hopper)hopper.position.x=(1-deploy)*.25;
+      intake.rotation.z=-lift;
+      // The clear box is not tied to the arm: it pops out once, when the intake first comes down, "and it just stays out
+      // like that" (Behind the Bumpers, youtu.be/tKCFKqK_sXs 5:17). Start-of-match travel 0.25 m [EST].
+      box=ease(box,s.enabled||s.deployed?1:0,s.dt);
+      if(hopper)hopper.position.x=(1-box)*.25;
       angle=scoringEase(angle,hoodLive(s)?THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX)-1.05:0,s.dt);
       hood.rotation.z=angle;
       flywheel.rotation.z+=(s.enabled&&(s.aiming||s.firing>0)?70:0)*s.dt;
