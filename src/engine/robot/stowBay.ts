@@ -164,7 +164,7 @@ export class StowBay {
   private liveCavity(): Cavity | null {
     const cav = this.robot.fuelCavity();
     if (!cav) return null;
-    const inset = Math.min(0.009, this.pool.spec.radius - this.ballRadius + 0.004); // a tightly packed load keeps its room
+    const inset = Math.min(0.012, this.pool.spec.radius - this.ballRadius + 0.004);
     cav.min.x += inset; cav.max.x -= inset; cav.min.z += inset; cav.max.z -= inset;
     return cav;
   }

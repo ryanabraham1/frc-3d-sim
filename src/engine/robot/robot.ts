@@ -1,4 +1,4 @@
-import { throatFloor, type HopperThroat } from './fuelKeepouts';
+import { throatFloor, type FuelKeepout, type HopperChamfer, type HopperThroat } from './fuelKeepouts';
 import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
@@ -512,9 +512,7 @@ export class Robot {
     this.updateNetGravity(dt);
     const common = { balls: this.netBalls, count, radius: R, gravity: this.netGravity };
     if (this.hopperNet) {
-      const profile = this.visual.userData.hopperNetProfile;
-      const openings = ((this.visual.userData.fuelKeepouts ?? []) as { x: number; z: number; radius: number; bottom: number; top: number }[])
-        .filter(o => o.top >= rim && o.bottom <= rim).map(o => ({ x: o.x, z: o.z, radius: Math.max(o.radius, profile?.openingRadius ?? 0) }));
+      const openings = this.netOpenings(rim);
       this.hopperNet.update(dt, { ...common, ...this.liveNetArea(), rim, maxY: Math.max(rim, NET_HEIGHT_LIMIT), openings, chamfer: this.visual.userData.hopperChamfer });
     }
     for (const t of this.tiedNets) {
@@ -1037,6 +1035,12 @@ export class Robot {
     return cav ? { cx: (cav.min.x + cav.max.x) / 2, sx: (cav.max.x - cav.min.x) / 2, sz: (cav.max.z - cav.min.z) / 2 } : area;
   }
 
+  /** Collars a stretching net is tied round: every mechanism that stands through it at rim height. */
+  private netOpenings(rim: number): { x: number; z: number; radius: number }[] {
+    const radius = this.visual.userData.hopperNetProfile?.openingRadius ?? 0;
+    return ((this.visual.userData.fuelKeepouts ?? []) as FuelKeepout[]).filter(o => o.top >= rim && o.bottom <= rim).map(o => ({ x: o.x, z: o.z, radius: Math.max(o.radius, radius) }));
+  }
+
   /**
    * Under a stretching net, the highest a ball top may reach at (x, z): the rim plus the net's dome over the live net
    * area, never steeper than the drawn fabric rises from its ties (the same surface `updateHopperNet` draws). Null
@@ -1047,12 +1051,16 @@ export class Robot {
     const c = this.config, { cx, sx, sz } = this.liveNetArea();
     const rim = this.visual.userData.hopperNetProfile?.rim ?? c.height;
     this.netLift ??= netDomeLift(c, rim);
-    const lift = this.netLift;
+    const lift = this.netLift, openings = this.netOpenings(rim), chamfer = this.visual.userData.hopperChamfer as HopperChamfer | undefined, R = Robot.NET_FUEL_R;
     return (x, z) => {
       const u = (x - cx) / sx, v = z / sz;
       if (Math.abs(u) >= 1 || Math.abs(v) >= 1) return rim;
-      const edge = Math.min((1 - Math.abs(u)) * sx, (1 - Math.abs(v)) * sz);
-      return Math.min(rim + lift(u, v), rim + 1.6 * edge);
+      let edge = Math.min((1 - Math.abs(u)) * sx, (1 - Math.abs(v)) * sz);
+      for (const o of openings) edge = Math.min(edge, Math.max(0, Math.hypot(x - o.x, z - o.z) - o.radius));
+      if (chamfer) edge = Math.min(edge, Math.max(0, (chamfer.hx + chamfer.hz - chamfer.cut - chamfer.fixedSide * x - Math.abs(z)) * Math.SQRT1_2));
+      // Closer to a tie than its own radius, a ball can only bulge up as far as its shoulder stays under the tie line.
+      const shoulder = edge < R ? R - Math.sqrt(R * R - edge * edge) - 0.008 : Infinity;
+      return rim + Math.min(lift(u, v), 1.6 * edge, shoulder);
     };
   }
 
