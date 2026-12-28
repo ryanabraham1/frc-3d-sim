@@ -7,6 +7,7 @@ import { flatNet } from './rebuiltCadKit';
 import { NET_STYLES } from './fabricNet';
 import { articulateRollers } from './rollerArticulation';
 import { dumperFeed } from './dumperLane';
+import { splitPieces } from './reefscapeCadRig';
 
 // Source: user-supplied 9470 MAIN, Valor VR26A and 971 Championship assemblies.
 // Dimensions/pivots below are in meters, measured from the exported shafts/rings.
@@ -114,6 +115,9 @@ export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
 export function build9470Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean):RobotModel {
   const p=articulation(root),wheel=p('flywheel',[.24765,.492823,0]),hood=p('hood',[.24765,.492823,0]);
   const intake=p('intake',[0,0,0]),extension=root.getObjectByName('hopper-slide')!;
+  // The export filed four corner brackets of the sliding wall under the frame: they ride out with it.
+  splitPieces(root,'frame',(b,c)=>b.max.x<-.5&&Math.abs(c.z)>.3?'slide-corners':undefined);
+  const corners=root.getObjectByName('frame-slide-corners');if(corners)intake.attach(corners);
   const roof=root.getObjectByName('hopper-roof')!,slideRoof=root.getObjectByName('hopper-roof-slide')!;
   // The supplied export is deployed. Keep its actual intake and sliding walls together.
   // Robot renders the flexible net in place of the CAD's flat ceiling sheets.
@@ -187,7 +191,7 @@ export function build971Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean):
     const [a,b]=[floorY[i-1],floorY[i]];return THREE.MathUtils.lerp(a[1],b[1],(x-a[0])/(b[0]-a[0]));};
   const belts=[-1,1].map(s=>({x:[-.17,.05] as [number,number],z:(s<0?[-.15,0]:[0,.15]) as [number,number],v:[1.6,s*2] as [number,number]}));
   let deploy=1;const angles=[0,0];
-  return {replaces,lightAt:[0,.6,.32],intakeAnchor:tip,
+  return {replaces,lightAt:[-.05,.415,.27],intakeAnchor:tip,
     mech:{rollers:[],belts:[...belts,{x:[-.7,.05],z:[-.4,.4],v:[2.4,0]}]},
     flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.31,0)],stow:pile.stow,feed:(shot=0)=>{
       // Chute first (fixed to the frame), then up the bearing, turning with the head to the back of its flywheel.

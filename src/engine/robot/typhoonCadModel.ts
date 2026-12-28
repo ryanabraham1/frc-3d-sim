@@ -18,7 +18,7 @@ export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boole
   const shot=cadAnchor(root,shooter,[-.17,.325,0],'cad-shot-mouth');
   const climb=cadJoint(root,['climber'],[-.364,.204,0],'cad-climber-pivot');
   let pitch=0,yaw=Math.PI,climbAngle=0;
-  return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,.25],
+  return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,lightAt:[0,.189,.25],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s){
       if(!animated()){pitch=0;yaw=Math.PI;climbAngle=0;}else{

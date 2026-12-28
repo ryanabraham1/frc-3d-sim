@@ -76,7 +76,7 @@ export function buildQuixilverCad(root: THREE.Group, _k: ModelKit, animated: () 
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [Math.cos(GRIP0), Math.sin(GRIP0), 0], algaeAnchor: algae, algaeGripScale: [.94, 1, .94],
-    intakeAnchor: mouth, climbAnchor: cage, handoffStyle: 'direct', lightAt: [SHAFT[0], 1.035, .15],
+    intakeAnchor: mouth, climbAnchor: cage, handoffStyle: 'direct', lightAt: [0, 1.065, .15],
     flow: { station: () => [new THREE.Vector3(-.25, .68, 0), new THREE.Vector3(-.12, .545, 0), new THREE.Vector3(.03, .466, 0)] },
     update(s) {
       if (!animated()) return;

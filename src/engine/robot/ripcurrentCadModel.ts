@@ -83,7 +83,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   const spin=(j:typeof hood,rate:number,dt:number)=>{j.angle=(j.angle+rate*dt)%(Math.PI*2);j.node.quaternion.setFromAxisAngle(j.axis,j.angle);};
   return {
     replaces: ['bumpers','chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    lightAt: [0,.48,.32], intakeAnchor: tip,
+    lightAt: [.15,.483,.33], intakeAnchor: tip,
     shootIntake: { kind: 'agitate' }, // shakes in and out while shooting, then shuts [user, watching the robot]
     floorRotor: { node: dye, radius: .3, inward: 0, deck: -.0115 },
     flow: {

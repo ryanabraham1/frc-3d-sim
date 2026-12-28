@@ -85,7 +85,7 @@ export function buildCrescendoCad(id: string, root: THREE.Group, k: ModelKit, an
   let carriageLift = 0;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake, heldAnchor:held, lightAt:[0,.3,k.config.frameWidth*.35],
+    intakeAnchor:intake, heldAnchor:held, lightAt:id==='doppler-1690'?[.02,.116,.24]:[0,.3,k.config.frameWidth*.35],
     flow:{ intake:()=>[point(intake),new THREE.Vector3(typhoon ? -.2 : .15,.12,0)], stow:()=>point(held), feed:()=>[point(held),point(shot)] },
     update(s) {
       if (!animated()) { dopplerPitch=0; dopplerPitchVelocity=0; shooter.rotation.z=0; if(turret)turret.rotation.y=0; for(const c of [...climbers,...skis])c.rotation.z=0; if(carriage)carriage.position.y=.24155; if(rushClimb)rushClimb.position.y=0; if(amp)amp.rotation.z=0; ampAngle=0; carriageLift=0; return; }
