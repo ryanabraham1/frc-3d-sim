@@ -16,8 +16,6 @@ let sim: HeadlessSim | null = null;
 beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => { sim?.dispose(); sim = null; });
 
-/** Not audited yet: no `amp` mechanism on the model, so the deposit is assisted. */
-const TODO = new Set(['preset pivot', 'preset turret', 'preset source-pivot', 'preset kitbot', 'preset amp-trap']);
 const robots: [string, RobotConfig][] = [
   ...season.teamRobots!.map((r) => [r.id, r.config] as [string, RobotConfig]),
   ...season.robotPresets!.filter((p) => p.config.options?.amp !== false).map((p) => [`preset ${p.id}`, p.config] as [string, RobotConfig]),
@@ -56,7 +54,6 @@ describe('2024 AMP', () => {
     if (process.env.AMP_LOG) console.log(id, `${t.toFixed(2)} s`, info, `step ${step.toFixed(3)}`);
     expect(s.robot.held, `never let go: ${info}`).toEqual([]);
     expect(last.hit, info).toBe(true);
-    if (TODO.has(id)) return;
     // The rollers have to bring it to the opening: not thrown at the pocket from down in the robot.
     expect(p.z, info).toBeGreaterThan(C.AMP_POCKET_BOTTOM - 0.25);
     expect(s.ctx.score.counter('blue', 'ampNotes')).toBe(1);

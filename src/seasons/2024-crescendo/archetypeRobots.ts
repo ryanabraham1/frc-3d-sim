@@ -381,7 +381,7 @@ registerRobotModel('archetype-2024', (k: ModelKit) => {
   const ground = cfg.intake.enabled && cfg.intake.ground !== false;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: mech.held, climbAnchor: climb?.anchor, lightAt: mech.light,
+    heldAnchor: mech.held, amp: c.amp ? { exit: mech.held, turret: cfg.launcher.enabled && !!cfg.launcher.turret } : undefined, climbAnchor: climb?.anchor, lightAt: mech.light,
     // Robots with both intakes: a NOTE caught high up takes the SOURCE path when the engine says where it was caught.
     flow: { intake: (from?: THREE.Vector3 | null) => !ground || (cfg.intake.station && from && from.y > 0.3) ? mech.source() : mech.ground() },
     update(s) { base.update(s); mech.update(s); climb?.update(s); },
