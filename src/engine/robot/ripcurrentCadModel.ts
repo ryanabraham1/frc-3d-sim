@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fillBlock, type ModelKit, type RobotModel } from './models';
 import { scoringEase, nearestTurn } from './scoringReadiness';
 import { hopperNetCeiling } from './config';
+import { rotorLane } from './cadRig';
 
 /** NOMAD 6995 Tide Dye clone. CAD pivots + motion ranges reference its public
  * RobotVisualizer, HoodConstants (0–40 degrees), IntakeConstants (0.31 m / 10.8 degrees),
@@ -62,7 +63,9 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   hem.name='cad-4414-net-hem';hem.userData.fuelNoContact=true;k.visual.add(hem);
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.245,.0014,5,96),thread);
   collar.rotation.x=Math.PI/2;collar.position.y=rim;collar.name='cad-4414-net-turret-opening';collar.userData.fuelNoContact=true;k.visual.add(collar);
-  const ceiling = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
+  // The net lies on the top plate round the turret: FUEL domes it up over the open hopper only, never onto the plate.
+  const dome = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
+  const ceiling = (x:number,z:number)=>x>.15?rim-.02:dome(x,z);
   const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:area.sz*2,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf7cd1c,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
     inside:(x,z)=>x+Math.abs(z)<.61});
   const fuel=k.visual.getObjectByName('hopper-fuel-pile')!;
@@ -75,11 +78,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   // the flywheel (turret frame, +x = forward). It waits there, touching the flywheel.
   const ROTOR_LANE=[[-.197,.19,-.125],[-.188,.19,-.05],[-.14,.193,.01],[-.085,.2,.008],[-.03,.235,.0],[0,.30,0]] as const;
   const TURRET_LANE=[[-.003,.36],[-.008,.41],[-.012,.44]] as const;
-  const feedLane=()=>{
-    const q=dye.quaternion,yaw=k.turret.rotation.y;
-    return [...ROTOR_LANE.map(([x,y,z])=>new THREE.Vector3(x,0,z).applyQuaternion(q).setY(y)),
-      ...TURRET_LANE.map(([x,y])=>new THREE.Vector3(x*Math.cos(yaw),y,-x*Math.sin(yaw)))];
-  };
+  const feedLane=()=>rotorLane([0,0],2*Math.atan2(dye.quaternion.y,dye.quaternion.w),k.turret.rotation.y,ROTOR_LANE,TURRET_LANE);
   let deploy=0,hoodAngle=0,rotorSpeed=0;
   const spin=(j:typeof hood,rate:number,dt:number)=>{j.angle=(j.angle+rate*dt)%(Math.PI*2);j.node.quaternion.setFromAxisAngle(j.axis,j.angle);};
   return {

@@ -219,7 +219,7 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
     let throat = 0.08;
     switch (c.model) {
       case 'ripcurrent-4414': bearing = 0; throat = -0.03; break; // over the back of the flywheel, where the hood lets go
-      case 'toploader-604': bearing = 0.0254; throat = 0.09944; break;
+      case 'toploader-604': bearing = 0.0254; throat = -0.02; break;
       case 'madtown-2026-1323': bearing = 0; throat = -0.0457; break;
       case 'hailstorm-1778': bearing = c.frameLength * 0.27; break;
       case 'enigma-9483': bearing = c.frameLength * 0.18; break;

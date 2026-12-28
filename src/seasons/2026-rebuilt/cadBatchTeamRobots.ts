@@ -207,7 +207,7 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
         c.frameLength = inch(25); c.frameWidth = inch(30); c.height = .55;
         c.launcher.height = .50;
         c.launcher.mounts = [{ forward: .038, side: 0 }];
-        c.launcher.muzzleForward = .08;
+        c.launcher.muzzleForward = -.005; // over the flywheel's back, where the hood lets go [CAD]
         c.intake.reach = .2; c.intake.width = .70;
         c.maxSpeed = 4.6; setRebuiltAccuracy(c, 85);
       }) },

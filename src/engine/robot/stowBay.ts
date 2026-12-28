@@ -652,12 +652,13 @@ export class StowBay {
     const p = new THREE.Vector3(), rel = new THREE.Vector3(), want = new THREE.Vector3();
     const lin = this.robot.body.linvel(), base = new THREE.Vector3(lin.x, lin.y, lin.z).applyQuaternion(this.qi);
     // While feeding, the intake rollers keep turning too: a ball resting on one (on a folded intake) is rolled on in.
+    const floorAt = this.robot.hopperFloorFn(); // trays and ramps beside the main floor carry what lies on them too
     const rollers = agitate || !this.robot.hasRollerHooks ? [] : this.robot.intakeRollers().map(k => ({ ...k, on: true }));
     for (const i of this.stowed) {
       if (this.staging.has(i)) continue;
       const body = this.pool.bodies[i];
       this.toLocal(body.translation(), p);
-      if ((p.y > floor + r * 1.35 || p.x < lo || p.x > hi) && !(rollers.length && this.touchesRoller(p, rollers, this.radius))) continue;
+      if ((p.y > Math.max(floor, floorAt(p.x, p.z)) + r * 1.35 || p.x < lo || p.x > hi) && !(rollers.length && this.touchesRoller(p, rollers, this.radius))) continue;
       // A roller floor drives straight along the robot toward the entry line of a wide feeder, toward the lane of a
       // single one (converging every ball on one point only wedges the floor layer).
       // Real rollers are never perfectly square: a slight skew (alternating per ball) lets a ball pushed head-on into a
@@ -671,7 +672,11 @@ export class StowBay {
         want.set(w * dz + walk * dx, 0, -w * dx + walk * dz);
         if (want.lengthSq() < 1e-4) continue;
       } else if (agitate) continue;
-      else want.set(entry.x - p.x, 0, wide ? Math.abs(entry.x - p.x) * (i % 2 ? 0.15 : -0.15) : entry.z - p.z);
+      else {
+        // Beside the plates of a rotor hopper the tray rolls it onto the nearest plate, which takes it round from there.
+        const to = rotors.length ? rotors.reduce((a, b) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(p.x - a.x, p.z - a.z) ? b : a) : entry;
+        want.set(to.x - p.x, 0, wide ? Math.abs(to.x - p.x) * (i % 2 ? 0.15 : -0.15) : to.z - p.z);
+      }
       if (!rotor) {
         const d = want.length();
         if (d < r * 0.5) continue;

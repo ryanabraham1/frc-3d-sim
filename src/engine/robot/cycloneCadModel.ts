@@ -1,6 +1,7 @@
 import { dyeRotorRate, HOOD_SHOT_MAX, scoringEase, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
+import { rotorLane } from './cadRig';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 
 /**
@@ -41,17 +42,23 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   const wall = (parent: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), clear); m.position.set(x, y, z); parent.add(m);
   };
-  wall(intake, .008, .34, .62, -.40, .24, 0);
+  // The end wall stands on the roller head's guard, at the CAD's own extension side plates' ends (x -.60, y .30-.48).
+  wall(intake, .008, .18, .74, -.60, .39, 0);
   for (const z of [-.305, .305]) wall(root, .72, .34, .008, -.04, .24, z);
-  const pile = fuel(k, -.58, .27, .1, .54, .70, -.38, (x, z) => Math.hypot(x - AXIS_X, z) > .13 || x < -.2);
+  const pile = fuel(k, -.47, .27, .1, .54, .70, -.29, (x, z) => Math.hypot(x - AXIS_X, z) > .13 || x < -.2);
+  // FUEL comes in over the sloped intake ramp (it rides with the rack) and drops off its end into the bowl; round the
+  // bowl it lies on the rim, 10 cm over the plate. [CAD sections]
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) =>
+    x < -.24 ? Math.min(.25, .20 + (x + .50 - (1 - deploy) * CYCLONE_TRAVEL) * .33) : Math.hypot(x - AXIS_X, z) > .29 ? .2 : .1;
   let deploy = 1, spin = 0, feed = 0, lift = 0, rotorRate = 0;
   return {
     replaces, lightAt: [-.25, .56, .3], intakeAnchor: tip,
-    floorRotor: { node: rotor, radius: .27, inward: -.08 },
+    floorRotor: { node: rotor, radius: .27, inward: 0 },
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.50, .22, 0), new THREE.Vector3(-.36, .2, 0), new THREE.Vector3(-.2, .18, 0)],
       stow: pile.stow,
-      feed: () => [...[[2.35, .18, .19], [2.7, .14, .19], [2.8, .06, .25]].map(([a, d, y]) => new THREE.Vector3(AXIS_X + Math.cos(a + rotor.rotation.y) * d, y, -Math.sin(a + rotor.rotation.y) * d)), new THREE.Vector3(AXIS_X, .40, 0), point(k, flywheel, .06, .02), point(k, flywheel, -.02, .11)],
+      feed: () => rotorLane([AXIS_X, 0], rotor.rotation.y, k.turret.rotation.y,
+        [[-.145, .18, -.13], [-.137, .18, -.04], [-.09, .18, .02], [-.035, .183, .008], [.015, .205, 0], [AXIS_X, .28, 0], [AXIS_X, .37, 0]], [[.0, .41], [.005, .445]]),
     },
     update(s) {
       deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
