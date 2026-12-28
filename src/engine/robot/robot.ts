@@ -1068,7 +1068,7 @@ export class Robot {
       for (const o of openings) edge = Math.min(edge, Math.max(0, Math.hypot(x - o.x, z - o.z) - o.radius));
       if (chamfer) edge = Math.min(edge, Math.max(0, (chamfer.hx + chamfer.hz - chamfer.cut - chamfer.fixedSide * x - Math.abs(z)) * Math.SQRT1_2));
       // Closer to a tie than its own radius, a ball can only bulge up as far as its shoulder stays under the tie line.
-      const shoulder = edge < R ? R - Math.sqrt(R * R - edge * edge) - 0.008 : Infinity;
+      const shoulder = edge < R ? R - Math.sqrt(R * R - edge * edge) - 0.012 : Infinity;
       return rim + Math.min(lift(u, v), 1.6 * edge, shoulder);
     };
   }

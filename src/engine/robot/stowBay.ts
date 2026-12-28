@@ -839,9 +839,9 @@ export class StowBay {
    * it and under the roof / net there. False when nothing fits (the hopper is physically full).
    * With `heap` (the mechanisms to keep clear of) the pile may stand over the rim of an open hopper.
    */
-  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts']): boolean {
+  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts'], fine = false): boolean {
     this.frame();
-    const rs = this.radius * this.ballScale, step = rs * 1.6;
+    const rs = this.radius * this.ballScale, step = rs * (fine ? 0.5 : 1.6);
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
     const hx = (cav.max.x - cav.min.x) / 2 - rs, hz = (cav.max.z - cav.min.z) / 2 - rs;
     if (hx <= 0 || hz <= 0) return false;
@@ -855,10 +855,10 @@ export class StowBay {
       const x = cx - hx + (a / nx) * 2 * hx, z = cz - hz + (b / nz) * 2 * hz;
       let y = Math.max(cav.min.y + this.floorLift, floorAt(x, z)) + rs + SKIN;
       for (const q of balls) {
-        const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, reach = 4 * rs * rs;
+        const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, reach = (fine ? 3.5 : 4) * rs * rs; // the last ones squeeze in: foam gives 6 %
         if (d2 < reach) y = Math.max(y, q.y + Math.sqrt(reach - d2) + SKIN);
       }
-      if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs) continue;
+      if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs + (fine ? 0.006 : 0)) continue;
       if (cav.throat && y + rs > throatLip(cav.throat)[1] && x + rs > throatWall(cav.throat, Math.max(y, throatLip(cav.throat)[1] + 1e-3))) continue;
       const score = heap && y > cav.max.y - rs ? y + rs * Math.max(Math.abs(x - cx) / hx, Math.abs(z - cz) / hz) : y;
       if (score >= least) continue;
@@ -866,7 +866,8 @@ export class StowBay {
       if (clearFuelKeepouts(probe, rs, heap ?? cav.keepouts ?? [], cav) || clearHopperChamfer(probe, rs, cav.chamfer) || clearFuelOutline(probe, rs, cav.outline)) continue;
       best = new THREE.Vector3(x, y, z); least = score;
     }
-    if (!best) return false;
+    // Nearly full, the last gaps lie between the coarse grid's points.
+    if (!best) return !fine && this.insertOnPile(i, cav, heap, true);
     this.place(i, best);
     this.stowed.add(i);
     this.pool.setStowed(i, GROUPS.stowed, this.ballScale);
