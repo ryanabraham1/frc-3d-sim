@@ -190,12 +190,12 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
     { id: 'mirage-1706', team: 1706, name: 'Mirage',
       description: '1706 Ratchet Rockers, Championship configuration. Two turrets side by side ("seeing double") with 3 in shooter wheels, rear accelerator wheels and 5 in inertia flywheels, each fed by its own spindexer floor; the intake and a black-walled hopper extension box slide out the back together. Both turrets share one simulated aim and alternate shots. Climber removed for Champs. Capacity, rate and speed are simulator estimates.',
       source: 'Onshape public release "RB-MIRAGE" / "Mirage Public Release" https://cad.onshape.com/documents/23ba2ed5b3893ab97929c8b6; Chief Delphi "1706 Ratchet Rockers 2026 CAD Release - Mirage (Champs Version)"',
-      config: cfg(1706, 'mirage-1706', { intake: 'both', aim: 'turret', hopper: MIRAGE_CAPACITY, tall: false, rate: 18, climb: 0 }, c => {
+      config: cfg(1706, 'mirage-1706', { intake: 'both', aim: 'turret', hopper: MIRAGE_CAPACITY, tall: false, rate: 13, climb: 0 }, c => {
         // Chassis plates: 25.2 in long x 29.5 in wide; CAD top 0.548 m.
         c.frameLength = .64; c.frameWidth = .75; c.height = .55;
-        c.launcher.height = .50;
+        c.launcher.height = .428; // over the back of the CAD's shooter wheels
         c.launcher.mounts = [1, -1].map(sign => ({ forward: .165, side: sign * .2225 }));
-        c.launcher.muzzleForward = .10;
+        c.launcher.muzzleForward = -.003;
         c.intake.reach = .2; c.intake.width = .66;
         c.maxSpeed = 4.6; setRebuiltAccuracy(c, 86);
       }) },
