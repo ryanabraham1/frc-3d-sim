@@ -19,7 +19,7 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogB
  *  - Panels: gm, WCP, Viking, Go Beyond Group (one side); Rotary, Hall of Fame, DSBN, Ontario Power Generation, The Sticks,
  *    E.S. Fox Constructors (other side); SIMBOT SKYFALL (front); BARLOW (arm).
  *  - Height ~26.75 in, scaled from the side photo [EST]. Climb: the arm swings onto the chain; the hook tips at the arm's low end
- *    are [EST] (the photos hide them). Capacity 1 NOTE (G409).
+ *    are [EST] (the photos hide them). No source shows a TRAP mechanism: the simulator's TRAP leaves over the flywheels [EST]. Capacity 1 NOTE (G409).
  */
 registerRobotModel('skyfall-1114', (k: ModelKit) => {
   prepareParts();
@@ -118,7 +118,7 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
     climbAnchor,
-    amp: { exit: ampExit, yaw: Math.PI, path: () => [flowAt(k, arm, -0.26, path, 0), flowAt(k, arm, -0.4, 0.065, 0)] },
+    amp: { exit: ampExit, yaw: Math.PI, trapYaw: 0, path: () => [flowAt(k, arm, -0.26, path, 0), flowAt(k, arm, -0.4, 0.065, 0)] },
     lightAt: [f * (fx - 0.028), bt + 0.135, f * -0.13],
     // Under the bumper, up round the black end rollers and along the arm; the AMP goes back out of that end.
     flow: {

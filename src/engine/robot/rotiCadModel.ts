@@ -26,7 +26,7 @@ export function buildRotiCad(root: THREE.Group, k: ModelKit, animated: () => boo
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.35,.3],
-    amp:{exit:shot,feedSeconds:.25},
+    amp:{exit:shot,trapYaw:Math.PI,feedSeconds:.25},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,reverse?reverseFeed:shot)]},
     update(s) {
       const active=animated(),amp=s.amp??s.passing;

@@ -297,7 +297,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     team.say(r, `Climbing ${C.chainLabel(r.alliance, slot.chain)}`, `climb:${r.id}`, 30);
     // Approach from the chain's outward side, clear of the core and the legs.
     const outer = { x: goal.x + Math.cos(g.normal) * 1, y: goal.y + Math.sin(g.normal) * 1 };
-    const cmd = bot.driveTo(dist(r.pose, goal) < 1.1 ? goal : outer, g.normal + Math.PI);
+    const cmd = bot.driveTo(dist(r.pose, goal) < 1.1 ? goal : outer, rules.hangYaw(r, slot.chain));
     // A TRAP robot keeps its NOTE for the TRAP; everyone else empties on the way.
     cmd.shoot = held() && !trapCapable && inRange(r.pose) && !rules.inWing(r, opp) && dist(r.pose, goal) > 1.2;
     if (rules.chainFor(r)?.chain === slot.chain) cmd.climb = 1;

@@ -26,7 +26,7 @@ export function buildSnoopyCad(root: THREE.Group, k: ModelKit, animated: () => b
   let pitch = 0, yaw = sourceYaw;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,amp:{exit:shot,turret:true,yaw:Math.PI},lightAt:[0,.25,.3],
+    intakeAnchor:intake,heldAnchor:held,amp:{exit:shot,turret:true,yaw:Math.PI,trapYaw:Math.PI},lightAt:[0,.25,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;

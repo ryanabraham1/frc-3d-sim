@@ -151,16 +151,16 @@ registerRobotModel('twister-118', (k: ModelKit) => {
 export function additionalCrescendoTeamRobots(): TeamRobot[] {
   return [
     { id: 'madtown-2024-1323', team: 1323, name: 'MadTown 2024',
-      description: '1323 MadTown Robotics. Low, fast ground-intake SPEAKER cycler: one long pivoting shooter arm that lies flat across the robot, swings up to aim and past vertical for the AMP, plus a chain climb. Simulator estimates: 5.2 m/s drive, 10 m/s² acceleration, 1.5 s per climb level.',
-      source: 'https://www.thebluealliance.com/team/1323/2024 — 2024 pit photo; performance [EST]',
+      description: '1323 MadTown Robotics. Low, fast ground-intake SPEAKER cycler: a short blue shooter pivoting at mid-robot between the climber arms; for the AMP it tips up and a folding roller box swings over the top to turn the NOTE into the opening. Two gas-sprung outer beams climb the chain. Simulator estimates: 5.2 m/s drive, 10 m/s² acceleration, 1.5 s per climb level.',
+      source: 'https://www.youtube.com/watch?v=chskc15AZ9o — Behind the Bumpers; Newton qualification 101; TBA 2024 pit photo; performance [EST]',
       config: config(1323, 'madtown-2024-1323', false, 5.2, 10, 1.5, 24, 24) },
     { id: 'twister-118', team: 118, name: 'Twister',
       description: '118 Robonauts. 27 in square robot with a dual-sided dust-pan intake feeding up through the belly into a 420° turret: eight-wheel leadscrew-pitched shooter, AMP/TRAP diverter arm, chain arms + skis climb. Simulator estimates: 4.8 m/s drive and 2.1 s per climb level; trades sprint speed for aiming freedom.',
       source: 'https://www.chiefdelphi.com/t/2024-robonauts-cad-and-code-release/478131 — 2024 Twister Technical Binder; TBA 2024 photos',
       config: config(118, 'twister-118', true, 4.8, 8.8, 2.1, 25, 25, 27) },
     { id: 'tidepod-4414', team: 4414, name: 'TIDEPOD',
-      description: '4414 HighTide. Elevator robot: two vertical uprights braced by teal corner struts lift a black roller carriage with a hanging teal shooter arm for the AMP / TRAP, and carry the chain hooks; under-bumper intake with a roller ramp. Simulator estimates: 25 in stowed (from the match photo), 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
-      source: 'https://www.chiefdelphi.com/t/team-4414-hightide-2024-robot-tidepod/460154 — reveal; TBA 2024 match photo',
+      description: '4414 HighTide. Under-bumper intake feeding straight into a pitching eight-flywheel shooter; for the AMP / TRAP the shooter tips up and passes the NOTE to a roller carriage on a leaning teal elevator, which drops it out over the intake end; spring hooks for the chain. Simulator estimates: 25 in stowed (from the match photo), 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
+      source: 'https://www.youtube.com/watch?v=bmybbP0aJqo — Behind the Bumpers; Las Vegas qualification 46; TBA 2024 match photo',
       config: config(4414, 'tidepod-4414', false, 5.0, 11, 1.8, 25, 25) },
   ];
 }

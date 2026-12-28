@@ -1,27 +1,33 @@
 import * as THREE from 'three';
-import { bar, box, drivebase, mat, overRollers, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, mat, overRollers, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch } from '@engine/units';
-import { beam, bearing, bellyElectronics, beltRun, BLACK, cogBadge, cutPlate, disc, dragChain, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, moduleCovers, NYLON, pocketBeam, prepareParts, RUBBER, sideLines, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
+import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, cogBadge, cutPlate, disc, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, moduleCovers, NYLON, pocketBeam, prepareParts, RUBBER, sideLines, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
 /**
  * 1323 MadTown Robotics (2024).
  *
- * Source: The Blue Alliance 1323/2024 pit photo bdVVTHY (the only live photo; the other TBA links are dead). No binder, CAD or
- * reveal thread was found, so everything the photo can't show is [EST].
- *  - Archetype (photo): PIVOT, no turret. One robot-length shooter arm: two blue pocketed 2x1 beams hinged high on blue / black
- *    truss towers at one end, lying down over the frame with the flywheels at the other end. Gas struts beside each beam.
- *  - Scoring end: the flywheel end (front). Four wide black wheels on two shafts between the beams; a separate pair of long
- *    black rollers in black plates sits on top of that end [EST: AMP rollers].
- *  - Intake end: under the bumper below the hinge (back) [EST: not visible; the sim's config already had it there].
- *  - Colours: royal blue anodized arm, rails and towers; black gussets, rollers and glossy side panels; dark smoked
- *    polycarbonate over the arm lettered MADTOWN ROBOTICS / WE BELIEVE MADERA UNIFIED.
+ * Sources: Behind the Bumpers interview chskc15AZ9o (close-ups 308-321, 345-366, 397-433 s, chain 388 s), Newton qualification 101
+ * (Uvbqu_UpFVQ: AMP 54.3-56 s and 61-62.5 s, SPEAKER shot in side view 58.5-58.8 s), The Blue Alliance pit photo bdVVTHY.
+ *  - Archetype: PIVOTING SHOOTER, no turret. A short blue truss shooter pivots at mid-robot between the outer beams, turned by a
+ *    toothed sector with its motor below the pivot. Two flywheel shafts, a wide black wheel each side; smoked lettered lid behind.
+ *  - Outer blue beams (hinged on the rear towers, gas struts, rope): the CLIMBER ARMS. They stay down while it shoots and scores.
+ *  - AMP: the front (flywheel end) faces the wall. The shooter tips up, a black box of rollers on a central arm swings over the top
+ *    in ~0.3 s and stands leaning toward the wall ~0.85-0.9 m up; the NOTE is fed up out of the shooter, meets the box and is
+ *    turned forward into the opening (55.3-55.8 s). Stowed, the box lies flat right behind the upper flywheel, over a hub with
+ *    two big sprockets and belts.
+ *  - Intake end: back, under the bumper, below the towers. Scoring end: front for SPEAKER and AMP.
+ *  - Colours: royal blue anodized arms, rails, towers and shooter truss; black rollers, gussets and glossy side panels.
  *  - Side panels (legible): WE BELIEVE MADERA UNIFIED, ADCO, Star Finishes, B-K Lighting, AT Metal Finishing, PMMI, Madera
  *    District Fair, Chau Family, Madera Elks #1918, Madera Evening Lions, Madera Breakfast Lions, Greater Madera Kiwanis Club,
  *    Soroptimist International of Madera, WCP.
- *  - Capacity 1 NOTE (G409). Climb [EST]: gas-sprung hook arms folded beside the shooter arm. The photo shows a second strut on
- *    the fixed rail and slim blue members under the arm, but not the hooks.
+ *  - [EST]: the arm's length and fold (a 0.2 m link and the box folded back over it: the box is ~0.35 m from the hub at the AMP but
+ *    lies next to it when stowed), shooter pivot, feeding angle, where the NOTE waits, AMP pitch, hook shape, arm angle on the chain.
+ *    No source shows its TRAP: the simulator lets it use the AMP motion on the chain [EST].
+ *  - Capacity 1 NOTE (G409).
  */
+const REST = 0.62, AMP_PITCH = 68 * Math.PI / 180, LINK = 0.2, REACH = 0.15; // shooter pitch; AMP arm link and wrist-to-box
+
 registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
   prepareParts();
   const { frameLength: L, frameWidth: W, bumperTop: bt } = k.config, r = k.visual, side = k.groundSide, f = -side; // f = toward the flywheel end
@@ -77,65 +83,89 @@ registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
   const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.24, 18, 1, true, side > 0 ? 0.25 : -Math.PI + 0.05, 2.1), smoke); guard.rotation.x = Math.PI / 2; guard.position.set(px - side * 0.012, py - 0.02, 0.02); r.add(guard);
   harness(r, [[px, py - 0.04, 0.1], [px + side * 0.03, py - 0.1, 0.13], [px, bt + 0.03, 0.1], [0, bt - 0.02, 0.12]], 0.006); wire(r, [[px, py - 0.03, -0.12], [px + side * 0.02, py - 0.12, -0.08], [px + f * 0.05, bt, -0.1]], 0x2b62d9, 0.0035);
 
-  // ── Shooter arm, drawn along +x from the hinge ──
-  const arm = pivot(r, px, py); arm.name = 'madtown-shooter-arm';
+  // ── Climber arms: the outer beams, drawn along +x from the hinge ──
+  const arm = pivot(r, px, py); arm.name = 'madtown-climber-arms';
   const a = f > 0 ? arm : pivot(arm, 0, 0); if (f < 0) a.rotation.y = Math.PI;
-  const len = L - 0.115, wx = len - 0.045, stow = Math.asin((py - bt - 0.075) / len);
+  const len = L - 0.115, stow = Math.asin((py - bt - 0.075) / len);
   for (const s of [-1, 1]) {
     const z = s * pz;
     pocketBeam(a, 0.06, len + 0.02, 0, z, 0.0508, 0.0254, blue, 9);
-    // Hinge end: doubled blue plate with three round windows and a black truss gusset to the cross member.
     cutPlate(a, [[-0.03, -0.03], [0.1, -0.03], [0.125, -0.0], [0.1, 0.034], [-0.03, 0.034]], 0.034, blue, z, [], [[0.02, 0.004, 0.0105], [0.048, 0.004, 0.0125], [0.079, 0.004, 0.0125]]);
     disc(a, 0, 0, z, 0.02, 0.038, STEEL, 20);
     for (let i = 0; i < 6; i++) { disc(a, 0.115 + (i % 3) * 0.018, (i < 3 ? 1 : -1) * 0.019, z, 0.0035, 0.029, STEEL, 6); disc(a, len - 0.03 + (i % 3) * 0.018, (i < 3 ? 1 : -1) * 0.019, z, 0.0035, 0.029, STEEL, 6); }
-    trussFlat(a, [[0.05, s * (pz - 0.012)], [0.21, s * (pz - 0.012)], [0.05, s * (pz - 0.13)]], 0.028, BLACK);
-    // Flywheel end plates: a drop leg to the lower shaft, bearing flange and side belt.
-    trussPlate(a, [[len - 0.13, -0.022], [len + 0.022, -0.022], [len + 0.026, -0.085], [wx + 0.02, -0.102], [wx - 0.035, -0.085]], [[[wx - 0.03, -0.024], [wx - 0.005, -0.09]], [[wx + 0.03, -0.024], [wx - 0.02, -0.08]]], { w: 0.01, t: 0.006, m: blue, z: s * (pz - 0.016), bosses: [[wx, -0.06, 0.022]] });
-    bearing(a, wx, -0.06, z - s * 0.011, 0.016); bearing(a, wx, 0.055, z - s * 0.011, 0.016); disc(a, wx, 0.0, z + s * 0.016, 0.026, 0.004, BLACK, 24); disc(a, wx, 0, z + s * 0.018, 0.012, 0.006, STEEL, 8);
-    cutPlate(a, [[wx - 0.05, 0.024], [wx + 0.04, 0.024], [wx + 0.028, 0.075], [wx - 0.02, 0.08]], 0.006, blue, s * (pz - 0.016), [], [[wx, 0.055, 0.01]]);
-    beltRun(a, [wx - 0.13, -0.004], [wx, 0.055], s * (pz - 0.03), 0.012, 0.018); beltRun(a, [wx - 0.13, -0.004], [wx, -0.06], s * (pz - 0.044), 0.012, 0.018);
-    gear(a, wx - 0.13, -0.004, s * (pz - 0.024), 0.026, 28, 0.007, NYLON, 5);
-    kraken(a, wx - 0.13, -0.004, s * (pz - 0.095), 'z', s > 0 ? 1 : -1);
+    trussFlat(a, [[0.03, s * (pz - 0.012)], [0.12, s * (pz - 0.012)], [0.03, s * (pz - 0.05)]], 0.028, BLACK);
+    // Hook at the free end of the beam [EST].
+    cutPlate(a, [[len - 0.06, -0.022], [len + 0.012, -0.022], [len + 0.03, 0.004], [len + 0.026, 0.042], [len + 0.01, 0.046], [len + 0.006, 0.018], [len - 0.01, 0.022], [len - 0.06, 0.022]], 0.006, BLACK, z - s * 0.0162);
   }
-  for (const [x, y] of [[0.045, -0.01], [0.3, -0.018], [len + 0.008, 0]]) box(a, 0.0254, 0.0254, 2 * pz - 0.02, blue, x, y, 0);
-  for (const s of [-1, 1]) trussFlat(a, [[0.31, s * (pz - 0.01)], [0.4, s * (pz - 0.01)], [0.31, s * (pz - 0.1)]], -0.02, blue);
-  // Floor and lid of the NOTE path: dark polycarbonate; the lid is the lettered shield.
-  box(a, wx - 0.17, 0.003, 2 * pz - 0.05, smoke, (wx - 0.17) / 2 + 0.07, -0.032, 0);
-  const lid = new THREE.Shape(); ([[0.1, -0.13], [0.16, -0.205], [0.33, -0.205], [0.41, -0.12], [0.41, 0.12], [0.33, 0.205], [0.16, 0.205], [0.1, 0.13]] as P2[]).forEach(([x, z], i) => { if (i) lid.lineTo(x, z); else lid.moveTo(x, z); });
-  const lidGeo = new THREE.ExtrudeGeometry(lid, { depth: 0.003, bevelEnabled: false }); lidGeo.rotateX(-Math.PI / 2);
-  const lidMesh = new THREE.Mesh(lidGeo, smoke); lidMesh.position.set(0, 0.034, 0); a.add(lidMesh);
-  for (const [x, z] of [[0.13, 0.12], [0.13, -0.12], [0.35, 0.12], [0.35, -0.12]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.066, 8), BLACK); p.position.set(x, 0.002, z); a.add(p); }
-  const top = pivot(a, 0, 0.0385); top.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0))); // reads across the robot, tops toward the flywheels
-  sign(top, 'WE BELIEVE', 0, 0.18, 0, 0.24, 0.05, { font: '900 $px sans-serif' }); sign(top, 'MADERA UNIFIED', 0, 0.145, 0, 0.17, 0.019);
-  sign(top, 'MADTOWN', 0, 0.355, 0, 0.13, 0.026); sign(top, 'ROBOTICS', 0, 0.33, 0, 0.11, 0.018);
-  const bull = new THREE.Shape(); ([[0, -0.03], [0.012, -0.01], [0.016, 0.01], [0.045, 0.016], [0.055, 0.038], [0.034, 0.03], [0.012, 0.026], [0, 0.034], [-0.012, 0.026], [-0.034, 0.03], [-0.055, 0.038], [-0.045, 0.016], [-0.016, 0.01], [-0.012, -0.01]] as P2[]).forEach(([x, y], i) => { if (i) bull.lineTo(x, y); else bull.moveTo(x, y); });
-  const bullMesh = new THREE.Mesh(new THREE.ShapeGeometry(bull), mat(0xf4f5f6, { rough: 0.8, metal: 0 })); bullMesh.position.set(0, 0.255, 0.0005); top.add(bullMesh);
-  // Flywheels: wide black wheels on two shafts, and the feed rollers behind them.
-  const fly = [flywheels(a, wx, 0.055, { zs: [-0.115, 0.115], r: 0.047, w: 0.105, half: pz - 0.008, tread: RUBBER, grooves: 4 }), flywheels(a, wx, -0.06, { zs: [-0.115, 0.115], r: 0.047, w: 0.105, half: pz - 0.008, tread: RUBBER, grooves: 4 })];
-  const feed = [0.05, 0.17, 0.3].map(x => gripTube(a, x, -0.018, 0.013, 2 * pz - 0.05));
-  // Black roller box over the flywheel end.
-  const ampY = 0.105;
-  for (const s of [-1, 1]) {
-    cutPlate(a, [[wx - 0.125, 0.02], [wx - 0.09, 0.02], [wx - 0.02, 0.078], [wx + 0.025, 0.09], [wx + 0.028, ampY + 0.022], [wx - 0.115, ampY + 0.03], [wx - 0.13, ampY]], 0.005, BLACK, s * 0.145, [[[wx - 0.108, 0.05], [wx - 0.075, 0.06], [wx - 0.078, 0.078], [wx - 0.108, 0.078]]], [[wx - 0.045, ampY - 0.004, 0.009]]);
-    for (const x of [wx, wx - 0.085]) { bearing(a, x, ampY + 0.002, s * 0.149, 0.015); }
-    bar(a, [wx - 0.115, 0.02, s * 0.145], [wx - 0.115, -0.005, s * (pz - 0.012)], 0.014, blue);
-  }
-  const amp = [wx, wx - 0.085].map(x => gripTube(a, x, ampY + 0.002, 0.021, 0.275, RUBBER, { bands: [[0, 0.09]], bandMat: NYLON }));
-  disc(a, wx - 0.05, 0.045, 0, 0.0065, 0.29, STEEL, 6); kraken(a, wx - 0.09, 0.055, 0.09);
-  beltRun(a, [wx - 0.09, 0.055], [wx - 0.085, ampY + 0.002], 0.136, 0.011, 0.016, 0.01);
-  dragChain(a, [[0.0, -0.03, pz - 0.034], [0.14, -0.042, pz - 0.034], [0.28, -0.03, pz - 0.034], [wx - 0.15, -0.012, pz - 0.04]], 0.022, 0.014);
-  harness(a, [[0.03, 0.0, -pz + 0.04], [0.2, 0.012, -pz + 0.03], [wx - 0.16, 0.0, -pz + 0.05]], 0.006);
+  // Front shield over the electronics, lettered WCP.
+  const sx = L / 2 - 0.03, shield = pivot(r, f * (sx - 0.075), bt + 0.05); if (f < 0) shield.rotation.y = Math.PI;
+  const slope = pivot(shield, 0, 0); slope.rotation.z = -0.5;
+  box(slope, 0.17, 0.003, 2 * oz - 0.14, smoke, 0, 0, 0);
+  const wcp = pivot(slope, 0.02, 0.0025); wcp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)));
+  sign(wcp, 'WCP', 0, 0, 0, 0.12, 0.034, { font: '900 $px sans-serif' });
+  for (const s of [-1, 1]) for (const x of [-0.07, 0.07]) bar(shield, [x * Math.cos(0.5), x * -Math.sin(0.5), s * (oz - 0.08)], [x * Math.cos(0.5), -0.08, s * (oz - 0.08)], 0.01, BLACK);
 
-  // ── Struts and folded hook arms beside the beams ──
+  // ── Shooter: blue truss frame pivoting at mid-robot, drawn shooting toward +x ──
+  const q = pivot(r, 0, 0); if (f < 0) q.rotation.y = Math.PI;
+  const cx = -0.03, cy = bt + 0.22, sz = 0.194, wx = 0.19, wy = 0.06, TEETH = 0.07;
+  const shooter = pivot(q, cx, cy); shooter.name = 'madtown-shooter';
+  for (const s of [-1, 1]) {
+    trussPlate(shooter, [[-0.195, -0.04], [0.02, -0.046], [0.12, -0.088], [0.205, -0.094], [0.222, -0.06], [0.222, 0.06], [0.205, 0.092], [0.13, 0.088], [0.03, 0.052], [-0.195, 0.044]],
+      [[[-0.15, -0.042], [-0.09, 0.046]], [[-0.09, 0.046], [-0.03, -0.044]], [[-0.03, 0.05], [0.06, -0.06]], [[0.03, 0.05], [0.13, -0.088]], [[0.13, 0.086], [0.06, -0.06]], [[0.13, 0.086], [0.16, -0.09]], [[0.145, 0.0], [0.22, 0.0]]],
+      { w: 0.009, t: 0.005, m: blue, z: s * sz, bosses: [[0, 0, 0.024], [wx, wy, 0.02], [wx, -wy, 0.02], [0.05, 0.035, 0.013], [0.05, -0.035, 0.013], [-0.15, 0.03, 0.013], [-0.15, -0.03, 0.013]] });
+    for (const y of [wy, -wy]) { bearing(shooter, wx, y, s * (sz + 0.0035), 0.015); beltRun(shooter, [0.09, y * 0.9], [wx, y], s * (sz + 0.0105), 0.013, 0.018, 0.008); }
+    kraken(shooter, 0.09, -wy * 0.9 - 0.012, s * 0.135, 'z', s > 0 ? 1 : -1);
+    disc(shooter, 0, 0, s * (sz + 0.01), 0.012, 0.03, STEEL, 16);
+    // Trapezoid gusset on the frame rail that carries the pivot.
+    trussPlate(q, [[cx - 0.095, bt - 0.03], [cx + 0.095, bt - 0.03], [cx + 0.024, cy + 0.02], [cx - 0.024, cy + 0.02]], [[[cx - 0.07, bt + 0.03], [cx + 0.05, bt + 0.09]], [[cx + 0.055, bt + 0.09], [cx - 0.035, bt + 0.15]]], { w: 0.012, t: 0.006, m: blue, z: s * (sz + 0.021), bosses: [[cx, cy, 0.022], [cx, cy - TEETH - 0.02, 0.016]] });
+    // Toothed sector under the pivot and the pinion that turns it.
+    arcRib(shooter, 0, 0, TEETH - 0.006, 0.012, -Math.PI * 0.99, -Math.PI * 0.6, 0.006, NYLON, s * (sz + 0.0115));
+    for (const t of [-0.98, -0.8, -0.61]) bar(shooter, [0, 0, s * (sz + 0.0115)], [Math.cos(t * Math.PI) * (TEETH - 0.006), Math.sin(t * Math.PI) * (TEETH - 0.006), s * (sz + 0.0115)], 0.007, blue);
+    for (let i = 0; i < 18; i++) { const t = -Math.PI * (0.985 - i * 0.0222), c = box(shooter, 0.005, 0.0032, 0.006, NYLON, Math.cos(t) * (TEETH + 0.001), Math.sin(t) * (TEETH + 0.001), s * (sz + 0.0115)); c.rotation.z = t; }
+    gear(q, cx, cy - TEETH - 0.0155, s * (sz + 0.0115), 0.0145, 14, 0.008, STEEL);
+  }
+  kraken(q, cx, cy - TEETH - 0.0155, sz + 0.055, 'z', -1);
+  disc(q, cx, cy - TEETH - 0.0155, 0, 0.006, 2 * sz + 0.03, STEEL, 6);
+  const fly = [wy, -wy].map(y => flywheels(shooter, wx, y, { zs: [-0.115, 0.115], r: 0.034, w: 0.1, half: sz + 0.002, tread: RUBBER, grooves: 5 }));
+  const feed = [[0.05, 0.035], [-0.15, 0.03], [0.05, -0.035], [-0.15, -0.03]].map(([x, y]) => gripTube(shooter, x, y, 0.0085, 2 * sz - 0.016));
+  for (const [x, y] of [[0.125, 0.082], [0.21, 0.086], [0.21, -0.088]]) disc(shooter, x, y, 0, 0.0055, 2 * sz, blue, 8);
+  // Smoked, lettered lid behind the roller box.
+  const lid = new THREE.Shape(); ([[-0.2, -0.13], [-0.17, -0.185], [0.02, -0.185], [0.02, 0.185], [-0.17, 0.185], [-0.2, 0.13]] as P2[]).forEach(([x, z], i) => { if (i) lid.lineTo(x, z); else lid.moveTo(x, z); });
+  const lidGeo = new THREE.ExtrudeGeometry(lid, { depth: 0.003, bevelEnabled: false }); lidGeo.rotateX(-Math.PI / 2);
+  const lidMesh = new THREE.Mesh(lidGeo, smoke); lidMesh.position.set(0, 0.053, 0); shooter.add(lidMesh);
+  for (const s of [-1, 1]) for (const x of [-0.15, -0.01]) box(shooter, 0.014, 0.012, 0.012, BLACK, x, 0.05, s * (sz - 0.012));
+  const top = pivot(shooter, 0, 0.0575); top.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0))); // reads across the robot
+  sign(top, 'WE BELIEVE', 0, -0.145, 0, 0.24, 0.045, { font: '900 $px sans-serif' }); sign(top, 'MADERA UNIFIED', 0, -0.178, 0, 0.17, 0.016);
+  sign(top, 'MADTOWN ROBOTICS', 0, -0.095, 0, 0.2, 0.024);
+
+  // ── AMP arm: hub behind the upper flywheel, link, and the roller box folded back over it ──
+  const hx = 0.142, hy = 0.128, hub = pivot(shooter, hx, hy); hub.name = 'madtown-amp-arm';
+  for (const s of [-1, 1]) {
+    cutPlate(shooter, [[0.105, 0.07], [0.165, 0.076], [hx + 0.014, hy + 0.014], [hx - 0.014, hy + 0.014]], 0.005, blue, s * 0.06, [], [[hx, hy, 0.007]]);
+    gear(hub, 0, 0, s * 0.04, 0.03, 30, 0.007, BLACK, 5);
+    beam(hub, [0, 0, s * 0.024], [LINK, 0, s * 0.024], 0.018, 0.008, blue);
+    beltRun(hub, [0, 0], [LINK, 0], s * 0.0335, 0.013, 0.013, 0.006);
+  }
+  disc(shooter, hx, hy, 0, 0.0065, 0.13, STEEL, 6); kraken(shooter, 0.1, 0.1, 0.1, 'z', 1);
+  bar(shooter, [0.1, 0.1, 0.06], [0.12, 0.09, 0.06], 0.016, BLACK);
+  const wrist = pivot(hub, LINK, 0); disc(wrist, 0, 0, 0, 0.0065, 0.09, STEEL, 6);
+  const FOLD = Math.PI - 0.04, LEVEL = 0.24, OUT = 57 * Math.PI / 180 - AMP_PITCH; // link stowed; box direction stowed; both at the AMP (shooter frame)
+  const head = pivot(wrist, REACH, 0); head.rotation.z = -LEVEL; head.name = 'madtown-amp-box'; // lies parallel to the lid when stowed
+  const rollers: P2[] = [[0.043, 0.022], [-0.043, 0.022], [-0.055, -0.022], [0.022, -0.022]];
+  for (const s of [-1, 1]) {
+    cutPlate(head, [[-0.078, -0.03], [-0.062, -0.044], [0.03, -0.044], [0.064, 0.0], [0.066, 0.036], [0.05, 0.046], [-0.05, 0.046], [-0.068, 0.034]], 0.005, BLACK, s * 0.148, [[[-0.03, -0.012], [0.004, -0.012], [0.018, 0.01], [-0.02, 0.01]]]);
+    for (const [x, y] of rollers) bearing(head, x, y, s * 0.152, 0.013);
+    // Fork from the wrist shaft to the box's cross tube.
+    bar(wrist, [0, 0, s * 0.04], [REACH - 0.02, 0.0, s * 0.04], 0.012, blue);
+    beltRun(head, rollers[0], rollers[1], s * 0.142, 0.011, 0.011, 0.007);
+  }
+  const amp = rollers.map(([x, y]) => gripTube(head, x, y, 0.0195, 0.285, RUBBER));
+  box(head, 0.012, 0.012, 0.296, BLACK, -0.01, 0.002, 0);
+  harness(q, [[cx - 0.07, bt + 0.02, 0.16], [cx - 0.04, bt + 0.09, 0.17], [cx - 0.01, cy - 0.05, 0.172]], 0.006);
+
+  // ── Gas struts beside the beams ──
   const lift = [-1, 1].map(s => ({ s, st: gasStrut(r, 0.17, 0.0085), base: new THREE.Vector3(x0 - f * 0.29, railY(x0 - f * 0.29) + 0.016, s * (oz - 0.012)), tip: new THREE.Vector3() }));
-  const hookLen = len - 0.05, hookStow = stow + 0.1, hooks = [-1, 1].map(s => {
-    const g = pivot(r, px, py - 0.035, s * (pz + 0.026)), h = f;
-    beam(g, [0, 0, 0], [h * (hookLen - 0.05), 0, 0], 0.022, 0.012, blue);
-    cutPlate(g, ([[hookLen - 0.08, -0.011], [hookLen - 0.01, -0.011], [hookLen + 0.004, -0.04], [hookLen + 0.014, -0.04], [hookLen + 0.022, 0.0], [hookLen + 0.004, 0.02], [hookLen - 0.08, 0.011]] as P2[]).map(([x, y]): P2 => [h * x, y]), 0.006, blue);
-    bearing(g, 0, 0, s * 0.008, 0.012); bar(r, [px, py - 0.035, s * (pz + 0.026)], [px, py - 0.035, s * (oz - 0.03)], 0.016, STEEL);
-    return { s, g, st: gasStrut(r, 0.19, 0.0085), base: new THREE.Vector3(x0 - f * 0.07, yF + 0.036, s * (oz - 0.004)), tip: new THREE.Vector3() };
-  });
-  // Slack loom from the hinge to the strut mounts (braided sleeve in the photo).
+  for (const s of [-1, 1]) gasStrut(r, 0.19, 0.0085).set(new THREE.Vector3(x0 - f * 0.07, yF + 0.036, s * oz), new THREE.Vector3(x0 - f * 0.33, railY(x0 - f * 0.33) + 0.024, s * oz)); // the second strut, on the fixed rail
   for (const s of [-1, 1]) wire(r, [[px, py + 0.012, s * (oz - 0.004)], [px + f * 0.06, py - 0.05, s * (oz + 0.002)], [px + f * 0.17, railY(px + f * 0.17) + 0.03, s * (oz + 0.0)], [px + f * 0.26, railY(px + f * 0.26) + 0.02, s * oz]], 0xb8bcc2, 0.005);
 
   function trussFlat(p: THREE.Object3D, tri: P2[], y: number, m: THREE.Material): void { // horizontal corner gusset (x / z triangle)
@@ -143,26 +173,41 @@ registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
     const c: P2 = [(tri[0][0] + tri[1][0] + tri[2][0]) / 3, (tri[0][1] + tri[1][1] + tri[2][1]) / 3], sm = tri.map(([x, z]): P2 => [c[0] + (x - c[0]) * 0.6, c[1] + (z - c[1]) * 0.6]);
     cutPlate(g, tri, 0.005, m, 0, [sm]);
   }
-  const held = pivot(a, wx - 0.215, 0.0); held.name = 'madtown-note';
-  let ang = -stow, swing = 0;
-  arm.rotation.z = f * ang;
+  // Rollers in the belly between the floor intake and the shooter's feeder.
+  const ramp = ([[-L / 2 + 0.085, bt - 0.052], [-0.2, bt + 0.018]] as P2[]).map(([x, y]) => gripTube(q, x, y, 0.0125, 0.34));
+  for (const s of [-1, 1]) cutPlate(q, [[-L / 2 + 0.06, bt - 0.07], [-L / 2 + 0.1, bt - 0.075], [-0.18, bt], [-0.18, bt + 0.034], [-0.21, bt + 0.034], [-L / 2 + 0.06, bt - 0.034]], 0.005, BLACK, s * 0.178);
+
+  const at = (o: THREE.Object3D, x: number, y: number) => flowAt(k, o, x, y, 0);
+  const seat = (p: number) => -0.06 + 0.045 * Math.min(1, Math.max(0, (p - REST) / (AMP_PITCH - REST))); // drawn up to the flywheels as it tips up, clear of the belly [EST]
+  const held = pivot(shooter, seat(REST), 0); held.name = 'madtown-note';
+  // At the AMP the NOTE leaves under the box's rear lower roller, nearly level: robot frame, for the deployed pose.
+  const exit = pivot(head, 0, 0); exit.name = 'madtown-amp-exit';
+  const boxAngle = AMP_PITCH + OUT - LEVEL, down = 3 * Math.PI / 180 - boxAngle, [ex, ey] = rollers[2]; // the exit direction seen from the box
+  exit.position.set(ex + Math.sin(down) * 0.047 + Math.cos(down) * 0.175, ey - Math.cos(down) * 0.047 + Math.sin(down) * 0.175, 0); exit.rotation.z = down;
+  let ang = REST, fold = 0, swing = -stow;
+  const pose = () => {
+    shooter.rotation.z = ang; held.position.x = seat(ang);
+    hub.rotation.z = FOLD + (OUT - FOLD) * fold; wrist.rotation.z = (LEVEL - FOLD) * (1 - fold); // chain-coupled: the box stays pointing forward
+  };
+  arm.rotation.z = f * swing; pose();
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
+    amp: { exit, feedSeconds: 0.5, path: () => [at(shooter, 0.12, 0), at(shooter, 0.24, 0), at(shooter, 0.35, 0)] },
     lightAt: [px + side * 0.02, py + 0.045, W * 0.28],
-    // Under the bumper, up to the hinge end of the resting arm, then down its feed rollers toward the flywheels.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, feed, 0.03)] },
+    // Under the bumper, up the belly rollers and into the shooter's feeder from behind.
+    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, ramp, 0.0385)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
     update(s) {
       base.update(s); intake.update(s);
-      const amped = !!(s.amp ?? s.passing);
-      ang = scoringSlew(ang, amped ? 1.9 : s.enabled && (s.aiming || s.firing > 0) ? Math.max(0.1, s.hood) : -stow, ARM_SWING_RATE, s.dt, 7);
-      arm.rotation.z = f * ang;
-      const want = s.climb > 0.5 ? 1.45 : s.climb > 0.05 ? 0.35 : -hookStow; swing = swing === 0 && s.dt === 0 ? want : swing + (want - swing) * (1 - Math.exp(-6 * Math.max(s.dt, 0)));
-      for (const h of hooks) { h.g.rotation.z = f * swing; h.st.set(h.base, pointIn(r, h.g, f * 0.2, 0.0, h.s * 0.01, h.tip)); }
+      const amped = !!(s.amp ?? s.passing) || (s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0); // hanging with a NOTE: the same way up to the TRAP [EST]
+      ang = scoringSlew(ang, amped ? AMP_PITCH : s.enabled && (s.aiming || s.firing > 0) ? s.hood : REST, ARM_SWING_RATE, s.dt, 12);
+      fold = scoringSlew(fold, amped ? 1 : 0, 3.6, s.dt, 14); pose();
+      const want = s.climb > 0.5 ? 1.2 : s.climb > 0.05 ? 0.35 : -stow; swing = swing === -stow && s.dt === 0 ? want : swing + (want - swing) * (1 - Math.exp(-6 * Math.max(s.dt, 0)));
+      arm.rotation.z = f * swing;
       for (const h of lift) h.st.set(h.base, pointIn(r, a, 0.2, -0.012, h.s * f * (pz + 0.016), h.tip));
-      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 24 : 0;
+      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 || amped ? 24 : 0;
       spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
-      for (const x of feed) spin(x, -run, s.dt);
+      feed.forEach((x, i) => spin(x, i < 2 ? run : -run, s.dt)); for (const x of ramp) spin(x, -run, s.dt);
       for (const x of amp) spin(x, amped ? 24 : 0, s.dt);
     },
   };

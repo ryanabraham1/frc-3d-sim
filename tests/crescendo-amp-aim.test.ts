@@ -16,8 +16,6 @@ let sim: HeadlessSim | null = null;
 beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => { sim?.dispose(); sim = null; });
 
-/** Not audited yet: no `amp` mechanism on the model, so the deposit is assisted. */
-const TODO = new Set(['madtown-2024-1323', 'tidepod-4414', 'preset pivot', 'preset turret', 'preset source-pivot', 'preset kitbot', 'preset amp-trap']);
 const robots: [string, RobotConfig][] = [
   ...season.teamRobots!.map((r) => [r.id, r.config] as [string, RobotConfig]),
   ...season.robotPresets!.filter((p) => p.config.options?.amp !== false).map((p) => [`preset ${p.id}`, p.config] as [string, RobotConfig]),
@@ -56,11 +54,33 @@ describe('2024 AMP', () => {
     if (process.env.AMP_LOG) console.log(id, `${t.toFixed(2)} s`, info, `step ${step.toFixed(3)}`);
     expect(s.robot.held, `never let go: ${info}`).toEqual([]);
     expect(last.hit, info).toBe(true);
-    if (TODO.has(id)) return;
     // The rollers have to bring it to the opening: not thrown at the pocket from down in the robot.
     expect(p.z, info).toBeGreaterThan(C.AMP_POCKET_BOTTOM - 0.25);
     expect(s.ctx.score.counter('blue', 'ampNotes')).toBe(1);
     expect(step, 'the NOTE jumped inside the robot').toBeLessThan(0.12);
+  });
+
+  for (const [id, cfg] of robots.filter(([, c]) => c.climber.maxLevel >= 2)) it(`${id}: hangs with its TRAP mechanism toward the core and the NOTE goes up into the TRAP without a jump`, async () => {
+    await atAmp(id, cfg);
+    const s = sim!, g = C.chainGeometry('blue', 0), yaw = rules(s).hangYaw(s.robot, 0);
+    s.robot.body.setTranslation(s.frame.toWorld(g.mid.x + Math.cos(g.normal) * 0.05, g.mid.y + Math.sin(g.normal) * 0.05, s.robot.body.translation().y), true);
+    s.robot.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+    const held = (s.rules as unknown as { heldVisuals: Map<number, THREE.Mesh> }).heldVisuals.get(0)!, core = { x: g.mid.x - Math.cos(g.normal), y: g.mid.y - Math.sin(g.normal) };
+    const at = () => s.frame.toField(held.getWorldPosition(new THREE.Vector3()));
+    let prev: { x: number; y: number; z: number } | null = null, step = 0;
+    for (let i = 0; i < 90 * 8 && s.robot.held.length; i++) {
+      s.step({ ...IDLE_COMMAND, climb: 1, shoot: s.robot.climbPhase === 'hanging' }); s.robot.syncVisual(1 / 90); s.rules.updateVisuals(1 / 90, 0);
+      if (!s.robot.held.length) break;
+      const p = at();
+      if (prev) step = Math.max(step, Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z));
+      prev = p;
+    }
+    expect(s.robot.held, `never let go (${s.robot.climbPhase})`).toEqual([]);
+    expect(rules(s).trapScored.blue[0]).toBe(true);
+    expect(step, 'the NOTE jumped inside the robot').toBeLessThan(0.12);
+    // On the core's side of the robot, or in a shooter over its middle half: never carried back over the whole robot.
+    const toCore = ((prev!.x - s.robot.pose.x) * (core.x - s.robot.pose.x) + (prev!.y - s.robot.pose.y) * (core.y - s.robot.pose.y)) / Math.hypot(core.x - s.robot.pose.x, core.y - s.robot.pose.y);
+    expect(toCore, `${toCore.toFixed(2)} m toward the core, ${prev!.z.toFixed(2)} m up`).toBeGreaterThan(-s.robot.footprint.length / 4);
   });
 
   it('a turret turns all the way onto the AMP before the NOTE leaves, whatever way the chassis faces', async () => {
