@@ -6,6 +6,7 @@ import { buildTaiyakiCad } from './taiyakiCadModel';
 import { buildWispCad } from './wispCadModel';
 import { buildSingularityCad } from './singularityCadModel';
 import { buildRelayCad } from './relayCadModel';
+import { buildFireflyCad } from './fireflyCadModel';
 import { buildRedundancyCad } from './redundancyCadModel';
 import { bar, tubeMat } from './models';
 import type { ModelKit, RobotModel } from './models';
@@ -50,7 +51,6 @@ const fits:Record<string,Fit> = {
   'whisper-1690': {shoulder:[-.2147,.8365,0],wrist:[0,.46,0],grip:[0,.35,0],intake:[0,.285,.07],tip:[0,.10,.67],stageRaised:0,stageTop:1.065,climb:[.26,.28,0]},
   'quixilver-604-2025': {shoulder:[.1016,1.208,0],wrist:[.62,1.08,0],grip:[.71,1.12,0],intake:[-.30,.70,0],tip:[-.3,.75,0],stageRaised:.4,stageTop:1.035,climb:[-.3429,.46355,0]},
   'subzero-1778': {shoulder:[-.0635,.2667,.006],wrist:[-.0635,.68,.006],grip:[-.24,.756,.006],intake:[-.27,.17,0],tip:[-.58,.07,0],stageRaised:0,stageTop:1.035,climb:[.28,.25,.22]},
-  'firefly-118': {shoulder:[.0127,1.02235,0],wrist:[.283,1.164,0],grip:[.40,1.24,0],intake:[-.29,.22,0],tip:[-.58,.08,0],stageRaised:0,stageTop:1.04,climb:[.27,.205,0]},
   'sublime-1678': {shoulder:[.1778,.52025,-.06],wrist:[.16,.82,-.06],grip:[.16,.82,-.06],intake:[-.055,.18,0],tip:[-.55,.09,0],stageRaised:0,stageTop:1.03,climb:[.03,.32,-.305]},
   'zuma-581': {shoulder:[.1651,1.85,0],wrist:[-.1379,1.3651,-.3895],grip:[-.165,1.335,-.45],intake:[-.27,.18,0],tip:[-.58,.08,0],stageRaised:.7874,stageTop:1.05,climb:[0,.444,.343]},
 };
@@ -62,6 +62,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   if(id==='singularity-1706')return buildSingularityCad(root,k,animated);
   if(id==='relay-3005')return buildRelayCad(root,k,animated);
   if(id==='redundancy-190')return buildRedundancyCad(root,k,animated);
+  if(id==='firefly-118')return buildFireflyCad(root,k,animated);
   if(id==='wildstang-111')return wildstang(root,k,animated);
   if(id==='zuma-581'||id==='subzero-1778')return sideScorer(id,root,k,animated);
   const f=fits[id], carriage=pivot(root,'carriage',[0,0,0]), stage=root.getObjectByName('elevator-stage');
@@ -71,12 +72,12 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   // connecting tube preserves the load path; its cross-section is an estimate.
   if(id==='whisper-1690'){const connector=new THREE.Group();root.add(connector);bar(connector,f.shoulder,f.wrist,.035,tubeMat(0x242628));root.updateMatrixWorld(true);arm.attach(connector);}
   const held=anchor(root,wrist,f.grip);
-  const algaeGrip:[number,number,number]=id==='whisper-1690'?[0,.205,0]:id==='firefly-118'?[.18,1.34,0]:id==='sublime-1678'?[.12,.63,-.22]:[.72,1.13,0];
+  const algaeGrip:[number,number,number]=id==='whisper-1690'?[0,.205,0]:id==='sublime-1678'?[.12,.63,-.22]:[.72,1.13,0];
   const algaeHeld=anchor(root,wrist,algaeGrip);
   const intake=pivot(root,'intake',f.intake), tip=anchor(root,intake,f.tip);
   const climb=pivot(root,'climber',f.climb);
   const latch=root.getObjectByName('climber-latch');if(latch){root.updateMatrixWorld(true);climb.attach(latch);}
-  const grip=k.config.climber.gripOffset;const climbHeld=anchor(root,climb,[grip?.[0]??f.climb[0],id==='firefly-118'?.31:f.climb[1]+.1,grip?.[1]??f.climb[2]]);
+  const grip=k.config.climber.gripOffset;const climbHeld=anchor(root,climb,[grip?.[0]??f.climb[0],f.climb[1]+.1,grip?.[1]??f.climb[2]]);
   const sourceVector=new THREE.Vector3().fromArray(f.wrist).sub(new THREE.Vector3().fromArray(f.shoulder));
   const length=sourceVector.length(), neutral=new THREE.Quaternion().setFromUnitVectors(sourceVector.normalize(),forward);
   // Keep the mouth in the same orientation as the imported arm's neutral pose.
@@ -85,9 +86,8 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   let tool = 0;
   // SubLime: one pivot about the robot's lateral axis carries a rigid clear end effector, no wrist (1678 C2025-Public
   // PivotConstants; the export's pivot axle runs along Z at x 0.178, y 0.52). Its CORAL follows the pivot, so the axis
-  // is set per frame to leave at the release angle; it hangs down into the indexer to load (pivot -90°). Firefly is
-  // the same (2025-Firefly code: elevator and arm motors only) and rests in its Handoff pose, arm down at the intake.
-  const rigid=id==='sublime-1678'||id==='firefly-118',bind=Math.atan2(sourceVector.y,sourceVector.x);
+  // is set per frame to leave at the release angle; it hangs down into the indexer to load (pivot -90°).
+  const rigid=id==='sublime-1678',bind=Math.atan2(sourceVector.y,sourceVector.x);
   const coralAxis:[number,number,number]=id==='whisper-1690'?[0,0,1]:[1,0,0];
   return {replaces:root.getObjectByName('climber')?replaces:replaces.filter(p=>p!=='climber'),climbAnchor:climbHeld,heldAnchor:held,coralAxis,algaeAnchor:algaeHeld,algaeGripScale:id==='zuma-581'?[.76,.94,.76]:[.78,.96,.76],intakeAnchor:tip,handoffStyle:id==='quixilver-604-2025'?'direct':'conveyor',lightAt:[f.shoulder[0],f.stageTop,.15],
     flow:{handoff:()=>id==='whisper-1690'?[point(k,tip),new THREE.Vector3(0,.29,.30),new THREE.Vector3(0,.29,0),point(k,held)]:[point(k,tip),new THREE.Vector3(-.28,.25,0),point(k,held)]},
@@ -115,7 +115,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
       let targetY:number,targetPhi:number;
       const floorAlgae=id==='quixilver-604-2025'&&s.intaking&&parked&&!p.handoff;
       if(floorAlgae){targetY=.70;targetPhi=-.60;}
-      else if(p.handoff||(parked&&id==='firefly-118'&&!p.algae)){targetY=.31+length;targetPhi=-Math.PI/2;}
+      else if(p.handoff){targetY=.31+length;targetPhi=-Math.PI/2;}
       else if(parked){targetY=id==='quixilver-604-2025'?.808:rigid?f.shoulder[1]:.38;targetPhi=rigid?-Math.PI/2:1.22;}
       else {
         // Solve with the measured seat correction: the exported tool point sits off the shoulder→wrist line.
@@ -148,8 +148,8 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
       if(id==='whisper-1690')intake.rotation.x=-(1-deploy)*1.2;else intake.rotation.z=-(1-deploy)*1.2;
       // SubLime's exported Poof arm folds inward about its longitudinal axle.
       // The positive fold swung the gearbox out under the side bumper.
-      const fold=id==='firefly-118'?Math.PI/2:id==='sublime-1678'?-Math.PI/2:-1.1;
-      climbAngle=ease(climbAngle,fold*(1-s.climb),s.dt);climb.rotation[id==='firefly-118'?'z':'x']=climbAngle;
+      const fold=id==='sublime-1678'?-Math.PI/2:-1.1;
+      climbAngle=ease(climbAngle,fold*(1-s.climb),s.dt);climb.rotation.x=climbAngle;
     }};
 }
 

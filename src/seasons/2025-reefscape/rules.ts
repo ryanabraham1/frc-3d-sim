@@ -363,7 +363,7 @@ export class ReefscapeRules implements SeasonRules {
     const [fMin, fMax] = this.forwardRange(robot);
     const bumper = C.REEF_APOTHEM + this.halfDepth(robot) + 0.03;
     // Robot center distance from the REEF center: as close as the bumpers allow, while the end effector reaches.
-    const centerR = Math.max(bumper, radial + fMin);
+    const centerR = Math.max(bumper, radial + Math.max(fMin, robot.config.placement!.standoff?.[level - 1] ?? 0));
     const reachable = centerR - radial <= fMax + 1e-6;
     // Face the REEF with the scoring side: nose-in, or side-on for side scorers.
     return { x: c.x + n.x * centerR + tan.x * lateral, y: c.y + n.y * centerR + tan.y * lateral, yaw: yawOut + Math.PI - t.side * Math.PI / 2, reachable };
@@ -1374,7 +1374,7 @@ export class ReefscapeRules implements SeasonRules {
         held.algae.position.set(robot.modelAlgaeAnchor ? 0 : .05, robot.modelAlgaeAnchor ? 0 : -.14, 0);
       } else if (held.coral.parent !== carriage) carriage.add(held.coral);
       // Seat the tube in the tool first, so a handoff ends exactly where the tool then holds it.
-      if(anchor && !this.coralBuffered(robot))fitCoralInTool(held.coral,anchor);
+      if(anchor && !this.coralBuffered(robot) && !robot.modelCoralBore)fitCoralInTool(held.coral,anchor);
       const buffered = this.coralBuffered(robot);
       if (anchor && buffered) {
         const buffer = this.bufferPoint(robot, held.coral)
@@ -1422,7 +1422,7 @@ export class ReefscapeRules implements SeasonRules {
     const endQ = visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(coral.getWorldQuaternion(new THREE.Quaternion()));
     if (coral.parent !== visual) visual.add(coral);
     coralTransferPose(visual, robot.modelIntakeAnchor, endPos, endQ, t,
-      this.handoffRoute(robot), robot.modelHandoffStyle, coral.position, coral.quaternion, robot.modelHandoffAxis);
+      this.handoffRoute(robot), robot.modelHandoffStyle, coral.position, coral.quaternion, robot.modelHandoffAxis, robot.modelHandoffTurn);
   }
 
   /** The model's conveyor route, lifted over the bumper where it crosses it. */
