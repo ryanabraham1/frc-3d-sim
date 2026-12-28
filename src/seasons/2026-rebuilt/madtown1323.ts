@@ -310,13 +310,16 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   const net = hopperNetCeiling(c);
   const deckRoof = (x: number, z: number) => Math.hypot(x, z) < ringR + .1 || front * x > .02 ? deckY - .006 : net(x, z);
   Object.assign(deckRoof, { setStretch: net.setStretch });
-  k.visual.userData.fuelKeepouts = [{ x: 0, z: 0, radius: .105, bottom: dyeY + .08, top: H - .13 }, { x: 0, z: 0, radius: .13, bottom: H - .13, top: H - .036 }, { x: 0, z: 0, radius: ringR + .04, bottom: H - .1, top: H + .2 }];
+  k.visual.userData.fuelKeepouts = [{ x: 0, z: 0, radius: .105, bottom: dyeY + .08, top: H - .13 }, { x: 0, z: 0, radius: .13, bottom: H - .13, top: H - .036 }, { x: 0, z: 0, radius: ringR + .04, bottom: H - .06, top: H + .2 },
+    // The turret motors hang in the front corners under the bearing deck.
+    ...[-1, 1].map(s => ({ x: front * .23, z: s * .23, radius: .1, bottom: H - .2, top: H + .2 }))];
   const fill = fillBlock(k.visual, { x: 0, y0: bt + .03, length: L * .97, width: W * .95, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: (x, z) => Math.hypot(x, z) > .13 && front * x + Math.abs(z) < hx + hz - cut, ceiling: deckRoof });
   // A smoked ramp in the sliding end rolls FUEL off the bumper onto the plate's fence. [EST: hidden under FUEL in every photo]
   const RAMP = .2, rampLow = dyeY + .11, rampHigh = sy0 + .055;
   { const m = box(slide, Math.hypot(RAMP, rampHigh - rampLow), .004, 2 * ez - .03, smoke, xe - side * RAMP / 2, (rampHigh + rampLow) / 2 - .003, 0); m.name = 'madtown-ramp'; m.rotation.z = side * Math.atan2(rampHigh - rampLow, RAMP); }
   const slideNet = hopperNetCeiling(c), slideRoof = Object.assign((x: number, z: number) => Math.hypot(x + slide.position.x, z) < ringR + .1 ? deckY - .006 : slideNet(x, z), { setStretch: slideNet.setStretch });
   const slideFill = fillBlock(slide, { x: side * (hx - .14), y0: sy0, length: .27, width: 2 * ez - .02, height: (c.hopperExpansion?.fullHeight ?? H) - sy0 - .01, color: FUEL, capacity: c.hopperCapacity, ceiling: slideRoof });
+  k.visual.add(slide); // after the main bin: an empty hopper is measured by its first bin, not by the sliding end
   const floorAt = (x: number, z: number) => { const d = side * x - .316; return d > 0 ? Math.min(rampHigh, rampLow + d * (rampHigh - rampLow) / RAMP) : Math.hypot(x, z) > rr ? dyeY + .092 : dyeY + .004; };
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = floorAt;
   // The net is tied from the bearing to the sliding end's top rail.
@@ -336,6 +339,7 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [front * L * .43, H + .006, hz * .6],
+    mech: { rollers: [], packRadius: .9 }, // a full load is squeezed under the net, as 4414's is
     floorRotor: { node: dye.floor, radius: rr, inward: 0, deck: .005 },
     flow: {
       intake: () => { const z = jitter(W * .6); return [flowAt(k, mainRoller, side * .02, -.06, z), flowAt(k, tip, 0, .03, z), new THREE.Vector3(side * (L / 2 - .05), bt + .09 + FUEL_R, z * .8)]; },
