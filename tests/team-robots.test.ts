@@ -44,9 +44,9 @@ describe('real team robots', () => {
         expect(JSON.stringify(again), label).toBe(JSON.stringify(t.config));
         expect(t.config.height, label).toBeLessThanOrEqual(season.maxRobotHeight + 1e-9);
         expect(2 * (t.config.frameLength + t.config.frameWidth), label).toBeLessThanOrEqual(season.maxRobotPerimeter + 1e-6);
-        // Scoring mechanisms face front, intakes go on the back (CLAUDE.md) — except where the real robot shoots
-        // from its intake end (1690 Doppler's arm takes the NOTE straight from the intake).
-        expect(t.config.intake.groundSide, label).toBe(['spectre-2910','doppler-1690', 'fiddler-971', 'snoopy-6036','hero-constantine-1318'].includes(t.id) ? 'front' : 'back');
+        // Scoring mechanisms face front, intakes go on the back (CLAUDE.md) — except where the real robot scores
+        // from its intake end.
+        expect(t.config.intake.groundSide, label).toBe(['spectre-2910','fiddler-971', 'snoopy-6036','hero-constantine-1318'].includes(t.id) ? 'front' : 'back');
         // No turrets on pick-and-place robots.
         if (season.maxScoringLevel) expect(t.config.launcher.turret, label).toBe(false);
       }

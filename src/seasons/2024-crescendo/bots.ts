@@ -123,7 +123,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     }
     return best;
   };
-  const ampPose = () => ({ x: C.ampCenter(r.alliance).x, y: C.W - half - 0.06 });
+  const ampPose = () => rules.ampPose(r);
 
   // NOTES on the carpet we may take: not in the opponent's protected zones, not under a STAGE, on our side or passed.
   const noteOk = (i: number, p: FieldPoint & { z: number }) => {
@@ -347,14 +347,14 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     if (role === 'amp' && canAmp(r) && !amped && bank < 2 && ctx.clock.mode === 'teleop') {
       if (!held()) return getNote();
       const goal = ampPose();
-      const cmd = bot.driveTo(goal, Math.PI / 2);
+      const cmd = bot.driveTo(goal, goal.yaw);
       cmd.pass = dist(r.pose, goal) < 0.25 && rules.nearAmp(r);
       return cmd;
     }
     if (!canShoot(r)) {
       // AMP-only robot during AMPLIFICATION: collect the next NOTE and wait by the AMP (AMPLIFIED NOTES don't bank).
       if (!held()) return getNote();
-      return bot.driveTo({ ...ampPose(), y: ampPose().y - 0.8 }, Math.PI / 2);
+      return bot.driveTo({ ...ampPose(), y: ampPose().y - 0.8 }, ampPose().yaw);
     }
 
     if (!held()) return getNote();

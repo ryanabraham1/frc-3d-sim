@@ -12,7 +12,8 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogB
  * roller positions (scaled on the frame length, ~5 % error). Public ArmConstants: intake -45.27, AMP 23.5, climb 90, pull -39 deg.
  *  - Archetype: PIVOTING ARM on a tall A-frame, no turret. The hinge is forward of centre and the arm lies back over the intake.
  *  - Intake end: under the bumper below the arm's low end (back). Scoring end: over the hinge (front), four orange wheels.
- *  - AMP: out of the REAR of the arm, turned round by the black end rollers ("amping out the rear of the shooter").
+ *  - AMP: out of the REAR of the arm, turned round by the black end rollers ("amping out the rear of the shooter"), so the
+ *    robot backs its intake end to the AMP. At the public 23.5 deg the NOTE goes under the end roller and leaves level [EST path].
  *  - Colours: raw aluminium arm, big chain sprockets and hub plates; red perforated A-frame; black sponsor panels; orange
  *    wheels; black end rollers; white LED strip and amber light on the front crossbar.
  *  - Panels: gm, WCP, Viking, Go Beyond Group (one side); Rotary, Hall of Fame, DSBN, Ontario Power Generation, The Sticks,
@@ -108,19 +109,21 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
   wire(arm, [[0.03, 0.12, -az + 0.0], [-0.02, 0.2, -az + 0.03], [-0.14, 0.205, -0.12], [-0.25, 0.2, -0.05]], 0x111214, 0.0085);
   wire(arm, [[0.07, 0.03, 0.1], [0.095, -0.03, 0.13], [0.05, -0.07, 0.17], [0.01, -0.03, tz - 0.07]], 0xd8261f, 0.0065); harness(arm, [[-0.08, 0.12, 0.155], [-0.18, 0.1, 0.16], [-0.3, 0.115, 0.155]], 0.005);
 
-  const held = pivot(arm, -0.19, path); held.name = 'skyfall-note-throat';
-  const muzzle = pivot(arm, 0.02, path), ampExit = pivot(arm, -0.415, 0.09), stow = 0.58;
+  const held = pivot(arm, -0.225, path); held.name = 'skyfall-note-throat'; // front edge just short of the wheels, tail on the end roller
+  const muzzle = pivot(arm, 0.02, path), ampExit = pivot(arm, -0.5, 0.02), stow = 0.58;
   const climbAnchor = pivot(arm, -0.497, -0.03);
+  ampExit.name = 'skyfall-amp-exit'; ampExit.rotation.z = Math.PI + 0.45; // back under the end roller at (-.39, .115)
   let ang = stow, amping = false; arm.rotation.z = ang;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
     climbAnchor,
+    amp: { exit: ampExit, yaw: Math.PI, path: () => [flowAt(k, arm, -0.26, path, 0), flowAt(k, arm, -0.4, 0.065, 0)] },
     lightAt: [f * (fx - 0.028), bt + 0.135, f * -0.13],
     // Under the bumper, up round the black end rollers and along the arm; the AMP goes back out of that end.
     flow: {
       intake: () => [...underBumperEntry(k, 0.025), flowAt(k, arm, -0.385, 0.075, 0), flowAt(k, arm, -0.31, path, 0)],
-      feed: () => [flowAt(k, held), amping ? flowAt(k, ampExit) : flowAt(k, muzzle)],
+      feed: () => [flowAt(k, held), flowAt(k, muzzle)],
     },
     update(s) {
       base.update(s); intake.update(s); amping = !!s.amp;

@@ -60,6 +60,9 @@ export interface RobotAnimState {
   passing: boolean;
   /** Season AMP deployment, distinct from a midfield pass. */
   amp?: boolean;
+  /** How far the piece has been handed from the shooter's seat to the separate AMP holder (`RobotModel.amp.hold`): the
+   * holder stays down at the handoff until this reaches 1. Unset or 1 on robots without one. */
+  ampLoad?: number;
   /** Shoot or pass held: the shooter is spun up and the hood is tracking the shot (`hood`). */
   aiming: boolean;
   /** Launch elevation of the latest shot (rad), or the config's default angle. */
@@ -167,11 +170,36 @@ export interface ModelKit {
   stationSide: 1 | -1;
 }
 
+/** How a 2024 robot scores the AMP. Anchors follow `heldAnchor`: local +x is the NOTE's travel, +y its ring axis. */
+export interface AmpMechanism {
+  /** The last rollers the NOTE leaves. */
+  exit: THREE.Object3D;
+  /** Heading of the deployed exit relative to the chassis front, or to the turret's when `turret` (rad, + = left). */
+  yaw?: number;
+  /** The exit is carried by the turret. */
+  turret?: boolean;
+  /** A separate holder (elevator carriage, amp arm) that takes the NOTE from the shooter before it goes up. */
+  hold?: THREE.Object3D;
+  /** Robot-frame points between the shooter's seat and `hold` (without a `hold`: `exit`, fed through in `feedSeconds`). */
+  path?(): THREE.Vector3[];
+  /** Robot-frame points between `hold` and `exit`, when the NOTE goes round something on its way out. */
+  out?(): THREE.Vector3[];
+  feedSeconds?: number;
+  /** Turret yaw relative to the chassis while handing over to `hold`. */
+  handoffYaw?: number;
+  /** How far the deployed mechanism reaches past the edge of the robot: the driver stops this far short of the wall (m). */
+  standoff?: number;
+  /** The TRAP is scored from `hold` too. */
+  trap?: boolean;
+}
+
 export interface RobotModel {
   replaces: ModelPart[];
   update(s: RobotAnimState): void;
   /** Where the robot's held game piece is drawn (seasons parent their held-piece mesh here). */
   heldAnchor?: THREE.Object3D;
+  /** The mechanism that scores a NOTE in the AMP (2024). Unset: straight out of the held anchor, off the robot's front. */
+  amp?: AmpMechanism;
   /** Tube axis in the held anchor's local frame, measured from the actual tool. */
   coralAxis?: [number,number,number];
   /** The tool grips the CORAL from inside its bore, so the tool's nose is drawn inside the tube. */

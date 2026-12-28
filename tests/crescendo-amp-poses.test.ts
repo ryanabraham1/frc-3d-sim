@@ -13,12 +13,12 @@ describe('2024 CAD AMP poses',()=>{
   const visual=new THREE.Group(),turret=new THREE.Group();visual.add(turret);
   const model=cadRobotModelBuilder(id)!({config,visual,turret,alliance:'blue',fp:{length:config.frameLength,width:config.frameWidth},groundSide:config.intake.groundSide==='front'?1:-1,stationSide:-1,mats:{dark:new THREE.MeshStandardMaterial(),alu:new THREE.MeshStandardMaterial(),bumper:new THREE.MeshStandardMaterial()}});
   const root=visual.getObjectByName(`cad-${id}`)!;
-  const amp=root.getObjectByName(id==='twister-118'?'cad-diverter-pivot':'cad-amp-pivot');
+  const amp=root.getObjectByName(id==='twister-118'?'cad-amp-arm-pivot':'cad-amp-pivot');
   model.update(idle);const rest=amp?.rotation.z;
   model.update({...idle,passing:true,amp:false});expect(amp?.rotation.z).toBe(rest);
   visual.updateMatrixWorld(true);
   const hinge=amp?.getWorldPosition(new THREE.Vector3());
-  if(id==='twister-118')expect(hinge!.toArray()).toEqual([-.118821,.455295,0]);
+  if(id==='twister-118')expect(hinge!.distanceTo(new THREE.Vector3(.178,.4695,0))).toBeLessThan(1e-6); // front of the turret
   if(id==='gold-rush-27')expect(hinge!.toArray()).toEqual([.2667,.6477,0]);
   const fixed=root.getObjectByName('amp-base');
   const fixedMatrix=fixed?.matrixWorld.clone();

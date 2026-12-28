@@ -13,16 +13,22 @@ import { beam, bearing, beltRun, BLACK, bellyElectronics, chainRun, cogBadge, cu
  * Release"): renders p.2 (whole robot), p.4 (drivebase), p.7 (intake), p.10 (superstructure), p.11 (shoulder gearbox), p.13
  * (shooter), p.16 (hanger); match photos p.5 (AMP), p.12, p.17 (climbing), p.21 (stowed).
  *  - Archetype: SINGLE-JOINT SHOULDER ARM, no turret. A solid 7/8 in dead axle joins the tops of two 2x1 towers; the 17 in arm
- *    HANGS from it when stowed, shooter box at the bottom, wheels toward the front.
+ *    hangs from it, shooter box at the bottom, wheels toward the front.
  *  - Intake end: under the bumper below the big white sponsor panel (back). Scoring end: the blue flywheel end (front).
  *  - Colours: raw aluminium everywhere, white side triangles and rear panel, blue 4 in flywheels and sushi rollers, dark printed
  *    module covers with the maple-leaf gear, dark intake cover, orange RSL.
  *  - Panels: BARLOW, ArcelorMittal Dofasco Hamilton, Westbrook (rear); gm, WCP, gold award badge (gearbox side); SDS,
  *    Lakeside, Winona Men's Club (cable side). LED strips on the panel edges.
  *  - Hanger (p.16): two 1.5 in bore, 10 in stroke cylinders with a double hook; no TRAP. Capacity 1 NOTE (G409).
- *  - AMP (p.5): the real arm goes past vertical and scores over the intake end. The sim scores the AMP off the front, so the arm
- *    stops short of vertical here [simulation compromise].
+ *  - Stowed / loading: the shooter box is carried tilted up about 35 deg with its feed end low by the tower, where the NOTE
+ *    comes up from the intake (H5Jgxo5VBJE 114.9-116.7 s before and after a shot; binder cover). [EST from those frames]
+ *  - AMP: drives up FRONT first (sponsor panel and intake away from the wall), swings the arm forward and up until the shooter
+ *    box is over the shoulder with the flywheels on the far side, then runs the rollers backwards so the NOTE leaves the FEED
+ *    end, a little nose-down, straight into the opening. Match video tJN3wsnEmgw 57.9-60.3 s, shop test in the season video
+ *    H5Jgxo5VBJE 28.0-30.7 s; Behind the Bumpers IZindhVMrX0 3:25 "single pivot, single handoff, and it shoots directly into
+ *    the amp". Arm angle 170 deg from hanging [EST from those frames].
  */
+const AMP_ARM = 170 * Math.PI / 180, STOW = 0.6;
 registerRobotModel('lowkey-2056', (k: ModelKit) => {
   prepareParts();
   const { frameLength: L, frameWidth: W, height: H, bumperTop: bt } = k.config, f = -k.groundSide;
@@ -139,23 +145,25 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
   cutPlate(hooks, [[hx - 0.012, H - 0.105], [hx + 0.01, H - 0.105], [hx + 0.01, H - 0.09], [hx + 0.045, H - 0.064], [hx + 0.045, H - 0.053], [hx + 0.036, H - 0.053], [hx + 0.002, H - 0.072], [hx + 0.002, H - 0.014], [hx + 0.045, H - 0.038], [hx + 0.045, H - 0.027], [hx + 0.036, H - 0.022], [hx + 0.004, H], [hx - 0.012, H]], 0.0127, raw, hz);
   const rsl = pivot(r, px, py + 0.012, 0.21); disc(rsl, 0, 0, 0, 0.018, 0.03, BLACK, 12);
 
-  const held = pivot(arm, -0.005, drop + 0.002); held.name = 'lowkey-note';
-  let ang = -0.1, up = 0;
+  const held = pivot(arm, -0.025, drop + 0.002); held.name = 'lowkey-note'; // short of the flywheels, in the box's rollers
+  const exit = pivot(arm, -0.25, drop + 0.002); exit.name = 'lowkey-amp-exit'; exit.rotation.z = Math.PI; // out of the feed end
+  let ang = STOW, up = 0;
   arm.rotation.z = ang;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
     climbAnchor: hooks,
+    amp: { exit },
     lightAt: [f * px, py + 0.035, f * 0.21],
     // Under the bumper, between the intake tubes and straight into the hanging box over its lower sushi rollers.
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, feed, 0.028)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing);
-      const want = s.climb > 0.05 ? -0.1 : amped ? 1.75 : s.enabled && (s.aiming || s.firing > 0) ? Math.min(1.25, s.hood) : -0.1;
+      const want = s.climb > 0.05 ? STOW : amped ? AMP_ARM : s.enabled && (s.aiming || s.firing > 0) ? Math.min(1.25, s.hood) : STOW;
       ang = scoringSlew(ang, want, ARM_SWING_RATE, s.dt, 8); arm.rotation.z = ang;
       up += ((s.climb > 0.5 ? inch(10) : s.climb > 0.05 ? inch(2) : 0) - up) * (1 - Math.exp(-7 * Math.max(s.dt, 0))); hooks.position.y = up;
-      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 24 : 0;
+      const fs = amped ? -12 : s.enabled ? 40 + 50 * s.firing : 0, run = amped ? -24 : s.intaking || s.firing > 0 ? 24 : 0;
       spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
       for (const x of feed) spin(x, -run, s.dt); for (const x of upper) spin(x, run, s.dt);
     },

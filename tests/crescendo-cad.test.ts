@@ -82,15 +82,15 @@ describe('supplied CRESCENDO CAD',()=>{
       // A released shoot button must not flatten the assembly during the shot.
       model.update({...idle, enabled:true, firing:1, aiming:false, hood:.8});
       visual.updateMatrixWorld(true);
-      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeCloseTo(.78);
+      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeCloseTo(-.8);
       expect(new THREE.Box3().setFromObject(shooter,true).max.y).toBeGreaterThan(rest.max.y + .2);
-      expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThan(heldRest.y + .18);
+      expect(model.heldAnchor!.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(heldRest.y + .203*Math.sin(.8), 2); // rides .203 m from the pivot
       expect(frame.matrix.equals(original)).toBe(true);
-      model.update({...idle, enabled:true, passing:true});
-      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeCloseTo(1.5);
+      model.update({...idle, enabled:true, amp:true}); // just past vertical, over the intake end
+      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeCloseTo(-97*Math.PI/180);
       model.update({...idle, dt:.1});
-      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeGreaterThan(0);
-      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeLessThan(1.5);
+      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeLessThan(0);
+      expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBeGreaterThan(-1.69);
     }
     setCadAnimationEnabled(false);model.update(idle);visual.updateMatrixWorld(true);
     expect(root.getObjectByName('cad-shooter-pivot')!.rotation.z).toBe(0);

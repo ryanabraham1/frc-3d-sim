@@ -5,6 +5,10 @@ import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 
 /** Official Presto AdvantageScope CAD plus the supplied intake. Arm goals and
  * 400 mm climber travel come from RobotCode2024Public. Backpack stroke is fitted.
+ * AMP (published Rollers AMP_SCORE, Arm AMP 110 deg, ampAlignedPose; match video KcNz8U_LYPw 85.5-86.7 s): the robot backs up to the
+ * AMP and stops short of the wall, the arm leans past vertical over the intake end, the indexer runs backwards and shuffles the NOTE
+ * round the feeder rollers into the "backpack" conveyor on top, which throws it up out of its end into the opening. The route between
+ * the rollers comes from the CAD section; the stopping distance (0.3 m) is measured on the video [EST].
  */
 export function buildPrestoCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
   const arm = cadJoint(root,['arm','feeder','shooter','backpack','backpack-slide','climber'],[-.238,.29845,0],'cad-shooter-pivot');
@@ -14,10 +18,13 @@ export function buildPrestoCad(root: THREE.Group, k: ModelKit, animated: () => b
   const intake = cadAnchor(root,root,[-.413,.063,0],'cad-intake-mouth');
   const held = cadAnchor(root,arm,[-.008,.29845,0],'cad-held-note');
   const shot = cadAnchor(root,arm,[.407,.29845,0],'cad-shot-mouth');
+  const back = cadAnchor(root,arm,[-.17,.298,0],'cad-shuffle-back'), gate = cadAnchor(root,arm,[-.053,.357,0],'cad-shuffle-gate');
+  const channel = cadAnchor(root,arm,[.082,.402,0],'cad-backpack-channel'), exit = cadAnchor(root,slide,[.459,.576,0],'cad-amp-exit',THREE.MathUtils.degToRad(24));
   let angle = 0, extension = 0, backpack = 0;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[-.2,.3,.27],
+    amp:{exit,yaw:Math.PI,standoff:.3,feedSeconds:.45,path:()=>[cadPoint(k,back),cadPoint(k,gate),cadPoint(k,channel)]},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.22,.15,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;

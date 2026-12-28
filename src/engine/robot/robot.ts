@@ -15,7 +15,7 @@ import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, w
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
-import { fillBlock, pointIn, robotModelBuilder, type FloorBelt, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
+import { type AmpMechanism, fillBlock, pointIn, robotModelBuilder, type FloorBelt, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
 import { PieceFlow } from './pieceFlow';
 import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
@@ -73,6 +73,8 @@ export interface AimTarget {
   minEntryAngle?: number;
   /** Preferred launch elevation, subject to speed, hood and clearance limits. */
   preferredAngle?: number;
+  /** Fixed world headings (rad) to servo onto instead of the bearing to `point` (e.g. squaring up to the 2024 AMP). */
+  hold?: { chassis?: number; turret?: number };
 }
 
 /** A robot's capture zones frozen at one pose (see Robot.intakeZone). */
@@ -247,6 +249,8 @@ export class Robot {
   placeAnim: PlaceAnim | null = null;
   /** Set by CRESCENDO rules; null keeps other seasons independent. */
   ampDeploy: boolean | null = null;
+  /** Season-owned progress of the handoff into a separate AMP holder (`RobotAnimState.ampLoad`). */
+  ampLoad: number | undefined;
 
   constructor(
     readonly physics: PhysicsWorld,
@@ -828,6 +832,9 @@ export class Robot {
 
   get modelCoralAxis(): [number,number,number] | undefined { return this.model?.coralAxis; }
 
+  /** The team model's AMP mechanism (2024), if it says how the robot scores there. */
+  get modelAmp(): AmpMechanism | undefined { return this.model?.amp; }
+
   get modelHeldAnchor(): THREE.Object3D | undefined {
     return this.model?.heldAnchor;
   }
@@ -1315,9 +1322,8 @@ export class Robot {
     const dynamic = new Set<THREE.Object3D>([this.turret, this.climberArm, this.hopperFill, this.statusLight, ...this.netFuel]);
     for (const o of this.intakeGuide) o.userData.keep = true;
     if (this.model && !this.probeModelDynamics(dynamic)) {
-      // Unknown which model parts move: keep the whole model as it is.
-      for (const o of this.visual.children.slice(this.modelStart[0])) dynamic.add(o);
-      for (const o of this.turret.children.slice(this.modelStart[1])) dynamic.add(o);
+      // Unknown which model parts move: keep every one as it is (a joint left out would be baked into its parent).
+      for (const o of [...this.visual.children.slice(this.modelStart[0]), ...this.turret.children.slice(this.modelStart[1])]) o.traverse((n) => dynamic.add(n));
     }
     return this.moving = dynamic;
   }
@@ -1460,6 +1466,7 @@ export class Robot {
     a.intaking = (act & 1) !== 0 && this.blockerDeploy === 0;
     a.passing = (act & 2) !== 0;
     a.amp = this.enabled ? (this.netAct !== null ? (act & 16) !== 0 : this.ampDeploy ?? undefined) : false;
+    a.ampLoad = this.ampLoad;
     a.aiming = (act & 8) !== 0 && this.enabled;
     a.lowRoof = this.netAct !== null ? (act & 32) !== 0 : !!this.config.hopperFolds && this.overheadLimit < Infinity;
     if (this.netAct !== null && this.config.shotBlocker) {
@@ -2131,7 +2138,8 @@ export class Robot {
   autoAlign(cmd: RobotCommand, target: AimTarget | null): RobotCommand {
     const c = this.config;
     this.alignError = 0;
-    if (!target || c.launcher.turret || !c.autoAlign || !c.launcher.enabled || this.held.length === 0) return cmd;
+    const hold = target?.hold?.chassis;
+    if (!target || (c.launcher.turret ? hold === undefined : !c.autoAlign) || !c.launcher.enabled || this.held.length === 0) return cmd;
     if (!cmd.shoot && !cmd.pass && !cmd.aim) return cmd;
     const t = this.body.translation();
     const v = this.body.linvel();
@@ -2139,7 +2147,7 @@ export class Robot {
     const tof = dist / Math.max(4, c.launcher.maxSpeed * 0.6);
     const desired = Math.atan2(-(target.point.z - v.z * tof - t.z), target.point.x - v.x * tof - t.x);
     const yaw = this.pose.yaw;
-    this.alignError = wrapAngle(desired + this.shotYawOffset - yaw);
+    this.alignError = wrapAngle((hold ?? desired + this.shotYawOffset) - yaw);
     // P-control plus a static-friction feedforward (kS), like a real heading controller: without it, small
     // corrections are absorbed by carpet friction and the heading stalls a few degrees off.
     const e = this.alignError;
@@ -2147,7 +2155,7 @@ export class Robot {
     // steady strafing doesn't leave the heading a few degrees behind.
     const dx = target.point.x - t.x;
     const dy = -(target.point.z - t.z);
-    const los = (dx * v.z + dy * v.x) / Math.max(1, dx * dx + dy * dy);
+    const los = hold !== undefined ? 0 : (dx * v.z + dy * v.x) / Math.max(1, dx * dx + dy * dy);
     const omega = clamp(e * 7 + los + (Math.abs(e) > 0.01 ? Math.sign(e) * 0.8 : 0), -c.maxOmega, c.maxOmega);
     return { ...cmd, omega };
   }
@@ -2185,6 +2193,7 @@ export class Robot {
       const origin = this.localToWorld(ex.forward, ex.up, -ex.side, this.aimTmp);
       desired = Math.atan2(-(target.point.z-origin.z), target.point.x-origin.x);
     }
+    if (target?.hold?.turret !== undefined && c.launcher.turret) desired = target.hold.turret;
     if (!this.lastCommand.shoot && !this.lastCommand.pass) this.aimSolveIn = 0;
     this.turretAxis.pos = this.turretYaw;
     this.turretYaw = this.turretAxis.step(desired, dt);
@@ -2826,6 +2835,12 @@ export class Robot {
     if (!s) return null;
     const t = this.body.translation(), r = this.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
     return { position: s.position.applyQuaternion(q).add(t as THREE.Vector3), normal: s.normal.applyQuaternion(q) };
+  }
+
+  /** World pose of any node of the drawn robot, from the physics body. */
+  nodeWorldMatrix(node: THREE.Object3D): THREE.Matrix4 {
+    const t = this.body.translation(), r = this.body.rotation();
+    return new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1)).multiply(this.liveMatrix(node));
   }
 
   noteLaunch(i: number): void {

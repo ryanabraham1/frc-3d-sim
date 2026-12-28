@@ -88,9 +88,7 @@ export class CrescendoAutoPilot implements AutoPilot {
     }
 
     if (this.phase === 'amp') {
-      const amp = C.ampCenter(a);
-      const half = Math.max(r.footprint.length, r.footprint.width) / 2;
-      const d = this.steer(cmd, { x: amp.x, y: C.W - half - 0.06 }, Math.PI / 2, 2.4);
+      const spot = this.rules.ampPose(r), d = this.steer(cmd, spot, spot.yaw, 2.4);
       if (d < 0.12 && this.rules.nearAmp(r)) cmd.pass = true;
       if (this.rules.heldNote(r) === undefined) this.phase = 'collect';
       return cmd;
