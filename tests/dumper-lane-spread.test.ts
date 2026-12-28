@@ -27,7 +27,8 @@ it('a dumper with its load slumped against one wall still fires across all of it
         b.setTranslation({ x: p.x, y: p.y, z: t.z + wall }, true);
       }
       const shot = launch(null, rng);
-      if (shot) sides.push(shot.pos.z - robot.body.translation().z);
+      // Across the drum, in the robot's own frame: the pile piled on one side also turns it.
+      if (shot) { const p = robot.body.translation(), yaw = robot.pose.yaw; sides.push((shot.pos.x - p.x) * Math.sin(yaw) + (shot.pos.z - p.z) * Math.cos(yaw)); }
       return shot;
     };
     for (let frame = 0; frame < 900 && sides.length < 50; frame++) sim.step({ ...IDLE_COMMAND, shoot: true });

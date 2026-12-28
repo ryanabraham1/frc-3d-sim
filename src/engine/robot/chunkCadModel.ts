@@ -1,6 +1,7 @@
 import { scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import { decal, type ModelKit, type RobotModel } from './models';
+import { dumperFeed } from './dumperLane';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 import { flatNet } from './rebuiltCadKit';
 
@@ -59,10 +60,7 @@ export function build7769Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     flow: {
       intake: () => [point(k, tip, 0, .02), point(k, roller, .05, .03), new THREE.Vector3(-.35, .24, 0), new THREE.Vector3(-.2, .22, 0)],
       stow: pile.stow,
-      feed: (shot = 0) => {
-        const z = ((shot % 3) - 1) * .14;
-        return [new THREE.Vector3(-.05, .22, z), point(k, feeder, -.06, -.01, z), point(k, feeder, -.04, .08, z), point(k, flywheel, -.1, .02, z), point(k, flywheel, -.02, .12, z)];
-      },
+      feed: dumperFeed(k.visual, 'chunk-7769'),
     },
     update(s) {
       deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);

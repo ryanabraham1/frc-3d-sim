@@ -1,3 +1,4 @@
+import { throatFloor, type HopperThroat } from './fuelKeepouts';
 import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
@@ -812,6 +813,13 @@ export class Robot {
     return this.model?.flow?.handoff?.();
   }
 
+  /** Tube axis once the model's conveyor has turned a CORAL (robot frame), and where along it a buffered one waits. */
+  get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
+  get modelEntryAxis(): [number, number, number] | undefined { return this.model?.flow?.entryAxis; }
+  get modelHandoffTurn(): [number, number] | undefined { return this.model?.flow?.handoffTurn; }
+  get modelCoralBore(): boolean { return !!this.model?.coralBore; }
+  get modelBufferAt(): number | undefined { return this.model?.flow?.bufferAt; }
+
   get modelHandoffStyle(): 'fold' | 'conveyor' | 'direct' | 'toss' | undefined { return this.model?.handoffStyle; }
 
   /** True when this robot's team model draws `part` itself (seasons hide their own version of it, e.g. the mast). */
@@ -1021,7 +1029,7 @@ export class Robot {
     const extension = this.visual.userData.netIntakeExtension;
     if (bin) return { cx: bin.x, sx: bin.length / 2, sz: bin.width / 2 };
     if (c.hopperExpansion?.area) return { cx: area.cx + (extension?.side ?? 0) * (extension?.length ?? 0) / 2, sx: area.sx + (extension?.length ?? 0) / 2, sz: area.sz };
-    const cav = this.fuelCavity();
+    const cav = this.hopperBox();
     return cav ? { cx: (cav.min.x + cav.max.x) / 2, sx: (cav.max.x - cav.min.x) / 2, sz: (cav.max.z - cav.min.z) / 2 } : area;
   }
 
@@ -1100,6 +1108,17 @@ export class Robot {
 
   /** Box in the robot frame that the active FUEL bins (main plus deployed extensions) enclose. */
   fuelCavity(): Cavity | null {
+    const cav = this.hopperBox(), throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
+    if (cav && throat) { // it runs on under the kicker, as far as the feeder's front
+      cav.throat = throat;
+      cav.min.y = Math.min(...throat.floor.map(p => p[1]));
+      cav.max.x = throat.to;
+    }
+    return cav;
+  }
+
+  /** The hopper's own box, up to the wall in front of the feeder. */
+  private hopperBox(): Cavity | null {
     const active = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0);
     const bins = active.length ? active : this.fuelPiles.slice(0, 1);
     const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
@@ -1279,9 +1298,10 @@ export class Robot {
     if (this.mechanismCache) return this.mechanismCache;
     const c = this.config, cav = this.fuelCavity(), hx = c.frameLength / 2 + 0.32, hz = c.frameWidth / 2 + 0.05;
     const zone = new THREE.Box3(new THREE.Vector3(-hx, (cav?.min.y ?? c.bumperTop) - 0.02, -hz), new THREE.Vector3(hx, (cav?.max.y ?? c.height) + 0.12, hz));
-    const columns = cav?.keepouts ?? [];
+    const columns = cav?.keepouts ?? [], throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
     return this.mechanismCache = mechanismGroups(this.visual, this.movingParts(), zone,
-      p => columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
+      // The driven floor is one smooth surface over its rollers (see `HopperThroat`).
+      p => (!!throat && p.y < throatFloor(throat, p.x) + 0.012) || columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
   }
   /** Is a node (and everything above it) switched on, and where is it now (robot frame)? */
   partPose(o: THREE.Object3D): THREE.Matrix4 | null {
@@ -2724,11 +2744,12 @@ export class Robot {
     for (let k = 0; k < (finishing ? this.rope.length : 12) && (k === 0 || eta <= StowBay.THROUGH_TIME); k++) {
       let shot = this.rope[k];
       if (!shot) {
-        const at = offsets[this.ropeLane % offsets.length] + rng.range(-half, half);
+        // Loose FUEL meets the drum anywhere along a lane's stretch, never past its outer lanes.
+        const at = clamp(offsets[this.ropeLane % offsets.length] + (c.unevenFeed ? rng.range(-half, half) : 0), Math.min(offsets[0], offsets[offsets.length - 1]), Math.max(offsets[0], offsets[offsets.length - 1]));
         const ball = c.unevenFeed ? this.dumperStream.next(rng, offsets.length, c.spread, c.speedError, c.rate, this.held.length / Math.max(1, this.config.hopperCapacity))
           : { nextLane: (this.ropeLane + 1) % offsets.length, interval: 1 / c.rate, yawError: rng.gauss(0, c.spread), pitchError: rng.gauss(0, c.spread), speedError: rng.gauss(0, c.speedError) };
         this.ropeLane = ball.nextLane;
-        shot = { ball, at: clamp(at, offsets[0], offsets[offsets.length - 1]), side: at, i: -1 };
+        shot = { ball, at, side: at, i: -1 };
         this.rope.push(shot);
       }
       if (shot.i >= 0 && !bay.inChannel(shot.i)) shot.i = -1;

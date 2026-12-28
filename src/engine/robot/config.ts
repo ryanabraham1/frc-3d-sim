@@ -261,6 +261,8 @@ export interface RobotConfig {
      * to one side (2025 1678) releases off-center, so auto-align shifts the robot to put the tool on the BRANCH.
      */
     toolOffset?: [number, number];
+    /** Per level (index 0 = L1): how far out from its center the robot holds the CORAL to score, so auto-align stands that far off. Unset = as close as the bumpers allow. */
+    standoff?: readonly (number | undefined)[];
     /** Seconds to hand a floor-intaken piece from the ground intake to the end effector (0 = it intakes directly). */
     handoffSeconds?: number;
   };

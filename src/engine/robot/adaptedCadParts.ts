@@ -55,10 +55,13 @@ export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number;
   }};
 }
 
-/** Rubble's complete shooter, shortened in X/Y and widened for the destination's lanes. */
-export function adaptedDumper(parent: THREE.Object3D, o: { x: number; y: number; width: number; color: number }) {
+/**
+ * Rubble's complete shooter, shortened in X/Y and widened for the destination's lanes. `scale` 1 keeps the real gap between
+ * drum and hood rollers, so a FUEL fits; `frame: false` leaves out its feed column for robots that lift FUEL another way.
+ */
+export function adaptedDumper(parent: THREE.Object3D, o: { x: number; y: number; width: number; color: number; scale?: number; frame?: boolean }) {
   const origin = new THREE.Vector3(.28575,.47625,0);
-  const root = assembly('shooter-581-donor',['frame','hood','flywheel'],origin,new THREE.Vector3(.82,.82,o.width/.70505),o.color);
+  const root = assembly('shooter-581-donor',o.frame === false ? ['hood','flywheel'] : ['frame','hood','flywheel'],origin,new THREE.Vector3(o.scale ?? .82,o.scale ?? .82,o.width/.70505),o.color);
   if (!root) return;
   root.position.set(o.x,o.y,0); parent.add(root);
   const hood = hinge(root,'hood',new THREE.Vector3()), wheel = hinge(root,'flywheel',new THREE.Vector3());

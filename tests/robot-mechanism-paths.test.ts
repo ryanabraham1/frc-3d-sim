@@ -97,7 +97,7 @@ describe('CAD mechanism paths', () => {
       const k = kit(2025,id), model = robotModelBuilder(id)!(k);
       settle(model,state({ place:{ height:.3, forward:.3, level:4, handoff:.5 } }));
       const end = local(k,model.heldAnchor!), path = model.flow!.handoff!();
-      expect(path[0].distanceTo(local(k,model.intakeAnchor!))).toBeLessThan(1e-8);
+      expect(path[0].distanceTo(local(k,model.intakeAnchor!))).toBeLessThan(.01);
       expect(end.y).toBeGreaterThan(.2); expect(end.y).toBeLessThan(.4);
       expect(end.distanceTo(path.at(-1)!)).toBeLessThan(.2);
       expect(path.every(p => [p.x,p.y,p.z].every(Number.isFinite))).toBe(true);

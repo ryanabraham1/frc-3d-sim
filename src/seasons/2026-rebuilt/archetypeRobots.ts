@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { approach, bar, box, climberHooks, controller, drivebase, dyeRotor, fillBlock, flowAt, hopperStow, mat, pivot, registerRobotModel, spin, tubeMat, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
+import type { HopperThroat } from '@engine/robot/fuelKeepouts';
 import { FUEL, FUEL_R } from './rebuiltParts';
 import { arcSheet, cyl, drum, hardware, line, rack, rackIntake, ring, rivets, roundPlate, sheet, wheelRow, wrapHead, type P2, type P3 } from './photoParts';
 import { pocketPlate } from './teamShooterDetail';
@@ -59,6 +60,9 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
   const plateY = bt + 0.024, floorTop = wide ? bt + 0.008 : plateY + 0.004;
   // Drum: the back wall of the feed throat closes the hopper; a column stands inside it instead.
   const throat = fx - rb, wallX = throat - FUEL_R - 0.006;
+  const lipY = floorTop + 2 * FUEL_R + 0.022;
+  // FUEL lies against the throat wall and its lip roller, and goes under them to the kickers (as in the dumpers with public CAD).
+  if (wide) k.visual.userData.hopperThroat = { wall: [[wallX, H + 0.3], [wallX, lipY + 0.012], [wallX - 0.013, lipY - 0.004], [wallX - 0.004, lipY - 0.019]], floor: [[-L, floorTop + 0.03], [-L / 2 - 0.02, floorTop + 0.02], [-L / 2 + 0.04, floorTop], [throat + 0.075, floorTop]], to: throat + 0.075 } satisfies HopperThroat;
   const binA = -L / 2 + 0.03, binB = wide ? wallX : L / 2 - 0.03, binX = (binA + binB) / 2, binL = binB - binA;
   const rollersFeed: THREE.Object3D[] = [];
   const headY = Math.min(fy, H - 0.055), ringR = Math.min(0.176, L / 2 - 0.01 - ex), colR = 0.088;
@@ -157,7 +161,7 @@ registerRobotModel('archetype-2026', (k: ModelKit) => {
     // Kickers on the front of the throat, a back wall behind it, and one roller under the wall's lip.
     const kx = throat + FUEL_R + 0.02;
     for (const y of [floorTop + 0.036, floorTop + 0.098]) { const r = drum(h, 0.021, len, rubber, kx, y, 0, { cap: accent, shaft: steel, seams: 5, seam: black }); r.name = 'archetype-kicker-feeder'; headSpin.push(() => { r.rotation.z -= kick; }); for (const s of [-1, 1]) hw.bearing(h, kx, y, s * (pz + 0.002), 0.012); }
-    const lipY = floorTop + 2 * FUEL_R + 0.022, wall = box(h, 0.004, Math.max(0.03, fy - 0.03 - lipY), len, plateM, wallX, (fy - 0.03 + lipY) / 2, 0); wall.name = 'archetype-throat-wall'; wall.userData.fuelStructure = true;
+    const wall = box(h, 0.004, Math.max(0.03, fy - 0.03 - lipY), len, plateM, wallX, (fy - 0.03 + lipY) / 2, 0); wall.name = 'archetype-throat-wall'; wall.userData.fuelStructure = true;
     arcSheet(h, hoodR + 0.012, 0.003, Math.PI + 0.02, Math.PI + 0.32, len, plateM, 0, 6).position.set(fx, fy, 0);
     const kr = drum(h, 0.015, len, rubber, wallX, lipY - 0.004, 0, { cap: accent, shaft: steel }); kr.name = 'archetype-lip-feeder'; headSpin.push(() => { kr.rotation.z += kick; });
     for (const s of [-1, 1]) {

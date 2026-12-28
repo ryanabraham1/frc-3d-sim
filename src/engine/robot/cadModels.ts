@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { ModelKit, RobotModel, RobotModelBuilder } from './models';
-import { flowAt, getRobotEnvironment } from './models';
+import { getRobotEnvironment } from './models';
 import { buildReefscapeCad } from './reefscapeCadModels';
 import { buildCrescendoCad } from './crescendoCadModels';
 import { buildHeroCad } from './heroCadModels';
@@ -12,6 +12,7 @@ import { buildFireweed1540 } from './heroFireweed1540';
 import { build9408Cad } from './gadgeteerCadModel';
 import { buildMystic498Cad } from './heroMystic498Cad';
 import { cadHopper } from './cadHopper';
+import { dumperFeed } from './dumperLane';
 import { rotorLane } from './cadRig';
 import { build9470Cad, build6800Cad, build971Cad, build1114Cad, build2910Cad } from './additionalCadModels';
 import { build6329Cad } from './romanCadModel';
@@ -111,11 +112,36 @@ export function cadRobotModelBuilder(id: string | undefined): RobotModelBuilder 
   return enabled && id && assets.has(id) ? kit => buildCadModel(id, kit) : undefined;
 }
 
+/** Exports with a 2 in cube left at the CAD origin (merged into other parts), which hangs under the belly. */
+const REBUILT_PLACEHOLDERS = ['rubble-581', 'limestone-1678', 'ctrl-alt-defeat-9470'];
+function dropPlaceholders(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || !o.geometry.index) return;
+    m.multiplyMatrices(toRoot, o.matrixWorld);
+    const pos = o.geometry.getAttribute('position'), index = o.geometry.index as THREE.BufferAttribute;
+    const cube = Array.from({ length: pos.count }, (_, i) => {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      return Math.abs(v.x) < .05 && Math.abs(v.z) < .05 && v.y > -.03 && v.y < .055;
+    });
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      if (!t.every(n => cube[n])) kept.push(...t);
+    }
+    if (kept.length === index.count) return;
+    o.geometry = o.geometry.clone();
+    o.geometry.setIndex(kept);
+  });
+}
+
 function buildCadModel(id: string, k: ModelKit): RobotModel {
   const root = ownedClone(assets.get(id)!, (CAD_2025_MODEL_IDS as readonly string[]).includes(id) ? id : undefined, id === 'ripcurrent-4414');
   root.name = `cad-${id}`;
   root.userData.cadModel = id;
   k.visual.add(root);
+  if ((REBUILT_PLACEHOLDERS as readonly string[]).includes(id)) dropPlaceholders(root);
   if (id === 'hero-fireweed-1540') return buildFireweed1540(id,root,k,()=>animated);
   if (id === 'hero-gadgeteer-9408') return build9408Cad(root,k,()=>animated);
   if (id === 'hero-multiclass-6731') return buildMulticlassCad(id,root,k,()=>animated);
@@ -163,10 +189,15 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   const hopperLift = get('hopper-lift');
   const hopperFront = get('hopper-front');
 
+  // 1678's curved plate hugs the intake roller and swings down with it (pit photo refs yaggu7X: the dark curve round the
+  // stowed roller, seen through the clear side). Exported with the hopper's rear wall, it stood in the middle of the pile.
+  const rollerGuard = isLimestone ? hopperFront?.getObjectByName('mesh_28') : undefined;
+  if (rollerGuard) { root.updateMatrixWorld(true); intake.attach(rollerGuard); }
   const hopper = cadHopper(id,k,{ slider, lift:hopperLift, front:hopperFront });
   const intakeTip = new THREE.Object3D();
   intakeTip.position.set(isToploader ? -.58 : isLimestone ? -.143 : -.62, isToploader ? .085 : isLimestone ? .3675 : .09, 0);
   root.add(intakeTip); intake.attach(intakeTip);
+  const dumper = isToploader ? undefined : dumperFeed(k.visual, id);
   let deploy = 0;
   let hoodAngle = 0, rotorRate = 0;
   const ease = (from: number, to: number, dt: number) => dt > 0 ? from + (to - from) * (1 - Math.exp(-7 * dt)) : to;
@@ -176,7 +207,12 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   };
   return {
     replaces: ['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    lightAt: [0,.65,k.config.frameWidth*.35], intakeAnchor: intakeTip,
+    lightAt: [0,isToploader ? .65 : .56,k.config.frameWidth*.35], intakeAnchor: intakeTip,
+    // 1678: the robot code pumps the intake while it fires (contractHopper in fireCommand: 80, 25, 80 degrees of the 130
+    // between down and stowed), so it never comes in past 80. Period [EST].
+    // 581: SCORE_COMPACTION in the robot code: 0.7 s into the shot the slide runs from 11.8 in to 1 in. Speed [EST].
+    shootIntake: isLimestone ? { kind: 'agitate', to: .38, after: .7, stroke: .43, period: 1.2 }
+      : isToploader ? undefined : { kind: 'retract', to: .15, after: .7, time: 1.6 },
     floorRotor: serializer ? { node: serializer, radius: .12, inward: 0, deck: -.075 } : undefined,
     flow: {
       intake: () => isLimestone
@@ -189,9 +225,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         // through the column's side, up its printed ramp and the tube, and waits under the flywheel in the turret. [CAD]
         if (isToploader) return rotorLane([.0254, 0], serializer!.rotation.y, k.turret.rotation.y,
           [[.202, .23, .15], [.2, .23, .06], [.173, .232, .006], [.12, .232, .0], [.05, .262, .004], [.0254, .34, 0], [.0254, .44, 0]], [[.002, .50], [-.008, .53]]);
-        const z = ((shot % 4) - 1.5) * .145;
-        return [new THREE.Vector3(-.22,.3,z), new THREE.Vector3(.05,.32,z),
-          flowAt(k, flywheel,-.06,.035,z), flowAt(k, flywheel,.02,.07,z)];
+        return dumper!(shot);
       },
     },
     update(s) {

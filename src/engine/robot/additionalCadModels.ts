@@ -1,10 +1,12 @@
 import { HOOD_SHOT_MAX, scoringEase, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
-import { box, bar, mat, fillBlock, drivebase, roller, hoodShell } from './models';
+import { box, bar, mat, fillBlock, drivebase, roller } from './models';
 import type { HopperMechanism, ModelKit, RobotModel } from './models';
 import { hopperNetCeiling } from './config';
 import { flatNet } from './rebuiltCadKit';
+import { NET_STYLES } from './fabricNet';
 import { articulateRollers } from './rollerArticulation';
+import { dumperFeed } from './dumperLane';
 
 // Source: user-supplied 9470 MAIN, Valor VR26A and 971 Championship assemblies.
 // Dimensions/pivots below are in meters, measured from the exported shafts/rings.
@@ -55,18 +57,34 @@ export const replaces:RobotModel['replaces']=['chassis','launcher','hopper','int
  * CAD origin is shifted 12 inches so the hopper lies over the existing chassis.
  * The lower pickup carriage translates for deployment; upper panels stay rigid.
  * Travel is a simulator approximation because the export contains only one pose.
+ * Ball path (Chief Delphi 522887: "active wall in front of the shooter tower", active floor rollers, passive side
+ * rollers): pickup roller, floor, up the face of the red roller wall, over the flywheel. On the real robot the clear
+ * box rides out with the pickup (UrV2T0c); here it stays still.
  */
 export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean):RobotModel {
   const db=drivebase(k,{motorRing:0xb93628});
   const intake=articulation(root)('intake',[0,0,0]);
   const tip=new THREE.Object3D();tip.position.set(-.15445,.085,0);intake.add(tip);
+  // The hopper's panels are clear polycarbonate (UrV2T0c, JyscuiL and FvYb4GA, TBA 2026); the export paints them grey.
+  for(const name of ['mesh_9','mesh_11']){const o=root.getObjectByName(name);if(o instanceof THREE.Mesh){o.material=mat(0xdfe8ec,{rough:.15,opacity:.2});o.castShadow=false;}}
   const pile=fuel(k,-.325,.245,.15,.695,.73);
+  // Red cloth roof over the panels, up to the hood (same photos); tie line [EST].
+  if(!k.config.hopperExpansion)flatNet(root,-.285,.13,.692,.66,NET_STYLES['simbot-tim-1114']);
   const dark=mat(0x17191c,{rough:.85}),silver=mat(0xbdc4cc,{metal:.7});
   const x=.27,y=k.config.launcher.height,width=.63;
   const drum=roller(k.visual,.051,width,dark,x,y);
-  const hood=new THREE.Group();hood.name='cad-hood-pivot';hood.position.set(x,y,0);k.visual.add(hood);
-  hoodShell(hood,.062,width+.015,silver);
-  const feeds=[.35,.46,.57].map(h=>roller(k.visual,.025,width,dark,.235,h));
+  // No public shooter CAD: E8vOusF, JyscuiL and DPhEQBo (TBA 2026) show a wall of red rollers facing the hopper from the
+  // floor up, a dark flywheel over it and, on the hopper's side, red hood rollers on silver lattice arms. Sizes are [EST].
+  const red=mat(0xc3242b,{rough:.6}),hood=new THREE.Group();hood.name='cad-hood-pivot';hood.position.set(x,y,0);k.visual.add(hood);
+  const RELEASE=64*Math.PI/180,arm=(a:number,r:number):[number,number]=>[Math.cos(a)*r,Math.sin(a)*r],hoodAt=[Math.PI/2+RELEASE,Math.PI/2+RELEASE+.42];
+  const hoodRolls=hoodAt.map(a=>roller(hood,.02,width-.02,red,...arm(a,.205)));
+  for(const z of [-1,1].map(s=>s*(width/2+.004))) {
+    const pts=[[hoodAt[0]-.09,.05],[hoodAt[0]-.09,.215],[hoodAt[1]+.09,.215],[hoodAt[1]+.09,.05]].map(([a,r])=>arm(a,r));
+    pts.forEach((p,i)=>{const q=pts[(i+1)%4];bar(hood,[...p,z],[...q,z],.009,silver);});
+    bar(hood,[...pts[0],z],[...pts[2],z],.007,silver);bar(hood,[...pts[3],z],[...pts[1],z],.007,silver);
+    bar(hood,[0,0,z],[...pts[0],z],.012,silver);bar(hood,[0,0,z],[...pts[3],z],.012,silver);
+  }
+  const feeds=[.24,.35,.46,.57].map(h=>roller(k.visual,.025,width,red,.235,h));
   // Supplemental telescoping supports keep the exported pickup carriage connected
   // to the frame throughout the approximated horizontal deployment.
   const rails=[-.365,.365].map(z=>{const rail=box(k.visual,1,.018,.018,silver,-.147,.195,z);rail.scale.x=.025;return rail;});
@@ -75,15 +93,18 @@ export function build1114Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   }
   let deploy=0,angle=0;
   return {replaces,lightAt:[x,y+.1,.32],intakeAnchor:tip,
+    // Robot code, AgitateIntake ("moving the intake slide while shooting"): waits 0.65 s, then pulls the slide from 13.5
+    // in to 6.3 in. Speed [EST].
+    shootIntake:{kind:'retract',to:.47,after:.65},
     flow:{intake:()=>[point(k,tip,0,.075),new THREE.Vector3(-.30,.22,0),new THREE.Vector3(-.24,.30,0)],stow:pile.stow,
-      feed:(shot=0)=>{const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.15,.32,z),
-        ...feeds.map(r=>point(k,r,-.035,.055,z)),point(k,drum,-.035,.08,z)];}},
+      feed:dumperFeed(k.visual,'simbot-tim-1114')},
     update(s){db.update(s);deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return;
       intake.position.x=-.36*deploy;
       for(const rail of rails){rail.scale.x=.025+.36*deploy;rail.position.x=-.147-.18*deploy;}
       // Hood turns with the launch angle across the shot map [EST travel].
-      angle=scoringEase(angle,hoodLive(s) ? s.hood-.9 : -.2,s.dt);hood.rotation.z=angle;
+      angle=scoringEase(angle,hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX)-RELEASE : 0,s.dt);hood.rotation.z=angle;
+      for(const r of hoodRolls)r.rotation.z+=(s.enabled&&(s.aiming||s.firing>0)?30:0)*s.dt;
       drum.rotation.z+=(s.enabled&&(s.aiming||s.firing>0)?45:0)*s.dt;
       for(const r of feeds)r.rotation.z+=(s.enabled&&(s.intaking||s.firing>0)?32:0)*s.dt;
     }};
@@ -107,8 +128,7 @@ export function build9470Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.628,.014,.205,.545,.64,-.408);
   let deploy=0,angle=0;
   return {replaces,lightAt:[0,.56,.28],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.24,0)],stow:pile.stow,feed:(shot=0)=>{
-      const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.2,.24,z),new THREE.Vector3(.07,.33,z),point(k,wheel,-.05,0,z),point(k,wheel,.025,.07,z)];}},
+    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.24,0)],stow:pile.stow,feed:dumperFeed(k.visual,'ctrl-alt-defeat-9470')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return; intake.position.x=(1-deploy)*.22;
       extension.position.x=slideRoof.position.x=intake.position.x;
@@ -131,8 +151,7 @@ export function build6800Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.615,.025,.19,.515,.65,-.4095);
   let deploy=1,angle=0;
   return {replaces,lightAt:[0,.55,.3],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.35,.25,0)],stow:pile.stow,feed:(shot=0)=>{
-      const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.3,.24,z),new THREE.Vector3(.05,.3,z),point(k,wheel,-.055,.015,z),point(k,wheel,.03,.06,z)];}},
+    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.35,.25,0)],stow:pile.stow,feed:dumperFeed(k.visual,'downpour-6800')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);if(!isAnimated())return;
       // Source is extended. 7.5 in travel matches the binder's 13.5 → 21 in hopper.
       intake.position.x=(1-deploy)*.1905;if(slide)slide.position.x=intake.position.x;
@@ -254,8 +273,7 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   return {replaces,shootIntake:{kind:'retract'}, // comes in while it shoots [user, watching the robot]
     lightAt:[0,.55,.30],intakeAnchor:tip,mech,
     flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.26,.25,0),new THREE.Vector3(-.12,.27,0)],
-      stow:pile.stow,feed:(shot=0)=>{const z=((shot%4)-1.5)*.14;
-        return [new THREE.Vector3(-.20,.27,z),new THREE.Vector3(.05,.29,z),new THREE.Vector3(.24,.36,z),point(k,hood,.037,-.028,z)];}},
+      stow:pile.stow,feed:dumperFeed(k.visual,'reblitz-2910')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return;
       // Source pickup is deployed. Fold upward and inward about its real bearing.

@@ -41,6 +41,7 @@ it('a chassis-aimed shooter keeps firing off target once a burst is under way, s
   const sim = new HeadlessSim(season, RAPIER, { robot: c, alliance: 'blue', pose: { x: C.HUB_CENTER.x - 3, y: C.HUB_CENTER.y, yaw: 0 } });
   sims.push(sim);
   const r = sim.robot;
+  sim.pool.bays.clear(); r.bay = null; // launch() is called without stepping the world: test the aiming, not the hopper
   sim.load(6);
   const rng = new Rng(3);
   const target = { point: new THREE.Vector3(C.HUB_CENTER.x, 1.8, -C.HUB_CENTER.y) };

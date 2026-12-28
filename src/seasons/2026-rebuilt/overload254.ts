@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { approach, bar, box, darkTubeMat, decal, drivebase, fillBlock, flowAt, hopperStow, jitter, mat, pivot, registerRobotModel, spin, tube, wire, type ModelKit } from '@engine/robot/models';
 import { belt, fasteners, motor } from '@engine/robot/mechanicalDetail';
 import { HOOD_SHOT_MAX, hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
-import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
+import { hopperNetCeiling } from '@engine/robot/config';
+import { dumperFeed } from '@engine/robot/dumperLane';
 import { pocketPlate, webPlate } from './teamShooterDetail';
 import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebuiltParts';
 
@@ -21,6 +22,9 @@ import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebui
 //    - Hopper: near-black smoked polycarbonate; a loaded hopper glows olive-yellow through it (BQxxojQ). Bed of black
 //      rollers across the floor. White print, different on each side; NASA and Bellarmine College Preparatory on the end.
 //    - Colours: black everything, blue accents, blue / red bumpers with white 254.
+//    - Ball path: flap roller, bed of floor rollers sloping down to the front, under the lowest idler (the kicker), up
+//      between the idlers and the lower feed rollers (cd0), past the flywheel, over the front drum (72hb2vC). The
+//      intake comes in while it shoots (team254.com). Kicker height, floor slope and how far it comes in are [EST].
 //    - Capacity 62 and 29 FUEL/s are the existing config [EST].
 //    - Not confirmed: how the shot angle changes. Here the long roller behind the lane swings over the drum [EST], which
 //      puts it exactly where the photos show it when parked. The number of floor rollers is [EST].
@@ -47,7 +51,9 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   // ── Shooter across the whole front.
   const D: [number, number] = [hx - .085, H - .062], drumR = .042;             // top drum
   const F: [number, number] = [hx - .08, H - .195], flyR = .066;               // flywheel
-  const backX = hx - .292;                                                      // rear column of the ball lane
+  const backX = hx - .322;                                                      // rear column of the ball lane
+  // Idlers up the back of the lane (cd0 shows their ends); the lowest is the kicker FUEL is drawn under.
+  const IDLERS = [[backX + .012, H - .056, .017], [backX + .022, H - .104, .017], [backX + .022, H - .158, .017], [backX + .021, .301, .018]] as const;
   const cheek: [number, number][] = [[backX, bt - .01], [hx - .008, bt - .01], [hx - .008, H - .03], [hx - .03, H - .004], [hx - .15, H - .004], [hx - .19, H - .09], [backX + .05, H - .09], [backX + .045, H - .004], [backX, H - .004]];
   const shooter = new THREE.Group(); shooter.name = 'overload-shooter'; k.visual.add(shooter);
   for (const sz of [-1, 1]) {
@@ -65,13 +71,13 @@ registerRobotModel('overload-254', (k: ModelKit) => {
     const boss = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .02, 18), black); boss.rotation.x = Math.PI / 2; boss.position.set(F[0], F[1], z + sz * .024); shooter.add(boss);
     // Drum end cap, idlers up the back of the lane, the small gears that drive them.
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(drumR + .002, drumR + .002, .01, 30), black); cap.rotation.x = Math.PI / 2; cap.position.set(D[0], D[1], z + sz * .012); shooter.add(cap);
-    for (const [x, y, r] of [[backX + .024, H - .05, .018], [backX + .024, H - .104, .018], [backX + .03, H - .15, .013]] as const) {
+    for (const [x, y, r] of IDLERS) {
       for (const [rr, m, dz] of [[r, alloy, .012], [r * .62, black, .0135], [r * .4, alloy, .015]] as const) { const o = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, .012, 22), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z + sz * dz); shooter.add(o); }
     }
     const teeth: [number, number][] = Array.from({ length: 28 }, (_, i) => { const a = i * Math.PI / 14, r = i % 2 ? .019 : .014; return [backX + .03 + Math.cos(a) * r, H - .188 + Math.sin(a) * r]; });
     pocketPlate(shooter, teeth, [], alloy, z + sz * .012, .006);
     belt(shooter, F, D, z + sz * .008, .02); belt(shooter, [backX + .03, H - .188], [backX + .045, bt + .05], z + sz * .008, .013);
-    motor(shooter, hx - .16, bt + .045, z - sz * .05, 0x1763e0); motor(shooter, hx - .05, bt + .05, z - sz * .05, 0x1763e0);
+    motor(shooter, hx - .05, bt + .05, z - sz * .13, 0x1763e0); motor(shooter, hx - .05, bt + .05, z - sz * .05, 0x1763e0);
     fasteners(shooter, [[hx - .018, bt + .02], [hx - .018, H - .06], [backX + .012, bt + .03], [backX + .012, H - .02], [hx - .14, bt + .01], [hx - .1, bt + .01]], z + sz * .005, screw);
     // Low smoked guard over the bumper, front to hopper.
     box(k.visual, .39, .1, .004, smoke, hx - .2, bt + .05, sz * (hz + .004));
@@ -92,20 +98,21 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   for (let i = 0; i < wheels; i++) { m4.makeTranslation(0, 0, (i - (wheels - 1) / 2) * (W - .09) / wheels); flyers.setMatrixAt(i, m4); hubs.setMatrixAt(i, m4); }
   fly.add(flyers, hubs); tube(fly, [0, 0, -hz + .01], [0, 0, hz - .01], .008, alloy); box(fly, .09, .008, W - .1, alloy);
   for (const z of [-W * .16, W * .16]) {
-    webPlate(shooter, [[hx - .16, bt], [hx - .012, bt], [hx - .012, H - .08], [hx - .04, H - .03], [hx - .115, H - .03], [hx - .15, H - .11]], F, black, z, { t: .005, ring: .38, web: .13, maxEdge: .07 });
+    webPlate(shooter, [[hx - .135, bt], [hx - .012, bt], [hx - .012, H - .08], [hx - .04, H - .03], [hx - .105, H - .03], [hx - .118, H - .11]], F, black, z, { t: .005, ring: .38, web: .13, maxEdge: .07 });
     // Blue uprights on the front face (72hb2vC).
     box(shooter, .012, H - bt - .05, .03, blue, hx - .012, (H + bt - .04) / 2, z);
   }
   for (const z of [-W * .33, 0, W * .33]) box(shooter, .01, H - bt - .08, .02, tubeBlack, hx - .014, (H + bt - .06) / 2, z);
   box(shooter, .02, .04, W - .04, tubeBlack, hx - .02, bt + .015, 0);
   // Lower feed rollers that lift FUEL off the floor into the lane.
+  const idlers = IDLERS.map(([x, y, r]) => knurled(shooter, r, W - .06, drumM, knurl, x, y));
   const feeders = [knurled(shooter, .024, W - .06, drumM, knurl, hx - .115, bt + .05), knurled(shooter, .02, W - .06, drumM, knurl, hx - .1, bt + .125)];
   wire(shooter, [[hx - .03, bt + .02, -.2], [hx - .02, bt + .09, -.16], [hx - .024, bt + .06, -.05], [hx - .02, bt + .12, .05], [hx - .03, bt + .03, .2]], 0xc21f26, .003);
   wire(shooter, [[hx - .03, bt + .03, -.22], [hx - .018, bt + .13, -.1], [hx - .022, bt + .05, .1], [hx - .03, bt + .02, .24]], 0x111214, .0045);
   // Hood: the long roller behind the lane and a second below it, on arms that turn about the drum.
   const hood = new THREE.Group(); hood.name = 'overload-hood-pivot'; hood.userData.hood = true; hood.userData.hoodRotor = hood; hood.position.set(D[0], D[1], 0); shooter.add(hood);
   const track = drumR + 2 * FUEL_R - .014 + .016, at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
-  const lipRoll = knurled(hood, .017, W - .07, drumM, knurl, ...at(0, track)), backRoll = knurled(hood, .012, W - .07, drumM, knurl, ...at(.3, track));
+  const lipRoll = knurled(hood, .017, W - .07, drumM, knurl, ...at(0, track)), backRoll = knurled(hood, .012, W - .07, drumM, knurl, ...at(.26, track));
   for (const sz of [-1, 1]) {
     const z = sz * (W / 2 - .027);
     pocketPlate(hood, [at(-.6, .02), at(.6, .02), at(.4, track), at(.34, track + .018), at(0, track + .024), at(-.09, track)], [[at(0, .06), at(.24, .075), at(.25, track - .03), at(.02, track - .03)]], black, z, .005);
@@ -121,10 +128,11 @@ registerRobotModel('overload-254', (k: ModelKit) => {
     fasteners(k.visual, Array.from({ length: 6 }, (_, i) => [x0 + .03 + i * (x1 - x0 - .06) / 5, rim - .02] as [number, number]), sz * (wallZ + .004), screw);
     // Inner bracket plate that carries the slide's pinion (cd0: black pocketed plate low behind the shooter).
     pocketPlate(k.visual, [[x1 - .13, bt - .01], [x1 + .06, bt - .01], [x1 + .06, bt + .07], [x1 + .02, bt + .085], [x1 - .07, bt + .08], [x1 - .13, bt + .03]], [[[x1 - .1, bt + .005], [x1 - .05, bt + .005], [x1 - .055, bt + .06]], [[x1 - .035, bt + .006], [x1 + .04, bt + .006], [x1 - .04, bt + .065]], [[x1 + .045, bt + .015], [x1 + .045, bt + .06], [x1 - .01, bt + .066]]], black, sz * (hz + .01), .006);
-    motor(k.visual, x1 - .02, bt + .045, sz * (hz - .055), 0x1763e0);
+    motor(k.visual, x1 - .03, bt - .103, sz * (hz - .055), 0x1763e0); // under the roller bed
   }
   const floor: THREE.Group[] = [];
-  for (let i = 0; i < 6; i++) floor.push(knurled(k.visual, .019, W - .07, drumM, knurl, x0 + .035 + i * (x1 - x0 + .08) / 6, bt - .035));
+  // The bed falls a little toward the shooter, so the last roller hands FUEL to the kicker.
+  for (let i = 0; i < 7; i++) floor.push(knurled(k.visual, .019, W - .07, drumM, knurl, x0 + .035 + i * .0745, bt - .035 - i * .0037));
 
   // ── Rear box that telescopes over the bumper, with the intake flap under it.
   const slide = new THREE.Group(); slide.name = 'sliding-hopper'; k.visual.add(slide);
@@ -193,12 +201,8 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       // Up the flap, over the lower rail and into the back of the box.
       intake: () => { const z = jitter(W * .6); return [flowAt(k, tipRoll, -side * .02, .05, z), flowAt(k, tip, 0, .03, z), new THREE.Vector3(side * (hx - .02), bt + .07 + FUEL_R, z * .8)]; },
       stow: pile.stow,
-      // Each ball rolls to the front in its lane, climbs behind the flywheel and leaves over the drum.
-      feed: (shot = 0) => {
-        const exits = launcherExitOffsets(c), z = -exits[shot % exits.length], rise = F[0] - flyR - FUEL_R + .012;
-        const over = (a: number) => new THREE.Vector3(D[0] + Math.cos(a) * (drumR + FUEL_R - .007), D[1] + Math.sin(a) * (drumR + FUEL_R - .007), z);
-        return [new THREE.Vector3(rise - .05, bt + .035 + FUEL_R, z), new THREE.Vector3(rise, F[1], z), over(Math.PI), over((Math.PI + lip) / 2), over(lip)];
-      },
+      // Along the roller bed, under the kicker, up between the idlers and the flywheel, out over the drum.
+      feed: dumperFeed(k.visual, 'overload-254'),
     },
     update(s) {
       db.update(s);
@@ -208,11 +212,11 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       const slid = THREE.MathUtils.smoothstep(out, 0, .75) * travel;
       slide.position.x = side * slid;
       netTo(slid);
-      arm.rotation.z = side * (-DOWN + (3.02 + DOWN) * (1 - THREE.MathUtils.smoothstep(out, .3, .8)));
+      arm.rotation.z = side * (-DOWN + (3.02 + DOWN) * (1 - THREE.MathUtils.smoothstep(out, .1, .42)));
       const run = s.enabled && (s.intaking || s.firing > 0) ? 1 : 0;
       roll = approach(roll, run * 26, 8, s.dt);
       spin(tipRoll, -side * roll, s.dt); spin(upper, -side * roll, s.dt);
-      floor.forEach(r => spin(r, -roll * .6, s.dt)); feeders.forEach(r => spin(r, s.firing > 0 ? -roll : 0, s.dt));
+      floor.forEach(r => spin(r, -roll * .6, s.dt)); feeders.forEach(r => spin(r, s.firing > 0 ? -roll : 0, s.dt)); idlers.forEach(r => spin(r, s.firing > 0 ? roll : 0, s.dt));
       fill.set(s.fill);
       slideFill.set(out > .35 ? s.fill : 0);
       const speed = flywheelSpeed(s);

@@ -42,7 +42,7 @@ function volley(boost: boolean, realHopper: boolean) {
     for (let t = 0; t < 2.5; t += sim.dt) step();
     sim.setBoost(player, false);
     expect(launcher.rate).toBe(base.rate);
-    return { bps: launched / elapsed, accuracy: world.score.robotCounter(player.id, 'scored') / launched };
+    return { bps: launched / elapsed, accuracy: world.score.robotCounter(player.id, 'scored') / shots() }; // balls already past the kicker still leave after the trigger
   } finally { world.free(); }
 }
 

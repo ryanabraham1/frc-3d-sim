@@ -78,3 +78,29 @@ it('a worker view preserves the rendered CORAL pose while newer possession state
     expect(held.visible).toBe(true);
   } finally { world.free(); }
 });
+
+for (const cad of [true, false]) it(`${cad ? 'CAD' : 'procedural'}: a match running in the worker draws held ALGAE in the claw, not on the generic carriage`, () => {
+  setCadModelsEnabled(cad);
+  const make = () => new MatchWorld(RAPIER, season, {
+    seed: 4, seasonId: season.id, autoHumanPlayer: false, peers: [],
+    robots: season.teamRobots!.map((team, id) => ({ id, config: cloneConfig(team.config), alliance: 'blue' as const, station: 2, start: { x: 2, y: 4, yaw: 0 }, slot: 'blue2' as const, autoRoutine: '', manualAuto: true, peerId: '', name: team.name })),
+  }, { scene: new THREE.Scene(), playerId: 0, realHopper: () => false, pieceFlow: false, optimize: false, aiSettings: defaultSettings(season) }, { toast() {}, cue() {}, humanPlayerIsAuto: () => false });
+  const sim = make(), page = make();
+  const algae = (world: MatchWorld, id: number) => (world.rules as unknown as { heldVisuals: Map<number, { algae: THREE.Mesh }> }).heldVisuals.get(id)!.algae;
+  try {
+    const from = sim.robots.map(r => new RobotMirror(r)), to = page.robots.map(r => new RobotMirror(r));
+    for (const r of sim.robots) { sim.pool.hold(C.CORAL_COUNT + r.id, r.id); r.held.splice(0, r.held.length, C.CORAL_COUNT + r.id); }
+    // The page only ever copies the worker (`updateVisuals(.., true)`); it never seats a piece itself.
+    for (let n = 0; n < 3; n++) {
+      syncWorldVisuals(sim, 1 / 60, 0, false);
+      page.rules.updateVisuals(1 / 60, 0, true);
+      from.forEach((m, i) => { const f = m.capture(n === 0); to[i].applyDiscrete(f); to[i].applyNodes(f.nodes, f.nodes, 1, f.parents, f.parents); });
+    }
+    for (const r of sim.robots) {
+      const seen = algae(page, r.id), real = algae(sim, r.id);
+      expect(seen.visible, r.config.model).toBe(true);
+      expect(seen.parent, r.config.model).toBe(page.robots[r.id].modelAlgaeAnchor ?? page.robots[r.id].modelHeldAnchor);
+      expect(seen.getWorldPosition(new THREE.Vector3()).distanceTo(real.getWorldPosition(new THREE.Vector3())), r.config.model).toBeLessThan(1e-4);
+    }
+  } finally { sim.free(); page.free(); setCadModelsEnabled(true); }
+}, 120000);

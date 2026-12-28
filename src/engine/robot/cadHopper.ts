@@ -9,7 +9,7 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
   const limestone = id === 'limestone-1678', top = id === 'toploader-604';
   const group = new THREE.Group(); group.name = 'cad-hopper-fuel'; k.visual.add(group);
   const base = top ? .1524 : limestone ? .17 : .14;
-  const back = top ? .23 : limestone ? .075 : .16;
+  const back = top ? .23 : limestone ? .075 : .045; // 581: the front panel over its kicker rollers
   const width = top ? .67 : limestone ? .65 : .67;
   const front = top ? -.61 : limestone ? -.56 : -.64;
   const roof = top ? .69 : limestone ? .53 : .51;
@@ -58,6 +58,10 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
     }
   }
   let fraction = 0, horizontal = 0, vertical = 0;
+  // 581's net is tied to the CAD's rail across the top (x -.04 to -.012, top .548), not to the shooter in front of it.
+  const NET_TIE = -.026, netArea = { cx: 0, sx: 0, sz: width / 2 };
+  const tieNet = () => { netArea.cx = (liveFront + NET_TIE) / 2; netArea.sx = (NET_TIE - liveFront) / 2; };
+  if (netted) { tieNet(); k.visual.userData.hopperNetProfile = { rim: .548, area: netArea }; }
   const settle = (a:number,b:number,dt:number) => dt > 0 ? THREE.MathUtils.lerp(a,b,1-Math.exp(-7*dt)) : b;
   const update = (fill:number,deployed:number,dt:number, hopperRaised = 0) => {
     fraction = THREE.MathUtils.clamp(fill,0,1);
@@ -66,6 +70,7 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
     const lift = limestone && e ? hopperRaised : 0;
     vertical=settle(vertical,lift,dt);
     liveFront = THREE.MathUtils.lerp(top ? -.35 : -.31, front, horizontal);
+    if (netted) tieNet();
     liveRoof = netted ? raised : THREE.MathUtils.lerp(roof, raised, vertical);
     mesh.userData.resizeFuelBin({x:(liveFront+back)/2,length:back-liveFront,height:liveRoof-base-.006});
     pile.set(fraction);
