@@ -163,6 +163,10 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   const hopperLift = get('hopper-lift');
   const hopperFront = get('hopper-front');
 
+  // 1678's curved plate hugs the intake roller and swings down with it (pit photo refs yaggu7X: the dark curve round the
+  // stowed roller, seen through the clear side). Exported with the hopper's rear wall, it stood in the middle of the pile.
+  const rollerGuard = isLimestone ? hopperFront?.getObjectByName('mesh_28') : undefined;
+  if (rollerGuard) { root.updateMatrixWorld(true); intake.attach(rollerGuard); }
   const hopper = cadHopper(id,k,{ slider, lift:hopperLift, front:hopperFront });
   const intakeTip = new THREE.Object3D();
   intakeTip.position.set(isToploader ? -.58 : isLimestone ? -.143 : -.62, isToploader ? .085 : isLimestone ? .3675 : .09, 0);
@@ -177,7 +181,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   };
   return {
     replaces: ['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    lightAt: [0,.65,k.config.frameWidth*.35], intakeAnchor: intakeTip,
+    lightAt: [0,isToploader ? .65 : .56,k.config.frameWidth*.35], intakeAnchor: intakeTip,
     floorRotor: serializer ? { node: serializer, radius: .29, inward: .08 } : undefined,
     flow: {
       intake: () => isLimestone
