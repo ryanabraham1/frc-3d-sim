@@ -27,49 +27,74 @@ const local = (sim: HeadlessSim, i: number) => {
   return { x: dx * c - dz * s, y: p.y - t.y, z: dx * s + dz * c };
 };
 
-it('claims a specific hopper ball for the indexer without simulating its hidden duplicate, then returns it where the conveyor ends', async () => {
+it('a wide shooter never lines balls up: each goes from the pile through the wheels without stopping, all across the drum', async () => {
   await RAPIER.init();
-  const sim = make(undefined, 20);
+  const team = season().teamRobots!.find(t => t.team === 254)!, sim = make(team.config, 50);
   try {
-    run(sim, 60);
-    const bay = sim.robot.bay!, entry = new THREE.Vector3(0, .3, 0);
-    const first = bay.takeForFeed(entry)!;
-    expect(first).not.toBeNull();
-    const idx = [...sim.pool.drawnElsewhere][0];
-    const before = local(sim, idx);
-    expect(first.position.distanceTo(new THREE.Vector3(before.x, before.y, before.z))).toBeLessThan(.00001);
-    expect(sim.pool.bodies[idx].isEnabled()).toBe(false);
-    expect(bay.pickForLaunch(entry)).toBe(idx);
-    const second = bay.takeForFeed(entry)!;
-    expect(sim.pool.drawnElsewhere.size).toBe(2);
-    expect(bay.pickForLaunch(entry)).toBe(idx); // Stable identity even as more balls queue.
-    run(sim, 25);
-    expect(sim.robot.held.length).toBe(20);
-    expect(sim.pool.bodies[idx].isEnabled()).toBe(false);
-    first.release(entry);
-    expect(sim.pool.bodies[idx].isEnabled()).toBe(true);
-    expect(sim.pool.drawnElsewhere.has(idx)).toBe(false);
-    const after = local(sim, idx);
-    expect(new THREE.Vector3(after.x, after.y, after.z).distanceTo(entry)).toBeLessThan(.00001);
-    second.release(entry);
+    run(sim, 120);
+    const r = sim.robot, bay = r.bay!, last = new Map<number, THREE.Vector3>(), still = new Map<number, number>();
+    let parked = 0; const across: number[] = [];
+    const cmd = { ...IDLE_COMMAND, shoot: true };
+    for (let k = 0; k < 150; k++) {
+      const before = new Set(r.held);
+      sim.step(cmd); r.syncVisual(1 / 90);
+      for (const i of before) if (!r.held.includes(i) && last.has(i)) across.push(last.get(i)!.z);
+      for (const i of r.held) {
+        if (!bay.inChannel(i)) { last.delete(i); continue; }
+        expect(sim.pool.bodies[i].isEnabled()).toBe(true); // the very same body all the way
+        const p = bay.localOf(i)!, was = last.get(i);
+        if (was && p.distanceTo(was) < .001) still.set(i, (still.get(i) ?? 0) + 1); else still.set(i, 0);
+        parked = Math.max(parked, still.get(i)!);
+        last.set(i, p);
+      }
+    }
+    expect(across.length).toBeGreaterThan(20);
+    expect(parked).toBeLessThan(6);
+    // Anywhere on the drum, not a few fixed lanes.
+    const spots = new Set(across.map(z => Math.round(z / .03)));
+    expect(spots.size).toBeGreaterThan(10);
+    // Let go: nothing is pulled back out of the shooter, what was past the kicker still leaves.
+    const inside = r.held.filter(i => bay.inChannel(i));
+    for (let k = 0; k < 40; k++) { sim.step(); r.syncVisual(1 / 90); }
+    for (const i of inside) expect(r.held.includes(i)).toBe(false);
+    expect(r.held.some(i => bay.inChannel(i))).toBe(false);
   } finally { sim.dispose(); }
 });
 
-it('a claimed indexer ball launches as the same pool body and clears its hidden instance', async () => {
+it('a single-file feeder keeps its balls as solid bodies nose to tail and leaves them there between bursts', async () => {
   await RAPIER.init();
-  const sim = make(undefined, 12);
+  const team = season().teamRobots!.find(t => t.team === 4946)!, sim = make(team.config, 40);
   try {
-    run(sim, 60);
-    const bay = sim.robot.bay!, entry = new THREE.Vector3(0, .3, 0);
-    const source = bay.takeForFeed(entry)!;
-    const idx = bay.pickForLaunch(entry);
-    sim.step({ ...IDLE_COMMAND, shoot: true });
-    expect(sim.robot.held.includes(idx)).toBe(false);
-    expect(sim.pool.state[idx]).toBe('field');
-    expect(sim.pool.bodies[idx].isEnabled()).toBe(true);
-    expect(sim.pool.drawnElsewhere.has(idx)).toBe(false);
-    source.release(entry); // A late visual drain must not put a shot back in storage.
-    expect(sim.pool.state[idx]).toBe('field');
+    run(sim, 120);
+    const r = sim.robot, lines = (r.bay as unknown as { lines: { i: number }[][] }).lines;
+    for (let k = 0; k < 90; k++) { sim.step({ ...IDLE_COMMAND, shoot: true }); r.syncVisual(1 / 90); }
+    const queue = lines[0].map(b => b.i);
+    expect(queue.length).toBeGreaterThan(1);
+    for (const i of queue) { expect(sim.pool.bodies[i].isEnabled()).toBe(true); expect(sim.pool.drawnElsewhere.has(i)).toBe(false); }
+    const at = queue.map(i => r.bay!.localOf(i)!);
+    for (let k = 1; k < at.length; k++) expect(at[k].distanceTo(at[k - 1])).toBeGreaterThan(.11);
+    for (let k = 0; k < 200; k++) { sim.step(); r.syncVisual(1 / 90); }
+    expect(lines[0].slice(0, queue.length).map(b => b.i)).toEqual(queue); // it may fill up behind them, never back out
+  } finally { sim.dispose(); }
+});
+
+it('the drawn rotor itself pushes the FUEL it touches', async () => {
+  await RAPIER.init();
+  const team = season().teamRobots!.find(t => t.team === 1323)!, sim = make(team.config, 25);
+  try {
+    const r = sim.robot;
+    run(sim, 120);
+    const cad = (r.bay as unknown as { cad: { node: THREE.Object3D | null; body: { angvel(): { y: number } } | null }[] }).cad;
+    const rotor = cad.find(c => c.node === r.rotorNodes()[0])!;
+    expect(rotor.body).toBeTruthy();
+    let fastest = 0;
+    for (let k = 0; k < 250; k++) {
+      sim.step({ ...IDLE_COMMAND, shoot: true });
+      const drawn = r.floorRotors()[0].rate, spin = rotor.body!.angvel().y - r.body.angvel().y;
+      if (k > 10) expect(Math.abs(spin - drawn)).toBeLessThan(2.5); // a step apart while it speeds up
+      fastest = Math.max(fastest, Math.abs(spin));
+    }
+    expect(fastest).toBeGreaterThan(4);
   } finally { sim.dispose(); }
 });
 
@@ -166,6 +191,7 @@ it('every 2026 robot with a hopper holds its full rated load and loses none at r
       if (!r.bay) continue;
       withBay++;
       const cap = r.config.hopperCapacity;
+      run(sim, 55); // the capacity counts the space a deployed extension adds
       sim.load(cap);
       run(sim, 150);
       expect([config.model, r.held.length, r.bay.count]).toEqual([config.model, cap, cap]);
@@ -227,45 +253,39 @@ it('a ball taken in on top of a buried pile lands above the raised floor and sta
   } finally { sim.dispose(); }
 }, 120000);
 
-it('draws distant hopper stragglers into the indexer without folding, staging each conserved ball once', async () => {
+it('works a few stragglers over to the feeder and shoots them all', async () => {
   await RAPIER.init();
   const sim = make(undefined, 3);
   try {
-    const bay = sim.robot.bay!, entry = new THREE.Vector3(0, .3, 0);
-    const ids = [...bay.stowed], t = sim.robot.body.translation();
-    // All balls are outside the old entry gate, including a high ball perched above the floor.
-    const positions = [new THREE.Vector3(-.6, .3, 0), new THREE.Vector3(-.4, .3, 0), new THREE.Vector3(0, .8, 0)];
-    ids.forEach((id, i) => sim.pool.bodies[id].setTranslation({ x: t.x + positions[i].x, y: t.y + positions[i].y, z: t.z + positions[i].z }, true));
-    const order = [1, 2, 0];
-    for (const k of order) {
-      const ball = bay.takeForFeed(entry);
-      expect(ball).not.toBeNull();
-      expect(ball!.position.distanceTo(positions[k])).toBeLessThan(.00001);
-    }
-    expect(new Set(sim.pool.drawnElsewhere)).toEqual(new Set(ids));
-    expect(bay.takeForFeed(entry)).toBeNull();
-    expect(sim.robot.held).toHaveLength(3);
-    bay.releaseStaged();
-    expect(bay.pickForLaunch(entry)).toBeGreaterThanOrEqual(0);
-    for (let n = 0; n < 300; n++) {
-      sim.step({ ...IDLE_COMMAND, shoot: true, intake: true });
-      sim.robot.syncVisual(1 / 90);
-    }
+    for (let n = 0; n < 400; n++) { sim.step({ ...IDLE_COMMAND, shoot: true }); sim.robot.syncVisual(1 / 90); }
     expect(sim.robot.held).toHaveLength(0);
     expect(sim.fired).toBe(3);
   } finally { sim.dispose(); }
 });
 
-it('prefers an entry ball over a nearer ball above the indexer', async () => {
+it.each([[2910, false], [4414, true]])('team %s pulls its intake in while shooting (shaking: %s) and runs it out again after', async (n, shakes) => {
   await RAPIER.init();
-  const sim = make(undefined, 2);
+  const { readFileSync } = await import('node:fs');
+  const { decodeCadModel, setCadModelsEnabled } = await import('../src/engine/robot/cadModels');
+  const team = season().teamRobots!.find(t => t.team === n)!, id = team.config.model!, b = readFileSync(`public/models/robots/2026/${id}.glb`);
+  await decodeCadModel(id, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  setCadModelsEnabled(true);
+  const sim = make(team.config, 30);
   try {
-    const bay = sim.robot.bay!, t = sim.robot.body.translation(), entry = new THREE.Vector3(0, .3, 0);
-    const [ready, high] = [...bay.stowed];
-    sim.pool.bodies[ready].setTranslation({ x: t.x, y: t.y + .3, z: t.z + .3 }, true);
-    sim.pool.bodies[high].setTranslation({ x: t.x, y: t.y + .5, z: t.z }, true);
-    const ball = bay.takeForFeed(entry)!;
-    expect(ball.position.z).toBeCloseTo(.3);
-    expect(sim.pool.drawnElsewhere.has(ready)).toBe(true);
-  } finally { sim.dispose(); }
+    const out = () => (sim.robot as unknown as { anim: { out: number } }).anim.out;
+    run(sim, 120);
+    expect(out()).toBe(1);
+    let low = 1, turns = 0, last = 1, dir = 0;
+    for (let k = 0; k < 200 && sim.robot.held.length > 1; k++) {
+      sim.step({ ...IDLE_COMMAND, shoot: true });
+      const now = out(), d = Math.sign(now - last);
+      if (d && dir && d !== dir) turns++;
+      if (d) dir = d;
+      last = now; low = Math.min(low, now);
+    }
+    expect(low).toBeLessThan(.75);
+    if (shakes) expect(turns).toBeGreaterThan(2); else expect(turns).toBe(0);
+    run(sim, 120);
+    expect(out()).toBe(1);
+  } finally { sim.dispose(); setCadModelsEnabled(false); }
 });

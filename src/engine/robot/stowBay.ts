@@ -400,8 +400,8 @@ export class StowBay {
   /** Single-file feeders: the balls in each lane, the one nearest the wheels first. `off` is what is left of the gap from
    * where a ball was picked up to the lane; `s` how far along the lane it is (m). */
   private readonly lines: { i: number; s: number; off: THREE.Vector3 }[][] = [];
-  /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and chases `goal`. */
-  private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; goal: number; asked: number; z: number }>();
+  /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and gets there in `eta` seconds. */
+  private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; eta: number; asked: number; z: number }>();
   /** Where the feeder wants each of its balls at the end of this step (robot frame). */
   private readonly fedAt = new Map<number, THREE.Vector3>();
   /** How long each lane (or the wide kicker, lane 0) has wanted a ball and had none (s). */
@@ -490,13 +490,14 @@ export class StowBay {
     rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, (k + 1) / rest.length); });
     const pts = [from, ...rest];
     this.take(i);
-    this.channel.set(i, { pts, cum: lengths(pts), u: 0, goal: 0, asked: this.time, z: from.z });
+    this.channel.set(i, { pts, cum: lengths(pts), u: 0, eta: StowBay.THROUGH_TIME, asked: this.time, z: from.z });
     return { i, z: end };
   }
   inChannel(i: number): boolean { return this.channel.has(i); }
-  moveThrough(i: number, goal: number): void {
+  /** Channel ball `i` is due at the exit in `eta` seconds. */
+  moveThrough(i: number, eta: number): void {
     const c = this.channel.get(i);
-    if (c) { c.goal = Math.max(c.goal, Math.min(1, goal)); c.asked = this.time; }
+    if (c) { c.eta = eta; c.asked = this.time; }
   }
   isThrough(i: number): boolean { return (this.channel.get(i)?.u ?? 0) > 0.93; }
 
@@ -509,7 +510,7 @@ export class StowBay {
         // Trigger let go: it falls back onto the pile.
         c.u -= BACK_SPEED * dt / len;
         if (c.u <= 0) { this.channel.delete(i); this.giveBack(i); continue; }
-      } else c.u = Math.min(c.goal, c.u + 1.6 * dt / StowBay.THROUGH_TIME);
+      } else c.u = Math.min(1, c.u + Math.min(1.6 / StowBay.THROUGH_TIME, (1 - c.u) / Math.max(c.eta, dt)) * dt); // always moving, never early
       // Picked up by the kicker, then flung by the wheels: most of the speed comes at the end.
       this.moveFed(i, along(c.pts, c.cum, len * c.u * (0.3 + 0.7 * c.u), at), dt);
     }

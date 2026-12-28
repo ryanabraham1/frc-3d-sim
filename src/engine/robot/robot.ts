@@ -2673,6 +2673,7 @@ export class Robot {
     const interval = Math.max(0, (ball ? ball.interval : (c.unevenFeed ? rng.range(.45, 1.55) : 1) / c.rate) - this.feedSeconds);
     const feedDelay = this.packLimit ? Math.max(interval, 2.1 * this._projectile.radius / Math.max(.5, horiz)) : interval;
     // Carry at most one frame of overshoot into the next interval so uneven timing does not reduce average BPS.
+    this.shotGap = feedDelay - interval > 0 ? feedDelay : 0;
     this.fireCooldown = feedDelay + (c.unevenFeed ? Math.min(0, this.fireCooldown) : 0);
     const vel = new THREE.Vector3(horiz * Math.cos(yawN), sN * Math.sin(pitchN), -horiz * Math.sin(yawN));
     const r = this.body.rotation();
@@ -2704,6 +2705,8 @@ export class Robot {
   /** The trigger was let go with FUEL already past the kicker: it can only go out. */
   get midShot(): boolean { return this.rope.some(s => s.i >= 0); }
   private readonly rope: { ball: DumperBall; at: number; side: number; i: number }[] = [];
+  /** Least time between shots that keeps balls apart in the air (0 when nothing asks for it). */
+  private shotGap = 0;
   private ropeLane = 0;
   private ropeIdle = 0;
   /** Extend the plan and move its balls along. Returns the ball that is at the exit now, or -1. */
@@ -2728,8 +2731,8 @@ export class Robot {
         const got = bay.takeThrough(-shot.at, half, Math.max(Math.abs(offsets[0]), Math.abs(offsets[offsets.length - 1])));
         if (got) { shot.i = got.i; shot.side = -got.z; }
       }
-      if (shot.i >= 0) bay.moveThrough(shot.i, 1 - eta / StowBay.THROUGH_TIME);
-      eta += shot.ball.interval;
+      if (shot.i >= 0) bay.moveThrough(shot.i, eta);
+      eta += Math.max(shot.ball.interval, this.shotGap);
     }
     const first = this.rope[0];
     if (first.i >= 0 && bay.isThrough(first.i)) return first.i;
