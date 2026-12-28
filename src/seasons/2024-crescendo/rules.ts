@@ -375,9 +375,9 @@ export class CrescendoRules implements SeasonRules {
       }
       pose.dir = to.dir;
     };
-    const path = () => m!.path?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual)));
+    const path = (p = m!.path) => p?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual)));
     if (load > 0) toward(m!.hold!, load, path());
-    if (feed > 0 && m) toward(m.exit, m.hold || !m.path ? feed * feed * (2 - feed) : feed, m.hold ? undefined : path());
+    if (feed > 0 && m) { const route = m.hold ? m.out : m.path; toward(m.exit, route ? feed : feed * feed * (2 - feed), route && path(route)); }
     return pose;
   }
 

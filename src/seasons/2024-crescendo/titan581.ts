@@ -1,5 +1,4 @@
-import * as THREE from 'three';
-import { bar, box, drivebase, flowAt, ledStrip, mat, overRollers, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch } from '@engine/units';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, dragChain, flexShaft, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
@@ -15,7 +14,11 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogB
  *    black TITAN nameplate with Google, fabworks and WCP on one side.
  *  - Climber: a triangular claw per side riding a long perforated rail from the front corner to the tower, driven by a chain loop.
  *  - Frame 28.5 x 25.5 in (CD post). Height ~27 in, scaled from shop photo 05 [EST]. Capacity 1 NOTE (G409).
- *  - [EST]: the shooter-to-tower hand-off path, travel and speeds. The sim scores the AMP off the front.
+ *  - AMP / TRAP (reveal fC7XaWbbRnM 38-40.8 s; published code ElevatorPositions AMP_OUTTAKE 15 in): the shooter faces AWAY from the
+ *    wall. The tower leans back over the intake end and extends into the opening with the NOTE lying on its shooter side; the belts
+ *    take the NOTE up over the top beam and the black wheels on the far side push it down into the pocket.
+ *  - The NOTE waits on the queuer rollers with its leading edge just short of the flywheels, below the tower.
+ *  - [EST]: lean angle (19 deg, measured on the video), hand-off path and speeds.
  */
 registerRobotModel('titan-581', (k: ModelKit) => {
   prepareParts();
@@ -120,26 +123,28 @@ registerRobotModel('titan-581', (k: ModelKit) => {
   t('Google', -0.008, -0.022, 0.066, 0.022, '500 $px sans-serif'); t('fabworks', -0.004, -0.052, 0.066, 0.018); cogBadge(r, 'WCP', nx - 0.07, ny - 0.034, nz - 0.0028, 0.022);
   for (const [x, y] of [[0.058, -0.028], [0.074, -0.028], [0.066, -0.042]]) arcRib(r, nx + x, ny + y, 0.011, 0.005, 0, 6.28, 0.001, mat(0xf2f3f4, { metal: 0, rough: 0.7 }), nz - 0.0028);
 
-  // The NOTE rides the shooter; for the AMP / TRAP it is handed up into the tower's roller head.
-  const seat = pivot(gun, 0.075, 0.0), headSeat = pivot(stage, hx - 0.022 + 0.05, th - 0.09); headSeat.rotation.z = Math.PI / 2;
-  const held = pivot(r, 0, 0); held.name = 'titan-note';
-  let aim = 0.45, lean = 0.12, ext = 0, u = 0, climb = 0; const p = new THREE.Vector3(), q = new THREE.Vector3();
-  const place = () => { pointIn(r, seat, 0, 0, 0, p); pointIn(r, headSeat, 0, 0, 0, q); held.position.lerpVectors(p, q, u); held.rotation.z = aim + (Math.PI / 2 + lean - aim) * u; };
-  tower.rotation.z = lean; gun.rotation.z = aim; place();
+  // The NOTE waits on the queuer rollers behind the flywheels; for the AMP / TRAP it goes up the tower's shooter side and over the top.
+  const hold = pivot(stage, 0.045, th - 0.2); hold.rotation.z = Math.PI / 2;
+  const exit = pivot(stage, hx - 0.085, th - 0.09); exit.rotation.z = -152 * Math.PI / 180;
+  const held = pivot(r, sx - 0.068, sy - 0.034); held.rotation.z = 0.45; held.name = 'titan-note';
+  let aim = 0.45, lean = 0.12, ext = 0, climb = 0;
+  tower.rotation.z = lean; gun.rotation.z = aim;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
+    amp: { exit, hold, yaw: Math.PI, trap: true, feedSeconds: 0.45, path: () => [flowAt(k, r, tx - 0.05, sy - 0.063, 0), flowAt(k, r, tx - 0.028, sy - 0.01, 0)],
+      out: () => [flowAt(k, stage, 0.045, th - 0.02, 0), flowAt(k, stage, 0.01, th + 0.1, 0), flowAt(k, stage, -0.07, th + 0.08, 0)] },
     climbAnchor: claws[1],
     lightAt: [f * (tx - 0.09), bt + 0.05, f * 0.17],
     // Under the bumper, over the queuer rollers and through the tower's base into the shooter.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, queue.slice(0, 1), 0.035), flowAt(k, gun, -0.02, 0, 0)] },
+    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, queue.slice(0, 1), 0.035), flowAt(k, gun, -0.02, 0, 0)], feed: () => [flowAt(k, held, 0, 0, 0), flowAt(k, gun, 0, 0, 0), flowAt(k, gun, 0.28, 0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), hang = s.climb > 0.05;
       aim = scoringSlew(aim, !amped && s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0.45, ARM_SWING_RATE, s.dt, 9); gun.rotation.z = aim;
-      ext = scoringSlew(ext, amped ? 0.2 : hang && s.climb <= 0.5 ? 0.25 : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext;
-      lean = scoringSlew(lean, amped ? -0.35 : 0.12, ARM_SWING_RATE, s.dt, 6); tower.rotation.z = lean;
-      u += ((amped ? 1 : 0) - u) * (1 - Math.exp(-7 * Math.max(s.dt, 0))); if (!amped && u < 0.002) u = 0; place();
+      const up = (s.ampLoad ?? 1) >= 1; // the NOTE is handed over at the bottom
+      ext = scoringSlew(ext, up && amped ? 0.381 : up && hang && s.climb <= 0.5 ? 0.4 : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext;
+      lean = scoringSlew(lean, up && amped ? 0.33 : 0.12, ARM_SWING_RATE, s.dt, 6); tower.rotation.z = lean;
       climb += ((s.climb > 0.5 ? rl - 0.1 : hang ? 0.06 : 0) - climb) * (1 - Math.exp(-5 * Math.max(s.dt, 0))); for (const c of claws) c.position.x = 0.04 + climb;
       const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 24 : 0;
       fly.forEach((x, i) => spin(x, i < 2 ? fs : -fs, s.dt));

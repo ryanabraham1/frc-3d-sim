@@ -6,29 +6,38 @@ import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 /** Roti: continuous two-stage elevator and pitching pod. Published BETA goals:
  * idle/intake 15 mm, AMP 430.4 mm / -24 degree outlet, preclimb 620 mm,
  * pulled in 0 mm, TRAP 580 mm. Exported carriage is 310.72 mm above zero.
+ * AMP (reveal b_z8SFSKbFU 23.4-24.4 s, published AMP state): the robot faces the wall with the elevator next to it, the pod goes up
+ * and noses down ~24 deg, and slow flywheels (950 rpm) send the NOTE down past the elevator into the opening. Until then it hangs out
+ * of the pod's tail, its leading edge just short of the flywheels. TRAP is spat out of the tail instead.
+ * The pod is exported nosed down 37.7 deg (slope of its roller pairs in the CAD section).
  */
+const POD = THREE.MathUtils.degToRad(-37.7);
+
 export function buildRotiCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
   const stage = root.getObjectByName('elevator-stage')!, carriage = root.getObjectByName('carriage')!;
   root.updateMatrixWorld(true); stage.attach(carriage);
   const shooter = cadJoint(root,['shooter'],[.0889,.705518,0],'cad-shooter-pivot',carriage);
   const intake = cadAnchor(root,root,[-.455,.10,0],'cad-intake-mouth');
-  const held = cadAnchor(root,shooter,[-.04,.94,0],'cad-held-note',-.508);
-  const shot = cadAnchor(root,shooter,[.14,.855,0],'cad-shot-mouth');
-  const reverseFeed = cadAnchor(root,shooter,[-.205,1.11,0],'cad-reverse-feed-mouth');
+  const held = cadAnchor(root,shooter,[-.161,1.059,0],'cad-held-note',POD);
+  const shot = cadAnchor(root,shooter,[.165,.81,0],'cad-shot-mouth',POD);
+  const reverseFeed = cadAnchor(root,shooter,[-.32,1.18,0],'cad-reverse-feed-mouth');
   const stageY=stage.position.y,carriageY=carriage.position.y;
   let lift=0,pitch=0,reverse=false;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.35,.3],
+    amp:{exit:shot,feedSeconds:.25},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,reverse?reverseFeed:shot)]},
     update(s) {
       const active=animated(),amp=s.amp??s.passing;
-      reverse=amp || s.climb>0;
-      const liftTarget=s.climb>.5?.62:s.climb>0?(s.aiming||s.firing>0?.58:0):amp?.4304:.015;
+      reverse=s.climb>0;
+      // Steep SPEAKER shots go with the elevator part way up (published 0.125 m short / 0.22 m fender) so the tail clears the frame.
+      const steep=!amp&&(s.aiming||s.firing>0)?THREE.MathUtils.clamp((s.hood-.5)/.44,0,1)*.205:0;
+      const liftTarget=s.climb>.5?.62:s.climb>0?(s.aiming||s.firing>0?.58:0):amp?.4304:.015+steep;
       const pitchTarget=s.climb>.5?THREE.MathUtils.degToRad(40):s.climb>0?(s.aiming||s.firing>0?0:THREE.MathUtils.degToRad(-29))
         :amp?THREE.MathUtils.degToRad(-24):s.aiming||s.firing>0?THREE.MathUtils.clamp(s.hood,.14,1.25):THREE.MathUtils.degToRad(27);
       lift=active?scoringActuator(lift,liftTarget,.7,s.dt):0;
-      pitch=active?scoringActuator(pitch,pitchTarget+.508,3,s.dt):0;
+      pitch=active?scoringActuator(pitch,pitchTarget-POD,3,s.dt):0;
       stage.position.y=stageY+lift/2;
       carriage.position.y=carriageY+lift/2-(active?.31072:0);
       shooter.rotation.z=pitch;

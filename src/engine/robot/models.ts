@@ -176,6 +176,8 @@ export interface AmpMechanism {
   hold?: THREE.Object3D;
   /** Robot-frame points between the shooter's seat and `hold` (without a `hold`: `exit`, fed through in `feedSeconds`). */
   path?(): THREE.Vector3[];
+  /** Robot-frame points between `hold` and `exit`, when the NOTE goes round something on its way out. */
+  out?(): THREE.Vector3[];
   feedSeconds?: number;
   /** Turret yaw relative to the chassis while handing over to `hold`. */
   handoffYaw?: number;
