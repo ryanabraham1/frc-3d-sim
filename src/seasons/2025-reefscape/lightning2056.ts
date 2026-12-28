@@ -158,7 +158,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
     beltLoop(v, [IX, IY, s * (iz + 0.042)], [-0.235, 0.24, s * (iz + 0.042)], 0.042, 0.014, 0.007, black, 0.004); gear(v, [IX, IY, s * (iz + 0.042)], 0.043, 0.006, steel, { teeth: 36, pockets: 6, bore: 0.012 });
   }
   for (const s of [-1, 1]) cyl(v, 0.008, 0.09, steel, [-0.235, 0.24, s * (iz - 0.02)], 'z', 12); kraken(v, [-0.275, 0.2, iz - 0.045], 'z', 1, true); kraken(v, [-0.21, 0.31, -(iz - 0.05)], 'z', -1);
-  const intake = pivot(v, IX, IY), IL = 0.4, pz = iz - 0.016, hw = iw / 2;
+  const intake = pivot(v, IX, IY), pz = iz - 0.016, hw = iw / 2;
   for (const s of [-1, 1] as const) {
     const z = s * pz;
     sheet(intake, [[-0.045, -0.03], [0.05, -0.1], [0.2, -0.155], [0.3, -0.15], [0.46, -0.115], [0.475, -0.06], [0.44, -0.035], [0.35, 0.02], [0.385, 0.06], [0.38, 0.105], [0.33, 0.11], [0.2, 0.065], [0.05, 0.05], [-0.03, 0.035]], 0.0064, poly, z, [[[0.14, -0.05], [0.24, -0.07], [0.28, -0.02], [0.18, 0.02]]]);
@@ -172,7 +172,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   tube(intake, [0.09, -0.06, -hw], [0.09, -0.06, hw], 0.0065, black); tube(intake, [0.3, -0.135, -hw], [0.3, -0.135, hw], 0.0065, steel);
   box(intake, 0.08, 0.003, iw + 0.02, poly, 0.208, 0.046, 0).rotation.z = -0.643; // ramp: lies over the bumper when deployed
   sensor(intake, [0.27, -0.02, hw - 0.005]);
-  const tip = pivot(intake, IL, 0);
+  const tip = pivot(intake, 0.4995, -0.034); // where a CORAL on the carpet meets the front rollers
 
   // ── sponsor panels round the front corners [P1–P3] ──
   const logo = (g: THREE.Group, t: string, x: number, y: number, w: number, h: number, color = '#141414', o: { background?: string; round?: boolean; font?: string } = {}): void => { decal(g, t, { w, h, x, y, z: 0.0032, color, ...o }); };

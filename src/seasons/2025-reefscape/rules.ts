@@ -32,7 +32,7 @@ export interface CoralPlacement { i: number; alliance: Alliance; level: number; 
  * unset = CORAL onto a BRANCH, `net` / `proc` = ALGAE into the NET / PROCESSOR, `spit` = CORAL out onto the carpet.
  * `reach` = a low ALGAE pose: down on the carpet for a loose ball (`floor`) or level with the PROCESSOR opening (`proc`).
  */
-interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number; out?: OutKind; reach?: 'floor' | 'proc'; algaeMode?: boolean }
+interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number; out?: OutKind; reach?: 'floor' | 'proc'; algaeMode?: boolean; carry?: boolean }
 type OutKind = 'net' | 'proc' | 'spit';
 
 /** One held piece's drawn motion (robot frame): what holds it, its last drawn pose, and the travel in progress (`from` null = seated). */
@@ -486,6 +486,7 @@ export class ReefscapeRules implements SeasonRules {
     const harvest = algae === undefined && cmd.intake && cmd.algaeMode && !cmd.shoot && hasTool && (face % 2 === 0 ? 3 : 2) <= mechanism.maxLevel && nearReef && this.reefAlgae(harvestAlliance, face);
     if (harvest && canHold) m.algae = true;
     m.algaeMode = cmd.intake && !!cmd.algaeMode;
+    m.carry = !!m.algae && !harvest && !deploy && !processing && !handingOff;
     m.reach = processing ? 'proc' : cmd.intake && cmd.algaeMode && !cmd.shoot && canHold && !harvest && robot.config.options?.algaeGround && !robot.tippedOver ? 'floor' : undefined;
     if (harvest) {
       desiredHeight = this.reefAlgaePoint(harvestAlliance, face).z;
@@ -826,7 +827,7 @@ export class ReefscapeRules implements SeasonRules {
   /** What the robot's model needs to pose its mechanisms. */
   private placeAnim(robot: Robot, m: MechanismState): PlaceAnim {
     return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side),
-      reach: m.reach, algaeMode: m.algaeMode, coral: this.held(robot, false) !== undefined };
+      reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, coral: this.held(robot, false) !== undefined };
   }
 
   /**

@@ -33,11 +33,13 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   reach?: 'floor' | 'proc';
   /** The driver is collecting ALGAE (floor or REEF), not CORAL: the CORAL floor intake stays in. */
   algaeMode?: boolean;
+  /** Carrying ALGAE with nothing to score or collect: straight to the carry pose, whatever `height` still reads. */
+  carry?: boolean;
   /** The robot holds a CORAL (in the tool, the conveyor or its buffer). */
   coral?: boolean }
 
 /** Is the end effector stowed for driving: not scoring, collecting off the REEF, handing off or reaching low for ALGAE? */
-export const placeParked = (p: PlaceAnim): boolean => p.height <= 0.46 && !p.handoff && !p.reach;
+export const placeParked = (p: PlaceAnim): boolean => (p.height <= 0.46 || !!p.carry) && !p.handoff && !p.reach;
 
 /** What a model sees each frame. */
 export interface RobotAnimState {
