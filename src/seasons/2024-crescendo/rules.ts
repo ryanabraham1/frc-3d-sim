@@ -217,7 +217,13 @@ export class CrescendoRules implements SeasonRules {
   nearAmp(robot: Robot): boolean {
     const amp = C.ampCenter(robot.alliance);
     const p = robot.pose;
-    return Math.abs(p.x - amp.x) < C.AMP_POCKET_WIDTH / 2 + 0.45 && C.W - p.y < Math.max(robot.footprint.length, robot.footprint.width) / 2 + 0.35;
+    return Math.abs(p.x - amp.x) < C.AMP_POCKET_WIDTH / 2 + 0.45 && C.W - p.y < Math.max(robot.footprint.length, robot.footprint.width) / 2 + (robot.modelAmp?.standoff ?? 0) + 0.35;
+  }
+
+  /** Where this robot scores its AMP from: against the wall (or its mechanism's reach short of it), the end that scores toward the opening. */
+  ampPose(robot: Robot, gap = 0.06): { x: number; y: number; yaw: number } {
+    const m = robot.modelAmp, half = Math.max(robot.footprint.length, robot.footprint.width) / 2;
+    return { x: C.ampCenter(robot.alliance).x, y: C.W - half - (m?.standoff ?? 0) - gap, yaw: Math.PI / 2 - (m && !m.turret ? m.yaw ?? 0 : 0) };
   }
 
   // ─────────────────────────── setup ───────────────────────────
@@ -294,8 +300,10 @@ export class CrescendoRules implements SeasonRules {
   }
 
   handleMechanisms(robot: Robot, cmd: RobotCommand, dt: number): boolean {
+    // An arm that reaches out past the bumpers can't come up with the robot against the wall.
+    const cramped = !!robot.modelAmp?.standoff && robot.pose.y > this.ampPose(robot, 0).y + 0.07;
     const ampRequested = robot.enabled && !robot.isClimbing && cmd.pass && !cmd.shoot
-      && robot.config.options?.amp !== false && this.nearAmp(robot);
+      && robot.config.options?.amp !== false && this.nearAmp(robot) && !cramped;
     if (ampRequested) {
       this.ampRelease.set(robot.id, this.now + 0.6);
       this.ampReady.set(robot.id, (this.ampReady.get(robot.id) ?? 0) + dt);
@@ -312,6 +320,7 @@ export class CrescendoRules implements SeasonRules {
     const note = this.heldNote(robot);
     if (cmd.pass && !cmd.shoot && note !== undefined && this.nearAmp(robot)) {
       if (robot.config.options?.amp === false) this.tell(robot, 'This robot has no AMP mechanism');
+      else if (cramped) this.tell(robot, 'Too close: back off about a foot so the arm fits in front of the AMP');
       else {
         const held = this.ampReady.get(robot.id) ?? 0;
         const go = robot.scoringMechanismReady && robot.fireCooldown <= 0 && (robot.ampLoad ?? 1) >= 1 && held >= 0.12 && (this.ampAligned(robot) || held > AMP_PATIENCE);

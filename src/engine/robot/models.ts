@@ -181,6 +181,8 @@ export interface AmpMechanism {
   feedSeconds?: number;
   /** Turret yaw relative to the chassis while handing over to `hold`. */
   handoffYaw?: number;
+  /** How far the deployed mechanism reaches past the edge of the robot: the driver stops this far short of the wall (m). */
+  standoff?: number;
   /** The TRAP is scored from `hold` too. */
   trap?: boolean;
 }
