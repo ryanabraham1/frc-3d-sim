@@ -8,6 +8,7 @@ import { buildSingularityCad } from './singularityCadModel';
 import { buildRelayCad } from './relayCadModel';
 import { buildFireflyCad } from './fireflyCadModel';
 import { buildWhisperCad } from './whisperCadModel';
+import { buildSublimeCad } from './sublimeCadModel';
 import { buildRedundancyCad } from './redundancyCadModel';
 import { bar, tubeMat } from './models';
 import type { ModelKit, RobotModel } from './models';
@@ -65,6 +66,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   if(id==='redundancy-190')return buildRedundancyCad(root,k,animated);
   if(id==='firefly-118')return buildFireflyCad(root,k,animated);
   if(id==='whisper-1690')return buildWhisperCad(root,k,animated);
+  if(id==='sublime-1678')return buildSublimeCad(root,k,animated);
   if(id==='wildstang-111')return wildstang(root,k,animated);
   if(id==='zuma-581'||id==='subzero-1778')return sideScorer(id,root,k,animated);
   const f=fits[id], carriage=pivot(root,'carriage',[0,0,0]), stage=root.getObjectByName('elevator-stage');

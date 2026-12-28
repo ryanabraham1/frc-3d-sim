@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ModelKit, PlaceAnim, RobotAnimState } from './models';
 
 /** Small helpers shared by the per-robot REEFSCAPE CAD rigs (taiyaki, wisp, singularity, relay, redundancy). */
+export type V2 = [number, number];
 export type V3 = [number, number, number];
 
 /** Reparent a named CAD group under a new pivot at a measured joint, preserving its exported pose. */
@@ -27,6 +28,20 @@ export function point(k: ModelKit, o: THREE.Object3D): THREE.Vector3 {
 export const ease = (a: number, b: number, dt: number, rate = 9) => dt > 0 ? a + (b - a) * (1 - Math.exp(-rate * dt)) : b;
 export const placeOf = (s: RobotAnimState): PlaceAnim => s.place ?? { height: .45, forward: .3, level: 1 };
 export const parked = (p: PlaceAnim) => p.height <= .46 && !p.handoff;
+
+/**
+ * A four-bar intake in its own plane (out from the robot, up), pivots measured in the deployed CAD pose: upper link A–P,
+ * lower link B–Q (below P), head on P–Q. For the upper link raised by `t`: the turn of the other two and where P goes.
+ */
+export function fourBar(A: V2, B: V2, P: V2, Q: V2): (t: number) => { lower: number; head: number; p: V2 } {
+  const len = (a: V2, b: V2) => Math.hypot(b[0] - a[0], b[1] - a[1]), ang = (a: V2, b: V2) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const l = len(B, Q), h = len(P, Q), r = len(A, P);
+  return (t) => {
+    const u = ang(A, P) + t, p: V2 = [A[0] + r * Math.cos(u), A[1] + r * Math.sin(u)], d = len(B, p);
+    const b = ang(B, p) - Math.acos(THREE.MathUtils.clamp((l * l + d * d - h * h) / (2 * l * d), -1, 1)), q: V2 = [B[0] + l * Math.cos(b), B[1] + l * Math.sin(b)];
+    return { lower: b - ang(B, Q), head: ang(p, q) - ang(P, Q), p };
+  };
+}
 
 /** The triangles `index` of a geometry with only the vertices they use, so its bounds are those of what is drawn. */
 function pick(from: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry {
