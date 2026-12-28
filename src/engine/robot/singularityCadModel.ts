@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { armJoint, liftJoint } from './scoringReadiness';
-import { placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
+import { bar, mat, placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
 
 // 1706 Ratchet Rockers Singularity (2025). Source: public Onshape "RS-000 Singularity - Public Release", CAD/code
@@ -80,6 +80,8 @@ export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: (
   const intake = mount(root, 'intake', RACK);
   const funnel = anchor(root, root, FUNNEL);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
+  // The export leaves out what holds the small box behind the left corner: a post on the belly pan [EST].
+  const post = new THREE.Group(); root.add(post); bar(post, [-.137, .07, .08], [-.137, .125, .08], .016, mat(0x2a2c30));
   const joints = singularityJoints();
   let out = 0;
   return {
