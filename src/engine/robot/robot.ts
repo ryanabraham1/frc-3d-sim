@@ -811,6 +811,10 @@ export class Robot {
     return this.model?.flow?.handoff?.();
   }
 
+  /** Tube axis once the model's conveyor has turned a CORAL (robot frame), and where along it a buffered one waits. */
+  get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
+  get modelBufferAt(): number | undefined { return this.model?.flow?.bufferAt; }
+
   get modelHandoffStyle(): 'fold' | 'conveyor' | 'direct' | 'toss' | undefined { return this.model?.handoffStyle; }
 
   /** True when this robot's team model draws `part` itself (seasons hide their own version of it, e.g. the mast). */

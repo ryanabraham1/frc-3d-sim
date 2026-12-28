@@ -28,7 +28,16 @@ export type ModelPart = 'bumpers' | 'chassis' | 'hopper' | 'launcher' | 'climber
  * 0→1 while the end effector drives a piece out to score (0 = not ejecting). `lateral` is the tool's offset across the
  * scoring direction (m, + = 90° counter-clockwise of it), from `placement.toolOffset`.
  */
-export interface PlaceAnim { height: number; forward: number; level: number; side?: number; handoff?: number; algae?: boolean; eject?: number; lateral?: number }
+export interface PlaceAnim { height: number; forward: number; level: number; side?: number; handoff?: number; algae?: boolean; eject?: number; lateral?: number;
+  /** Low ALGAE pose: down on the carpet for a loose ball, or level with the PROCESSOR opening (`height` / `forward`). */
+  reach?: 'floor' | 'proc';
+  /** The driver is collecting ALGAE (floor or REEF), not CORAL: the CORAL floor intake stays in. */
+  algaeMode?: boolean;
+  /** The robot holds a CORAL (in the tool, the conveyor or its buffer). */
+  coral?: boolean }
+
+/** Is the end effector stowed for driving: not scoring, collecting off the REEF, handing off or reaching low for ALGAE? */
+export const placeParked = (p: PlaceAnim): boolean => p.height <= 0.46 && !p.handoff && !p.reach;
 
 /** What a model sees each frame. */
 export interface RobotAnimState {
@@ -162,6 +171,10 @@ export interface RobotModel {
     feed?(shotIndex?: number): THREE.Vector3[];
     /** Floor CORAL transfer: intake → conveyor/cradle → end effector, re-read as mechanisms move. */
     handoff?(): THREE.Vector3[];
+    /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */
+    handoffAxis?: [number, number, number];
+    /** Handoff progress where a buffered CORAL waits (0.7 = at the end of `handoff`, in the cradle). */
+    bufferAt?: number;
   };
 }
 
@@ -248,6 +261,7 @@ export function roller(parent: THREE.Object3D, radius: number, length: number, m
 const STRIPE = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 });
 
 export function spin(o: THREE.Object3D, rate: number, dt: number, axis: 'x' | 'y' | 'z' = 'z'): void {
+  o.userData.spins = true; // a powered wheel / roller: it is meant to squeeze the piece it moves
   o.rotation[axis] = (o.rotation[axis] + rate * dt) % (Math.PI * 2);
 }
 
@@ -758,7 +772,16 @@ export function underBumperIntake(kit: ModelKit, o: { n?: number; width?: number
  */
 /** Ground intake deploy target: out while the driver intakes, folding back in (carrying the piece) during a handoff. */
 export function intakeDeployTarget(s: RobotAnimState): number {
-  return s.intaking && s.enabled && !(s.place?.handoff ?? 0) ? 1 : 0;
+  return s.intaking && s.enabled && !(s.place?.handoff ?? 0) && !s.place?.algaeMode ? 1 : 0;
+}
+
+/**
+ * For a pass-through intake: the CORAL runs straight through it into the robot, so it stays down for as long as the driver
+ * intakes and until the piece has left it (`clear` = handoff progress), and only then stows.
+ */
+export function passThroughTarget(s: RobotAnimState, clear = 0.6): number {
+  const handoff = s.place?.handoff ?? 0;
+  return s.enabled && ((s.intaking && !s.place?.algaeMode) || (handoff > 0 && handoff < clear)) ? 1 : 0;
 }
 
 export function deployableIntake(kit: ModelKit, o: { reach: number; hingeY?: number; width?: number; rollers?: number; frame?: THREE.Material; stow?: number; rollerMaterial?: THREE.Material }): { update(s: RobotAnimState, deploy: number): void; hinge: THREE.Group; tip: THREE.Group } {
