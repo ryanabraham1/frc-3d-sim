@@ -124,19 +124,21 @@ export function highTideShooter(t:THREE.Object3D, fixed:THREE.Object3D, x:number
   const pancake=new THREE.Mesh(new THREE.ExtrudeGeometry(deckShape,{depth:.007,bevelEnabled:false,curveSegments:24}),black);
   pancake.rotation.x=-Math.PI/2;pancake.position.y=.002;pancake.name='hightide-pocketed-pancake-deck';root.add(pancake);
   const race=new THREE.Mesh(new THREE.RingGeometry(.157,.161,64),alloy);race.rotation.x=-Math.PI/2;race.position.y=.0095;root.add(race);
-  // Stationary deck plate under the bearing, pocketed, spanning the hopper and tied down to the hopper rails.
+  // Stationary ring under the bearing, on a beam across the hopper tied down to its rails.
   const support=new THREE.Group(); support.name='hightide-fixed-bearing-wings'; support.position.set(x,y-.012,0); fixed.add(support);
-  const wing = pocketPlate(support,[[-.12,-width*.43],[.12,-width*.43],[.17,-.12],[.17,.12],[.12,width*.43],[-.12,width*.43],[-.17,.12],[-.17,-.12]],[
-    [[-.095,-width*.4],[.095,-width*.4],[0,-.18]], [[-.095,width*.4],[0,.18],[.095,width*.4]],
+  const wing = pocketPlate(support,Array.from({length:48},(_,i)=>[Math.cos(i*Math.PI/24)*.172,Math.sin(i*Math.PI/24)*.172] as [number,number]),[
     Array.from({length:48},(_,i)=>[Math.cos(-i*Math.PI/24)*.145,Math.sin(-i*Math.PI/24)*.145] as [number,number]),
   ],black,0,.008); wing.rotation.x=Math.PI/2;
-  for(const z of [-width*.4,width*.4])bar(fixed,[x,y-.02,z],[x,y-.23,z],.018,black);
+  for(const s of [-1,1]) {
+    bar(fixed,[x,y-.012,s*.165],[x,y-.012,s*width*.47],.022,black); // narrow, so FUEL falls past it to the rotor
+    bar(fixed,[x,y-.02,s*width*.465],[x,y-.23,s*width*.465],.018,black);
+  }
   // Flywheel axis sits in the slot below the plate; the ball rises at x = F.x - rb, right over the throat.
-  const F:[number,number]=[.07,-.075], wheelR=.038, rb=wheelR+.075-.012, hoodR=.176;
+  const F:[number,number]=[.1,-.075], wheelR=.038, rb=wheelR+.075-.012, hoodR=.176;
   const plateZ=.088;
   // The fixed A-frame cheeks are mostly buried in the hopper. The supplied match close-up has a flat roof
   // when parked; tall fixed cheeks cannot fold away with the hood. Keep their top below the net rim.
-  const topY=.055, xl=-.118, xr=.122, kneeL=-.03, kneeR=.06;
+  const topY=.055, xl=-.118, xr=.145, kneeL=-.03, kneeR=.06;
   const chord=(px:number)=>px<kneeL?(px-xl)/(kneeL-xl)*topY:px>kneeR?topY-(px-kneeR)/(xr-kneeR)*topY:topY;
   const outline:[number,number][]=[[xl,-.088],[xr,-.088],[xr,0],[kneeR,topY],[kneeL,topY],[xl,0]];
   const holes=trussPockets(xl+.012,xr-.012,-.07,(px:number)=>Math.max(-.05,chord(px)-.016),4,.007).filter(tri=>tri.every(([px,py])=>Math.hypot(px-F[0],py-F[1])>.03));

@@ -86,7 +86,7 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.97, width: W * 0.97, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts:k.visual.userData.fuelKeepouts, inside: (x,z) => Math.hypot(x-(L*.05),z) > .153 && outline.inside(x,z), ceiling: mechanismCeiling });
   // Dye rotor: pocketed spinning plate in a fenced tub, spiral guide wall into the open tower under the turret.
   const rr = Math.min(L, W) * 0.44;
-  const dye = highTideRotor(k.visual, L*.05, bt+.02, rr, H-.08, black, teal);
+  const dye = highTideRotor(k.visual, L*.05, bt-.02, rr, H-.08, black, teal);
   const t = k.turret;
   t.position.set(L * 0.05, H - 0.07, 0);
   // Pancake turret: wide black disc with a teal ring, shooter on top.
@@ -112,13 +112,13 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
   box(tray, .008, bt + .02 + trayH - mouthTop, W * .93, sponsor, trayX + side * .15, (mouthTop + bt + .02 + trayH) / 2, 0).name = 'hightide-extension-end-wall';
   box(tray, .018, .018, W * .93, black, trayX + side * .15, bt + .02 + trayH, 0);
   // Hopper floor around the dye rotor: a funnel falling from the walls to the rotor's lip, so FUEL in the corners rolls
-  // onto the plate. [EST: the binder shows the rotor filling the floor; the corners outside its circle need a floor]
+  // onto the plate; level toward the intake, where the extension opens into it. [EST: the binder shows the rotor filling the floor; the corners outside its circle need a floor]
   const rotorR = Math.min(L, W) * .44 + .012;
   const floorShape = new THREE.Shape(outline.points.map(([x, z]) => new THREE.Vector2(x, -z)));
   const hole = new THREE.Path(); hole.absarc(L * .05, 0, rotorR, 0, Math.PI * 2, true); floorShape.holes.push(hole);
   const floorGeo = new THREE.ShapeGeometry(floorShape, 48).rotateX(-Math.PI / 2);
   const fp = floorGeo.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < fp.count; i++) fp.setY(i, bt + .045 + .09 * Math.min(1, Math.max(0, Math.hypot(fp.getX(i) - L * .05, fp.getZ(i)) - rotorR) / .2));
+  for (let i = 0; i < fp.count; i++) fp.setY(i, bt - .01 + .11 * THREE.MathUtils.clamp(1 - side * fp.getX(i) / .1, 0, 1) * Math.min(1, Math.max(0, Math.hypot(fp.getX(i) - L * .05, fp.getZ(i)) - rotorR) / .2));
   floorGeo.computeVertexNormals();
   const hopperFloor = new THREE.Mesh(floorGeo, black);
   hopperFloor.name = 'hightide-hopper-floor';
@@ -130,22 +130,20 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
   const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH, r: FUEL_R });
   // Hopper hooks: the intake drums carry FUEL over the bumper, the rotor floor sweeps it to the throat, the lift wheels feed it up.
   const mech: HopperMechanism = {
-    rollers: [
-      ...intake.rollers.map((node, i) => ({ node, axis: 'z' as const, run: 'intake' as const, capture: i < 2 })),
-      ...dye.lift.map(node => ({ node, axis: 'z' as const, run: 'feed' as const })),
-    ],
+    rollers: intake.rollers.map((node, i) => ({ node, axis: 'z' as const, run: 'intake' as const, capture: i < 2 })),
     rotor: dye.rotor,
   };
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * 0.4, H - 0.01, W * 0.4],
     mech,
+    shootIntake: { kind: 'agitate' }, // as with its CAD
     flow: { intake: intake.intake, stow: pile.stow, feed: () => [...dye.feed(FUEL_R), ...sh.path().map(p => flowAt(k, sh.root, p.x, p.y, p.z))] },
     update(s) {
       db.update(s);
       pile.setFill(s.fill);
       // Keep the intake and extension deployed while the indexer draws the load.
-      const d = latchDeploy(deploy, s);
+      const d = s.enabled || s.deployed || s.fill > .5 ? approach(deploy.v, s.out ?? 1, 10, s.dt) : latchDeploy(deploy, s); deploy.v = d;
       intake.update(s, d);
       tray.position.x = side * d * trayTravel;
       k.visual.userData.netIntakeExtension={side,length:d*trayTravel};
@@ -153,7 +151,7 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       fill.set(s.fill);
       // Slowly turns back to agitate; spins hard to feed while firing, the way that screws the fin's spiral inward.
       // 120 rpm feeding, 30 rpm back at idle: the team's own DyeRotorConstants.
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -4 * Math.PI : Math.PI, 6, s.dt);
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 4 * Math.PI : -Math.PI, 6, s.dt);
       dye.update(rotorRate, s.dt);
       sh.update(s);
     },
