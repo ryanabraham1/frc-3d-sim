@@ -224,7 +224,7 @@ function config(team: number, model: string, turret: boolean, capacity: number, 
   if (team === 1678) { c.frameLength = c.frameWidth = inch(27); c.hopperExpansion = { startCount: 50, fullHeight: inch(29), mechanism: 'telescoping' }; } // Lowered / raised capacities follow user tuning.
   if (team === 971) {
     c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .23, side: sign * c.frameWidth * .24 }));
-    c.launcher.muzzleForward = .05;
+    c.launcher.muzzleForward = -.048; c.launcher.height = .445; // over the back of the CAD's flywheel
   }
   if (!turret) c.launcher.exitSpan = .6; // FUEL centers clear the drum cheek plates.
   setRebuiltAccuracy(c,accuracy);
