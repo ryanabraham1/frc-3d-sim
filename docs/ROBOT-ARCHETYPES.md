@@ -259,7 +259,7 @@ launch points and scoring still come from the config, and the floor intake follo
 | Season | Robot | What the model shows | Sources |
 | --- | --- | --- | --- |
 | 2024 | 254 Vortex | blue "goalpost" climber uprights + black truss crossbar, NASA sponsor panel, turret with tall D-plates and two pairs of flywheels out the sides, amp arm | 254 2024 Technical Binder; team254.com/first/2024 photos; Chief Delphi "2024 VORTEX" |
-| 2024 | 1690 Doppler | 11 in pancake deck with exposed motors, silver ladder arm that swings the shooter box from flat to vertical, thin climb hooks. Intake and shooter share the front (the arm takes the NOTE straight from the intake) | Chief Delphi "Orbit 1690 Presents: Doppler"; reveal video |
+| 2024 | 1690 Doppler | 11 in pancake deck with exposed motors, silver ladder arm that swings the shooter box from flat to vertical, thin climb hooks. The arm pivots right above the under-bumper intake (back) and shoots off its nose at the other end; for the AMP it stands just past vertical with the intake end at the wall | Chief Delphi "Orbit 1690 Presents: Doppler"; reveal video |
 | 2024 | 4522 AXL | raw silver frame + X brace, braced elevator, carriage with 2×2 flywheels that rises for AMP/TRAP, twin outer climber tubes with bronze hooks and exposed belts | Team SCREAM Open Alliance thread; The Blue Alliance 2024 media |
 | 2024 | 2056 LOW-KEY | white triangular sponsor tower that fits under the STAGE, 17 in shoulder arm with a pocketed shooter box and blue 4 in flywheels, under-bumper intake + conveyor, riveted baseplate, pneumatic double hook | OP Robotics 2024 Crescendo Technical Binder (2056.ca) |
 | 2025 | 2910 Spectre | lattice-truss telescoping arm on a geared pivot, green LED strips, brass ballast, arm climber carriage | Onshape "Spectre" article; frcteam2910.org 2025 recap; TBA 2025 media |
@@ -300,7 +300,7 @@ not measured team rankings. 2025 profiles vary the actual lift/release/harvest/c
 
 | Season | Added robots | Distinguishing behavior |
 | --- | --- | --- |
-| 2024 | 1323 MadTown, 118 Twister, 4414 TIDEPOD | Separate AMP arm, turret/diverter, and pivot shooter/forks; drive acceleration and climb timing differ. |
+| 2024 | 1323 MadTown, 118 Twister, 4414 TIDEPOD | Mid-frame shooter with a folding AMP roller box, turret with diverter, and tipping shooter that hands over to a leaning elevator; drive acceleration and climb timing differ. |
 | 2025 | 1690 WHISPER, 2056 LIGHTNING, 118 Firefly | Vacuum end effector, continuous-belt elevator/gripper, and separate roller channels. Lift speeds 2.2/2.5/1.9 m/s; release delays 0.30/0.40/0.25 s; harvest delays 0.35/0.45/0.30 s. All support full scoring; differences are throughput and mechanism design. |
 | 2026 | 2910 Re•Blitz, 1678 Limestone, 971 Mixtape | Champs hard-roof drum/roller-floor rebuild, expanding net hopper, and twin turret model. Rates 33/24/16 FUEL/s are estimates. Re•Blitz uses 40 capacity [user tuning] and 33 FUEL/s following user guidance (~40 balls, 30–35 FUEL/s). Mixtape holds 35 FUEL [packed; previous user tuning 33]. Its heads share the engine's one aim and launch point; independent turret streams are not simulated. |
 
@@ -376,8 +376,8 @@ https://www.chiefdelphi.com/t/1678-citrus-circuits-2026-cad-and-robot-code-relea
 
 Additional visual detail includes pulley flanges, transmission belts, motor cans, shaft hubs,
 pocketed plates with fasteners, camera brackets, elevator belts, and vacuum-cup bellows.
-2024 layouts distinguish MadTown’s long blue side rails and low roller path, Twister’s gold
-truss turret with eight wheels, TIDEPOD’s broad roller channel and angled teal rails, and
+2024 layouts distinguish MadTown’s long blue climber arms on both sides of a short pivoting shooter, Twister’s gold
+truss turret with eight wheels, TIDEPOD’s eight-flywheel shooter and leaning teal elevator, and
 AXL’s silver elevator with two outer hooks. These are procedural reference-based models,
 not exact CAD imports. MadTown reference: https://www.thebluealliance.com/team/1323/2024
 (pit photo https://i.imgur.com/bdVVTHY.jpeg).
