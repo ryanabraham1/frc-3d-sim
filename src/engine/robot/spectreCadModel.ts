@@ -1,6 +1,6 @@
 import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
-import { placeParked, type ModelKit, type RobotModel } from './models';
+import { approach, placeParked, type ModelKit, type RobotModel } from './models';
 
 // 2910 Spectre: supplied 2025 CAD, TBA pit/match photos, team reveal and
 // FRCTeam2910/2025CompetitionRobot-Public ArmPoseConstants. Low silver/black
@@ -49,7 +49,7 @@ export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolea
   const cage=anchor(climber,new THREE.Vector3(-.29,.514,0));
   const through=held.position.clone(),flatSeat=across.position.clone(),axis=L_AXIS.clone();across.removeFromParent();
   const coralAxis:[number,number,number]=[axis.x,axis.y,0];
-  let pitch=0,extension=0,toolPitch=claw(125),slide=0,flat=0,taking=0;
+  let pitch=0,extension=0,toolPitch=claw(125),slide=0,flat=0,taking=0,inside=0;
   const pitchJoint = armJoint(), extensionJoint = liftJoint(), toolPitchJoint = armJoint(), slideJoint = liftJoint();
   return {
     replaces:['chassis','mast','hopper','intakeRollers','climber','funnel'],
@@ -67,7 +67,9 @@ export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolea
       const goal=p.level===1&&!!p.coral&&!p.algaeMode&&!collecting?1:0;
       flat=s.dt>0?flat+THREE.MathUtils.clamp(goal-flat,-s.dt/.3,s.dt/.3):goal;
       axis.copy(L_AXIS).lerp(FLAT,flat).normalize();coralAxis[0]=axis.x;coralAxis[1]=axis.y;coralAxis[2]=axis.z;
-      held.position.lerpVectors(through,flatSeat,flat);
+      // The front of the tube is in the wheels while the claw is down at the bumper; they draw the rest in as it lifts.
+      inside=approach(inside,collecting&&!p.station?0:toolPitch<-.6&&!flat?0:1,8,s.dt);
+      held.position.lerpVectors(through,flatSeat,flat).addScaledVector(L_AXIS,.12*(1-inside)*(1-flat));
       // Shoulder, extension and claw of the team's ArmPoseConstants; the scoring poses keep their claw angle and solve
       // the arm for the exact target.
       let nextPitch=0,nextExtension=0,nextTool=claw(125),nextSlide=0;
@@ -83,7 +85,7 @@ export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolea
         if(p.station){nextPitch=deg(69);nextExtension=.142;nextTool=claw(38);}
         else nextTool=claw(-2);
       }else if(parked){
-        if(p.coral){nextPitch=deg(70.5);nextTool=claw(150.5);}
+        if(p.coral){nextPitch=deg(70.5);nextTool=s.dt>0&&toolPitch<0&&pitch<.75?toolPitch:claw(150.5);} // up before it turns the tube over the arm
       }else{
         const at=p.reach==='proc'?25:p.algae?(p.height>1.7?70:back?(p.height>1.1?217:205):-6):back?(p.level===4?246:p.level===3?215:229):[0,37,156,151,110.5][p.level]??151;
         nextTool=claw(at);
