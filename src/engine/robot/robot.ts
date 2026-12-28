@@ -1004,6 +1004,8 @@ export class Robot {
     const reach = c.intake.reach, grip = 0.015;
     // The bar covers the mouth strip from just inside the bumper face (-6 cm) to the full reach.
     const radius = Math.max(0.015, (reach + 0.06) / 2 - r - grip);
+    // Pulled in while it shoots, the intake is not out there to touch anything.
+    if (this.model?.shootIntake && (this.anim.out ?? 1) < 0.7) on = false;
     const height = r - this.body.translation().y;
     return [{ c: along.multiplyScalar(edge + (reach - 0.06) / 2).setY(height), u: across, radius, length: c.intake.width, capture: true, on }];
   }
@@ -3043,7 +3045,8 @@ export class Robot {
   /** Mechanism bits replicated to clients: 1 intake, 2 pass, 4 shot blocker out, 8 aiming (shoot or pass held), 16 AMP deployed. */
   private actBits(): number {
     return (this.lastCommand.intake ? 1 : 0) | (this.lastCommand.pass ? 2 : 0) | ((this.manualHopper ? this.hopperRaised : this.lastCommand.block && this.blockerDeploy > 0) ? 4 : 0)
-      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0) | (this.config.hopperFolds && this.overheadLimit < Infinity ? 32 : 0);
+      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0) | (this.config.hopperFolds && this.overheadLimit < Infinity ? 32 : 0)
+      | (this.collecting > 0 ? 64 : 0);
   }
 
   /** Replica update from a (possibly interpolated) snapshot. The body is only posed, never simulated. */
@@ -3263,12 +3266,55 @@ export class Robot {
     this.hasPrevPose = true;
   }
 
+  /** Seconds the intake still stays out for FUEL it saw or caught while shooting (see `watchForFuel`). */
+  private collecting = 0;
+  private watchIn = 0;
+  /** FUEL lying by the mouth that the intake went out for and couldn't reach, with how long it has tried. */
+  private outOfReach = new Map<number, number>();
+
+  /**
+   * While shooting, an intake that shakes or pulls in (`shootIntake`) goes back out for loose FUEL: any that is in its
+   * mouth now, or will be within half a second at the present motion (about the time it takes to come out). It stays
+   * out a moment after the last one, so a loose row of FUEL doesn't make it flap.
+   */
+  watchForFuel(pool: GamePiecePool, dt: number): void {
+    this.collecting = Math.max(0, this.collecting - dt);
+    if (!this.model?.shootIntake || (this.watchIn -= dt) > 0) return;
+    this.watchIn = 0.05;
+    const c = this.config, cmd = this.lastCommand;
+    if (!(cmd.shoot || cmd.pass)) this.outOfReach.clear();
+    if (!this.enabled || !cmd.intake || !(cmd.shoot || cmd.pass) || c.intake.ground === false || this.blockerDeploy > 0) return;
+    if (this.held.length >= this.hopperCapacity) return;
+    if (this.outOfReach.size > 40) this.outOfReach.clear();
+    const t = this.body.translation(), v = this.body.linvel(), spin = this.body.angvel().y, r = pool.radius;
+    const at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < pool.count; i++) {
+      if (pool.state[i] !== 'field' || this.justLaunched(i)) continue;
+      const b = pool.bodies[i].translation(), x = b.x - t.x, z = b.z - t.z;
+      if (Math.abs(x) > 4 || Math.abs(z) > 4 || b.y > c.intake.maxHeight) continue;
+      const u = pool.bodies[i].linvel();
+      const vx = u.x - v.x - spin * z, vz = u.z - v.z + spin * x;
+      for (let s = 0; s <= 0.5; s += 0.1) {
+        at.x = b.x + vx * s; at.y = b.y; at.z = b.z + vz * s;
+        if (!this.groundMouthContains(at, r)) continue;
+        // Something lying still against us that it has been out for a while without catching isn't worth staying out for.
+        const tried = Math.hypot(vx, vz) > 0.4 ? 0 : (this.outOfReach.get(i) ?? 0) + 0.05;
+        this.outOfReach.set(i, tried);
+        if (tried > 0.8) break;
+        this.collecting = 0.5;
+        return;
+      }
+    }
+  }
+
   private shootTime = 0;
   /** How far out the intake is wanted while this robot shoots (see `ShootIntake`). */
   private shootingIntake(a: RobotAnimState): number {
     const m = this.model?.shootIntake;
     if (!m) return 1;
-    const shooting = a.aiming && !a.intaking && this.held.length > 0;
+    // The intake command alone doesn't keep it out (Auto-intake holds it all match): FUEL to pick up does.
+    const collecting = a.intaking && ((this.netAct ?? this.actBits()) & 64) !== 0;
+    const shooting = a.aiming && !collecting && this.held.length > 0;
     this.shootTime = shooting ? this.shootTime + a.dt : 0;
     let want = 1;
     const to = m.to ?? 0, t = this.shootTime - (m.after ?? 0.4);

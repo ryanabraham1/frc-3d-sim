@@ -42,7 +42,7 @@ Hoods that only used part of that sweep now use their full travel: Simbot Tim (p
 "FUEL in the hopper and the indexer" below. Only the particle piles of multiplayer clients still use `PieceFlow` lanes, and
 those stage nothing for wide drums.
 
-**Intake motion while shooting** follows the teams' own robot code where it is public (`shootIntake`): 581, 1114, 2910 and 3476 pull the intake in, 1678 pumps it in and out. 254 pulls its own in. Making it follow the load down was tried: the moving hopper extension is part of the real hopper cavity, and it spilled FUEL out of 971's open hopper in AI matches (hit rate about 0.41 to about 0.30 over three matches each), so it was left out.
+**Intake motion while shooting** follows the teams' own robot code where it is public (`shootIntake`): 581, 1114, 2910 and 3476 pull the intake in, 1678 pumps it in and out. 254 pulls its box in to 3 in from stowed. With the intake command held (Auto-intake), `Robot.watchForFuel` decides: in while there is nothing to pick up, fully out for FUEL at the mouth or arriving within half a second (`tests/shoot-intake.test.ts`). Making it follow the load down was tried: the moving hopper extension is part of the real hopper cavity, and it spilled FUEL out of 971's open hopper in AI matches (hit rate about 0.41 to about 0.30 over three matches each), so it was left out.
 
 Tests: `tests/rebuilt-shot-animation.test.ts` (shot-map sweep for 4414 / 254 / 581, fixed hoods, dumper FUEL through the drum) and `tests/pieceFlow.test.ts` (lane staging, per-exit lanes, never staging more than held).
 
