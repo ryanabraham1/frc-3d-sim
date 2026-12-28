@@ -6,6 +6,8 @@ import { PhysicsWorld, loadRapier } from '../src/engine/physics/world';
 import { Robot, IDLE_COMMAND } from '../src/engine/robot/robot';
 import { cloneConfig, toolLateral } from '../src/engine/robot/config';
 import { FieldFrame } from '../src/engine/coords';
+import { overBumper } from '../src/engine/robot/handoff';
+import { CORAL_RADIUS } from '../src/seasons/2025-reefscape/constants';
 import { blendCoralPose, coralReleasePose, coralTransferPose, ejectTravel } from '../src/seasons/2025-reefscape/transferVisual';
 import { EJECT_SECONDS } from '../src/seasons/2025-reefscape/rules';
 import { animateAlgaeGrip } from '../src/seasons/2025-reefscape/algaeVisual';
@@ -208,11 +210,12 @@ function frame(now: number) {
         i.coral.quaternion.copy(scoreQ);
         if (p.handoff) {
           coralTransferPose(r.visual, r.modelIntakeAnchor, end, scoreQ, p.handoff,
-            r.modelHandoffPath, r.modelHandoffStyle, i.coral.position, i.coral.quaternion);
+            r.modelHandoffPath && overBumper(r.modelHandoffPath, r.footprint, r.config.bumperTop, CORAL_RADIUS), r.modelHandoffStyle, i.coral.position, i.coral.quaternion,
+            r.modelHandoffAxis, r.modelHandoffTurn, r.modelEntryAxis);
         }
       }
     }
-    if(i.coral && r.modelHeldAnchor && !r.placeAnim?.handoff && !(pose.value==='both'&&r.config.options?.coralBuffer))fitCoralInTool(i.coral,r.modelHeldAnchor);
+    if(i.coral && r.modelHeldAnchor && !r.placeAnim?.handoff && !r.modelCoralBore && !(pose.value==='both'&&r.config.options?.coralBuffer))fitCoralInTool(i.coral,r.modelHeldAnchor);
     if (pose.value === 'score' && r.placeAnim && !ov?.place) r.placeAnim.eject = Number(document.querySelector<HTMLInputElement>('#transfer')!.value);
     if (i.coral?.visible && (r.placeAnim?.eject ?? 0) > 0) {
       // Scoring: slide from the tool's seat to where the match releases the CORAL (same helpers as the rules).
