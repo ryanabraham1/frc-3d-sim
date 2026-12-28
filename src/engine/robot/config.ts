@@ -263,6 +263,8 @@ export interface RobotConfig {
     toolOffset?: [number, number];
     /** Per level (index 0 = L1): how far out from its center the robot holds the CORAL to score, so auto-align stands that far off. Unset = as close as the bumpers allow. */
     standoff?: readonly (number | undefined)[];
+    /** The end that feeds the PROCESSOR, for a mechanism that only gets that low on one end (`scoreSide` `ends`). */
+    processorSide?: 'back';
     /** Seconds to hand a floor-intaken piece from the ground intake to the end effector (0 = it intakes directly). */
     handoffSeconds?: number;
   };

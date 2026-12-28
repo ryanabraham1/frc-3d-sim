@@ -39,7 +39,8 @@ export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D
   // Miss Daisy's team binder (p17): OTB roller tosses into the waiting claw.
   if (style === 'toss') position.y += Math.sin(Math.PI * receive) * .12;
   if (intake) across.premultiply(visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(intake.getWorldQuaternion(new THREE.Quaternion())));
-  quaternion.copy(across).slerp(endQ, receive);
+  quaternion.copy(across);
+  blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), endQ, receive);
 }
 
 /** Finish folding before the receiving rollers take the piece. */

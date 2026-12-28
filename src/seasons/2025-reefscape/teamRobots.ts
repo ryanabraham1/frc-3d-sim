@@ -177,6 +177,10 @@ export function reefscapeTeamRobots(): TeamRobot[] {
         c.frameLength = c.frameWidth = inch(28); // 2025 binder p4
         c.height = inch(41); // [EST] scaled from the photos: tool upright at rest
         c.placement!.scoreSide = 'ends'; // the pivoting elevator scores front and back (team, CD 500435 #7)
+        // Behind the Bumpers interview 2:45-3:15: ALGAE comes in under the roller arm at the back, and the elevator lies
+        // down over the back to feed the PROCESSOR.
+        c.intake.algaeGroundSide = 'back'; c.placement!.processorSide = 'back';
+        c.placement!.standoff = [undefined, .52, undefined, undefined]; // the shortest elevator reaches L2 from here [EST]
       }),
     },
     {

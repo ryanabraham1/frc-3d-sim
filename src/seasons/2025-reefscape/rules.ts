@@ -472,7 +472,7 @@ export class ReefscapeRules implements SeasonRules {
       // Level with the PROCESSOR opening, held out over the bumper.
       desiredHeight = PROCESSOR_HEIGHT;
       desiredForward = clamp(this.halfDepth(robot) + C.ALGAE_RADIUS + 0.04, fMin, Math.max(fMax, this.halfDepth(robot) + C.ALGAE_RADIUS + 0.04));
-      m.side = this.sideToward(robot, this.processorBearing(robot));
+      m.side = this.processorSide(robot);
     }
     // ALGAE is neutral: it can be collected from either reef (G410 protects only opponent CORAL).
     const harvestAlliance = ALLIANCES.reduce((nearest, a) => {
@@ -829,7 +829,12 @@ export class ReefscapeRules implements SeasonRules {
   /** Turn (rad) that would point the end effector (its nearest scoring face) at our PROCESSOR. */
   private processorError(robot: Robot): number {
     const bearing = this.processorBearing(robot);
-    return wrapAngle(bearing - robot.pose.yaw - this.sideToward(robot, bearing) * Math.PI / 2);
+    return wrapAngle(bearing - robot.pose.yaw - this.processorSide(robot) * Math.PI / 2);
+  }
+
+  /** The scoring side (quarter turns from the front) this robot feeds the PROCESSOR with. */
+  private processorSide(robot: Robot): number {
+    return robot.config.placement!.processorSide === 'back' ? 2 : this.sideToward(robot, this.processorBearing(robot));
   }
 
   /** What the robot's model needs to pose its mechanisms. */

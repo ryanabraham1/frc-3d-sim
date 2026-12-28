@@ -191,7 +191,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     }
     const proc = C.processor(r.alliance);
     const goal = { x: proc.x, y: proc.y + (proc.y < 1 ? dockDistance + 0.05 : -dockDistance - 0.05) };
-    const cmd = bot.driveTo(goal, Math.atan2(proc.y - goal.y, 0));
+    const cmd = bot.driveTo(goal, Math.atan2(proc.y - goal.y, 0) + (r.config.placement!.processorSide === 'back' ? Math.PI : 0));
     cmd.pass = dist(r.pose, goal) < 0.3;
     return cmd;
   };
