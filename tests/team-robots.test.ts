@@ -120,7 +120,10 @@ describe('real team robots', () => {
         // Off-center claws (placement.toolOffset, robot frame x forward / y left) hold the piece at their offset.
         const o = team.config.placement!.toolOffset ?? [0, 0];
         want.add(new THREE.Vector3(o[0], 0, -o[1]));
-        expect(center.distanceTo(want), `${team.id} side ${side}`).toBeLessThan(0.2);
+        // 1706 and 422 run the CORAL out along its own line: that line has to pass through the release point instead.
+        const line = new THREE.Vector3(...robot.modelCoralAxis!).transformDirection(robot.modelHeldAnchor!.matrixWorld).transformDirection(robot.visual.matrixWorld.clone().invert());
+        const off = ['singularity-1706', 'wisp-422'].includes(team.id) ? new THREE.Line3(center.clone().addScaledVector(line, -2), center.clone().addScaledVector(line, 2)).closestPointToPoint(want, true, new THREE.Vector3()).distanceTo(want) : center.distanceTo(want);
+        expect(off, `${team.id} side ${side}`).toBeLessThan(0.2);
       }
     }
   });

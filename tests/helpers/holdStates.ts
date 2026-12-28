@@ -11,16 +11,15 @@ export const HOLD_STATES = ['floor', 'station', 'stow', 'L1', 'L2', 'L3', 'L4', 
 /**
  * Drives one REEFSCAPE robot, in the real physics loop, through every state in which it holds or moves a game piece.
  * `onFrame(sim, tag, deep)` runs after every drawn step (`deep` = worth an expensive check), `onStart` before each state,
- * `log` gets the states it could not finish.
+ * `optimize` draws the robot as a match does. `log` gets the states it could not finish.
  */
 export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, lists: readonly string[],
-  onFrame: (sim: HeadlessSim, tag: string, deep: boolean) => void, onStart: () => void, log: (s: string) => void, onSim: (sim: HeadlessSim) => void = () => {}): void {
+  onFrame: (sim: HeadlessSim, tag: string, deep: boolean) => void, onStart: () => void, log: (s: string) => void, optimize = true): void {
   const start = (pose: { x: number; y: number; yaw: number }) => {
-    const sim = new HeadlessSim(season, RAPIER, { robot: cloneConfig(cfg0), alliance: 'blue', pose, station: 2 });
+    const sim = new HeadlessSim(season, RAPIER, { robot: cloneConfig(cfg0), alliance: 'blue', pose, station: 2, optimize });
     sim.rules.onPeriodChange(sim.ctx.clock.start()); for (const c of sim.ctx.clock.advance(18)) sim.rules.onPeriodChange(c);
     for (const i of sim.robot.held.splice(0)) sim.pool.reserve(i);
     for (let i = 0; i < sim.pool.count; i++) if (sim.pool.state[i] !== 'reserve') sim.pool.reserve(i, 'spare');
-    onSim(sim);
     return sim;
   };
   const go = (sim: HeadlessSim, secs: number, cmd: RobotCommand, tag: string | null, every = 3, until?: () => boolean) => {
@@ -35,7 +34,7 @@ export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, list
   const hold = (sim: HeadlessSim, i: number) => { sim.pool.hold(i, 0); sim.robot.held.push(i); };
   const rc = C.reefCenter('blue'), A = C.CORAL_COUNT + 12, mech = (s: HeadlessSim) => (s.rules as any).mechanisms.get(0);
   
-  const run = (tag: string, f: () => void) => { if (lists.includes(tag)) { onStart(); try { f(); } catch (e) { log(`!! ${tag}: ${(e as Error).message}`); } } };
+  const run = (tag: string, f: () => void) => { if (lists.includes(tag)) { onStart(); try { f(); } catch (e) { log(`!! ${tag}: ${(e as Error).stack?.split("\n").slice(0, 5).join(" | ")}`); } } };
   const mouth = (sim: HeadlessSim, z: number, inside: (w: THREE.Vector3) => boolean, mid = true) => { const o = sim.robot.pose; for (let d = 0.2; d < 1.4; d += 0.02) for (let k = 0; k < 126; k++) for (let a = k * 0.05, q = 0; q < 1; q++) { const x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d; if (inside(sim.frame.toWorld(x, y, z))) { let e = d; while (e < 1.6 && inside(sim.frame.toWorld(o.x + Math.cos(a) * (e + 0.02), o.y + Math.sin(a) * (e + 0.02), z))) e += 0.02; const m = mid ? e - 0.05 : d; return { x: o.x + Math.cos(a) * m, y: o.y + Math.sin(a) * m, z }; } } return null; };
   if (cfg0.intake.ground !== false) run('floor', () => {
     const sim = start({ x: 2.2, y: 2.2, yaw: 0 }), cmd = { ...IDLE_COMMAND, intake: true }; go(sim, 1, cmd, null);

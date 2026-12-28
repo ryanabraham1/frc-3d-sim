@@ -12,6 +12,15 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  *  - Archetype: continuous Dyneema elevator standing at the robot's left, a lantern-gear shoulder on its carriage and an
  *    arm on the centreline whose wrist only rolls the claw. No turret, no hopper. [B p5, p36–40]
  *  - Collecting end: back. Over-the-bumper roller bank that tosses the CORAL up into the waiting claw. [B p17, p22]
+ *    The CORAL goes in under the green rollers, up the ramps in front of the bumper and out over them past a second, smaller roller
+ *    that sits higher and further in; the claw's wheels wait right there [CAD, V 3:08, CD 500739 #36 sketches]. The bank stays
+ *    down until the arm has taken the CORAL away and folds up 90° behind it [V 3:11, Superstructure.poseAdjust].
+ *  - Poses [CODE github.com/Team341/FRC2025-Public RobotPoseDefinitions]: handoff elevator 0.254 m, arm 126.5° over the back; stow arm up;
+ *    ALGAE off the REEF with the arm 10° below level, carried arm up with the elevator 0.40 m up (the ball clears the tower), PROCESSOR
+ *    5° above level. The drawn arm is 0.10 m longer, so it dips further to meet
+ *    the simulator's REEF distance [EST]. With an ALGAE the elevator holds its height until the arm is within 5° before it comes down.
+ *    The real robot also picks ALGAE off the carpet with the arm (ALGAE_GROUND_INTAKE); the simulator doesn't offer it.
+ *  - [V] Behind the Bumpers youtu.be/YW43NhN5vIA.
  *  - Scoring: off either end ("Score on both sides of robot"), arm straight up when stowed. [B p9, p38]
  *  - Colours: silver tubes, yellow printed brackets, wheels and strings, green 3 in intake wheels, blue TEAM 341 banner
  *    at the top and blue sponsor panel at the foot, black energy chain. [P2–P4]
@@ -139,12 +148,12 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
   bar(v, [0.03, 0.985, EZ - 0.02], [0.03, 0.985, EZ - 0.055], 0.02, black); bar(carriage, [0.05, 0.1, EZ - 0.012], [0.096, 0.1, EZ - 0.052], 0.014, black);
 
   // ── over-the-bumper intake at the back: arm +x = hinge → green roller, +y = the CORAL side ──
-  const IX = -0.219, IY = 0.2, GL = 0.352, intake = pivot(v, IX, IY), hw = Math.min(c.intake.width, W - 0.1) / 2;
+  const IX = -0.219, IY = 0.2, GL = 0.385, KX2 = 0.3, KY2 = -0.088, intake = pivot(v, IX, IY), hw = Math.min(c.intake.width, W - 0.1) / 2;
   for (const s of [-1, 1] as const) {
     const z = s * (hw + 0.008);
     // End plates: silver outside, long clear ramps inside.
-    sheet(intake, [[0.12, -0.03], [0.2, -0.075], [0.34, -0.07], [0.375, -0.05], [0.383, 0.0], [0.36, 0.028], [0.3, 0.03], [0.24, 0.1], [0.2, 0.105], [0.13, 0.03]], 0.0048, alu, z, [[[0.15, -0.02], [0.2, -0.05], [0.19, 0.0]], [[0.215, -0.055], [0.29, -0.05], [0.21, 0.005]], [[0.205, 0.025], [0.27, 0.02], [0.215, 0.08]]], [[GL, 0, 0.0065], [0.36, -0.05, 0.006]]);
-    sheet(frame(intake, [0.22, 0.03, s * (hw - 0.05)], [1, 0, s * 0.45], [0, 1, 0]), [[-0.05, 0.0], [0.09, 0.0], [0.05, 0.075], [-0.04, 0.08]], 0.003, clear);
+    sheet(intake, [[0.095, -0.03], [0.19, -0.075], [0.28, -0.112], [0.32, -0.108], [0.4, -0.05], [0.416, 0.0], [0.393, 0.028], [0.3, 0.02], [0.24, 0.05], [0.2, 0.05], [0.105, 0.03]], 0.0048, alu, z, [[[0.15, -0.02], [0.2, -0.05], [0.19, 0.0]], [[0.215, -0.055], [0.28, -0.05], [0.21, 0.005]]], [[GL, 0, 0.0065], [KX2, KY2, 0.0065], [0.393, -0.05, 0.006]]);
+    sheet(frame(intake, [0.2, 0.0, s * (hw - 0.05)], [1, 0, s * 0.45], [0, 1, 0]), [[-0.05, -0.02], [0.02, -0.03], [0.05, 0.02], [0.03, 0.045], [-0.04, 0.045]], 0.003, clear);
     // Hinge arms: silver plate arms on an A-shaped stand.
     const az = s * 0.135;
     sheet(intake, [[-0.022, -0.02], [0.03, -0.028], [0.13, -0.022], [0.15, 0.0], [0.13, 0.024], [0.03, 0.022], [-0.022, 0.02]], 0.0063, alu, az, [[[0.03, -0.014], [0.07, -0.014], [0.03, 0.012]], [[0.08, -0.014], [0.12, -0.012], [0.12, 0.012], [0.05, 0.012]]], [[0, 0, 0.0065]]);
@@ -152,14 +161,14 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
     gear(intake, [0, 0, az - s * 0.024], 0.03, 0.006, black, { teeth: 30, pockets: 5 }); beltLoop(v, [IX, IY, az - s * 0.024], [IX + 0.09, deck + 0.05, az - s * 0.024], 0.031, 0.012, 0.006, black, 0.003);
   }
   cyl(v, 0.0065, 0.33, steel, [IX, IY, 0], 'z', 12); cyl(v, 0.0065, 0.3, steel, [IX + 0.09, deck + 0.05, 0], 'z', 10); kraken(v, [IX + 0.09, deck + 0.05, 0.03], 'z', 1);
-  boxTube(intake, [0.14, 0, -hw], [0.14, 0, hw], [0, 1, 0], 0.05, 0.0254, alu, { pocket: true });
-  tube(intake, [0.36, -0.05, -hw - 0.012], [0.36, -0.05, hw + 0.012], 0.0127, white); // 1 in guard tube [B p23]
-  const front = drum(intake, [GL, 0, 0], 0.009, 2 * hw, yellow, black), kick = drum(intake, [0.225, -0.045, 0], 0.009, 2 * hw, black, black);
+  boxTube(intake, [0.115, 0, -hw], [0.115, 0, hw], [0, 1, 0], 0.05, 0.0254, alu, { pocket: true });
+  tube(intake, [0.393, -0.05, -hw - 0.012], [0.393, -0.05, hw + 0.012], 0.0127, white); // 1 in guard tube [B p23]
+  const front = drum(intake, [GL, 0, 0], 0.009, 2 * hw, yellow, black), kick = drum(intake, [KX2, KY2, 0], 0.009, 2 * hw, black, black);
   for (let i = 0; i < 10; i++) flexWheel(front, [0, 0, (i - 4.5) * ((2 * hw - 0.045) / 9)], 0.0381, 0.027, green, green, 8);
-  for (let i = 0; i < 7; i++) flexWheel(kick, [0, 0, (i - 3) * ((2 * hw - 0.1) / 6)], 0.0254, 0.02, rubber, black, 6);
-  for (const z of [-0.1, 0.08]) beltLoop(intake, [0.225, -0.045, z], [GL, 0, z], 0.012, 0.012, 0.009);
-  for (const z of [-0.18, -0.07, 0.07, 0.18]) { cyl(intake, 0.0135, 0.075, rubber, [0.185, 0.063, z], 'y', 14); cyl(intake, 0.005, 0.1, steel, [0.185, 0.055, z], 'y', 8); } // passive upright rollers
-  kraken(intake, [0.205, -0.01, hw - 0.05], 'z', 1); cyl(intake, 0.033, 0.014, yellow, [0.205, -0.01, hw - 0.005], 'z', 18); box(intake, 0.004, 0.07, 1.7 * hw, clear, 0.165, 0.045, 0);
+  for (let i = 0; i < 7; i++) flexWheel(kick, [0, 0, (i - 3) * ((2 * hw - 0.1) / 6)], 0.02, 0.02, rubber, black, 6);
+  for (const z of [-0.1, 0.08]) beltLoop(intake, [KX2, KY2, z], [GL, 0, z], 0.012, 0.012, 0.009);
+  for (const z of [-0.133, 0, 0.133]) { cyl(intake, 0.0159, 0.05, rubber, [0.145, 0.0, z], 'y', 14); cyl(intake, 0.005, 0.07, steel, [0.145, 0.0, z], 'y', 8); } // passive rollers the CORAL slides along to the middle
+  kraken(intake, [0.225, -0.075, hw - 0.05], 'z', 1); cyl(intake, 0.028, 0.014, yellow, [0.225, -0.075, hw - 0.005], 'z', 18);
   const tip = pivot(intake, GL - 0.015, 0.078);
 
   // ── blue banner and sponsor panel on the outside of the elevator [P3, P4] ──
@@ -197,26 +206,31 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
   curve(v, [[-0.05, deck + 0.055, 0.0], [0.03, deck + 0.075, -0.06], [0.1, deck + 0.04, -0.08], [0.12, deck + 0.05, EZ + 0.04]], 0.006, red); curve(v, [[-0.06, deck + 0.055, 0.08], [0.06, deck + 0.075, 0.1], [0.14, deck + 0.045, 0.0]], 0.006, wire);
 
   const REST = 0.33, YMAX = 1.68, HAND = Math.PI / 2 + 2.208; // shoulder +126.5° at the handoff (team code)
-  const RI = 0.03;
+  const RI = 0.14; // folds 90° up from the deployed pose
   let yc = REST, phi = Math.PI / 2, wr = 0, deploy = 0, swing = Math.PI - RI, lastDir = 1, first = true;
   const lift = liftJoint(), joint = armJoint(), dunk = followThrough(), coralAxis: [number, number, number] = [0, -1, 0];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), e2 = new THREE.Vector3(), lp = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), lc = new THREE.CatmullRomCurve3(lp);
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis, handoffStyle: 'toss', algaeAnchor: algaeHeld, algaeGripScale: [0.94, 1, 0.94], intakeAnchor: tip, lightAt: [-X[0] - 0.045, 0.635, EZ],
-    flow: { handoff: () => [flowAt(k, tip), flowAt(k, held)] },
+    flow: { handoff: () => [flowAt(k, tip), new THREE.Vector3(-0.5, 0.07, 0), new THREE.Vector3(-0.487, 0.165, 0), new THREE.Vector3(-0.45, 0.23, 0), flowAt(k, held)] },
     update(s) {
-      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = p.height <= 0.46;
+      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = (p.height <= 0.46 || !!p.carry) && !p.reach;
       const dir = (p.side ?? 0) === 2 ? -1 : 1;
       let goal = Math.PI / 2, py = REST, rg = 0;
-      if (p.handoff) { goal = HAND; py = 0.62; rg = Math.PI / 2; } else if (!parked) {
+      if (p.handoff) { goal = HAND; py = REST + 0.254; rg = Math.PI / 2; } else if (p.ball && (parked || (!p.reach && p.height < 1.4))) py = REST + 0.38;
+      else if (!parked) {
         // The claw is rigid in pitch: the shoulder reaches the release point and the wrist only rolls the CORAL.
         const r = p.algae ? SEAT + 0.2 : SEAT, th = Math.acos(THREE.MathUtils.clamp(p.forward / r, 0, 1));
-        let g = p.algae ? (p.height > 1.5 ? th : Math.min(th, 0.3)) : p.level === 1 ? -th : th; py = p.height - r * Math.sin(g);
+        let g = p.algae ? (p.reach === 'proc' ? 0.087 : p.height > 1.5 ? th : -th) : p.level === 1 ? -th : th; py = p.height - r * Math.sin(g);
         if (py > YMAX || py < REST) { py = THREE.MathUtils.clamp(py, REST, YMAX); g = Math.asin(THREE.MathUtils.clamp((p.height - py) / r, -1, 1)); }
         goal = dir > 0 ? g : Math.PI - g; lastDir = dir; if (!p.algae && p.level === 1) rg = Math.PI / 2;
       }
       coralAxis[1] = lastDir < 0 && !parked ? 1 : -1;
+      // Out of the handoff it lifts the CORAL off the rollers before the arm swings up.
+      if (p.coral && parked && !p.handoff && phi > 2.6) { py = REST + 0.36; if (yc < REST + 0.32) goal = Math.max(goal, HAND - 0.06); }
+      if (p.ball && p.reach !== 'proc' && py < yc && Math.abs(phi - goal) > 0.087) py = yc; // with an ALGAE the arm comes round before the elevator comes down
+      if (p.coral && !p.handoff && Math.abs(phi - Math.PI / 2) > 75 * Math.PI / 180) rg = wr; // the wrist keeps still until the arm is well up [CODE]
       yc = lift(yc, py, s.dt); phi = joint(phi, goal, s.dt); wr = first ? rg : approach(wr, rg, 11, s.dt); first = false;
       const e = Math.max(0, yc - REST); stages[0].position.y = e / 3; stages[1].position.y = (2 * e) / 3; carriage.position.y = yc;
       arm.rotation.z = phi - lastDir * 0.5 * dunk(s.firing, s.dt); roll.rotation.x = wr;
@@ -225,8 +239,9 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
       pointIn(carriage, arm, 0.08, -0.045, 0.02, b); lp[0].set(0.05, 0.07, EZ + 0.07); lp[4].copy(b); const side = b.x < -0.05 ? -1 : 1; lp[1].set(0.13 * side, 0.13, -0.1); lp[2].set(0.2 * side, 0.05, -0.05); lp[3].copy(b).lerp(lp[2], 0.5); lp[3].y -= 0.03;
       for (const q of loom) q.parts.forEach((w, i) => { lc.getPoint(i / 9, a); lc.getPoint((i + 1) / 9, e2); a.z -= q.j * 0.012; e2.z -= q.j * 0.012; w.set(a, e2); });
       const g = gripRate(s); for (const w of pinch) spin(w.g, w.s * g, s.dt);
-      deploy = approach(deploy, p.handoff ? 1 : intakeDeployTarget(s), 7, s.dt);
-      intake.rotation.z = Math.PI / 2 + RI + deploy * (Math.PI / 2 + 0.11);
+      // Stays down until the arm has carried the CORAL clear of it.
+      deploy = approach(deploy, p.handoff || (p.coral && phi > 2.2) ? 1 : p.coral || p.ball ? 0 : intakeDeployTarget(s), 7, s.dt);
+      intake.rotation.z = Math.PI / 2 + RI + deploy * Math.PI / 2;
       const run = s.enabled && ((s.intaking && deploy > 0.6) || !!p.handoff) ? 26 : 0; spin(front, run, s.dt); spin(kick, run, s.dt);
       swing = approach(swing, s.climb <= 0.02 ? Math.PI - RI : s.climb > 0.6 ? 0.55 : -0.25, 4, s.dt); climb.rotation.z = swing;
       db.update(s);

@@ -38,6 +38,7 @@ export class HeadlessSim {
     readonly season: SeasonDefinition,
     R: RapierModule,
     opts: { robot: RobotConfig; alliance: Alliance; pose: FieldPose; seed?: number; station?: number; log?: boolean;
+      /** Weld the robot's still parts together as a match does (before the rules add theirs), for tests of the drawn model. */ optimize?: boolean;
       extraRobots?: { config: RobotConfig; alliance: Alliance; station: number; pose: FieldPose; id: number }[] },
   ) {
     this.physics = new PhysicsWorld(R, 1 / 90);
@@ -53,6 +54,7 @@ export class HeadlessSim {
     this.robot.controller = 'player';
     season.configureRobot?.(this.robot);
     this.robot.attachPool(this.pool);
+    if (opts.optimize) this.robot.optimizeVisual();
     this.rng = new Rng(opts.seed ?? 1);
     const settings: GameSettings = {
       seasonId: season.id,

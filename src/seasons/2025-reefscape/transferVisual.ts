@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { handoffPoint } from '@engine/robot/handoff';
-import { BRANCH_ANGLE } from './constants';
+import { BRANCH_ANGLE, CORAL_LENGTH } from './constants';
 
 /** Handoff progress at which a conveyor has brought the CORAL to its end and the tool starts to take it. */
 export const HANDOFF_RECEIVE = 0.7;
@@ -35,12 +35,29 @@ export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D
     return;
   }
   const start = intake ? visual.worldToLocal(intake.getWorldPosition(new THREE.Vector3())) : path?.[0] ?? end;
-  position.copy(start).lerp(end, receive);
+  // A fold or toss with a route (roller, funnel, tool) runs the CORAL along it once the intake and tool are there; without one it goes straight over.
+  const route = path && path.length > 2 ? [start, ...path.slice(1, -1), end] : null;
+  if (route) alongRoute(route, receive, position); else position.copy(start).lerp(end, receive);
   // Miss Daisy's team binder (p17): OTB roller tosses into the waiting claw.
-  if (style === 'toss') position.y += Math.sin(Math.PI * receive) * .12;
+  if (style === 'toss' && !route) position.y += Math.sin(Math.PI * receive) * .12;
   if (intake) across.premultiply(visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(intake.getWorldQuaternion(new THREE.Quaternion())));
   quaternion.copy(across);
-  blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), endQ, receive);
+  blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), route ? chuteTurn(route, receive, endQ) : endQ, route ? smooth(THREE.MathUtils.clamp((receive - turn[0]) / (turn[1] - turn[0]), 0, 1)) : receive);
+}
+
+/**
+ * How a CORAL lies `t` of the way down a chute (`alongRoute`) that brings it end-on into the tool: with both its ends on the
+ * route, so it tips with the slope, and levelling into the tool's own hold over the last half length. A tool that holds it
+ * across the robot (`toQ` along z) takes it lying across the chute, which doesn't tip it.
+ */
+export function chuteTurn(route: THREE.Vector3[], t: number, toQ: THREE.Quaternion): THREE.Quaternion {
+  const hold = UP.clone().applyQuaternion(toQ), half = CORAL_LENGTH / 2;
+  if (Math.abs(hold.z) > 0.5) return toQ;
+  const end = route[route.length - 1]!, length = route.slice(1).reduce((n, p, i) => n + p.distanceTo(route[i]!), 0), at = length * THREE.MathUtils.clamp(t, 0, 1);
+  if (hold.dot(end.clone().sub(route[0]!)) < 0) hold.negate();
+  const on = (d: number) => d > length ? end.clone().addScaledVector(hold, d - length) : alongRoute(route, d / length, new THREE.Vector3());
+  const axis = on(at + half).sub(on(Math.max(0, at - half))).normalize();
+  return new THREE.Quaternion().setFromUnitVectors(UP, axis.lerp(hold, smooth(THREE.MathUtils.clamp(1 - (length - at) / half, 0, 1))).normalize());
 }
 
 /** Finish folding before the receiving rollers take the piece. */
