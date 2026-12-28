@@ -491,7 +491,9 @@ export class ReefscapeRules implements SeasonRules {
     if (harvest) {
       desiredHeight = this.reefAlgaePoint(harvestAlliance, face).z;
       // Reach out to the ALGAE, as far as the mechanism goes.
-      const at = this.reefAlgaePoint(harvestAlliance, face), out = (at.x - robot.pose.x) * Math.cos(robot.pose.yaw) + (at.y - robot.pose.y) * Math.sin(robot.pose.yaw);
+      const at = this.reefAlgaePoint(harvestAlliance, face);
+      m.side = this.sideToward(robot, Math.atan2(at.y - robot.pose.y, at.x - robot.pose.x));
+      const dir = robot.pose.yaw + m.side * Math.PI / 2, out = (at.x - robot.pose.x) * Math.cos(dir) + (at.y - robot.pose.y) * Math.sin(dir);
       desiredForward = clamp(out, desiredForward, Math.max(desiredForward, fMax));
     }
     m.height += clamp(desiredHeight - m.height, -mechanism.liftSpeed * dt, mechanism.liftSpeed * dt);
@@ -1422,7 +1424,7 @@ export class ReefscapeRules implements SeasonRules {
     const endQ = visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(coral.getWorldQuaternion(new THREE.Quaternion()));
     if (coral.parent !== visual) visual.add(coral);
     coralTransferPose(visual, robot.modelIntakeAnchor, endPos, endQ, t,
-      this.handoffRoute(robot), robot.modelHandoffStyle, coral.position, coral.quaternion, robot.modelHandoffAxis, robot.modelHandoffTurn);
+      this.handoffRoute(robot), robot.modelHandoffStyle, coral.position, coral.quaternion, robot.modelHandoffAxis, robot.modelHandoffTurn, robot.modelEntryAxis);
   }
 
   /** The model's conveyor route, lifted over the bumper where it crosses it. */

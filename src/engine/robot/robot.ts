@@ -814,6 +814,7 @@ export class Robot {
 
   /** Tube axis once the model's conveyor has turned a CORAL (robot frame), and where along it a buffered one waits. */
   get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
+  get modelEntryAxis(): [number, number, number] | undefined { return this.model?.flow?.entryAxis; }
   get modelHandoffTurn(): [number, number] | undefined { return this.model?.flow?.handoffTurn; }
   get modelCoralBore(): boolean { return !!this.model?.coralBore; }
   get modelBufferAt(): number | undefined { return this.model?.flow?.bufferAt; }
