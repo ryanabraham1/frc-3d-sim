@@ -33,10 +33,12 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
   const pads = splitPart(root, 'algae-intake', (p) => p.x > .39 || (p.x > .345 && p.y > .2));
   // The export files the roller side plates' feet with the chassis: they swing with the intake.
   const feet = splitPart(root, 'frame', (p) => p.x < -.42 && p.y < .3);
+  // It also files the arm's two shoulder plates (same slope as the arm) with the frame.
+  const cheeks = splitPart(root, 'frame', (p) => Math.abs(Math.abs(p.z) - .0855) < .004 && p.y > .99 && p.x > -.02 && p.x < .13);
   const padPivot = mount(root, pads.name, PADS);
   const carriage = mount(root, 'carriage', [0, 0, 0]), stage = root.getObjectByName('elevator-stage');
   const arm = mount(root, 'arm', SHOULDER), wrist = mount(root, 'effector', WRIST, arm);
-  root.updateMatrixWorld(true); carriage.attach(arm);
+  root.updateMatrixWorld(true); arm.attach(cheeks); carriage.attach(arm);
   const held = anchor(root, wrist, CORAL), algae = anchor(root, wrist, ALGAE);
   const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, [-.655, .0575, 0]);
   root.updateMatrixWorld(true); intake.attach(feet);

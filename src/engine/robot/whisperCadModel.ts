@@ -20,7 +20,7 @@ import { anchor, ease, fourBar, mount, placeOf, splitPieces, type V2, type V3 } 
 //   side without the intake [EST].
 // - [EST]: how far the bank folds, the driving pose with CORAL, carriage travel.
 const SHOULDER: V3 = [-.2147, .8365, 0], WRIST: V3 = [0, .46, 0], CORAL: V3 = [0, .35, 0], ALGAE: V3 = [0, .213, 0];
-const TUBE = SHOULDER[1] - CORAL[1], BALL = SHOULDER[1] - ALGAE[1], CLIMB: V3 = [.26, .28, 0];
+const TUBE = SHOULDER[1] - CORAL[1], BALL = SHOULDER[1] - ALGAE[1], CLIMB: V3 = [.2975, .4105, .0445];
 /** Carriage limits (`OVER_BANK`: the shoulder height at which a swinging CORAL clears the folded roller bank), the cradle under the elevator (CORAL centre), and the shoulder height that rides ALGAE over the mast. */
 const LOWEST = .32, OVER_BANK = 1.2, STAGE_FROM = .935, CRADLE_Y = .197, CARRY_Y = .66;
 // Four-bar of the roller bank (z, y): upper link A–P, lower link B–Q, roller head on P–Q.
@@ -49,9 +49,10 @@ export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => 
   // The post-season export omits its carbon arm: a tube along the measured axis carries the cup; its section is an estimate.
   const tube = new THREE.Group(); root.add(tube); bar(tube, SHOULDER, WRIST, .035, tubeMat(0x242628)); root.updateMatrixWorld(true); arm.attach(tube);
   const held = anchor(root, wrist, CORAL), algae = anchor(root, wrist, ALGAE), tip = anchor(root, head, [0, .0575, .70]);
+  // The export's climber node is only the winch spool's hub: it turns on its own axle in the tower.
   const climb = mount(root, 'climber', CLIMB), latch = root.getObjectByName('climber-latch');
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
-  const grip = k.config.climber.gripOffset, cage = anchor(root, climb, [grip?.[0] ?? CLIMB[0], CLIMB[1] + .1, grip?.[1] ?? 0]);
+  const grip = k.config.climber.gripOffset, cage = anchor(root, root, [grip?.[0] ?? .26, .38, grip?.[1] ?? 0]);
   let y = .9, turn = 0, deploy = 0, fold = -1.1;
   const lift = liftJoint(), swing = armJoint();
   return {
@@ -93,7 +94,7 @@ export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => 
       upper.rotation.x = -t; lower.rotation.x = -link.lower; head.rotation.x = -link.head; head.position.set(0, link.p[1], link.p[0]);
       if (deploy > .5 && (s.intaking || p.handoff)) for (const [i, w] of rollers.entries()) spin(w, i === 1 ? -30 : 30, s.dt, 'x');
       for (const w of rollers) w.userData.spins = true;
-      fold = ease(fold, -1.1 * (1 - s.climb), s.dt); climb.rotation.x = fold;
+      fold = ease(fold, -1.1 * (1 - s.climb), s.dt); climb.rotation.z = fold * 6;
     },
   };
 }

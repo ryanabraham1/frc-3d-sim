@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { intakeDeployTarget, placeParked, type ModelKit, type RobotModel } from './models';
+import { bar, intakeDeployTarget, mat, placeParked, type ModelKit, type RobotModel } from './models';
 import { armJoint, followThrough, liftJoint } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
@@ -29,6 +29,8 @@ const REST = SHAFT[1] + .914, HANDOFF = SHAFT[1] + .845, PRESCORE = SHAFT[1] + .
 
 export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
   const carriage = mount(root, 'carriage', [0, 0, 0]), arm = mount(root, 'arm', SHAFT, carriage), head = mount(root, 'effector', CORAL, arm);
+  // The export leaves out what holds the two small boards behind the front rail: a post on the belly pan [EST].
+  const post = new THREE.Group(); root.add(post); bar(post, [.2325, .018, -.045], [.2325, .066, -.045], .016, mat(0x2a2c30));
   const stage = root.getObjectByName('elevator-stage');
   const held = anchor(root, head, CORAL), algae = anchor(root, head, ALGAE);
   root.traverse((o) => { if (/^mesh_50/.test(o.name)) o.userData.spins = true; }); // the claw's four wheels

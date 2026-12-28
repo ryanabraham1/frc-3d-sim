@@ -53,6 +53,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
   const pivot = new THREE.Group(); pivot.name = 'cad-pivot'; pivot.position.fromArray(SHOULDER); root.add(pivot); root.updateMatrixWorld(true);
   pivot.attach(wrist); carriage.attach(pivot);
   const held = anchor(root, wrist, CORAL), algae = anchor(root, wrist, ALGAE), tip = anchor(root, head, [-.66, .0575, 0]);
+  splitPieces(root, 'climber', (b) => b.max.y < .1 ? 'winch' : undefined); // the winch motor stays bolted to the chassis
   const climb = mount(root, 'climber', CLIMB), latch = root.getObjectByName('climber-latch');
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
   const grip = k.config.climber.gripOffset, cage = anchor(root, climb, [grip?.[0] ?? CLIMB[0], CLIMB[1] + .1, grip?.[1] ?? CLIMB[2]]);
