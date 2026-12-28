@@ -431,12 +431,15 @@ export class StowBay {
     const r = this.radius, p = new THREE.Vector3(), wait = this.starving[lane] ?? 0, desperate = wait > STARVED;
     // While nothing comes by itself it reaches further: the throat's wheels pull on whatever is nearest.
     const grip = r * (1.7 + 5 * Math.max(0, wait - 0.08));
+    const t = this.cavity?.throat, lip = t && throatLip(t);
     let best = -1, near = Infinity;
     for (const i of this.stowed) {
       if (this.staging.has(i)) continue;
       this.toLocal(this.pool.bodies[i].translation(), p);
       const dx = p.x - entry.x, dy = p.y - entry.y, dz = p.z - (wideZ ?? entry.z);
-      const reach = wideZ === undefined ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dy), d = wideZ === undefined ? reach : reach * 0.5 + Math.abs(dz);
+      // A ball leaning on the kicker stack is rolled down its back and under it.
+      const leaning = !!t && p.y > lip![1] && p.y < lip![1] + r * STACK_REACH && p.x > throatWall(t, p.y) - r * 1.35;
+      const reach = leaning ? r * 1.6 : wideZ === undefined ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dy), d = wideZ === undefined ? reach : reach * 0.5 + Math.abs(dz);
       if (d >= near || (!desperate && reach > grip)) continue;
       // Two balls can't enter a drum through the same spot.
       if (wideZ !== undefined && [...this.channel].some(([k, c]) => c.u < 0.7 && Math.abs(c.z - p.z) < r * 1.7 && this.toLocal(this.pool.bodies[k].translation(), this.w).distanceTo(p) < r * 1.9)) continue;
@@ -487,6 +490,11 @@ export class StowBay {
     const end = THREE.MathUtils.clamp(THREE.MathUtils.clamp(from.z, z - slack, z + slack), -span, span), exit = this.robot.launcherExit(-end);
     // From further back in the hopper it first comes to the kicker.
     const rest = Math.hypot(from.x - lane[0].x, from.y - lane[0].y) > this.radius * 0.6 ? lane : lane.slice(1); rest.push(new THREE.Vector3(exit.forward, exit.up, end));
+    const t = this.cavity?.throat;
+    if (t && from.y > throatLip(t)[1]) { // down past the lower edge of the kicker stack
+      const x = Math.min(from.x, throatLip(t)[0] - this.radius);
+      rest.unshift(new THREE.Vector3(x, throatFloor(t, x) + this.radius * 1.15, end));
+    }
     rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, (k + 1) / rest.length); });
     const pts = [from, ...rest];
     this.take(i);
