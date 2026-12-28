@@ -18,6 +18,7 @@ import { arcRib, beam, bearing, beltRun, BLACK, chainRun, cogBadge, cutPlate, di
  *    the turret points at the intake (180 deg) with the hood at 15 deg, the carriage waits at the bottom, shooter stage 1 and the
  *    feeder run backwards, and the 3 in redirect roller turns the NOTE up into the carriage. Then the elevator goes to 16 in and the
  *    two upper rollers "redirect them down into the Amp / Trap", out over the intake end (kBlueAmpPose: 90 deg, that end to the wall).
+ *    One stage (binder p.15, SVR walk-round D_-aiikeOH8): the carriage's long side plates keep hold of the uprights at full height.
  *    When not scored the NOTE goes back into the shooter the same way. [EST]: the 12 deg down angle and the roller spacing.
  *  - Climber: two blue 1x1 hook arms lying along the sides, raised by 15 lb gas springs and winched down by one Kraken on a
  *    hex jackshaft; hook plates with a long lead-in leg at the front ends.
@@ -159,8 +160,9 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
 
   const carriage = new THREE.Group(); carriage.name = 'amplifier-carriage'; r.add(carriage);
   for (const s of [-1, 1]) {
-    cutPlate(carriage, [[fx(0.012), topY - 0.24], [fx(0.012), topY + 0.03], [fx(0.03), topY + 0.05], [fx(0.052), topY + 0.03], [fx(0.052), topY - 0.13], [fx(0.105), topY - 0.17], [fx(0.105), topY - 0.21], [fx(0.052), topY - 0.24]], 0.006, BLACK, s * (uz - 0.04), [], [[fx(0.075), topY - 0.19, 0.009], [fx(0.032), topY - 0.06, 0.008]]);
+    cutPlate(carriage, [[fx(0.012), topY - 0.24], [fx(0.012), topY + 0.03], [fx(0.03), topY + 0.05], [fx(0.052), topY + 0.03], [fx(0.052), topY - 0.13], [fx(0.105), topY - 0.17], [fx(0.105), topY - 0.21], [fx(0.052), topY - 0.24], [fx(0.034), topY - 0.27], [fx(0.034), topY - 0.49], [fx(0.012), topY - 0.49]], 0.006, BLACK, s * (uz - 0.04), [], [[fx(0.075), topY - 0.19, 0.009], [fx(0.032), topY - 0.06, 0.008]]);
     disc(carriage, fx(0.03), topY + 0.032, s * (uz - 0.028), 0.021, 0.014, NYLON); bearing(carriage, fx(0.03), topY + 0.032, s * (uz - 0.02));
+    for (const y of [-0.48, -0.41]) bearing(carriage, fx(0.023), topY + y, s * (uz - 0.036), 0.009); // still on the upright at full height
   }
   const ampRollers = [gripTube(carriage, fx(0.032), topY + 0.037, 0.014, 2 * uz - 0.09), gripTube(carriage, fx(0.047), topY - 0.036, 0.014, 2 * uz - 0.09)];
   for (const [d, y] of [[0.027, -0.13], [0.025, -0.17], [0.038, -0.235]]) disc(carriage, fx(d), topY + y, 0, 0.0075, 2 * uz - 0.08, BLACK, 10);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { scoringActuator } from './scoringReadiness';
+import { splitPart } from './reefscapeCadRig';
 import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 
 /** 118 Robonauts "Twister" (public CAD, exported with the AMP arm, chain hooks and stage masts deployed).
@@ -30,6 +31,9 @@ export function buildTwisterCad(root: THREE.Group, k: ModelKit, animated: () => 
       if (m.color.r > .1 && m.color.g > .02 && m.color.r > m.color.g * 1.4 && m.color.r > m.color.b * 3) { m.color.setHex(0xbd901f); m.metalness = .4; m.roughness = .5; }
     }
   });
+  // Two washers of the raised left mast's wheel are filed with the frame.
+  const washers = splitPart(root,'frame',p => p.x < -.38 && p.x > -.42 && p.y > .76 && p.y < .79 && p.z < -.22 && p.z > -.29);
+  root.getObjectByName('ski-left')!.attach(washers);
   const turret = cadJoint(root,['turret','feeder'],[0,.28085,0],'cad-turret-pivot');
   const shooter = cadJoint(root,['shooter'],[-.1651,.4223,0],'cad-shooter-pivot',turret);
   const arm = cadJoint(root,['diverter'],[.178,.4695,0],'cad-amp-arm-pivot',turret);

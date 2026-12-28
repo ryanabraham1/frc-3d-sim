@@ -22,6 +22,8 @@ import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 const AMP_PITCH=47*Math.PI/180,AMP_BAR=140*Math.PI/180;
 export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boolean): RobotModel {
   const pieces=splitPieces(root,'shooter',b=>b.max.y>.45?b.max.z-b.min.z<.05?'amp-plates':'amp-rods':undefined);
+  // The climber export also holds the winch's two standing plates and their bolts, which stay on the frame.
+  splitPieces(root,'climber',(b,c)=>b.max.y<.15&&c.x>-.1?'winch':undefined);
   const plates=pieces['amp-plates'];
   plates?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh)m.material=new THREE.MeshStandardMaterial({color:0xdde8f0,roughness:.15,transparent:true,opacity:.3,depthWrite:false});});
   const turret=cadJoint(root,['turret','feeder','shooter'],[.1397,.1524,0],'cad-turret-pivot',root,Math.PI);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { scoringActuator } from './scoringReadiness';
+import { splitPart, splitPieces } from './reefscapeCadRig';
 import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 
 /** 27 Team RUSH "Gold RUSH" (supplied CAD).
@@ -13,7 +14,8 @@ import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
  *   flat over the top of the robot (28.9-29.9 s), swings forward onto the opening; the NOTE is lobbed up past the edge of the
  *   opening, the bar stops it and it drops in (62.8-65.4 s). The CAD's exported bar angle is the AMP pose. The 66 deg shooter
  *   angle is [EST] from those frames.
- * - Climb: two hooks on the blue crossbar frame rise and pull back down (81.5-90 s); the amp bar is up meanwhile.
+ * - Climb: the whole blue frame (two tubes, crossbar and corner gussets, a hook on each side) rises out of the gold uprights
+ *   and pulls back down (81.5-90 s); the amp bar is up meanwhile. The CAD keeps the crossbar and gussets with the frame.
  * - The CAD's shooter is exported at 47.6 deg: slope of its roller pairs and guide plate in the CAD section.
  * - Colours: gold frame and uprights, blue shooter plates and climber crossbar, black amp arms (TBA a1yZfd3, reveal). The CAD
  *   paints all of them gold. Capacity 1 NOTE.
@@ -29,6 +31,13 @@ export function buildRushCad(root: THREE.Group, k: ModelKit, animated: () => boo
     };
     o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
   });
+  const portal = splitPart(root,'frame',p => {
+    const z = Math.abs(p.z);
+    return p.x > .015 && p.x < .075 && (p.y > .655 && z < .274 || p.y > .558 && z > .16 && z < .2915) // crossbar, gussets
+      || p.x > -.002 && p.x < .09 && p.y > .654 && z > .288 && z < .3145 && Math.abs(z - .311) > .0004; // bolts (not the uprights' inner face)
+  });
+  root.getObjectByName('climber')!.attach(portal);
+  splitPieces(root,'amp',(b,c) => c.x > .13 && c.x < .22 && c.y < .67 && b.max.x - b.min.x < .02 && b.max.y - b.min.y < .02 ? 'base-bolts' : undefined);
   paint('shooter',0x24409e); paint('climber',0x2f66b5); paint('amp',0x17181b);
   const shooter = cadJoint(root,['shooter'],[.28745,.48165,0],'cad-shooter-pivot');
   const bar = cadJoint(root,['amp'],[.2667,.6477,0],'cad-amp-pivot');
