@@ -120,6 +120,8 @@ const BURST_HOLD_S = 0.6;
 /** Feed time a dumper can make up after waiting on a ball (s). */
 const ROPE_CATCH_UP_S = 0.05;
 
+/** Length (m) of the slope a hopper floor takes from the frame up over the bumper. */
+const FLOOR_RAMP = 0.12;
 export class Robot {
   /**
    * Visual FUEL (hopper particle piles and intake flow tokens) collides with the robot's real CAD triangles. Off in the
@@ -1116,10 +1118,14 @@ export class Robot {
       const m = this.liveMatrix(mesh);
       list.push({ inv: m.clone().invert(), dy: m.elements[13], floor });
     }
-    if (!list.length) return () => -Infinity;
+    // A section run out over the bumper lies on top of it: the floor climbs to the bumper's top at the frame's edge.
+    const edge = this.config.frameLength / 2, deck = this.config.bumperTop + 0.006, side = groundSideSign(this.config);
+    const slides = this.fuelPiles.length > 1; // imported CAD hoppers are one bin with the drawn floor as a collider
+    const over = (x: number) => { const d = x * side - edge; return !slides || d < -FLOOR_RAMP ? -Infinity : deck + Math.min(0, d) * (this.config.bumperTop - this.config.bumperBottom) / FLOOR_RAMP; };
+    if (!list.length) return over;
     const v = new THREE.Vector3();
     return (x, z) => {
-      let y = -Infinity;
+      let y = over(x);
       for (const b of list) { v.set(x, 0, z).applyMatrix4(b.inv); y = Math.max(y, b.floor(v.x, v.z) + b.dy); }
       return y;
     };

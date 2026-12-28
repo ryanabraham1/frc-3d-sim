@@ -249,6 +249,12 @@ export class StowBay {
     if (!clearFuelKeepouts(probe, rc, over) && !clearHopperChamfer(probe,rc,cav.chamfer) && !clearFuelOutline(probe,rc,cav.outline) && !(!cav.open && slot < perLayer * 12 && this.inDrawn(probe, rc * 0.8)) && valid++===this.stowed.size) break;
     slot++;
     }
+    // Layers that start on floors of different heights run into each other: such a ball goes on its lowest free spot instead.
+    if (!cav.open) {
+      const near = (rc * 1.7) ** 2, spot = this.v.clone(), at = new THREE.Vector3();
+      for (const j of this.stowed) if (this.toLocal(this.pool.bodies[j].translation(), at).distanceToSquared(spot) < near && this.insertOnPile(i, cav)) return;
+      this.v.copy(spot);
+    }
     this.place(i, this.v);
     this.stowed.add(i);
     this.pool.setStowed(i, GROUPS.stowed, this.ballScale);
