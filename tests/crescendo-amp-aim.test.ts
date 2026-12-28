@@ -17,7 +17,7 @@ beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => { sim?.dispose(); sim = null; });
 
 /** Not audited yet: no `amp` mechanism on the model, so the deposit is assisted. */
-const TODO = new Set(['madtown-2024-1323', 'nocturne-3467', 'skyfall-1114', 'axl-4522', 'lowkey-2056', 'typhoon-2910', 'surge-3005', 'tidepod-4414', 'preset pivot', 'preset turret', 'preset source-pivot', 'preset kitbot', 'preset amp-trap']);
+const TODO = new Set(['madtown-2024-1323', 'nocturne-3467', 'skyfall-1114', 'axl-4522', 'lowkey-2056', 'surge-3005', 'tidepod-4414', 'preset pivot', 'preset turret', 'preset source-pivot', 'preset kitbot', 'preset amp-trap']);
 const robots: [string, RobotConfig][] = [
   ...season.teamRobots!.map((r) => [r.id, r.config] as [string, RobotConfig]),
   ...season.robotPresets!.filter((p) => p.config.options?.amp !== false).map((p) => [`preset ${p.id}`, p.config] as [string, RobotConfig]),
