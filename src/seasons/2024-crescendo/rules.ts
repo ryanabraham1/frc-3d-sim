@@ -79,7 +79,7 @@ interface Launch {
 
 /**
  * CRESCENDO runtime rules (manual sections 6.4–6.5 and 7.4). Physically simulated: SPEAKER shots through the
- * hood opening, passes, SOURCE drops, HIGH NOTE throws. Assisted (animation): AMP deposits, chain climbs, TRAP.
+ * hood opening, passes, SOURCE drops, HIGH NOTE throws. AMP: aimed along the robot's real exit rollers. Assisted (animation): chain climbs, TRAP.
  */
 export class CrescendoRules implements SeasonRules {
   recoveryState() {
@@ -405,7 +405,7 @@ export class CrescendoRules implements SeasonRules {
     const frame = this.ctx.frame, f = frame.toField(n.p), o = frame.toField(n.p.clone().add(n.dir));
     const d = { x: o.x - f.x, y: o.y - f.y, z: o.z - f.z }, amp = C.ampCenter(robot.alliance), gap = Math.max(0, C.W - f.y);
     let best = { v: 2.5, t: 0.2, z: f.z, off: Infinity };
-    if (!robot.modelAmp) { // no AMP mechanism described yet: assisted, only the heading counts
+    if (!robot.modelAmp) { // stand-in model without an AMP mechanism (its CAD failed to load): assisted, only the heading counts
       const yaw = robot.config.launcher.turret ? robot.turretYaw : robot.pose.yaw, x = robot.pose.x + Math.tan(Math.PI / 2 - yaw) * (C.W - robot.pose.y);
       const vel = frame.velToWorld(Math.cos(yaw) * 2.5, Math.sin(yaw) * 2.5, 1);
       return { p: n.p, axis: n.axis, vel: new THREE.Vector3(vel.x, vel.y, vel.z), to: { x, z: C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2 }, t: 0.2, hit: Math.sin(yaw) > 0.3 && Math.abs(x - amp.x) < AMP_CAPTURE };

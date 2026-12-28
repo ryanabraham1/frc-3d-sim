@@ -2,8 +2,11 @@
 
 AMP deployment is separate from passing. CRESCENDO rules request it when the
 AMP/pass control is held at the robot's own AMP, with AMP capability enabled.
-The NOTE stays loaded for the first 0.3 seconds to allow deployment, then the
-assisted deposit scores it. Deployment persists for 0.6 seconds after the last
+The NOTE leaves only when the mechanism has reached its pose, the turret or chassis
+is squared up and any handoff to a separate holder is done; it then goes the way the
+exit rollers point and misses if that isn't the opening. `RobotModel.amp`
+(`AmpMechanism` in `src/engine/robot/models.ts`) describes that per robot: exit, holder,
+NOTE path, which end faces the AMP, reach past the bumper, and the TRAP end. Deployment persists for 0.6 seconds after the last
 request/deposit, retracts for a speaker-shot command or climbing, and is sent
 in multiplayer snapshots as mechanism bit 16. These times are simulator tuning,
 not measured actuator times.
@@ -34,8 +37,11 @@ not measured actuator times.
 
 CAD units are meters; +X is the scoring side, +Y is up, Z is transverse.
 Other teams' AMP angles and lift distances are fitted poses, not exact reproductions
-of their control software. Existing assisted AMP scoring remains in use.
+of their control software. Each model's header lists its sources and what is [EST].
+Only the simple stand-in models drawn when a CAD file fails to load, which have no
+`amp`, still use an assisted deposit.
 
 Validation: deployment lifecycle and pass separation in crescendo.test.ts;
+every robot's exit, NOTE path and TRAP in crescendo-amp-aim.test.ts;
 CAD deploy/retract sweeps at three turret headings in crescendo-amp-poses.test.ts;
 mechanism bit round-trip in net.test.ts; model gallery front/reverse views.
