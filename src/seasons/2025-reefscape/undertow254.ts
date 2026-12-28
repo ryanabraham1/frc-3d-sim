@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { approach, bar, box, decal, drivebase, flowAt, intakeDeployTarget, ledStrip, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
+import { approach, bar, box, decal, drivebase, intakeDeployTarget, ledStrip, link, mat, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, moduleCover, panel, sensor, sheet, starWheel, trussBar, warren, type V3 } from './teamPartKit';
 
@@ -9,18 +9,25 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  * Sources: [B] 2025 Technical Binder (media.team254.com, CD 506115) pages 11–19; [H] the studio photo on its cover;
  * [M] two TBA match photos (V1YH8Ex, MZ3lWM4); [C] FRC-2025-Public Constants / RobotViz.
  *  - Archetype: two-stage continuous elevator + one powered wrist with a rigid CORAL chute / ALGAE wheel tool. No turret. [B p16, p18]
- *  - Scoring end: front. Floor intake AND the CORAL STATION funnel: back, passing CORAL through under the elevator. [B p11, H]
+ *  - The tool hangs from the wrist and the CORAL lies ACROSS it, about 48° clockwise of the code's wrist angle [CD 506115 #30: four photos of
+ *    the handoff and L1 poses; B p18, p19]. The numbers fit the code: wrist -103° at the bottom puts the tube 29° nose-down toward the back,
+ *    in line with the end of the indexer, and -4° / -2° with the code's elevator heights puts it over the L2, L3 and L4 BRANCHES.
+ *  - Setpoints [C]: CORAL is loaded and carried at -103° with the elevator down (stow = handoff); L2-L4 -4°, -4°, -2°; L1 -93°, shot out of
+ *    the other end over the front [CD #30]; REEF ALGAE -71.3°; ALGAE carry 55°; PROCESSOR -66°; NET 113°, over the top and out of the
+ *    BACK with the elevator all the way up [C; match video l-rA5-0sE44 1:06].
+ *  - ALGAE is held between the 3 in wheel and the studs on the V, in front of the tool [B p19, CD #4, video 0:52].
+ *  - Scoring end: front (NET: back). Floor intake AND the CORAL STATION funnel: back, passing CORAL through under the elevator. [B p11, H]
  *  - Colours: royal-blue anodized 2×1 tubes, black everything else, olive-gray smoked polycarbonate funnel, clear
  *    polycarbonate tool, black smoked sponsor panels with white logos, NASA meatball on the funnel's side. [H]
- *  - Elevator: uprights / stage / carriage of 2×1 tube with triangular pockets, black zig-zag cross plates, 52 in of
- *    travel, welded A-frame legs behind that also hold the funnel's carbon rods and the climber; energy chain on the
+ *  - Elevator: uprights / stage / carriage of 2×1 tube with triangular pockets, black zig-zag cross plates, 1.39 m of
+ *    travel [C], welded A-frame legs behind that also hold the funnel's carbon rods and the climber; energy chain on the
  *    robot's right, climber on its left. [B p16, H]
  *  - Intake: 3 in front, 2 in kicker and 2.125 in top rollers in smoked side plates, rubber bands between them. [B p13]
  *  - Indexer: eight 4 in flex / star wheels on vertical axles over a triangulated plate; printed yoke + wheel. [B p14]
  *  - Tool: 4 in flex wheel over a clear hood, "Flying V", 3 in ALGAE wheel on carbon arms, white retaining cords. [B p18–19, H]
  *  - Climber: roller claw, two 4 in wheels between black plates, winched. [B p17]
  *  - Capacity: one piece in the tool. Wrist pivot 0.18 m ahead of centre, 0.69 m up when down. [C]
- *  - [EST]: funnel, panel and tool outlines (scaled from [H] against the 30 in bumper), intake linkage motion, chain route.
+ *  - [EST]: end effector plate shapes, handoff time, how the CORAL lines up over the indexer, ramp heights; funnel, panel and tool outlines (scaled from [H] against the 30 in bumper), intake linkage motion, chain route.
  */
 registerRobotModel('undertow-254', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, v = k.visual;
@@ -54,7 +61,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   trussBar(v, [ex + 0.027, deck + 0.03, -ez], [ex + 0.027, deck + 0.03, ez], [0, 1, 0], 0.06, 0.005, blue, { rail: 0.007, web: 0.007, cells: 10 });
   trussBar(v, [ex - 0.027, deck + 0.03, -ez], [ex - 0.027, deck + 0.03, ez], [0, 1, 0], 0.06, 0.005, black, { rail: 0.007, web: 0.007, cells: 10 });
   for (const s of [-1, 1] as const) { kraken(v, [ex + 0.075, deck + 0.045, s * 0.075], 'x', -1); gear(v, [ex + 0.018, deck + 0.05, s * 0.115], 0.035, 0.008, steel, { axis: 'x' }); }
-  for (const y of [0.3, 0.5]) tube(v, [-0.12 + (y - 0.3) * 0.2, y, -ez - 0.03], [-0.12 + (y - 0.3) * 0.2, y, ez + 0.03], 0.0048, carbon); // rods between the legs
+  for (const y of [0.44, 0.54]) tube(v, [-0.12 + (y - 0.3) * 0.2, y, -ez - 0.03], [-0.12 + (y - 0.3) * 0.2, y, ez + 0.03], 0.0048, carbon); // rods between the legs
   // Stage 1 nests inside the uprights; the carriage nests inside stage 1.
   const stage = new THREE.Group(); v.add(stage);
   const z1 = ez - 0.031, z2 = z1 - 0.031;
@@ -65,7 +72,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   }
   trussBar(stage, [ex + 0.029, H - 0.025, -z1 - 0.012], [ex + 0.029, H - 0.025, z1 + 0.012], [0, 1, 0], 0.042, 0.006, black, { rail: 0.006, web: 0.006, cells: 10 });
   boxTube(stage, [ex - 0.01, deck + 0.07, -z1], [ex - 0.01, deck + 0.07, z1], [0, 1, 0], 0.0254, 0.0254, blue);
-  const PX = 0.18, PY = 0.69, PMAX = PY + 1.32; // wrist pivot [C], 52 in of travel [B]
+  const PX = 0.18, PY = 0.69, PMAX = PY + 1.39; // wrist pivot [C], travel limit [C]
   const carriage = new THREE.Group(); v.add(carriage); // origin on the pivot
   const cx = ex - PX;
   for (const s of [-1, 1] as const) {
@@ -73,8 +80,9 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
     bearingBlock(carriage, [cx, -0.39, s * (z2 + 0.012)], s); bearingBlock(carriage, [cx, -0.13, s * (z2 + 0.012)], s);
     sheet(carriage, [[-0.05, -0.045], [0.035, -0.045], [0.04, 0.02], [0.015, 0.045], [-0.03, 0.045]], 0.006, black, s * (z2 - 0.018), [], [[0, 0, 0.027]]);
   }
-  boxTube(carriage, [cx, -0.17, -z2], [cx, -0.17, z2], [0, 1, 0], 0.0508, 0.0254, blue);
-  boxTube(carriage, [cx, -0.4, -z2], [cx, -0.4, z2], [0, 1, 0], 0.0254, 0.0254, blue);
+  boxTube(carriage, [cx - 0.05, -0.17, -z2], [cx - 0.05, -0.17, z2], [0, 1, 0], 0.0508, 0.0254, blue);
+  for (const s of [-1, 1]) box(carriage, 0.05, 0.04, 0.02, black, cx - 0.045, -0.17, s * (z2 - 0.012));
+  boxTube(carriage, [cx, -0.42, -z2], [cx, -0.42, z2], [0, 1, 0], 0.0254, 0.0254, blue);
   // Wrist gearbox on the right of the carriage, hanging below the pivot [B p18].
   sheet(carriage, [[-0.03, 0.02], [0.02, 0.02], [0.025, -0.1], [0, -0.13], [-0.045, -0.13], [-0.05, -0.08]], 0.005, black, 0.086, warrenAt(-0.035, -0.1, 0.045, 0.09), [[-0.01, -0.002, 0.012]]);
   gear(carriage, [-0.012, -0.066, 0.096], 0.03, 0.008, steel); gear(carriage, [-0.03, -0.1, 0.096], 0.022, 0.008, steel);
@@ -85,48 +93,47 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   // Chain's moving end: a strap off the back of the carriage, round behind the uprights.
   bar(carriage, [cx - 0.02, -0.2, z2], [cx - 0.11, -0.2, z2 + 0.01], 0.014, black); bar(carriage, [cx - 0.11, -0.2, z2 + 0.005], [cx - 0.11, -0.2, ez + 0.035], 0.014, black);
 
-  // ── end effector (local +x down the CORAL chute, +y toward the ALGAE wheel) ──
-  const arm = pivot(carriage, 0, 0), SEAT = 0.39;
+  // ── end effector (local frame at the code's wrist angle 0; the CORAL chute has its own, +x out of the nose, +y back toward the wrist) ──
+  const arm = pivot(carriage, 0, 0), SEAT = new THREE.Vector2(0.2486, 0.1395), TILT = 48 * Math.PI / 180;
+  const nose: V3 = [Math.cos(TILT), -Math.sin(TILT), 0], chute = frame(arm, [SEAT.x, SEAT.y, 0], nose, [-Math.sin(TILT), -Math.cos(TILT), 0]);
   cyl(arm, 0.0254, 2 * z2 - 0.03, black, [0, 0, 0], 'z', 22);
   gear(arm, [0, 0, 0.1], 0.062, 0.009, black, { teeth: 40, pockets: 6 }); cyl(arm, 0.014, 0.012, steel, [0, 0, 0.108], 'z', 12);
-  const wall: [number, number][] = [[-0.03, -0.045], [0.06, -0.075], [0.47, -0.07], [0.5, -0.03], [0.49, 0.03], [0.4, 0.035], [0.3, 0.075], [0.14, 0.145], [0.02, 0.06]];
+  const wall: [number, number][] = [[-0.15, -0.055], [0.15, -0.055], [0.165, -0.02], [0.145, 0.05], [0.05, 0.12], [-0.03, 0.3], [-0.095, 0.3], [-0.12, 0.12], [-0.15, 0.05]];
   for (const s of [-1, 1] as const) {
-    sheet(arm, wall, 0.004, clear, s * 0.066, [], [[0.36, 0, 0.012]]);
-    // Black pocketed frame plate round the wheel and the wrist tube.
-    sheet(arm, [[-0.035, -0.03], [0.03, -0.055], [0.12, -0.035], [0.225, 0.075], [0.215, 0.13], [0.13, 0.14], [0.02, 0.065], [-0.03, 0.04]], 0.005, black, s * 0.073, [[[0.055, 0.005], [0.115, 0.0], [0.085, 0.05]], [[0.13, 0.03], [0.185, 0.075], [0.13, 0.085]], [[0.055, 0.045], [0.075, 0.07], [0.11, 0.1], [0.11, 0.075]]], [[0, 0, 0.018]]);
+    sheet(chute, wall, 0.004, clear, s * 0.066);
+    // Black pocketed frame plate from the wrist tube down to the wheel and round the chute.
+    sheet(chute, [[-0.1, 0.305], [-0.025, 0.305], [0.06, 0.125], [0.15, 0.04], [0.15, 0.015], [0.03, 0.06], [-0.05, 0.06], [-0.135, 0.03], [-0.14, 0.055], [-0.115, 0.13]], 0.005, black, s * 0.073, [[[-0.085, 0.13], [-0.03, 0.13], [-0.055, 0.21]], [[-0.02, 0.15], [0.03, 0.13], [-0.03, 0.245]]], [[-0.0626, 0.278, 0.018]]);
     // "Flying V": flared machined wedges at the mouth.
-    sheet(frame(arm, [0.41, -0.066, s * 0.062], [1, 0, s * 0.38], [0, 1, 0]), [[0, 0], [0.125, -0.012], [0.14, 0.03], [0.12, 0.075], [0.03, 0.05]], 0.006, clear, 0, [], [[0.1, 0.05, 0.006]]);
-    sheet(frame(arm, [0.42, -0.072, s * 0.06], [1, 0, s * 0.38], [0, 0, s]), [[0, -0.012], [0.12, -0.02], [0.125, 0.018], [0, 0.02]], 0.008, mat(0x2b2d31, { rough: 0.35 }));
-    for (const x of [0.455, 0.49, 0.522]) cyl(arm, 0.0055, 0.022, steel, [x, -0.055, s * (0.08 + (x - 0.42) * 0.38)], 'y', 8);
-    box(arm, 0.17, 0.012, 0.01, black, 0.31, -0.079, s * 0.05); // hood stiffeners
-    // ALGAE arms: carbon tube, clear compliant plate and the wheel's belt.
-    tube(arm, [0.0, 0.055, s * 0.105], [0.44, 0.3, s * 0.118], 0.0085, carbon);
-    cyl(arm, 0.013, 0.05, black, [0.03, 0.075, s * 0.095], 'z', 12);
-    sheet(arm, [[0.02, 0.03], [0.13, 0.095], [0.44, 0.262], [0.455, 0.29], [0.43, 0.312], [0.22, 0.215], [0.02, 0.09]], 0.0035, clear, s * 0.098, [], [[0.44, 0.29, 0.007]]);
-    box(arm, 0.05, 0.022, 0.02, black, 0.4, 0.045, s * 0.082); // beam breaks
-    tube(arm, [0.44, 0.3, s * 0.125], [0.44, 0.13, s * 0.118], 0.0016, cord); tube(arm, [0.44, 0.13, s * 0.118], [0.5, -0.03, s * 0.092], 0.0016, cord);
-    tube(arm, [0.44, 0.13, s * 0.118], [0.16, 0.05, s * 0.078], 0.0028, carbon);
+    sheet(frame(chute, [0.06, -0.054, s * 0.062], [1, 0, s * 0.38], [0, 1, 0]), [[0, 0], [0.125, -0.012], [0.14, 0.03], [0.12, 0.075], [0.03, 0.05]], 0.006, clear, 0, [], [[0.1, 0.05, 0.006]]);
+    sheet(frame(chute, [0.07, -0.062, s * 0.06], [1, 0, s * 0.38], [0, 0, s]), [[0, -0.012], [0.12, -0.02], [0.125, 0.018], [0, 0.02]], 0.008, mat(0x2b2d31, { rough: 0.35 }));
+    for (const x of [0.105, 0.14, 0.172]) cyl(chute, 0.0055, 0.022, steel, [x, -0.055, s * (0.08 + (x - 0.07) * 0.38)], 'y', 8);
+    box(chute, 0.17, 0.012, 0.01, black, -0.02, -0.066, s * 0.05); // hood stiffeners
+    // ALGAE arms: carbon tube and clear compliant plate from the wrist, past the chute, to the wheel; the belts run along them.
+    tube(chute, [-0.05, 0.24, s * 0.1], [0.007, -0.163, s * 0.112], 0.0085, carbon);
+    cyl(chute, 0.013, 0.05, black, [-0.05, 0.235, s * 0.09], 'z', 12);
+    sheet(chute, [[-0.085, 0.25], [-0.02, 0.25], [0.02, 0.1], [0.045, -0.06], [0.034, -0.165], [0.007, -0.187], [-0.02, -0.165], [-0.03, -0.06], [-0.05, 0.1]], 0.0035, clear, s * 0.094, [], [[0.007, -0.163, 0.007]]);
+    box(chute, 0.05, 0.022, 0.02, black, 0.075, 0.03, s * 0.086); // beam breaks
+    tube(chute, [0.01, -0.163, s * 0.122], [0.1, -0.12, s * 0.118], 0.0016, cord); tube(chute, [0.1, -0.12, s * 0.118], [0.17, -0.045, s * 0.104], 0.0016, cord);
   }
-  beltLoop(arm, [0.03, 0.075, 0.088], [0.44, 0.3, 0.088], 0.012, 0.016, 0.009);
-  beltLoop(arm, [0.09, 0.02, -0.084], [0.2, 0.107, -0.084], 0.01, 0.022, 0.009);
-  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.36, 18, 1, true, -Math.PI / 2, Math.PI), clear); // bent 0.035 in sheet under the tube
-  hood.rotation.z = Math.PI / 2; hood.rotation.x = Math.PI; hood.position.set(0.29, -0.012, 0); arm.add(hood);
-  for (const x of [0.16, 0.3, 0.44]) { box(arm, 0.012, 0.006, 0.13, black, x, -0.077, 0); }
-  const flex = pivot(arm, 0.2, 0.107), algaeWheel = pivot(arm, 0.44, 0.3);
-  flexWheel(flex, [0, 0, 0], 0.0508, 0.028); cyl(flex, 0.0065, 0.17, steel, [0, 0, 0], 'z', 8);
-  cyl(algaeWheel, 0.026, 0.22, foam, [0, 0, 0], 'z', 18);
-  for (const z of [-0.085, 0.085]) { gear(algaeWheel, [0, 0, z], 0.041, 0.022, RUBBER(), { teeth: 30, pockets: 0 }); }
+  beltLoop(chute, [-0.05, 0.235, 0.086], [0.007, -0.163, 0.086], 0.012, 0.016, 0.009);
+  beltLoop(chute, [-0.05, 0.235, -0.082], [-0.02, 0.104, -0.082], 0.01, 0.022, 0.009);
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.0605, 0.0605, 0.29, 18, 1, true, -Math.PI / 2, Math.PI), clear); // bent 0.035 in sheet round the far side of the tube
+  hood.rotation.z = Math.PI / 2; hood.rotation.x = Math.PI; hood.position.set(0, -0.001, 0); chute.add(hood);
+  for (const x of [-0.12, 0, 0.1]) box(chute, 0.012, 0.006, 0.13, black, x, -0.064, 0);
+  const flex = pivot(chute, -0.02, 0.104), algaeWheel = pivot(chute, 0.007, -0.163);
+  flexWheel(flex, [0, 0, 0], 0.0508, 0.028); cyl(flex, 0.0065, 0.15, steel, [0, 0, 0], 'z', 8);
+  cyl(algaeWheel, 0.026, 0.2, foam, [0, 0, 0], 'z', 18);
+  for (const z of [-0.06, 0.06]) gear(algaeWheel, [0, 0, z], 0.038, 0.022, RUBBER(), { teeth: 30, pockets: 0 });
   for (const s of [-1, 1]) cyl(algaeWheel, 0.03, 0.02, black, [0, 0, s * 0.118], 'z', 18);
+  for (const w of [flex, algaeWheel]) w.traverse((o) => { o.userData.spins = true; });
   kraken(arm, [0.075, 0.045, -0.02], 'z', 1, true); gear(arm, [0.1, 0.075, 0.08], 0.028, 0.008, steel);
-  curve(arm, [[0.02, 0.0, 0.062], [0.03, 0.12, 0.068], [0.06, 0.17, 0.05], [0.06, 0.175, -0.05], [0.03, 0.12, -0.068], [0.02, 0.0, -0.062]], 0.0055, black); // sprung hoop
+  curve(chute, [[-0.1, 0.1, 0.08], [-0.15, 0.03, 0.08], [-0.17, -0.02, 0.06], [-0.172, -0.035, 0], [-0.17, -0.02, -0.06], [-0.15, 0.03, -0.08], [-0.1, 0.1, -0.08]], 0.0055, black); // sprung hoop: the hard stop while the indexer loads it
   curve(arm, [[0, 0.04, -0.03], [0.05, 0.09, -0.045], [0.1, 0.06, -0.05]], 0.004, mat(0x2a2b2f, { rough: 0.8 }));
-  // White faction mark on the V's floor [H] (a plain chevron stack).
-  for (const [y, w] of [[0.455, 0.05], [0.475, 0.036]] as const) for (const s of [-1, 1]) box(arm, 0.006, 0.0015, w * 0.5, cord, y, -0.066, s * w * 0.27).rotation.y = s * 0.5;
-  const held = pivot(arm, SEAT, 0), ALG = new THREE.Vector2(0.62, 0.2), algaeHeld = pivot(arm, ALG.x, ALG.y);
+  const held = pivot(arm, SEAT.x, SEAT.y), ALG = new THREE.Vector2(0.5886, 0.1429), algaeHeld = pivot(arm, ALG.x, ALG.y);
 
   // ── CORAL STATION funnel: folded smoked polycarbonate on carbon rods off the A-frame ──
   const fz = 0.32, tz = 0.165;
-  const top: [number, number] = [-0.36, 1.0], knee: [number, number] = [-0.17, 0.64], lip: [number, number] = [-0.37, 0.59], front: [number, number] = [-0.13, 0.42], throat: [number, number] = [-0.2, 0.34];
+  const top: [number, number] = [-0.36, 1.0], knee: [number, number] = [-0.17, 0.64], lip: [number, number] = [-0.37, 0.59], front: [number, number] = [-0.13, 0.42], throat: [number, number] = [-0.31, 0.425];
   const P = (p: [number, number], z: number): V3 => [p[0], p[1], z];
   panel(v, [P(top, fz), P(top, -fz), P(knee, -fz), P(knee, fz)], smoke);
   panel(v, [P(knee, fz), P(knee, -fz), P(front, -tz), P(front, tz)], smoke);
@@ -147,7 +154,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   tube(v, P(top, -fz), P(top, fz), 0.003, black); tube(v, P(lip, -fz), P(lip, fz), 0.003, black); tube(v, P(knee, -fz), P(knee, fz), 0.0022, black);
 
   // ── indexer under the funnel ──
-  const iy = deck + 0.075;
+  const iy = deck + 0.075, LANE = iy + 0.066; // CORAL on the indexer's floor
   sheet(frame(v, [-0.33, iy, 0], [1, 0, 0], [0, 0, -1]), [[0, -0.2], [0.17, -0.17], [0.36, -0.1], [0.36, 0.1], [0.17, 0.17], [0, 0.2]], 0.006, black, 0,
     [[[0.02, -0.17], [0.09, -0.165], [0.02, -0.03]], [[0.105, -0.16], [0.165, -0.15], [0.035, -0.01], [0.03, -0.02]], [[0.02, 0.17], [0.02, 0.03], [0.09, 0.165]], [[0.105, 0.16], [0.03, 0.02], [0.035, 0.01], [0.165, 0.15]], [[0.18, -0.14], [0.18, -0.02], [0.06, -0.005]], [[0.18, 0.14], [0.06, 0.005], [0.18, 0.02]], [[0.195, -0.14], [0.33, -0.09], [0.195, -0.015]], [[0.195, 0.14], [0.195, 0.015], [0.33, 0.09]], [[0.345, -0.08], [0.345, 0.08], [0.21, 0]]]);
   box(v, 0.35, 0.0015, 0.3, smoke, -0.155, iy + 0.005, 0);
@@ -163,8 +170,9 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   });
   kraken(v, [0.04, iy - 0.02, 0.14], 'y', 1, true);
   // Printed yoke with the flattening wheel over the handoff.
-  for (const s of [-1, 1]) curve(v, [[-0.09, iy + 0.0, s * 0.105], [-0.1, iy + 0.1, s * 0.12], [-0.115, iy + 0.18, s * 0.085], [-0.12, iy + 0.215, s * 0.025]], 0.017, black, 8);
-  flexWheel(v, [-0.12, iy + 0.215, 0], 0.048, 0.024);
+  for (const s of [-1, 1]) curve(v, [[-0.09, iy + 0.0, s * 0.105], [-0.1, iy + 0.1, s * 0.12], [-0.095, iy + 0.18, s * 0.085], [-0.075, iy + 0.225, s * 0.022]], 0.017, black, 8);
+  const flatten = pivot(v, -0.075, iy + 0.225); flexWheel(flatten, [0, 0, 0], 0.048, 0.024); cyl(flatten, 0.0065, 0.06, steel, [0, 0, 0], 'z', 8);
+  for (const w of [flatten, ...indexers.map((q) => q.g)]) w.traverse((o) => { o.userData.spins = true; });
 
   // Smoked sponsor panels hiding the legs, electronics behind them.
   for (const s of [-1, 1] as const) {
@@ -190,7 +198,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   for (const f of rings) { cyl(frontRoll, 0.0395, 0.006, RUBBER(), [0, 0, f * iw], 'z', 20); cyl(topRoll, 0.029, 0.006, RUBBER(), [0, 0, f * iw], 'z', 18); }
   for (const s of [-1, 1] as const) {
     const z = s * (hw + 0.018);
-    sheet(intake, [[-0.055, -0.245], [0.01, -0.25], [0.045, -0.12], [0.16, -0.085], [0.17, -0.035], [0.06, 0.035], [-0.02, 0.04], [-0.05, 0.01]], 0.0064, smokeDark, z);
+    sheet(intake, [[-0.055, -0.245], [0.01, -0.25], [0.045, -0.12], [0.155, -0.105], [0.17, -0.035], [0.06, 0.035], [-0.02, 0.04], [-0.05, 0.01]], 0.0064, smokeDark, z);
     bolts(intake, [[0, 0], [-0.02, -0.215], [0.03, -0.09], [0.14, -0.06], [0.02, -0.05], [-0.03, -0.12], [0.08, -0.03]], z + s * 0.005, 0.006);
     // Aluminium spider and the belt that drives all three rollers.
     trussBar(intake, [0.0, 0, z - s * 0.01], [-0.02, -0.215, z - s * 0.01], [1, 0, 0], 0.045, 0.005, black, { rail: 0.007, web: 0.006, cells: 5 });
@@ -200,18 +208,18 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   }
   for (const f of [-0.36, -0.22, -0.08, 0.08, 0.22, 0.36]) { // rubber bands and ramp ribs
     tube(arms, [0.02, 0.045, f * iw], [FRONT.x, FRONT.y + 0.038, f * iw], 0.003, RUBBER());
-    curve(intake, [[-0.02, -0.18, f * iw], [0.03, -0.11, f * iw], [0.09, -0.075, f * iw], [0.16, -0.07, f * iw]], 0.004, black);
+    curve(intake, [[0, -0.195, f * iw], [0.04, -0.125, f * iw], [0.09, -0.1, f * iw], [0.15, -0.098, f * iw]], 0.004, black);
   }
-  box(intake, 0.1, 0.003, iw, smoke, 0.1, -0.083, 0); tube(intake, [0.15, -0.055, -hw], [0.15, -0.055, hw], 0.008, black);
+  box(intake, 0.1, 0.003, iw, smoke, 0.1, -0.102, 0); tube(intake, [0.145, -0.099, -hw - 0.015], [0.145, -0.099, hw + 0.015], 0.005, black);
   kraken(intake, [0.06, -0.01, hw - 0.05], 'z', 1, true);
   const tip = pivot(intake, -0.15, -0.18);
   // Deploy gearbox: jackshaft behind the modules with a big gear each side, crank link re-pinned to the plates.
   const jx = -0.215, jy = deck + 0.095;
-  cyl(v, 0.016, W - 0.12, black, [jx, jy, 0], 'z', 14);
+  cyl(v, 0.014, W - 0.12, black, [jx, jy - 0.05, 0], 'z', 14); // under the indexer plate
   const cranks: { g: THREE.Group; rod: ReturnType<typeof link>; rod2: ReturnType<typeof link>; s: number }[] = [];
   for (const s of [-1, 1]) {
     const z = s * (W / 2 - 0.055), g = pivot(v, jx, jy, z);
-    gear(g, [0, 0, 0], 0.045, 0.008, steel, { teeth: 48 });
+    gear(g, [0, 0, 0], 0.045, 0.008, steel, { teeth: 48 }); cyl(v, 0.009, 0.034, steel, [jx, jy, z - s * 0.008], 'z', 12);
     trussBar(v, [-L / 2 + 0.04, deck + 0.005, z - s * 0.014], [jx + 0.03, jy + 0.01, z - s * 0.014], [0, 1, 0], 0.045, 0.005, black, { rail: 0.006, web: 0.005, cells: 4 });
     sheet(v, [[jx - 0.06, deck], [jx + 0.06, deck], [jx + 0.02, jy + 0.03], [jx - 0.02, jy + 0.03]], 0.005, black, z - s * 0.014, [], [[jx, jy - 0.04, 0.016]]);
     cranks.push({ g, rod: link(v, 0.007, black), rod2: link(v, 0.006, black), s });
@@ -230,45 +238,42 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   const spring = link(v, 0.006, steel), rope = link(v, 0.0028, cord);
   kraken(v, [-0.06, deck + 0.04, -0.29], 'x', 1); cyl(v, 0.02, 0.05, steel, [0.015, deck + 0.05, -0.29], 'x', 14);
 
-  let angle = -1.88, lift = PY, deploy = 0, clawAng = 0;
+  const code = (d: number) => d * Math.PI / 180, HANG = code(-103);
+  let angle = HANG, lift = PY, deploy = 0, clawAng = 0;
   const angleJoint = armJoint(), liftAxis = liftJoint();
   const a = new THREE.Vector3(), b = new THREE.Vector3();
-  const armRotation = (dx: number, r: number): number => Math.acos(Math.max(-0.2, Math.min(1, dx / r)));
+  const at = (g: THREE.Vector2, w: number) => ({ x: PX + g.x * Math.cos(w) - g.y * Math.sin(w), y: g.x * Math.sin(w) + g.y * Math.cos(w) });
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'funnel', 'climber'],
-    heldAnchor: held, coralAxis: [1, 0, 0], algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], handoffStyle: 'conveyor',
+    heldAnchor: held, coralAxis: nose, algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], handoffStyle: 'conveyor',
     intakeAnchor: tip,
-    flow: { handoff: () => [flowAt(k, tip), new THREE.Vector3(-0.42, bt + 0.12, 0), new THREE.Vector3(-0.2, iy + 0.07, 0), new THREE.Vector3(-0.05, iy + 0.075, 0)] },
+    flow: { handoff: () => [[-0.72, 0.0575], [-0.6, 0.09], [-0.52, 0.15], [-0.45, 0.235], [-0.36, LANE + 0.015], [-0.26, LANE + 0.01], [-0.17, LANE + 0.01], [-0.1, LANE + 0.04]].map(([x, y]) => new THREE.Vector3(x, y, 0)), handoffAxis: [1, 0, 0], handoffTurn: [0.45, 0.85],
+      station: () => [[-0.4, 0.86], [-0.25, 0.6], [-0.19, 0.43], [-0.185, 0.33], [-0.1, LANE + 0.04]].map(([x, y]) => new THREE.Vector3(x, y, 0)) },
     lightAt: [-0.03, 0.52, ez + 0.03],
     update(s) {
       const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 };
-      const parked = p.height <= 0.46 || !!p.handoff;
-      let goal: number, py = PY;
-      if (parked) {
-        // Hanging over the indexer to be loaded and to start the match; carried nose-down over the front bumper while
-        // driving, as in every photo; ALGAE rides above the elevator (Constants: +55°).
-        goal = p.algae && !p.handoff ? 0.96 : p.handoff || !s.enabled || s.intaking ? -1.88 : -0.75;
-      } else if (p.algae) {
-        const r = ALG.length(), off = Math.atan2(ALG.y, ALG.x), th = armRotation(p.forward - PX, r);
-        goal = (p.height > 1.9 ? th : -Math.min(th, 0.7)) - off;
-        py = p.height - r * Math.sin(goal + off);
+      let goal = HANG, py = PY; // loads and carries CORAL here
+      if (p.handoff || (!p.ball && placeParked(p))) { /* hangs over the end of the indexer */ }
+      else if (placeParked(p) || (p.ball && !p.reach && p.height < 1.4)) goal = code(55);
+      else if (p.algae) {
+        const net = !!p.ball && p.height >= 1.4;
+        goal = code(net ? 113 : p.reach === 'proc' ? -66 : -71.3); py = p.height - at(ALG, goal).y;
+        if (net && s.dt > 0 && lift < py - 0.3) goal = code(55); // over the top only once the elevator is up (kClearElevatorCrossbeamHeight)
       } else {
-        // The chute points along the release direction as far as the reach allows, and the flex wheel shoots the CORAL
-        // the last centimetres along its own axis onto the BRANCH.
-        const dx = p.forward - PX, want = p.level === 4 ? 1.05 : p.level === 1 ? 0.25 : 0.61;
-        const r = THREE.MathUtils.clamp(dx / Math.cos(want), SEAT, SEAT + 0.15);
-        goal = -armRotation(dx, r); py = p.height - r * Math.sin(goal);
-        if (py > PMAX) { py = PMAX; goal = -Math.atan2(PMAX - p.height, Math.max(0.05, dx)); }
+        goal = code([-93, -4, -4, -2][p.level - 1]!);
+        const g = at(SEAT, goal), out = Math.tan(goal - TILT); // the flex wheel shoots the CORAL out along its own line
+        py = p.height - g.y - (p.forward - g.x) * out;
       }
+      if (s.dt > 0 && angle > 1.5 && goal < 1.5) py = Math.max(py, lift); // back over the top before coming down
       angle = angleJoint(angle, goal, s.dt);
-      lift = liftAxis(lift, THREE.MathUtils.clamp(py, PY - 0.2, PMAX), s.dt);
+      lift = liftAxis(lift, THREE.MathUtils.clamp(py, PY, PMAX), s.dt);
       stage.position.y = Math.max(0, lift - PY) / 2;
       carriage.position.set(PX, lift, 0);
       chain.set(lift - 0.2);
       arm.rotation.z = angle;
       const g = gripRate(s);
       spin(flex, -g, s.dt); spin(algaeWheel, g, s.dt);
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
+      deploy = p.handoff ? deploy : approach(deploy, intakeDeployTarget(s), 7, s.dt); // down while the CORAL goes through
       const u = 1 - deploy;
       intake.position.set(-0.5 + 0.397 * u, 0.27 + 0.01 * u + 0.12 * Math.sin(Math.PI * u), 0);
       intake.rotation.z = -1.05 * u;
@@ -277,6 +282,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
       spin(topRoll, run, s.dt); spin(frontRoll, run, s.dt); spin(kicker, -run, s.dt);
       const feed = s.enabled && (s.intaking || !!p.handoff) ? 24 : 0;
       for (const w of indexers) spin(w.g, w.s * feed, s.dt);
+      spin(flatten, feed, s.dt);
       for (const q of cranks) {
         const z = q.s * (hw + 0.018);
         q.g.rotation.z = -2.2 * u;
