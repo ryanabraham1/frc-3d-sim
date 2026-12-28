@@ -255,3 +255,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   without CAD were rebuilt from photos, and robots with no team selected are now built from their config
   (`archetypeRobots.ts` per season, `config.bodyModel`). Arena lighting has reflections, carpet texture and contact shadows.
   Notes: docs/ROBOT-MECHANISM-AUDIT.md, docs/ROBOT-ARCHETYPES.md. Open: narrow extension sheets of 1987 / 9483.
+- 2026-12-27 (later): **FUEL touches the drawn mechanisms.** Rotors, rollers and frames are solid to held FUEL and push it at
+  their drawn speed; no more parked balls at wide shooters; each 2026 robot feeds along the path measured from its CAD or
+  photos; intakes move while shooting where the team's code does. 2025 pieces are held in the real claw (first: 2056, 118,
+  1690, 1678; the rest and the 2024 robots follow). Notes: docs/ROBOT-MECHANISM-AUDIT.md.

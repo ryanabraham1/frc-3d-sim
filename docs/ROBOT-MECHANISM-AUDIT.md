@@ -38,11 +38,13 @@ Held ALGAE now eases into a visual compression shape in the gripper’s local ax
 
 Hoods that only used part of that sweep now use their full travel: Simbot Tim (procedural and CAD), Rubble (581's 35 degrees) and Cyclone's floating hood. Simbot Tim's travel is unpublished [EST].
 
-**Indexer staging.** While the shooter is spun up (shoot or pass held, or a shot just left), `PieceFlow` lines FUEL up nose to tail along each feed lane, one lane per shooter exit or turret, the way hopper floors, dye rotors and feed columns stage FUEL against the flywheel. Each launch takes the lead piece of the lane it left from (the host knows the exit; multiplayer clients alternate) and the rest step up one piece, at a conveyor speed matched to the fire rate. A lane holds as many pieces as fit along its path (up to 8). It never shows more pieces than the robot holds, and it backs them into the stow 1.2 s after the shooter is released. Staged pieces count toward `piecesInTransit`, so the hopper visual holds the rest. On a real-body hopper (`StowBay`), the stowed balls nearest the shooter are hidden while the lanes draw them (`GamePiecePool.drawnElsewhere`). They keep simulating, and `pickForLaunch` launches them first. Random per-shot feed paths (254, 1690, 3476, 9128, 1778, dye rotors, center columns) became fixed lanes so staged pieces don't jump between frames. All of this is render-only: launches, scoring and multiplayer state are unchanged.
+**No staging queue.** FUEL is no longer parked at the exits of a wide drum, nor backed down when the trigger is let go. See
+"FUEL in the hopper and the indexer" below. Only the particle piles of multiplayer clients still use `PieceFlow` lanes, and
+those stage nothing for wide drums.
 
 **Intake motion while shooting** follows the teams' own robot code where it is public (`shootIntake`): 581, 1114, 2910 and 3476 pull the intake in, 1678 pumps it in and out. 254 pulls its own in. Making it follow the load down was tried: the moving hopper extension is part of the real hopper cavity, and it spilled FUEL out of 971's open hopper in AI matches (hit rate about 0.41 to about 0.30 over three matches each), so it was left out.
 
-Tests: `tests/rebuilt-shot-animation.test.ts` (shot-map sweep for 4414 / 254 / 581, fixed hoods, dumper lanes staging over real hopper bodies and draining) and `tests/pieceFlow.test.ts` (lane staging, per-exit lanes, never staging more than held).
+Tests: `tests/rebuilt-shot-animation.test.ts` (shot-map sweep for 4414 / 254 / 581, fixed hoods, dumper FUEL through the drum) and `tests/pieceFlow.test.ts` (lane staging, per-exit lanes, never staging more than held).
 
 ### Intaken FUEL lands on the pile
 
@@ -98,6 +100,18 @@ pitch the animation follows) and has HUB deep-shot and close-lob options.
 
 ## FUEL in the hopper and the indexer (2026)
 
+- **The drawn mechanism is what FUEL touches.** `mechanism.ts` turns the drawn meshes inside the hopper into triangle-mesh
+  colliders: one group for the chassis, one per part that moves on its own. Moving groups are kinematic bodies that carry the
+  part's real speed (`StowBay.syncCad`), so a rotor fin or roller pushes the balls it reaches. It runs before the static
+  meshes are merged, and skips hidden placeholders, nets and anything tagged `fuelNoContact`.
+- **Fed balls stay real bodies.** Turret feeders carry them in single file (`runLines`); between bursts they wait where they
+  are. A wide drum has no queue: each planned shot (`Robot.planRope`) claims the ball lying nearest its spot on the kicker
+  and takes it through without stopping, and it leaves from where it came through, anywhere across the drum. Balls past the
+  kicker still leave after the trigger is let go.
+- **Floor and throat follow the CAD.** A dumper declares its side profile in `dumperLane.ts` (`HopperThroat`: floor over the
+  roller tops, front wall, lip). A box floor below the drawn rollers wedges balls under them and the hopper never empties.
+  Turret robots with conveyors declare `floorBelts`; rotor lanes that ride on the plate use `rotorLane`.
+- **Check every robot** for its rate over a whole load, not only the first half: jams show in the last 20 %.
 - **Solid mechanisms.** Turret columns (`fuelKeepouts`), curved walls (`fuelOutline`) and cut corners (`hopperChamfer`) are
   real colliders in `StowBay.syncSolids`. Before, balls were only moved back out of them, so they stood in stacks and sank
   into each other. The solids replace the hulls of the parts inside them, which also made a full hopper cheaper to simulate.

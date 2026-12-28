@@ -75,8 +75,9 @@ const along = (pts: THREE.Vector3[], cum: number[], s: number, out: THREE.Vector
  *   in a box. The count is therefore correct the instant a ball is captured.
  * - Overflow: an uncovered hopper has no roof, so a ball that rolls over a wall's top edge simply keeps being the same
  *   body; once past the wall it is released to the field with the velocity it already has. Nothing is spawned.
- * - Shooting: the indexer takes a ball at its entry first, otherwise draws the nearest held ball directly from the
- *   hopper. The driven floor still moves the pile, but no intake folding or agitation policy is needed to empty it.
+ * - Mechanisms: the drawn parts are colliders (buildCad); moving ones push FUEL at the speed they are drawn moving.
+ * - Shooting: a fed ball stays the same body. Turret feeders carry balls in single file (runLines); a wide drum takes each
+ *   one from where it lies on the kicker straight out through the wheels (runChannel).
  */
 export class StowBay {
   /** Held pieces that are inside the cavity. */
