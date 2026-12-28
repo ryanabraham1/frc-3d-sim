@@ -96,7 +96,9 @@ describe('2024 NOTES move continuously', () => {
     sim.dispose();
 
     const amp = C24.ampCenter('blue');
-    sim = start('2024', team, { x: amp.x, y: C24.W - 0.55, yaw: Math.PI / 2 }); hold(sim, 3); settle(sim);
+    // The end that scores faces the wall: 254 backs its intake side up to the AMP.
+    const back = team === 'vortex-254' ? Math.PI : 0;
+    sim = start('2024', team, { x: amp.x, y: C24.W - 0.55, yaw: Math.PI / 2 - back }); hold(sim, 3); settle(sim);
     lost = jumps(sim, meshes(sim), 2, { ...IDLE_COMMAND, pass: true }, 0.2, 25);
     expect(lost).toHaveLength(1); // behind the AMP's front panel
     expect(lost[0]).toContain('amp vanished');
