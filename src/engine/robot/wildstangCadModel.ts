@@ -44,7 +44,7 @@ export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () 
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [0, Math.sin(BIND), Math.cos(BIND)], coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .94, .9],
-    intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [-.2, 1.07, 0],
+    intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [-.2, 1.081, .11],
     // Under the star rollers and up the ramp, whose edges swing the tube end-on into the hood.
     flow: {
       handoff: () => ([[.06, .0575, .76], [.05, .1, .67], [.0, .185, .56], [-.05, .285, .435], [-.0735, .345, .35]] as V3[]).map((v) => new THREE.Vector3(...v)),

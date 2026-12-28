@@ -36,7 +36,8 @@ export const NET_STYLES: Record<string, FabricStyle> = {
   'chunk-7769': FINE_NET,                                       // [EST] thin net over the black hopper
   'ripcurrent-4414': { ...FINE_NET, slack: 1.004 },             // [EST] "very elastic net" (binder)
   'madtown-2026-1323': { ...KNOTTED_NET, cell: 0.032, cord: 0.003, slack: 1.035 }, // four or five diamonds across a ball, sagging (2026 Daly Q87 video)
-  'triple-threat-9128': { ...KNOTTED_NET, cell: 0.055, cord: 0.004 }, // open hexagonal net, drawn as diamonds
+  'triple-threat-9128': { ...KNOTTED_NET, cell: 0.036, cord: 0.0028, slack: 1.03 }, // about four cells across a ball, loose (aQTnR2T)
+  'motomoto-4946': { cell: 0.013, cord: 0.0022, diamond: false, slack: 1.05, color: 0x6f7377 }, // gray fine mesh hanging loose from the crossbar (match photo bFXYefw)
   'simbot-tim-1114': { ...FINE_NET, cell: 0.014, cord: 0.0025, color: 0xc4281c }, // red cover bulging over the load
 };
 
@@ -127,6 +128,8 @@ export interface FabricHandle {
   /** Tie height (handle frame), constant or live. */
   y: number | ((x: number, z: number) => number);
   openings?: { x: number; z: number; radius: number }[];
+  /** Over an open hopper: FUEL under this net stays under it, bulging it by up to this much in the middle (m). */
+  holds?: number;
 }
 
 /** Net tied over an open hopper. Move/scale the returned object along x to follow a sliding wall; hide it to remove the net. */

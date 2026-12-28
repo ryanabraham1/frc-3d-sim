@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bumperNumber } from '@engine/render/bumper';
 import { approach, bar, box, bumperRing, drivebase, fillBlock, flowAt, mat, overBumperIntake, pivot, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
+import { NET_STYLES, fabricHandle } from '@engine/robot/fabricNet';
 import { FUEL, FUEL_R, latchDeploy } from './rebuiltParts';
 import { arcSheet, cyl, hardware, line, ring, rivets, roundPlate, wheelRow, wrapHead, type P2, type P3 } from './photoParts';
 import { pocketPlate } from './teamShooterDetail';
@@ -12,6 +13,8 @@ import { pocketPlate } from './teamShooterDetail';
 //    - Archetype: TURRET on a centre column over a dye rotor ("roomba" half-circle frame). Over the BUMP, about 30 in tall.
 //    - Intake end: the flat edge (back). Pivoting intake with clear quarter-round wings, silver perforated front tube,
 //      silver rods and a row of green wheels under the tube (q2GHkqr).
+//    - Net: gray fine mesh from the top of the goalpost down over the FUEL in the intake to its front (bFXYefw: it leaves the
+//      post's top corner and lies on the load), so the flat side is closed. Mesh size, hem rod and how it folds [EST].
 //    - Scoring: any direction; very low head that sits down inside a black ring gear with red inserts.
 //    - Shape and colours (q2GHkqr): silver perforated goalpost with triangular corner braces over the flat edge, amber RSL
 //      in one top corner, black radio with blue plugs behind it, dark triangular top plate back to the turret; black
@@ -175,7 +178,7 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
 
   // ── Pivoting intake: clear quarter-round wings, silver tube and rods, green wheels ──
   const slide = new THREE.Group(); slide.name = 'sliding-hopper'; k.visual.add(slide);
-  const carried = fillBlock(slide, { x: flatX + f * 0.13, y0: bt + 0.03, length: 0.23, width: W * 0.84, height: 0.26, color: FUEL, capacity: 12 });
+  const carried = fillBlock(slide, { x: flatX + f * 0.095, y0: bt + 0.03, length: 0.28, width: W * 0.86, height: 0.34, color: FUEL, capacity: 24 });
   const pv: P2 = [px(0.052), bt + 0.05], arm = pivot(k.visual, pv[0], pv[1]); arm.name = 'motomoto-intake'; const X = (v: number) => side * v, iw = W - 0.09;
   const wing: P2[] = [[X(0.0), -0.02], [X(0.045), 0.3], [X(0.1), 0.292]];
   for (let i = 0; i <= 8; i++) { const a = Math.PI / 2 * (1 - i / 8); wing.push([X(0.12 + 0.2 * Math.cos(a)), 0.09 + 0.195 * Math.sin(a)]); }
@@ -204,6 +207,22 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const back = wheelRow(arm, X(0.205), -0.03, Array.from({ length: 11 }, (_, i) => (i - 5) * (iw - 0.09) / 10), 0.024, 0.022, rubber, black, iw, steel);
   const tip = pivot(arm, X(0.25), -0.02);
 
+  // ── Net from the top of the goalpost down to the front of the intake, tied over the wings ──
+  // Tie line at u = 0 (crossbar) to 1 (nose of the wings): straight, except where the wings stand higher.
+  const nose: P2 = [X(0.31), 0.15], netW = 2 * pz - 0.02, SPAN = 0.4, bar0: P2 = [gx + side * 0.012, gt - 0.006], end: P2 = [0, 0]; let over = 0;
+  const wingTop = (d: number) => pv[1] + (d < 0.1 ? 0.3 : 0.09 + 0.195 * Math.sqrt(Math.max(0, 1 - ((d - 0.12) / 0.2) ** 2))); // d from the pivot, intake down
+  const full = Math.abs(pv[0] + nose[0] - bar0[0]);
+  const tieY = (x: number) => {
+    const u = THREE.MathUtils.clamp((x - bar0[0]) / (end[0] - bar0[0] || 1e-6), 0, 1), y = bar0[1] + (end[1] - bar0[1]) * u, d = u * full - side * (pv[0] - bar0[0]);
+    const flat = bar0[1] + (pv[1] + nose[1] - bar0[1]) * u;
+    return y + over * (d > 0.045 ? Math.max(0, wingTop(d) + 0.004 - flat) : 0);
+  };
+  const net = fabricHandle(k.visual, { name: 'motomoto-intake-net', style: NET_STYLES['motomoto-4946'], x0: 0, x1: side * SPAN, y: tieY, width: netW, holds: 0.05 });
+  bar(arm, [nose[0], nose[1], -iw / 2], [nose[0], nose[1], iw / 2], 0.006, steel); // hem rod across the nose of the wings [EST]
+  const hang = (dv: number) => { // the net rides the intake as it folds
+    const a = arm.rotation.z, c = Math.cos(a), sn = Math.sin(a); end[0] = pv[0] + nose[0] * c - nose[1] * sn; end[1] = pv[1] + nose[0] * sn + nose[1] * c; over = dv * dv * dv;
+    net.position.x = bar0[0]; net.scale.x = Math.abs(end[0] - bar0[0]) < 0.02 ? 0.05 : side * (end[0] - bar0[0]) / SPAN;
+  };
   const deploy = { v: 0 }; let rate = 0, load = 0, inSpeed = 0;
   // Handed over at the column's mouth (which turns with the plate) by the guide, up the middle of the column, into the head.
   const lane = (r: number, a: number, y: number) => new THREE.Vector3(centerX + Math.cos(a + floor.rotation.y) * r, y, -Math.sin(a + floor.rotation.y) * r), ly = rotorY + 0.01 + FUEL_R;
@@ -218,8 +237,8 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
     },
     update(s) {
       db.update(s); load = s.fill;
-      const dv = latchDeploy(deploy, s); arm.rotation.z = -side * -1.92 * (1 - dv); slide.position.x = side * 0.2 * dv; carried.set(dv > 0.35 ? Math.min(1, s.fill * 1.4) : 0);
-      k.visual.userData.fuelOutline[0][0] = k.visual.userData.fuelOutline[1][0] = flatX + side * dv * 0.2;
+      const dv = latchDeploy(deploy, s); arm.rotation.z = -side * -1.92 * (1 - dv); slide.position.x = side * 0.2 * dv; hang(dv); carried.set(dv > 0.35 ? Math.min(1, s.fill * 1.4) : 0);
+      k.visual.userData.fuelOutline[0][0] = k.visual.userData.fuelOutline[1][0] = flatX + side * dv * 0.245;
       fill.set(s.fill);
       rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? -10 : 1.2, 6, s.dt); spin(floor, rate, s.dt, 'y');
       spin(feeders[0], Math.min(0, rate) * 4, s.dt); spin(feeders[1], -Math.min(0, rate) * 4, s.dt);

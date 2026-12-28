@@ -87,7 +87,7 @@ export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THR
         if (g.seen.has(key)) continue; // the far side of a thin sheet, or a duplicate face
         g.seen.add(key);
         g.idx.push(ids[0], ids[1], ids[2]);
-        (globalThis as any).__src?.push([g.v, g.idx.length / 3 - 1, mesh.name || mesh.parent?.name || '?', box.clone()]);
+
       }
     }
   });
@@ -96,7 +96,7 @@ export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THR
     if (!g.idx.length) continue;
     let reach = 0;
     for (let i = 0; i < g.v.length; i += 3) reach = Math.max(reach, Math.hypot(g.v[i], g.v[i + 1], g.v[i + 2]));
-    out.push({ node, vertices: new Float32Array(g.v), indices: new Uint32Array(g.idx), reach, ...((globalThis as any).__src ? { src: (globalThis as any).__src.filter((x: any) => x[0] === g.v) } : {}) } as MechanismGroup);
+    out.push({ node, vertices: new Float32Array(g.v), indices: new Uint32Array(g.idx), reach });
   }
   return out;
 }

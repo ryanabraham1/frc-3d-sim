@@ -44,7 +44,7 @@ export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: (
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
-    intakeAnchor: funnel, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.08, 1.0, .3],
+    intakeAnchor: funnel, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, .947, .25],
     update(s) {
       if (!animated()) return;
       const p = placeOf(s), floorAlgae = s.intaking && parked(p);

@@ -85,6 +85,8 @@ export interface RobotAnimState {
    * periods (motors stop, mechanisms don't fold). False before the match starts, so robots set up stowed.
    */
   deployed?: boolean;
+  /** Under (or about to pass under) a low overhead, the 2026 TRENCH arm: parts that stand up over the robot are pushed flat. */
+  lowRoof?: boolean;
   /** How far out an extended intake should be right now (1 = all the way): less than 1 while the robot shoots, on robots
    * that pull it in to push their FUEL into the feeder (see `ShootIntake`). */
   out?: number;

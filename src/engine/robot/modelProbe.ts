@@ -18,6 +18,7 @@ export const MODEL_PROBES: readonly Partial<RobotAnimState>[] = [
   // Scoring or collecting while hanging (6328's TRAP backpack).
   { climb: 0.25, aiming: true, firing: 1, fill: 1 }, { climb: 0.25, passing: true, amp: true, fill: 1 }, { climb: 1, intaking: true },
   { enabled: false, deployed: true, fill: 1 }, { upx: 0.5, upy: 0.8, upz: 0.3 },
+  { lowRoof: true, fill: 1 }, { lowRoof: true, intaking: true },
   { place: { height: 1.7, forward: 0.6, level: 4, side: 0 } }, { place: { height: 1.2, forward: 0.5, level: 3, side: 1 } },
   { place: { height: 1.2, forward: 0.5, level: 3, side: -1 } }, { place: { height: 1.0, forward: 0.5, level: 2, side: 2 } },
   { place: { height: 0.45, forward: 0.3, level: 1, handoff: 0.5 } },

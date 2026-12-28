@@ -52,7 +52,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     x < -.24 ? Math.min(.25, .20 + (x + .50 - (1 - deploy) * CYCLONE_TRAVEL) * .33) : Math.hypot(x - AXIS_X, z) > .29 ? .2 : .1;
   let deploy = 1, spin = 0, feed = 0, lift = 0, rotorRate = 0;
   return {
-    replaces, lightAt: [-.25, .56, .3], intakeAnchor: tip,
+    replaces, lightAt: [-.23, .242, .27], intakeAnchor: tip,
     floorRotor: { node: rotor, radius: .27, inward: 0 },
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.50, .22, 0), new THREE.Vector3(-.36, .2, 0), new THREE.Vector3(-.2, .18, 0)],

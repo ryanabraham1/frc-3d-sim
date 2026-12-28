@@ -80,7 +80,7 @@ export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {
   // Between the feed wheels and the black front sheet, then over the two grip drums.
   'triple-threat-9128': {
     throat: { wall: [[.026, .72], [.028, .41], [.032, .30], [.04, .277]], floor: [[-.58, .20], [-.42, .19], [-.34, .165], [.02, .142], [.12, .127], [.165, .127], [.20, .15]], to: .205 },
-    column: [[.085, .200], [.128, .212], [.145, .275]], wheel: [.281, .357], reach: .121 },
+    column: [[.085, .200], [.128, .212], [.145, .275], [.145, .39]], wheel: [.281, .484], reach: .121 },
   // A wall of rollers facing the hopper lifts FUEL up its face, under the hood and over the flywheel (no sheet in between).
   'sandspit-3476': {
     throat: { wall: [[-.02, .80], [-.02, .56], [.03, .51]], floor: [[-.62, .20], [-.45, .18], [-.34, .155], [-.27, .126], [.12, .126], [.19, .15]], to: .185 },

@@ -440,7 +440,7 @@ export class Robot {
     // Nets the model itself strings over its hopper (a plain net lid, 1678's telescoping roof).
     this.visual.traverse(ties => {
       const fabric = ties.userData.fabric as FabricHandle | undefined;
-      if (fabric) this.tiedNets.push({ ties, fabric, net: new FabricNet(fabric.name, fabric.style, (fabric.x1 - fabric.x0) * ties.scale.x / 2, fabric.width / 2) });
+      if (fabric) this.tiedNets.push({ ties, fabric, net: new FabricNet(fabric.name, fabric.style, Math.abs(fabric.x1 - fabric.x0) / 2, fabric.width / 2) });
     });
     for (const t of this.tiedNets) this.visual.add(t.net.mesh);
   }
@@ -520,12 +520,27 @@ export class Robot {
       for (let o: THREE.Object3D | null = t.ties; o && o !== this.visual; o = o.parent) shown &&= o.visible;
       t.net.mesh.visible = shown;
       if (!shown) continue;
-      const at = this.relativeMatrix(t.ties), f = t.fabric;
+      const at = this.liveMatrix(t.ties), f = t.fabric;
       const a = point.set(f.x0, 0, 0).applyMatrix4(at).x, base = point.y, b = point.set(f.x1, 0, 0).applyMatrix4(at).x;
       const y = f.y;
       t.net.update(dt, { ...common, cx: (a + b) / 2, sx: Math.max(.01, Math.abs(b - a) / 2), sz: f.width / 2,
         rim: typeof y === 'number' ? y + base : (x, z) => y(x, z) + base, maxY: NET_HEIGHT_LIMIT + .02, openings: f.openings });
     }
+  }
+
+  /** Highest a ball top may reach under the nets strung over part of an open hopper (4946's intake net); Infinity elsewhere. */
+  tiedRoofFn(): (x: number, z: number) => number {
+    const spans = this.tiedNets.filter(t => t.fabric.holds !== undefined).map(t => {
+      const at = this.liveMatrix(t.ties), v = new THREE.Vector3();
+      const a = v.set(t.fabric.x0, 0, 0).applyMatrix4(at).x, base = v.y, b = v.set(t.fabric.x1, 0, 0).applyMatrix4(at).x;
+      return { lo: Math.min(a, b), hi: Math.max(a, b), base, f: t.fabric };
+    });
+    if (!spans.length) return () => Infinity;
+    return (x, z) => {
+      let roof = Infinity;
+      for (const { lo, hi, base, f } of spans) if (x > lo && x < hi) roof = Math.min(roof, base + (typeof f.y === 'number' ? f.y : f.y(x, z)) + f.holds! * (1 - Math.min(1, Math.abs(2 * z / f.width)) ** 2));
+      return roof;
+    };
   }
 
   private netLow(t: { ties: THREE.Object3D; fabric: FabricHandle }): number {
@@ -899,12 +914,6 @@ export class Robot {
     return c.intake.enabled && c.intake.ground !== false ? groundSideSign(c) : stationSideSign(c);
   }
 
-  private relativeMatrix(o: THREE.Object3D): THREE.Matrix4 {
-    const m = o.matrix.clone();
-    for (let p = o.parent; p && p !== this.visual; p = p.parent) m.premultiply(p.matrix);
-    return m;
-  }
-
   /** Robot-frame matrix of `o` from its nodes' live transforms (cached matrices go stale where nothing renders). */
   private liveMatrix(o: THREE.Object3D): THREE.Matrix4 {
     const out = new THREE.Matrix4(), m = new THREE.Matrix4();
@@ -1138,7 +1147,7 @@ export class Robot {
     for (const pile of bins) {
       const b = pile.userData.fuelBin as { x: number; y0: number; length: number; width: number; height: number } | undefined;
       if (!b) continue;
-      const m = this.relativeMatrix(pile);
+      const m = this.liveMatrix(pile);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [b.y0, b.y0 + b.height]) {
         v.set(b.x + sx * b.length / 2, y, sz * b.width / 2).applyMatrix4(m);
         min.min(v); max.max(v);
@@ -1443,6 +1452,7 @@ export class Robot {
     a.passing = (act & 2) !== 0;
     a.amp = this.enabled ? (this.netAct !== null ? (act & 16) !== 0 : this.ampDeploy ?? undefined) : false;
     a.aiming = (act & 8) !== 0 && this.enabled;
+    a.lowRoof = this.netAct !== null ? (act & 32) !== 0 : !!this.config.hopperFolds && this.overheadLimit < Infinity;
     if (this.netAct !== null && this.config.shotBlocker) {
       // Replicas aren't driven: swing the blocker toward the host's state at the real deploy speed.
       this.blockerDeploy = clamp(this.blockerDeploy + ((act & 4) ? 1 : -1) * a.dt / this.config.shotBlocker.seconds, 0, 1);
@@ -2983,7 +2993,7 @@ export class Robot {
   /** Mechanism bits replicated to clients: 1 intake, 2 pass, 4 shot blocker out, 8 aiming (shoot or pass held), 16 AMP deployed. */
   private actBits(): number {
     return (this.lastCommand.intake ? 1 : 0) | (this.lastCommand.pass ? 2 : 0) | ((this.manualHopper ? this.hopperRaised : this.lastCommand.block && this.blockerDeploy > 0) ? 4 : 0)
-      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0);
+      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0) | (this.config.hopperFolds && this.overheadLimit < Infinity ? 32 : 0);
   }
 
   /** Replica update from a (possibly interpolated) snapshot. The body is only posed, never simulated. */
@@ -3067,7 +3077,7 @@ export class Robot {
         let best: THREE.Object3D | undefined, distance = Infinity;
         const local = new THREE.Vector3();
         for (const bin of bins) {
-          local.copy(entry).applyMatrix4(this.relativeMatrix(bin).invert());
+          local.copy(entry).applyMatrix4(this.liveMatrix(bin).invert());
           const surface = bin.userData.fuelSurface();
           for (let i = 0; i < surface.count; i++) {
             const d = local.distanceToSquared(new THREE.Vector3().fromArray(surface.positions, i * 3));
@@ -3075,7 +3085,7 @@ export class Robot {
           }
         }
         if (!best) return null;
-        const bin = best as THREE.InstancedMesh, matrix = this.relativeMatrix(bin);
+        const bin = best as THREE.InstancedMesh, matrix = this.liveMatrix(bin);
         const position = bin.userData.takeFuel(entry.clone().applyMatrix4(matrix.clone().invert())) as THREE.Vector3;
         position.applyMatrix4(matrix);
         return { position, release: point => {

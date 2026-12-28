@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dumperFeed } from '@engine/robot/dumperLane';
-import { KNOTTED_NET, fabricHandle } from '@engine/robot/fabricNet';
-import { bar, battery, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
+import { NET_STYLES, fabricHandle, fabricMaterial, fabricTile } from '@engine/robot/fabricNet';
+import { approach, bar, battery, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { FUEL, FUEL_R, flywheelSpeed, latchDeploy } from './rebuiltParts';
 import { cyl, drum, hardware, line, print, rackIntake, rivets, roundPlate, wheelRow, type P2, type P3 } from './photoParts';
 import { pocketPlate } from './teamShooterDetail';
@@ -21,16 +21,23 @@ import { pocketPlate } from './teamShooterDetail';
 //    - Colours: silver lattice shooter plates with chain drives, black perforated crossbar and rear sheet, Limelight, amber
 //      RSL, two Krakens, silver tubes, thick black looms with yellow ties (qQsNBG0). Plain black outer panel with a cut
 //      lower corner, a slot and a white washer; it slides out and uncovers the sponsor panel with two silver rails
-//      (aQTnR2T). Black plate of cut hexagons over the exit with black knotted net behind it.
+//      (aQTnR2T). 
+//    - Net frame: a tall black plate of cut hexagons stands up behind the exit (qQsNBG0: about 0.19 m, nearly upright), a
+//      net-wrapped arch stands behind it (tTk1qAo), and knotted black net runs over both and down the sides to the end panel;
+//      a full load domes up under it well above the box (aQTnR2T). Box about 21 in, top of the plate about 28.5 in: scaled
+//      from the 5.91 in FUEL and the drums in the same two photos.
 //    - Not modelled: the logos on the far end of the outer panel (cut off by the tower in the only photo of them).
-//    - [EST]: exact split of the sliding panels, floor roller count, how far the hexagon plate flexes. Capacity 45 and the
+//    - [EST]: exact split of the sliding panels, floor roller count, that the net frame is sprung and the TRENCH arm
+//      folds it back flat (it is a TRENCH robot, and no photo shows it stand under the arm). Capacity 45 and the
 //      rate are config values, unchanged.
+/** Highest the FUEL under the raised net may stand: just inside the 30 in limit. */
+const NET_TOP = 0.752;
 registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, hw = hardware(), { steel, rubber, wires } = hw;
   const silver = mat(0xb9bec4, { metal: 0.65, rough: 0.35 }), panel = mat(0x101113, { metal: 0.1, rough: 0.28 }), satin = mat(0x17191c, { metal: 0.25, rough: 0.5 }), tread = mat(0x2d2f32, { metal: 0, rough: 0.95 }), seam = mat(0x17181a, { rough: 0.95 });
   const dot = mat(0x3a3d41, { rough: 0.8 }), red = mat(0xc22a1e, { metal: 0, rough: 0.6 }), white = mat(0xe9ebee, { metal: 0, rough: 0.5 }), yellow = wires.yellow;
   const db = drivebase(k, { tube: tubeMat(0x26292d), motorRing: 0x24272b });
-  const top = H - 0.128, hz = W / 2 - 0.036, fx = L / 2 - 0.012, dx = fx - 0.052, dy = top - 0.05, dr = 0.052, sheetX = dx - 0.215;
+  const top = H - 0.02, hz = W / 2 - 0.036, fx = L / 2 - 0.012, dx = fx - 0.052, dy = top - 0.05, dr = 0.052, sheetX = dx - 0.215;
 
   // ── Shooter: silver lattice plates, two drums, chains ──
   const yl = (u: number) => bt + 0.05 + (top - bt - 0.14) * u, lattice: P2[][] = [
@@ -66,7 +73,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   incline(sheetX + 0.004, top - 0.07, sheetX - 0.012, top, panel); incline(sheetX - 0.012, top, sheetX + 0.008, top + 0.022, panel);
   const lower = incline(dx - 0.055, dy - 0.055, dx - 0.075, bt - 0.005, satin); lower.name = 'triple-threat-front-sheet';
   const dots: P3[] = []; for (let j = 0; j < 8; j++) for (let i = 0; i < 26; i++) dots.push([dx - 0.053 - j * 0.0026 + 0.001, dy - 0.066 - j * 0.0125, (i - 12.5) * (2 * hz - 0.06) / 25]); rivets(back, dots, 'x', dot, 0.0028, 0.002);
-  const feeders = [wheelRow(k.visual, sheetX - 0.008, 0.298, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.022, 0.022, rubber, satin, 2 * hz), wheelRow(k.visual, sheetX - 0.006, dy + 0.003, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.016, 0.022, rubber, satin, 2 * hz)];
+  const feeders = [wheelRow(k.visual, sheetX - 0.008, 0.298, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.022, 0.022, rubber, satin, 2 * hz), wheelRow(k.visual, sheetX - 0.004, (0.298 + dy) / 2, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.02, 0.022, rubber, satin, 2 * hz), wheelRow(k.visual, sheetX - 0.006, dy + 0.003, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.016, 0.022, rubber, satin, 2 * hz)];
   battery(k.visual, 0.265, bt - 0.1, 0.12, Math.PI / 2); // in front of the feed sheet, clear of the lane
   controller(k.visual, fx - 0.03, bt - 0.02, 0.0, 0x39ff6a);
   hw.cable(k.visual, [[fx - 0.02, bt + 0.02, -0.12], [fx - 0.01, bt + 0.045, -0.06], [fx - 0.015, bt + 0.035, 0.0], [fx - 0.03, bt + 0.005, 0.05]], wires.red, 0.0065); box(k.visual, 0.018, 0.018, 0.05, red, fx - 0.012, bt + 0.045, -0.035);
@@ -91,24 +98,57 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   const floor = Array.from({ length: 11 }, (_, i) => drum(k.visual, 0.017, 2 * hz - 0.02, rubber, x1 + 0.13 - i * 0.05, 0.11 + Math.max(0, i - 1) * 0.0042, 0, { cap: satin, shaft: steel, seams: 5, seam: red }));
   for (const s of [-1, 1]) box(k.visual, x1 - xEnd, 0.04, 0.008, satin, (x1 + xEnd) / 2, bt - 0.02, s * (hz - 0.006));
 
-  // ── Hexagon plate over the exit, net frame behind it ──
-  const plateG = new THREE.Group(); plateG.name = 'triple-threat-hexagon-plate'; const a0: P2 = [sheetX - 0.03, top + 0.004], a1: P2 = [sheetX + 0.075, H - 0.012], sl = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
-  const Y = new THREE.Vector3((a1[0] - a0[0]) / sl, (a1[1] - a0[1]) / sl, 0), Xv = new THREE.Vector3(0, 0, 1); plateG.setRotationFromMatrix(new THREE.Matrix4().makeBasis(Xv, Y, Xv.clone().cross(Y))); plateG.position.set(a0[0], a0[1], 0); k.visual.add(plateG);
-  const hexes: P2[][] = [], pw = 2 * hz - 0.02, hr = 0.031, px = 0.0625, py = (sl - 0.012) / 3;
-  for (let r = 0; r < 3; r++) for (let i = 0; i < (r % 2 ? 9 : 8); i++) {
-    const cx = (i - (r % 2 ? 4 : 3.5)) * px, cy = 0.006 + (r + 0.5) * py;
-    hexes.push(([[-1, 0], [-0.45, 0.62], [0.45, 0.62], [1, 0], [0.45, -0.62], [-0.45, -0.62]] as P2[]).map(([x, y]) => [Math.max(-pw / 2 + 0.006, Math.min(pw / 2 - 0.006, cx + x * hr * 1.0)), Math.max(0.005, Math.min(sl - 0.007, cy + y * py * 0.74))] as P2));
+  // ── Folding net frame: hexagon plate and a net-wrapped arch hinged on the box, knotted net over both ──
+  const style = NET_STYLES['triple-threat-9128'], hinge: P2 = [sheetX - 0.014, top + 0.008], plateLen = 0.19, archX = hinge[0] - 0.195, archLen = 0.15;
+  const netSkin = fabricMaterial(style), tile = fabricTile(style), pw = 2 * hz - 0.02, UP = 100 * Math.PI / 180, ARCH_UP = 96 * Math.PI / 180, FLAT = 178.5 * Math.PI / 180;
+  const plateG = new THREE.Group(), archG = new THREE.Group(); plateG.name = 'triple-threat-hexagon-plate'; archG.name = 'triple-threat-net-arch';
+  plateG.position.set(hinge[0], hinge[1], 0); archG.position.set(archX, top + 0.006, 0); k.visual.add(plateG, archG);
+  const face = new THREE.Group(); face.setRotationFromMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0))); plateG.add(face);
+  // Interlocking hexagons (flat top, stretched sideways), cut off square at the plate's border.
+  const hexes: P2[][] = [], ha = 0.0505, hb = (plateLen - 0.012) / 2.5, web = 0.0045, inside = ([x, y]: P2): P2 => [THREE.MathUtils.clamp(x, -pw / 2 + 0.007, pw / 2 - 0.007), THREE.MathUtils.clamp(y, 0.006, plateLen - 0.009)];
+  for (let i = -5; i <= 5; i++) for (let r = -1; r <= 3; r++) {
+    const cx = i * 1.5 * ha, cy = 0.006 + (r + (i % 2 ? 0.5 : 0)) * hb, w = ha - web, h = hb / 2 - web * 0.8;
+    const cell = ([[-w, 0], [-w / 2, h], [w / 2, h], [w, 0], [w / 2, -h], [-w / 2, -h]] as P2[]).map(([x, y]) => inside([cx + x, cy + y])).filter((q, n, all) => { const t = all[(n + 1) % all.length]; return Math.hypot(q[0] - t[0], q[1] - t[1]) > 1e-4; });
+    const area = Math.abs(cell.reduce((sum, q, n) => { const t = cell[(n + 1) % cell.length]; return sum + q[0] * t[1] - q[1] * t[0]; }, 0)) / 2;
+    if (cell.length > 2 && area > 1.2e-4) hexes.push(cell);
   }
-  pocketPlate(plateG, [[-pw / 2, 0], [pw / 2, 0], [pw / 2, sl], [-pw / 2, sl]], hexes, satin, 0, 0.004);
-  bar(k.visual, [a1[0], a1[1], -pw / 2], [a1[0], a1[1], pw / 2], 0.008, satin);
+  pocketPlate(face, [[-pw / 2, 0], [pw / 2, 0], [pw / 2, plateLen], [-pw / 2, plateLen]], hexes, satin, 0, 0.004);
+  bar(plateG, [plateLen, 0, -pw / 2], [plateLen, 0, pw / 2], 0.012, satin); // stiffener along the top edge
+  cyl(plateG, 0.006, pw, satin, 0, 0, 0, 'z', 10);
+  bar(archG, [archLen, 0, -pw / 2], [archLen, 0, pw / 2], 0.016, satin);
   for (const s of [-1, 1]) {
-    // Braces hold the plate on the box; the net's edge cord runs from its top corner back to a low arch.
-    bar(k.visual, [a1[0], a1[1], s * pw / 2], [sheetX - 0.07, top, s * (hz - 0.006)], 0.007, satin); bar(k.visual, [a1[0], a1[1], s * pw / 2], [xEnd + 0.06, H - 0.035, s * (hz - 0.012)], 0.0045, satin);
-    bar(k.visual, [xEnd + 0.06, H - 0.035, s * (hz - 0.012)], [xEnd + 0.01, top, s * (hz - 0.006)], 0.009, satin);
-    for (let i = 0; i < 5; i++) box(k.visual, 0.004, 0.012, 0.004, yellow, sheetX - 0.03 - i * 0.022, top + 0.006, s * (hz - 0.004));
+    bar(archG, [0, 0, s * pw / 2], [archLen, 0, s * pw / 2], 0.012, satin); hw.bearing(k.visual, archX, top - 0.008, s * (pz + 0.004), 0.009);
+    for (let i = 0; i < 5; i++) box(k.visual, 0.004, 0.012, 0.004, yellow, hinge[0] - 0.02 - i * 0.026, top + 0.004, s * (hz - 0.004)); // cable ties along the rim
   }
-  bar(k.visual, [xEnd + 0.06, H - 0.035, -hz + 0.012], [xEnd + 0.06, H - 0.035, hz - 0.012], 0.009, satin);
-  fabricHandle(k.visual, { name: 'hopper-net-lid', style: KNOTTED_NET, x0: xEnd + 0.06, x1: a1[0], y: H - 0.03, width: 2 * hz - 0.03 });
+  // Net down the sides, from the frame to the box: one piece between plate and arch, one from the arch back to the end panel.
+  const sheet = (parent: THREE.Object3D, z: number, pts: P2[], w: number) => {
+    const g = new THREE.BufferGeometry(), tri = pts.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(([x, y]) => [x, y, z]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap(([x, y]) => [x * w / tile, y / tile]), 2));
+    g.setIndex(tri); g.computeVertexNormals(); const m = new THREE.Mesh(g, netSkin); m.renderOrder = 3; m.userData.fuelNoContact = m.userData.noShadow = true; parent.add(m);
+  };
+  const skirt = new THREE.Group(), tail = new THREE.Group(); skirt.name = 'triple-threat-net-side'; tail.name = 'triple-threat-net-side-tail'; skirt.position.y = tail.position.y = top; tail.position.x = archX; k.visual.add(skirt, tail);
+  const upTip: P2 = [hinge[0] + Math.cos(UP) * plateLen, 0.008 + Math.sin(UP) * plateLen], upArch: P2 = [archX + Math.cos(ARCH_UP) * archLen, 0.006 + Math.sin(ARCH_UP) * archLen];
+  for (const s of [-1, 1]) {
+    sheet(skirt, s * (pw / 2 - 0.002), [[hinge[0], 0], upTip, upArch, [archX, 0]], 1);
+    sheet(tail, s * (pw / 2 - 0.002), [[0, 0], [0, upArch[1]], [-1, 0]], 0.4);
+  }
+  for (const o of [plateG, archG]) o.traverse(m => { m.userData.fuelNoContact = true; });
+  // Where the frame is now: the top net's tie line along the sides, and the roof over the FUEL.
+  const REACH = 0.4, pose = { tip: [0, 0] as P2, arch: [0, 0] as P2, end: 0, up: 1 };
+  const between = (x: number, a: P2, b: P2) => a[1] + (b[1] - a[1]) * THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0] || 1e-6), 0, 1);
+  const line2 = (x: number) => x > pose.tip[0] ? between(x, pose.tip, hinge) : x > pose.arch[0] ? between(x, pose.tip, pose.arch) : between(x, pose.arch, [pose.end, top + 0.004]);
+  const ties = fabricHandle(k.visual, { name: 'hopper-net-lid', style, x0: -REACH, x1: 0, y: line2, width: pw });
+  const roof = (x: number, z: number) => Math.min(NET_TOP, line2(x) + pose.up * 0.05 * (1 - Math.min(1, Math.abs(z) / hz) ** 2)); // the net gives a little in the middle
+  let up = 1;
+  const fold = (want: number, out: number, dt: number) => {
+    up = approach(up, want, want < up ? 26 : 7, dt); // the TRENCH arm knocks it flat, it springs back up
+    const a = FLAT + (UP - FLAT) * up, b = FLAT + (ARCH_UP - FLAT) * up; plateG.rotation.z = a; archG.rotation.z = b;
+    pose.up = up; pose.tip = [hinge[0] + Math.cos(a) * plateLen, hinge[1] + Math.sin(a) * plateLen]; pose.arch = [archX + Math.cos(b) * archLen, top + 0.006 + Math.sin(b) * archLen]; pose.end = out;
+    if (pose.arch[0] < out + 0.01) pose.arch[0] = out + 0.01;
+    skirt.scale.y = tail.scale.y = Math.max(0.02, Math.sin(b) / Math.sin(ARCH_UP)); tail.scale.x = archX - out;
+    ties.position.x = pose.tip[0]; ties.scale.x = Math.max(0.05, (pose.tip[0] - out) / REACH);
+  };
+  fold(1, -L / 2, 0);
 
   // ── Outer panels, back panel and intake slide out together ──
   const it = rackIntake(k, { name: 'triple-threat', travel: 0.2, drop: 0.045, extHeight: top - bt - 0.03 }), hd = it.head, X = it.x, oz = hz + 0.014, inX = Math.abs(X(0) - x1), pg = new THREE.Group(); // panels ride level while the rollers drop
@@ -131,7 +171,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   for (const [d, y, r, rate] of [[-0.036, 0.05, 0.02, 1.2], [-0.09, 0.064, 0.015, 1], [-0.14, 0.066, 0.015, 1]] as [number, number, number, number][]) it.run(drum(hd, r, rl, rubber, X(d), bt + y, 0, { cap: satin, shaft: steel, seams: 9, seam: red }), rate);
   hw.kraken(hd, X(-0.185), bt + 0.085, -side * (hz - 0.075), 'z', -side); hw.drive(hd, [X(-0.185), bt + 0.085], [X(-0.14), bt + 0.066], -side * (hz - 0.034), 0.02, 0.012, satin);
 
-  const fill = fillBlock(k.visual, { x: (x1 + xEnd) / 2, y0: bt + 0.004, length: x1 - xEnd + 0.03, width: 2 * hz - 0.02, height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity });
+  const fill = fillBlock(k.visual, { x: (x1 + xEnd) / 2, y0: bt + 0.004, length: x1 - xEnd + 0.03, width: 2 * hz - 0.02, height: NET_TOP - bt - 0.006, color: FUEL, capacity: c.hopperCapacity, ceiling: roof });
   const deploy = { v: 0 }, pile = hopperStow({ x: (x1 + xEnd) / 2, y0: bt + 0.01, length: (x1 - xEnd) * 0.8, width: W * 0.82, height: (top - bt) * 0.8, r: FUEL_R });
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -142,9 +182,9 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
       feed: dumperFeed(k.visual, 'triple-threat-9128'),
     },
     update(s) {
-      db.update(s); fill.set(s.fill); pile.setFill(s.fill); { const v = latchDeploy(deploy, s); it.update(s, v); pg.position.y = it.drop * v; }
+      db.update(s); fill.set(s.fill); pile.setFill(s.fill); { const v = latchDeploy(deploy, s); it.update(s, v); pg.position.y = it.drop * v; fold(s.lowRoof ? 0 : 1, X(-0.005) + side * it.travel * v, s.dt); }
       const fly = flywheelSpeed(s); for (const d of drums) spin(d, -fly, s.dt);
-      spin(feeders[0], s.firing > 0 ? -26 : 0, s.dt); spin(feeders[1], s.firing > 0 ? 30 : 0, s.dt);
+      spin(feeders[0], s.firing > 0 ? -26 : 0, s.dt); spin(feeders[1], s.firing > 0 ? -28 : 0, s.dt); spin(feeders[2], s.firing > 0 ? 30 : 0, s.dt);
       for (const r of floor) spin(r, s.enabled && (s.intaking || s.firing > 0) ? -20 : 0, s.dt);
     },
   };
