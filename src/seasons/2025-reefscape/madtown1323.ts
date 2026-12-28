@@ -261,8 +261,8 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       const out = intakeDeployTarget(s) > 0 && !p.coral, low = back && lean > 0.9;
       let cGoal = out ? Math.PI + 0.45 : leaving > 0 && !handing ? HAND : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
       // The CORAL intake swings through where the laid-back elevator rests: the elevator stands up first, the intake passes, and it lies back down.
-      const crossing = !handing && leaving <= 0 && Math.min(cAng, cGoal) < 1.6 && Math.max(cAng, cGoal) > 0.7 && Math.abs(cAng - cGoal) > 0.15;
-      if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2; } else if (leaving > 0) {
+      const crossing = !handing && leaving <= 0 && !p.coral && Math.min(cAng, cGoal) < 1.6 && Math.max(cAng, cGoal) > 0.7 && Math.abs(cAng - cGoal) > 0.15;
+      if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2; } else if (leaving > 0 || (p.coral && parked && cAng > 0.65 && cAng <= HAND + 0.05)) { // and waits there while the empty intake folds away under it
         tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0) + 0.17 * Math.cos(HAND); ty = handY - SEAT * Math.sin(tool0) + 0.17 * Math.sin(HAND); rollGoal = Math.PI / 2;
       } else if (p.reach === 'floor') { tool0 = 3.98; tx = -0.66 - ALG * Math.cos(tool0); ty = 0.21 - ALG * Math.sin(tool0); } else if (!parked) {
         const want = p.reach === 'proc' ? 0 : p.algae ? (p.height > 1.9 ? 1.3 : 0) : p.level === 4 ? 0 : p.level === 1 ? -0.25 : Math.PI / 2 - 0.61;
