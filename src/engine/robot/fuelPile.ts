@@ -10,6 +10,8 @@ export interface FuelBin {
   keepouts?:readonly FuelKeepout[];
   outline?:readonly [number,number][];
   ceiling?: (x: number, z: number) => number;
+  /** Open bin: how far (m) the pile may stand above the rim in the middle. Foam FUEL grips itself; this solver has no friction. */
+  heap?: number;
 }
 export interface FuelSeed { x: number; y: number; z: number; s: number; sy?: number }
 
@@ -52,6 +54,8 @@ export class FuelPile {
   /** +1 / -1: the bin end the intake feeds (robot-frame x sign); a ball with no hand-over point enters there. */
   intakeSide = 0;
   private lift = 0;
+  /** Seconds left in which a hard hit lets heaped FUEL fall over the rim. */
+  private spill = 0;
   private upX = 0;
   private upY = 1;
   private upZ = 0;
@@ -178,7 +182,7 @@ export class FuelPile {
    */
   step(s: RobotAnimState, escape?: (x: number, y: number, z: number, vx: number, vy: number, vz: number) => void): boolean {
     const dt = THREE.MathUtils.clamp(s.dt, 0, 0.1);
-    this.clock += dt;
+    this.clock += dt; this.spill = Math.max(0, this.spill - dt);
     if (dt <= 0) return false;
     if (!this.lite && this.count > 0 && this.contacts?.sync()) this.wake();
     // A moving part sweeping through the load (an intake folding in, a hopper sliding shut) shoves the balls it meets.
@@ -195,7 +199,7 @@ export class FuelPile {
       }
       // A hard hit jolts the whole robot: the loose FUEL near the top jumps and can clear the rim.
       const impact = Math.hypot(dx, dz);
-      if (this.open && impact > 2.5) this.lift = Math.min(2.2, 0.6 + (impact - 2.5) * 0.45);
+      if (this.open && impact > 2.5) { this.lift = Math.min(2.2, 0.6 + (impact - 2.5) * 0.45); this.spill = 0.6; }
       if (Math.abs(s.omega) * Math.hypot(s.vx, s.vz) > 0.2) { this.awake = this.count > 0; this.quiet = 0; this.calm = 0; }
     }
     this.previousX = s.vx; this.previousZ = s.vz; this.previousOmega = s.omega; this.sampled = true;
@@ -291,7 +295,8 @@ export class FuelPile {
     // the wall but still down in the bin is not leaving: the bin shrank under it (an intake-side extension retracting),
     // so the wall sweeps it back in instead of dumping the load on the field.
     const rim = b.y0 + b.height;
-    const overLip = this.open && (p[j + 1] > rim || (p[j + 1] > rim - r && (Math.abs(p[j] - b.x) > b.length / 2 || Math.abs(p[j + 2]) > b.width / 2)));
+    const heaped = this.open && !!b.heap && this.spill <= 0 && this.upY > 0.8, top = heaped ? rim + b.heap! : rim;
+    const overLip = this.open && !heaped && (p[j + 1] > rim || (p[j + 1] > rim - r && (Math.abs(p[j] - b.x) > b.length / 2 || Math.abs(p[j + 2]) > b.width / 2)));
     const x = overLip ? p[j] : THREE.MathUtils.clamp(p[j], minX, maxX), z = overLip ? p[j + 2] : THREE.MathUtils.clamp(p[j + 2], minZ, maxZ);
     if (!overLip && ((p[j] < minX && v[j] < 0) || (p[j] > maxX && v[j] > 0))) v[j] *= -0.08;
     if (!overLip && ((p[j + 2] < minZ && v[j + 2] < 0) || (p[j + 2] > maxZ && v[j + 2] > 0))) v[j + 2] *= -0.08;
@@ -305,14 +310,23 @@ export class FuelPile {
       if(clearFuelOutline(this.confinedPoint,r,b.outline)){p[j]=this.confinedPoint.x;p[j+2]=this.confinedPoint.z;v[j]*=-.08;v[j+2]*=-.08;}
     }
     if(b.keepouts) {
+      // FUEL over a flat deck lies on it; only what is beside it is pushed out sideways.
+      for(const e of b.keepouts)if(e.flat&&p[j+1]>e.top&&p[j+1]-r<e.top&&Math.hypot(p[j]-e.x,p[j+2]-e.z)<e.radius+r){p[j+1]=e.top+r;v[j+1]=Math.max(0,v[j+1]);}
       this.confinedPoint.set(p[j],p[j+1],p[j+2]);
       if(clearFuelKeepouts(this.confinedPoint,r,b.keepouts)) {
         p[j]=this.confinedPoint.x;p[j+2]=this.confinedPoint.z;v[j]*=-.08;v[j+2]*=-.08;
       }
     }
+    if (heaped) { p[j] = THREE.MathUtils.clamp(p[j], minX, maxX); p[j + 2] = THREE.MathUtils.clamp(p[j + 2], minZ, maxZ); }
     // Uncovered bins have no lid: only the rim (see releaseOverRim) ends a ball's climb. Uses the final x/z: outline and
     // keepout pushes can move a ball under a lower part of the roof.
     const roof = Math.min(b.y0 + b.height, b.ceiling?.(p[j], p[j + 2]) ?? Infinity) - ry;
+    if (heaped) {
+      // The heap slopes from ball height at the walls up to its middle.
+      const edge = Math.min(p[j] - b.x + b.length / 2, b.x + b.length / 2 - p[j], b.width / 2 - Math.abs(p[j + 2]));
+      const slope = Math.min(top, rim + r * 0.5 + Math.max(0, edge - r)) ;
+      if (p[j + 1] > slope) { p[j + 1] = slope; v[j + 1] = Math.min(0, v[j + 1]); }
+    }
     if (!this.open && p[j + 1] > roof) { p[j + 1] = roof; v[j + 1] = Math.min(0, -v[j + 1] * 0.06); }
   }
 }

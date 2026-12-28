@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Fixed mechanism envelopes in robot coordinates. Radius is the hardware, without the ball margin. */
-export interface FuelKeepout { x: number; z: number; radius: number; radiusTop?:number; bottom: number; top: number }
+export interface FuelKeepout { x: number; z: number; radius: number; radiusTop?:number; /** A deck: flat on top (a column is domed, so FUEL rolls off it). */ flat?:boolean; bottom: number; top: number }
 export function clearFuelKeepouts(p: THREE.Vector3, radius: number, envelopes: readonly FuelKeepout[], bounds?: {min:THREE.Vector3;max:THREE.Vector3}): boolean {
   let changed = false;
   for (const e of envelopes) {

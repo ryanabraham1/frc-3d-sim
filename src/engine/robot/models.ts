@@ -419,7 +419,7 @@ const PACK_K = 2 * FUEL_PACK_RADIUS;
  * impacts form the pile; initial packing is only a starting pose, never a fixed resting target. Intake tokens hand
  * their exact endpoint to the new particle so it rolls into the pile without a second spawn.
  */
-export function fillBlock(parent: THREE.Object3D, bin: { x: number; y0: number; length: number; width: number; height: number; color: number; capacity?: number; exactFloor?: boolean; allowAboveRim?:boolean; outline?:readonly [number,number][]; keepouts?:readonly FuelKeepout[]; inside?: (x: number, z: number) => boolean; ceiling?: (x: number, z: number) => number }): { set(f: number): void } {
+export function fillBlock(parent: THREE.Object3D, bin: { x: number; y0: number; length: number; width: number; height: number; color: number; capacity?: number; exactFloor?: boolean; allowAboveRim?:boolean; outline?:readonly [number,number][]; keepouts?:readonly FuelKeepout[]; inside?: (x: number, z: number) => boolean; ceiling?: (x: number, z: number) => number; /** Open bin only: the load stands this far (m) above the rim in the middle (foam FUEL grips itself). */ heap?: number }): { set(f: number): void } {
   // A real hopper floor rides just above the chassis tubing, not up at bumper-top height: lower the bin to it (same roof) so
   // the FUEL fills the room under the old floor instead of leaving a dead gap above the frame.
   const drop = bin.exactFloor ? 0 : Math.max(0, Math.min(bin.y0 - HOPPER_FLOOR, 0.12));
@@ -459,7 +459,7 @@ export function fillBlock(parent: THREE.Object3D, bin: { x: number; y0: number; 
         if (o.inside && !o.inside(o.x + px, pz)) continue;
         const py = restHeight(px, pz), key = py + rand() * r * 0.06;
         if(o.keepouts && clearFuelKeepouts(new THREE.Vector3(o.x+px,o.y0+py,pz),r,o.keepouts))continue;
-        const ceiling = Math.min(o.allowAboveRim?(o.ceiling?Infinity:o.y0 + o.height + r * 1.3):o.y0 + o.height, o.ceiling?.(o.x + px,pz) ?? Infinity);
+        const ceiling = Math.min(o.allowAboveRim?(o.ceiling?Infinity:o.y0 + o.height + Math.max(o.heap ?? 0, r * 1.3)):o.y0 + o.height, o.ceiling?.(o.x + px,pz) ?? Infinity);
         if (o.y0 + py + r * .95 * (k + 1.92 - PACK_K) / 1.92 > ceiling) continue;
         if (key < bk) { bk = key; by = py; bx = px; bz = pz; }
       }
