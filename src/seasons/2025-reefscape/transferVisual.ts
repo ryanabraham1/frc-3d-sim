@@ -35,11 +35,11 @@ export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D
     return;
   }
   const start = intake ? visual.worldToLocal(intake.getWorldPosition(new THREE.Vector3())) : path?.[0] ?? end;
-  // A fold with a route (roller, funnel, tool) runs the CORAL along it once it is up; without one it goes straight over.
-  const route = style === 'fold' && path && path.length > 2 ? [start, ...path.slice(1, -1), end] : null;
+  // A fold or toss with a route (roller, funnel, tool) runs the CORAL along it once the intake and tool are there; without one it goes straight over.
+  const route = path && path.length > 2 ? [start, ...path.slice(1, -1), end] : null;
   if (route) alongRoute(route, receive, position); else position.copy(start).lerp(end, receive);
   // Miss Daisy's team binder (p17): OTB roller tosses into the waiting claw.
-  if (style === 'toss') position.y += Math.sin(Math.PI * receive) * .12;
+  if (style === 'toss' && !route) position.y += Math.sin(Math.PI * receive) * .12;
   if (intake) across.premultiply(visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(intake.getWorldQuaternion(new THREE.Quaternion())));
   quaternion.copy(across);
   blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), route ? chuteTurn(route, receive, endQ) : endQ, route ? smooth(THREE.MathUtils.clamp((receive - turn[0]) / (turn[1] - turn[0]), 0, 1)) : receive);
