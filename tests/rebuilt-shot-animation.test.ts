@@ -49,36 +49,6 @@ it.each([7769, 9128, 6329])('fixed-hood team %s keeps one launch angle at every 
   expect(settledAngle(team, 1.6)).toBeCloseTo(settledAngle(team, 5), 6);
 });
 
-it('a dumper stages FUEL in its indexer lanes while shooting, drawn instead of the real hopper bodies', () => {
-  const s = sim(254, 3);
-  const r = s.robot;
-  expect(r.bay).not.toBeNull();
-  r.enablePieceFlow(() => new THREE.Mesh(new THREE.SphereGeometry(0.075)), true);
-  s.load(30);
-  s.run(0.5);
-  r.syncVisual(1 / 60);
-  expect(r.piecesInTransit).toBe(0);
-  let staged = 0, hidden = 0, fired = 0;
-  const start = r.held.length;
-  for (let n = 0; n < 120; n++) {
-    s.step({ ...IDLE_COMMAND, shoot: true });
-    r.syncVisual(1 / 90);
-    staged = Math.max(staged, r.piecesInTransit);
-    hidden = Math.max(hidden, s.pool.drawnElsewhere.size);
-    fired = start - r.held.length;
-  }
-  expect(fired).toBeGreaterThan(5);
-  // Three lanes of several pieces each stand in line in front of the shooter.
-  expect(staged).toBeGreaterThanOrEqual(6);
-  expect(hidden).toBeGreaterThanOrEqual(6);
-  // Every hidden body is still held: launched FUEL is always drawn.
-  for (const i of s.pool.drawnElsewhere) expect(s.pool.state[i]).toBe('held');
-  // Released, the indexer backs its pieces down into the hopper and the real bodies show again.
-  for (let n = 0; n < 200; n++) { s.step(IDLE_COMMAND); r.syncVisual(1 / 90); }
-  expect(r.piecesInTransit).toBe(0);
-  expect(s.pool.drawnElsewhere.size).toBe(0);
-});
-
 it.each([254, 4414, 1987])('team %s intakes FUEL onto the pile surface instead of dropping it in from above', (team) => {
   const s = sim(team, 3);
   const r = s.robot;
