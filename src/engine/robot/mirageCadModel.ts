@@ -79,7 +79,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
       // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
       feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
-      rotorRate = dyeRotorRate(rotorRate, s, 24);
+      rotorRate = dyeRotorRate(rotorRate, s, 18);
       for (const h of sides) {
         // Both heads share the simulated aim; remove each head's own export yaw first.
         h.turret.rotation.y = k.turret.rotation.y - h.yaw;

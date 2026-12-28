@@ -151,7 +151,7 @@ registerRobotModel('ripcurrent-4414', (k: ModelKit) => {
       fill.set(s.fill);
       // Slowly turns back to agitate; spins hard to feed while firing, the way that screws the fin's spiral inward.
       // 120 rpm feeding, 30 rpm back at idle: the team's own DyeRotorConstants.
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 4 * Math.PI : -Math.PI, 6, s.dt);
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -4 * Math.PI : Math.PI, 6, s.dt);
       dye.update(rotorRate, s.dt);
       sh.update(s);
     },

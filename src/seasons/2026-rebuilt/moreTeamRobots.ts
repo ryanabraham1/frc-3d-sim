@@ -320,7 +320,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   hopperWalls(tray, { intakeSide: k.groundSide, floorDepth: .12, x: side * (L / 2 - 0.12), y0: bt + 0.02, length: 0.24, width: W * 0.9, height: hopH * 0.85, m: white, frame: blackTube });
   // Dye rotor and the inset turret, yellow ring and wire guides on top.
   const rr = Math.min(L, W) * 0.4, cx = L * 0.02;
-  const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2 });
+  const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2, hand: -1 });
   const t = k.turret;
   t.position.set(cx, H - 0.07, 0);
   const sh = turretShooter(t, { width: 0.19, wheel: mat(0x2a2d32, { rough: 0.8 }), plate: black, accent: yellow, height: 0.15, topY: 0.06 });
@@ -344,7 +344,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
       const dv = latch(d, s);
       intake.update(s, dv);
       tray.position.x = side * dv * 0.2;
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 9 : -1.2, 6, s.dt);
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -9 : 1.2, 6, s.dt);
       spin(dye.floor, rotorRate, s.dt, 'y');
       for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
