@@ -845,7 +845,7 @@ export class StowBay {
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
     const hx = (cav.max.x - cav.min.x) / 2 - rs, hz = (cav.max.z - cav.min.z) / 2 - rs;
     if (hx <= 0 || hz <= 0) return false;
-    const ceilingAt = this.robot.hopperCeilingFn(), floorAt = this.floorFn(cav);
+    const ceilingAt = cav.open ? this.robot.tiedRoofFn() : this.robot.hopperCeilingFn(), floorAt = this.floorFn(cav);
     const balls: THREE.Vector3[] = [];
     for (const j of this.stowed) if (j !== i) balls.push(this.toLocal(this.pool.bodies[j].translation(), new THREE.Vector3()));
     const nx = Math.max(1, Math.round(hx * 2 / step)), nz = Math.max(1, Math.round(hz * 2 / step));
@@ -858,7 +858,7 @@ export class StowBay {
         const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, reach = 4 * rs * rs;
         if (d2 < reach) y = Math.max(y, q.y + Math.sqrt(reach - d2) + SKIN);
       }
-      if (!heap && y > (cav.open ? cav.max.y : Math.min(cav.max.y, ceilingAt(x, z))) - rs) continue;
+      if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs) continue;
       if (cav.throat && y + rs > throatLip(cav.throat)[1] && x + rs > throatWall(cav.throat, Math.max(y, throatLip(cav.throat)[1] + 1e-3))) continue;
       const score = heap && y > cav.max.y - rs ? y + rs * Math.max(Math.abs(x - cx) / hx, Math.abs(z - cz) / hz) : y;
       if (score >= least) continue;
@@ -895,7 +895,7 @@ export class StowBay {
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
     const rs = r * this.ballScale; // the whole ball stays inside the side walls
     const hx = (cav.max.x - cav.min.x) / 2 - rs, hz = (cav.max.z - cav.min.z) / 2 - rs;
-    const ceilingAt = this.robot.hopperCeilingFn(), floorAt = this.floorFn(cav);
+    const ceilingAt = cav.open ? this.robot.tiedRoofFn() : this.robot.hopperCeilingFn(), floorAt = this.floorFn(cav);
     // Columns, corners and curved walls are colliders already: look for a ball knocked into one every few passes only.
     const solids = ++this.containPass % 4 === 0;
     for (const i of [...this.stowed]) {
@@ -910,7 +910,7 @@ export class StowBay {
       const maxX = Math.min(hx, front - rs - cx), outX = p.x - cx < -hx - SKIN || p.x - cx > maxX + SKIN, outZ = Math.abs(p.z - cz) > hz + SKIN;
       // The bins' own roof over this spot (a net's dome tied low at the rim, a sloped or stepped roof) caps a covered hopper.
       const under = lip && !high && p.x > lip[0] ? lip[1] : Infinity;
-      const roof = Math.min(under, cav.open ? Infinity : Math.min(cav.max.y, ceilingAt(p.x, p.z)));
+      const roof = Math.min(under, cav.open ? Infinity : cav.max.y, ceilingAt(p.x, p.z));
       const floor = Math.max(cav.min.y + this.floorLift, floorAt(p.x, p.z)), outY = p.y < floor + rs - SKIN || p.y > (roof === Infinity ? cav.max.y + 0.6 : roof - rs + SKIN); // covered: the whole ball stays under the roof / net
       const clipped=solids && (clearHopperChamfer(p,rs,cav.chamfer)||clearFuelOutline(p,rs,cav.outline));
       // A ball in a mechanism envelope leaves it by the nearest side (the smallest move). Never more than KEEPOUT_STEP

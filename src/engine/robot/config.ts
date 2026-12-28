@@ -163,6 +163,8 @@ export interface RobotConfig {
   /** Optional flexible hopper roof: starts bulging above this load, reaches fullHeight at capacity. */
   /** A net / fabric cover over the hopper keeps FUEL in through tips and hits (no spilling). */
   hopperCovered?: boolean;
+  /** The hopper's top stands above `height` in the open and folds down under a low overhead (9128's net frame). */
+  hopperFolds?: boolean;
   hopperExpansion?: { startCount: number; fullHeight: number; /** Net still slack up to `count` FUEL, only `height` tall there; stretches to fullHeight beyond. */ slack?: { count: number; height: number }; mechanism?: 'telescoping'; area?: { cx: number; sx: number; sz: number } };
   /**
    * Optional defensive SHOT BLOCKER: a panel hinged on the top edge of the intake side (so it extends over the same
