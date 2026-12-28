@@ -144,9 +144,9 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   [wires.red, wires.green, wires.blue, wires.yellow].forEach((m, i) => hw.cable(hd, [[X(-0.056), bt + 0.118 + i * 0.004, mz + side * 0.02], [X(-0.05 + i * 0.006), bt + 0.095 + i * 0.006, mz - side * 0.03], [X(-0.09), bt + 0.1 + i * 0.006, mz - side * 0.06], [X(-0.2), bt + 0.13 + i * 0.005, mz - side * 0.066]], m, 0.0028));
 
   // ── Load ──
-  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.1, bottom: bt + 0.16, top: deckY }, { x: tx, z: 0, radius: 0.112, bottom: deckY - 0.01, top: H + 3 },
-    // Nothing rests on the turret deck: it is outside the hopper, over the fixed end.
-    ...[-1, 1].flatMap(s => [0.09, 0.24].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, bottom: deckY - 0.01, top: H + 3 }))),
+  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.1, bottom: bt + 0.16, top: deckY }, { x: tx, z: 0, radius: 0.112, flat: true, bottom: deckY - 0.01, top: H + 0.05 },
+    // The turret deck over the fixed end: a heap may stand over it, and rolls off it into the hopper.
+    ...[-1, 1].flatMap(s => [0.09, 0.2, 0.31].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, flat: true, bottom: deckY - 0.01, top: x > 0.3 ? H + 3 : x > 0.15 ? H + 0.05 : deckY }))),
     // Corners of the fixed end: swerve modules and power distribution.
     ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, bottom: bt - 0.1, top: deckY }))];
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.056), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
@@ -158,7 +158,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [endX - xb(0.03), wallTop + 0.01, hz - 0.05],
-    floorRotor: { node: rotor, radius: R, deck: 0.005 },
+    floorRotor: { node: rotor, radius: R, inward: 0.025, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
       // The spindexer carries a ring of about 7 balls, so 14 a second takes 2 turns a second. It sweeps them round into the
@@ -167,7 +167,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill); it.update(s, latchDeploy(deploy, s));
-      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 15 : -1.2, 9, s.dt); spin(rotor, rate, s.dt, 'y');
+      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 18 : -1.2, 9, s.dt); spin(rotor, rate, s.dt, 'y');
       for (const l of lifts) spin(l, s.firing > 0 ? side * 25 : 0, s.dt);
       core.update(s);
     },

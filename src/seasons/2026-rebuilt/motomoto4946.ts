@@ -105,10 +105,10 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   hw.kraken(col, 0.09, y2 + 0.05, 0.095, 'z', -1);
   hw.cable(col, [[-0.06, y2 + 0.02, 0.105], [-0.09, y2 + 0.06, 0.115], [-0.06, cam - 0.02, 0.13]], wires.red, 0.004); hw.cable(col, [[-0.04, y2 + 0.02, 0.112], [-0.07, y2 + 0.05, 0.125], [-0.03, cam - 0.02, 0.137]], wires.black, 0.005);
   k.visual.userData.fuelKeepouts = [{ x: centerX, z: 0, radius: 0.1, radiusTop: 0.15, bottom: rotorY + 0.1, top: topY + 0.06 },
-    // FUEL cannot lie on the top plate, the radio and the rails behind the goalpost.
-    ...[-0.21, 0, 0.21].map(z => ({ x: flatX + f * 0.07, z, radius: 0.1, bottom: topY - 0.02, top: H + 3 }))];
+    // FUEL that lands on the top plate rolls back off: the plate, the radio and the rails behind the goalpost.
+    ...[-0.21, 0, 0.21].map(z => ({ x: flatX + f * 0.07, z, radius: 0.1, flat: true, bottom: topY - 0.02, top: topY }))];
   const depth = Math.abs(flatX - centerX) + R;
-  const fill = fillBlock(k.visual, { x: (flatX + centerX + f * R) / 2, y0: bt + 0.0, length: depth, width: W * 0.97, height: wallTop - bt - 0.02, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, outline, keepouts: k.visual.userData.fuelKeepouts,
+  const fill = fillBlock(k.visual, { x: (flatX + centerX + f * R) / 2, y0: bt + 0.0, length: depth, width: W * 0.97, height: wallTop - bt - 0.02, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, heap: 0.24, outline, keepouts: k.visual.userData.fuelKeepouts,
     inside: (x, z) => (side * (x - centerX) > 0 || Math.hypot(x - centerX, z) < R - 0.078) && side * (flatX - x) > 0.078 });
 
   // ── Silver perforated goalpost over the flat edge ──

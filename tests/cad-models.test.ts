@@ -25,7 +25,7 @@ describe('photo-fitted CAD mechanisms', () => {
       expect(turret.position.x).toBeGreaterThan(config.frameLength*.25);
       expect(turret.position.z).toBeGreaterThan(config.frameWidth*.25);
       expect(config.launcher.mounts).toEqual([{forward:turret.position.x,side:-turret.position.z}]);
-      expect(model.flow!.feed!(0)[2].z).toBeCloseTo(turret.position.z);
+      expect(model.flow!.feed!(0).at(-1)!.z).toBeCloseTo(turret.position.z); // the side conveyor's lane ends in the tower
       for (let n=0;n<100;n++) {
         const p = model.flow!.stow!();
         expect(Math.hypot(p.x-turret.position.x,p.z-turret.position.z)).toBeGreaterThanOrEqual(.23);
