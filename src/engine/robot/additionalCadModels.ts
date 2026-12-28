@@ -234,7 +234,8 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
     // hopper is only lightly loaded, so it keeps more of its size.
     packRadius:.95,
   };
-  return {replaces,lightAt:[0,.55,.30],intakeAnchor:tip,mech,
+  return {replaces,shootIntake:{kind:'retract'}, // comes in while it shoots [user, watching the robot]
+    lightAt:[0,.55,.30],intakeAnchor:tip,mech,
     flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.26,.25,0),new THREE.Vector3(-.12,.27,0)],
       stow:pile.stow,feed:(shot=0)=>{const z=((shot%4)-1.5)*.14;
         return [new THREE.Vector3(-.20,.27,z),new THREE.Vector3(.05,.29,z),new THREE.Vector3(.24,.36,z),point(k,hood,.037,-.028,z)];}},
