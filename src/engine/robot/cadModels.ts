@@ -188,7 +188,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         // 604: the hook and the omni wheel ride on the serializer. FUEL is scooped into the pocket between them, slides in
         // through the column's side, up its printed ramp and the tube, and waits under the flywheel in the turret. [CAD]
         if (isToploader) return rotorLane([.0254, 0], serializer!.rotation.y, k.turret.rotation.y,
-          [[.202, .23, .15], [.198, .23, .06], [.12, .232, .0], [.05, .262, .004], [.0254, .34, 0], [.0254, .44, 0]], [[.002, .50], [-.008, .53]]);
+          [[.202, .23, .15], [.2, .23, .06], [.173, .232, .006], [.12, .232, .0], [.05, .262, .004], [.0254, .34, 0], [.0254, .44, 0]], [[.002, .50], [-.008, .53]]);
         const z = ((shot % 4) - 1.5) * .145;
         return [new THREE.Vector3(-.22,.3,z), new THREE.Vector3(.05,.32,z),
           flowAt(k, flywheel,-.06,.035,z), flowAt(k, flywheel,.02,.07,z)];

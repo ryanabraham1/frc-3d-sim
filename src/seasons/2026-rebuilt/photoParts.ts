@@ -237,6 +237,8 @@ export function wrapHead(root: THREE.Object3D, name: string, o: { F: P2; wheelR:
     hood, hoodR, rb,
     /** Ball centres in the head's frame: up the throat, round the flywheel, out of the lip. */
     path: (): THREE.Vector3[] => { const p = [at(Math.PI * 1.1), at(Math.PI), at((Math.PI + exit) / 2), at(exit)]; if (o.exitX !== undefined) { const e = p[3]; p.push(new THREE.Vector3(o.exitX, e.y + (o.exitX - e.x) * Math.tan(exit - Math.PI / 2) * 0.4, 0)); } return p; },
+    /** Up the throat to where the lead ball waits, touching the back of the flywheel: single-file feeders launch from here. */
+    throat: (): THREE.Vector3[] => [at(Math.PI * 1.12), at(Math.PI)],
     update(s: RobotAnimState): void {
       exit = scoringEase(exit, hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, 0.5, 1.28) : stow, s.dt); hood.rotation.z = exit;
       speed = scoringEase(speed, s.enabled ? hoodLive(s) ? 65 : 12 : 0, s.dt);

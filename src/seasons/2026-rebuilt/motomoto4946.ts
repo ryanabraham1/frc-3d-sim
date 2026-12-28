@@ -77,10 +77,12 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
     for (let i = 0; i <= N; i++) pts.push(at(i / N, 0)); for (let i = N; i >= 0; i--) pts.push(at(i / N, t));
     const s = new THREE.Shape(pts);
     if (holes) for (let i = 0; i < 11; i++) { const u = (i + 0.2) / 11, v = (i + 0.8) / 11; s.holes.push(new THREE.Path([at(u, t * 0.28), at(v, t * 0.28), at(v, t * 0.72), at(u, t * 0.72)])); }
-    const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.y = y; o.userData.fuelNoContact = true; floor.add(o); return o;
+    const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.y = y; o.userData.fuelNoContact = holes; floor.add(o); return o;
   };
   const sa = mouth - 0.5, se = sa + Math.PI * 1.25;
-  const am = se - 0.78; // the column's mouth, where the guide has walked FUEL right in
+  // q2GHkqr: seen from the intake the hook leaves the column in front, swings round the left and ends open behind it, so the
+  // plate turns clockwise from above: the open tip leads and every ball it meets slides in behind it, into the column's mouth.
+  const am = sa + 0.1;
   const guide = spiral(0.2, colR + 0.012, 0.012, sa, se, 0.085, 0.01, gray); guide.name = 'motomoto-spiral-guide';
   spiral(0.196, colR + 0.008, 0.036, sa, se, 0.006, 0.093, silver, true); spiral(0.222, colR + 0.036, 0.006, sa, se, 0.08, 0.012, grayDark);
   hw.kraken(k.visual, centerX + f * 0.12, bt - 0.075, 0.12, 'y'); hw.kraken(k.visual, centerX + f * 0.12, bt - 0.075, -0.12, 'y');
@@ -89,7 +91,7 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const colBase = rotorY + 0.095, colTop = topY - 0.03, col = new THREE.Group(); col.name = 'motomoto-feed-column'; col.position.set(centerX, 0, 0); k.visual.add(col);
   const section = (r0: number, r1: number, a: number, b: number, m: THREE.Material, open = 0, on: THREE.Object3D = col) => { const g = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, b - a, 36, 1, true, am + Math.PI / 2 + open, Math.PI * 2 - open * 2), m); (m as THREE.Material & { side: THREE.Side }).side = THREE.DoubleSide; g.position.y = (a + b) / 2 - (on === col ? 0 : rotorY); on.add(g); };
   const y1 = colBase + 0.15, y2 = y1 + 0.085, cam = colTop;
-  section(colR + 0.004, colR + 0.002, rotorY + 0.012, rotorY + 0.172, column, 0.72, floor); section(colR, colR, rotorY + 0.17, y1, column); section(colR + 0.003, colR + 0.003, y1 + 0.007, y2, column);
+  section(colR + 0.004, colR + 0.002, rotorY + 0.012, rotorY + 0.172, column, 0.95, floor); section(colR, colR, rotorY + 0.17, y1, column); section(colR + 0.003, colR + 0.003, y1 + 0.007, y2, column);
   for (const y of [y1, y2]) { ring(col, colR - 0.004, colR + 0.009, 0.005, brass, 0, y, 0); ring(col, colR - 0.004, colR + 0.006, 0.004, black, 0, y + 0.007, 0); }
   // Windows, screws and latch tabs on the sections.
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3, r = colR + 0.004; for (const [y, w, h, m] of [[(y1 + y2) / 2 + 0.014, 0.03, 0.022, hole], [(y1 + y2) / 2 - 0.022, 0.012, 0.012, silver], [colBase + 0.1, 0.01, 0.01, grayDark]] as [number, number, number, THREE.Material][]) box(col, 0.004, h, w, m, Math.cos(a) * r, y, Math.sin(a) * r).rotation.y = -a; }
@@ -102,7 +104,9 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const feeders = [-1, 1].map(s => { const w = wheelRow(col, s * 0.093, y2 + 0.045, [-0.034, 0, 0.034], 0.02, 0.022, rubber, silver, 0.15, steel); return w; });
   hw.kraken(col, 0.09, y2 + 0.05, 0.095, 'z', -1);
   hw.cable(col, [[-0.06, y2 + 0.02, 0.105], [-0.09, y2 + 0.06, 0.115], [-0.06, cam - 0.02, 0.13]], wires.red, 0.004); hw.cable(col, [[-0.04, y2 + 0.02, 0.112], [-0.07, y2 + 0.05, 0.125], [-0.03, cam - 0.02, 0.137]], wires.black, 0.005);
-  k.visual.userData.fuelKeepouts = [{ x: centerX, z: 0, radius: 0.1, radiusTop: 0.15, bottom: rotorY + 0.1, top: topY + 0.06 }];
+  k.visual.userData.fuelKeepouts = [{ x: centerX, z: 0, radius: 0.1, radiusTop: 0.15, bottom: rotorY + 0.1, top: topY + 0.06 },
+    // FUEL cannot lie on the top plate, the radio and the rails behind the goalpost.
+    ...[-0.21, 0, 0.21].map(z => ({ x: flatX + f * 0.07, z, radius: 0.1, bottom: topY - 0.02, top: H + 3 }))];
   const depth = Math.abs(flatX - centerX) + R;
   const fill = fillBlock(k.visual, { x: (flatX + centerX + f * R) / 2, y0: bt + 0.0, length: depth, width: W * 0.97, height: wallTop - bt - 0.02, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, outline, keepouts: k.visual.userData.fuelKeepouts,
     inside: (x, z) => (side * (x - centerX) > 0 || Math.hypot(x - centerX, z) < R - 0.078) && side * (flatX - x) > 0.078 });
@@ -149,24 +153,24 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   for (let i = 0; i < 28; i++) { const a = (i + 0.25) / 28 * Math.PI * 2; d.position.set(Math.cos(a) * 0.1625, 0.012, -Math.sin(a) * 0.1625); d.rotation.y = a; d.updateMatrix(); reds.setMatrixAt(i, d.matrix); }
   t.add(teeth, reds);
   const head = new THREE.Group(); head.name = 'motomoto-low-head'; t.add(head);
-  const F: P2 = [0.03, -0.088], hzH = 0.066;
+  const F: P2 = [0.048, -0.088], hzH = 0.08;
   for (const s of [-1, 1]) {
     const z = s * hzH;
-    roundPlate(head, [[-0.118, -0.05], [-0.118, 0.03], [-0.06, 0.046], [0.03, 0.03], [0.108, 0.026], [0.108, -0.02], [0.07, -0.13], [-0.01, -0.13]], 0.012, 0.005, black, z, [[[-0.1, -0.03], [-0.1, 0.016], [-0.06, 0.028], [-0.035, -0.03]], [[-0.015, -0.03], [-0.035, 0.026], [0.02, 0.016], [0.03, -0.03]], [[0.05, -0.02], [0.045, 0.012], [0.09, 0.01], [0.09, -0.018]]]);
+    roundPlate(head, [[-0.106, -0.05], [-0.106, 0.03], [-0.06, 0.046], [0.03, 0.03], [0.104, 0.026], [0.104, -0.02], [0.07, -0.13], [-0.01, -0.13]], 0.012, 0.005, black, z, [[[-0.1, -0.03], [-0.1, 0.016], [-0.06, 0.028], [-0.035, -0.03]], [[-0.015, -0.03], [-0.035, 0.026], [0.02, 0.016], [0.03, -0.03]], [[0.05, -0.02], [0.045, 0.012], [0.09, 0.01], [0.09, -0.018]]]);
     hw.bearing(head, F[0], F[1], z + s * 0.004, 0.014); box(head, 0.2, 0.012, 0.012, silver, 0, 0.018, s * (hzH + 0.012));
     bar(head, [-0.05, 0.02, z], [-0.03, 0.02, s * 0.134], 0.012, silver); bar(head, [0.05, 0.02, z], [0.03, 0.02, s * 0.134], 0.012, silver);
     rivets(head, [[-0.09, 0.027, z + s * 0.004], [-0.04, 0.034, z + s * 0.004], [0.04, 0.024, z + s * 0.004], [0.1, 0.018, z + s * 0.004]], 'z', steel);
   }
-  for (const [x, y] of [[-0.108, 0.02], [-0.11, -0.04], [0.098, 0.016]] as P2[]) cyl(head, 0.006, 2 * hzH, silver, x, y, 0, 'z', 10);
+  for (const [x, y] of [[-0.108, 0.02], [0.098, 0.016]] as P2[]) cyl(head, 0.006, 2 * hzH, silver, x, y, 0, 'z', 10);
   const fly = wheelRow(head, F[0], F[1], [-0.036, 0, 0.036], 0.042, 0.03, rubber, silver, 2 * hzH + 0.03, steel); fly.name = 'motomoto-flywheel';
   hw.kraken(head, -0.05, 0.02, hzH + 0.036, 'z', -1); hw.kraken(head, 0.0, -0.06, -hzH - 0.04, 'z', 1);
   box(head, 0.06, 0.036, 0.05, mat(0x4c5157, { rough: 0.6 }), -0.03, 0.036, -hzH - 0.03); rivets(head, [[-0.045, 0.055, -hzH - 0.02], [-0.015, 0.055, -hzH - 0.04]], 'y', steel);
   hw.cable(head, [[-0.04, 0.05, hzH + 0.02], [-0.1, 0.045, hzH - 0.01], [-0.115, 0.01, hzH - 0.04], [-0.1, -0.05, 0.05]], wires.red, 0.004); hw.cable(head, [[-0.03, 0.045, -hzH - 0.02], [-0.09, 0.05, -hzH + 0.02], [-0.118, 0.0, -0.03]], wires.black, 0.0055);
-  const core = wrapHead(head, 'motomoto', { F, wheelR: 0.042, flywheel: fly, stow: 2.5, exitX: 0.08,
+  const core = wrapHead(head, 'motomoto', { F, wheelR: 0.042, flywheel: fly, stow: 2.5,
     hood(g, r) {
-      arcSheet(g, r, 0.003, 0.02, 0.95, 2 * hzH - 0.03, clear, 0, 16);
-      for (const s of [-1, 1]) { arcSheet(g, r - 0.004, 0.01, 0.0, 0.97, 0.005, silver, s * (hzH - 0.012), 16); for (const a of [0.08, 0.88]) bar(g, [0, 0, s * (hzH - 0.012)], [Math.cos(a) * r, Math.sin(a) * r, s * (hzH - 0.012)], 0.008, silver); }
-      for (const a of [0.02, 0.5, 0.94]) cyl(g, 0.005, 2 * hzH - 0.02, steel, Math.cos(a) * (r + 0.005), Math.sin(a) * (r + 0.005), 0, 'z', 8);
+      arcSheet(g, r, 0.003, 0.02, 0.72, 2 * hzH - 0.03, clear, 0, 16);
+      for (const s of [-1, 1]) { arcSheet(g, r - 0.004, 0.01, 0.0, 0.74, 0.005, silver, s * (hzH - 0.012), 16); for (const a of [0.08, 0.66]) bar(g, [0, 0, s * (hzH - 0.012)], [Math.cos(a) * r, Math.sin(a) * r, s * (hzH - 0.012)], 0.008, silver); }
+      for (const a of [0.02, 0.38, 0.72]) cyl(g, 0.005, 2 * hzH - 0.02, steel, Math.cos(a) * (r + 0.005), Math.sin(a) * (r + 0.005), 0, 'z', 8);
     } });
 
   // ── Pivoting intake: clear quarter-round wings, silver tube and rods, green wheels ──
@@ -206,19 +210,19 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [gx + side * 0.03, gt - 0.04, side * (pz - 0.035)],
-    floorRotor: { node: floor, radius: fenceR, inward: 0.06, deck: 0.005 },
+    floorRotor: { node: floor, radius: fenceR, inward: -0.06, deck: 0.005 },
     flow: {
       intake: overBumperIntake(k, tip, FUEL_R),
       stow: () => { const a = Math.random() * Math.PI * 2, q = 0.19 + Math.random() * (R - 0.08 - 0.19); return new THREE.Vector3(centerX + Math.cos(a) * q, bt + 0.03 + FUEL_R + (wallTop - bt) * Math.min(0.92, load) * 0.9, Math.sin(a) * q); },
-      feed: () => [lane(colR + 0.06, am, ly), new THREE.Vector3(centerX, ly + 0.03, 0), new THREE.Vector3(centerX, y2 + 0.045, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => [lane(0.2, sa - 0.52, ly), lane(0.145, sa - 0.3, ly), lane(0.108, sa + 0.05, ly), lane(0.055, sa + 0.3, ly + 0.01), new THREE.Vector3(centerX, ly + 0.03, 0), new THREE.Vector3(centerX, y2 + 0.045, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); load = s.fill;
       const dv = latchDeploy(deploy, s); arm.rotation.z = -side * -1.92 * (1 - dv); slide.position.x = side * 0.2 * dv; carried.set(dv > 0.35 ? Math.min(1, s.fill * 1.4) : 0);
       k.visual.userData.fuelOutline[0][0] = k.visual.userData.fuelOutline[1][0] = flatX + side * dv * 0.2;
       fill.set(s.fill);
-      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 10 : -1.2, 6, s.dt); spin(floor, rate, s.dt, 'y');
-      spin(feeders[0], -Math.max(0, rate) * 4, s.dt); spin(feeders[1], Math.max(0, rate) * 4, s.dt);
+      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? -10 : 1.2, 6, s.dt); spin(floor, rate, s.dt, 'y');
+      spin(feeders[0], Math.min(0, rate) * 4, s.dt); spin(feeders[1], -Math.min(0, rate) * 4, s.dt);
       inSpeed = approach(inSpeed, s.enabled && s.intaking ? 30 : 0, 8, s.dt); spin(front, side * inSpeed, s.dt); spin(back, -side * inSpeed, s.dt);
       core.update(s);
     },

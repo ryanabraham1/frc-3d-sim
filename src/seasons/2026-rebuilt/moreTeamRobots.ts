@@ -378,7 +378,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
       source: 'Chief Delphi "1778 2026 CAD & Code Release" (HAILSTORM Q&A: spindexer, bottle-rocket cone, turret encoders)',
       config: cfg(1778, 'hailstorm-1778', { intake: 'both', aim: 'turret', hopper: 47, tall: false, rate: 11, climb: 0 }, (c) => { c.maxSpeed = 4.7; setRebuiltAccuracy(c, 86);
         // FUEL leaves from the turret the model draws at the shooting end (tx = 0.27 L), not the generic launcher spot.
-        c.launcher.mounts = [{ forward: c.frameLength * 0.27, side: 0 }]; }) },
+        c.launcher.mounts = [{ forward: c.frameLength * 0.27, side: 0 }]; c.launcher.height = .375; /* over the back of the drawn flywheel */ }) },
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',
       description: '5940 BREAD. Their pre-DCMP DOUBLE TURRET robot: two independent turrets over a floor conveyor, black net roof. Twice the stream but power-hungry (brownouts, so they rebuilt into a drum shooter for DCMP). Both turrets share one simulated aim. Holds about 33 FUEL packed around the two turrets (user-reported ~30); rate is an estimate.',
       source: 'Chief Delphi "5940 BREAD 2026 Double Turret CAD Release" (Croquembouche, Q&A on brownouts)',
