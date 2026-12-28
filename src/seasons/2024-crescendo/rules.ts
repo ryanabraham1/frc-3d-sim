@@ -7,6 +7,8 @@ import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
 import { Referee } from '@engine/match/referee';
 import { bodiesTouching } from '@engine/physics/contacts';
 import type { AimTarget, Robot, RobotCommand } from '@engine/robot/robot';
+import { handoffPoint } from '@engine/robot/handoff';
+import { spawnClearance } from '@engine/robot/spawnClearance';
 import { groundSideSign } from '@engine/robot/config';
 import { clamp, inch } from '@engine/units';
 import { convexOverlap } from '@engine/zones';
@@ -25,6 +27,8 @@ export interface CrescendoNetState {
   trap: Record<Alliance, boolean[]>;
   high: Record<Alliance, number>;
   slides: NoteSlide[];
+  /** NOTES partway through an AMP mechanism: [robot id, handed to the AMP holder, fed to its exit rollers] (0-1). */
+  feed?: [number, number, number][];
   ens: Record<Alliance, boolean>;
 }
 
@@ -42,9 +46,13 @@ interface NoteSlide {
   from: [number, number, number];
   axis: [number, number, number];
   down: number;
+  /** AMP: velocity it leaves the robot with, where it meets the pocket, and how long that takes. */
+  vel?: [number, number, number];
+  to?: [number, number, number];
+  reach?: number;
 }
 /** AMP: from the robot to the pocket mouth, then falling behind the front panel. TRAP: robot to TRAP. [EST] */
-const AMP_REACH_SECONDS = 0.28, AMP_DROP_SECONDS = 0.36, TRAP_SECONDS = 0.4, SPOT_SECONDS = 0.7;
+const AMP_REACH_SECONDS = 0.4, AMP_DROP_SECONDS = 0.36, TRAP_SECONDS = 0.4, SPOT_SECONDS = 0.7;
 const SLIDE_SECONDS = { amp: AMP_REACH_SECONDS + AMP_DROP_SECONDS, trap: TRAP_SECONDS, spot: SPOT_SECONDS };
 /** Feed rollers driving the stowed NOTE into the shooter wheels. [EST: ~0.4 m at a few m/s] */
 const FEED_SECONDS = 0.1;
@@ -52,6 +60,14 @@ const FEED_SECONDS = 0.1;
 const FLIGHT_TURN = 6;
 /** How far behind the SPEAKER opening's plane a scored NOTE is still drawn flying, and for how long at most. */
 const SPEAKER_DEPTH = 0.45, SPEAKER_SECONDS = 0.35;
+/** Handing a NOTE from the shooter to a separate AMP holder, and rolling it out of the AMP rollers (s). [EST] */
+const HANDOFF_SECONDS = 0.4, AMP_FEED_SECONDS = 0.18;
+/** Furthest off square a robot (or turret) turns toward the AMP, and how close to that heading it must be to let go (rad). */
+const AMP_MAX_ANGLE = 25 * DEG, AMP_ALIGN = 0.07;
+/** A robot jammed off that heading (against the wall or a robot) lets go anyway after this long, wherever that sends the NOTE. */
+const AMP_PATIENCE = 2.2;
+/** How far off centre a NOTE still goes in: the pocket is 24 in wide, the NOTE 14 in, and its round edge rides in off the posts. [EST] */
+export const AMP_CAPTURE = (C.AMP_POCKET_WIDTH / 2 - C.NOTE_OUTER_RADIUS) + inch(2);
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const RING_AXIS = new THREE.Vector3(0, 0, 1); // noteMesh torus
 
@@ -220,7 +236,8 @@ export class CrescendoRules implements SeasonRules {
     this.swallowed.clear();
     this.ampRelease.clear();
     this.ampReady.clear();
-    for (const robot of this.ctx.robots) robot.ampDeploy = false;
+    this.ampFeed.clear();
+    for (const robot of this.ctx.robots) { robot.ampDeploy = false; robot.ampLoad = robot.modelAmp?.hold ? 0 : undefined; }
     this.left.clear(); this.launches.clear(); this.contacts.clear(); this.pins.reset(); this.prevZ.clear();
     this.g414.blue = this.g414.red = 0;
     this.leaveAssessed = this.stageAssessed = false;
@@ -248,6 +265,33 @@ export class CrescendoRules implements SeasonRules {
 
   private readonly ampRelease = new Map<number, number>();
   private readonly ampReady = new Map<number, number>();
+  /** 0-1: how far the AMP rollers have driven the NOTE from its holder to their exit. */
+  private readonly ampFeed = new Map<number, number>();
+
+  /** Headings that square this robot's AMP exit up to its AMP; `chassis` / `turret` are left out when the driver aims them. */
+  ampHold(robot: Robot): { chassis?: number; turret?: number } {
+    const amp = C.ampCenter(robot.alliance), p = robot.pose, m = robot.modelAmp, c = robot.config;
+    const toward = clamp(Math.atan2(amp.y - p.y, amp.x - p.x) - Math.PI / 2, -AMP_MAX_ANGLE, AMP_MAX_ANGLE) + Math.PI / 2 - (m?.yaw ?? 0);
+    if (c.launcher.turret && (m?.turret ?? true)) return { turret: c.aimAssist === 'full' ? toward : p.yaw };
+    const chassis = c.launcher.turret || c.autoAlign ? toward : undefined;
+    return c.launcher.turret ? { chassis, turret: p.yaw + (m?.handoffYaw ?? 0) } : { chassis };
+  }
+  private ampAligned(robot: Robot): boolean {
+    const h = this.ampHold(robot), off = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    return (h.chassis === undefined || off(h.chassis - robot.pose.yaw) < AMP_ALIGN) && (h.turret === undefined || off(h.turret - robot.turretYaw) < AMP_ALIGN);
+  }
+
+  /** Move the NOTE between the shooter's seat and the AMP holder; the holder waits down there until it has it. */
+  private loadAmp(robot: Robot, want: boolean, dt: number): void {
+    const m = robot.modelAmp;
+    if (!m?.hold) return;
+    const load = robot.ampLoad ?? 0;
+    if (this.heldNote(robot) === undefined) { robot.ampLoad = want || (load > 0 && !robot.scoringMechanismReady) ? 1 : 0; return; }
+    if (!robot.scoringMechanismReady) return;
+    const h = robot.config.launcher.turret ? this.ampHold(robot).turret : undefined;
+    if (want && load < 1 && h !== undefined && Math.abs(Math.atan2(Math.sin(h - robot.turretYaw), Math.cos(h - robot.turretYaw))) > AMP_ALIGN) return;
+    robot.ampLoad = clamp(load + (want ? dt : -dt) / HANDOFF_SECONDS, 0, 1);
+  }
 
   handleMechanisms(robot: Robot, cmd: RobotCommand, dt: number): boolean {
     const ampRequested = robot.enabled && !robot.isClimbing && cmd.pass && !cmd.shoot
@@ -258,6 +302,8 @@ export class CrescendoRules implements SeasonRules {
     } else this.ampReady.delete(robot.id);
     robot.ampDeploy = robot.enabled && !robot.isClimbing && !cmd.shoot && robot.config.options?.amp !== false && (ampRequested || this.now < (this.ampRelease.get(robot.id) ?? -Infinity));
     robot.advanceScoringMechanisms(dt);
+    this.loadAmp(robot, robot.ampDeploy || (robot.isClimbing && !!robot.modelAmp?.trap), dt);
+    const feeding = this.ampFeed.get(robot.id) ?? 0;
     if (cmd.intake && robot.config.intake.enabled && !robot.isClimbing) this.intake(robot);
     if (robot.isClimbing) {
       if (cmd.shoot) this.scoreTrap(robot);
@@ -266,9 +312,15 @@ export class CrescendoRules implements SeasonRules {
     const note = this.heldNote(robot);
     if (cmd.pass && !cmd.shoot && note !== undefined && this.nearAmp(robot)) {
       if (robot.config.options?.amp === false) this.tell(robot, 'This robot has no AMP mechanism');
-      else if (robot.scoringMechanismReady && robot.fireCooldown <= 0 && (this.ampReady.get(robot.id) ?? 0) >= 0.3) this.scoreAmp(robot, note);
+      else {
+        const held = this.ampReady.get(robot.id) ?? 0;
+        const go = robot.scoringMechanismReady && robot.fireCooldown <= 0 && (robot.ampLoad ?? 1) >= 1 && held >= 0.12 && (this.ampAligned(robot) || held > AMP_PATIENCE);
+        this.ampFeed.set(robot.id, clamp(feeding + (go || feeding > 0.5 ? dt : -dt) / AMP_FEED_SECONDS, 0, 1));
+        if (feeding >= 1 || (go && !robot.modelAmp)) this.scoreAmp(robot, note);
+      }
       return true;
     }
+    if (feeding > 0) this.ampFeed.set(robot.id, Math.max(0, feeding - dt / AMP_FEED_SECONDS));
     return false;
   }
 
@@ -299,13 +351,78 @@ export class CrescendoRules implements SeasonRules {
     }
   }
 
-  /** Assisted AMP deposit: a robot at its AMP presses G; the NOTE goes through the pocket's sensor [M 6.5.1]. */
+  /** World pose of the NOTE the robot holds: in the shooter, on its way through the AMP mechanism, or at its exit rollers. */
+  private notePose(robot: Robot): { p: THREE.Vector3; axis: THREE.Vector3; dir: THREE.Vector3 } | null {
+    const seat = this.seats.get(robot.id);
+    if (!seat) return null;
+    const m = robot.modelAmp, feed = this.ampFeed.get(robot.id) ?? 0, load = m?.hold ? robot.ampLoad ?? 0 : 0;
+    const at = (o: THREE.Object3D, local: THREE.Vector3) => {
+      const w = robot.nodeWorldMatrix(o);
+      return { p: new THREE.Vector3().setFromMatrixPosition(w), axis: local.clone().transformDirection(w), dir: new THREE.Vector3(1, 0, 0).transformDirection(w) };
+    };
+    const up = new THREE.Vector3(0, 1, 0), pose = at(seat, RING_AXIS);
+    const toward = (o: THREE.Object3D, k: number, path?: THREE.Vector3[]) => {
+      const to = at(o, up);
+      if (pose.axis.dot(to.axis) < 0) to.axis.negate();
+      pose.p = path ? handoffPoint([pose.p, ...path], to.p, k) : pose.p.lerp(to.p, k);
+      const q = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), new THREE.Quaternion().setFromUnitVectors(pose.axis, to.axis), k);
+      pose.axis.applyQuaternion(q);
+      pose.dir = to.dir;
+    };
+    if (load > 0) toward(m!.hold!, load, m!.path?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual))));
+    if (feed > 0 && m) toward(m.exit, feed * feed * (2 - feed));
+    return pose;
+  }
+
+  /**
+   * Where a NOTE let go now crosses the AMP's face: it leaves along the exit rollers, at the speed the driver tuned for the
+   * opening's height, under gravity. `hit` when that is inside the pocket.
+   */
+  ampFlight(robot: Robot): { p: THREE.Vector3; axis: THREE.Vector3; vel: THREE.Vector3; to: { x: number; z: number }; t: number; hit: boolean } | null {
+    const n = this.notePose(robot);
+    if (!n) return null;
+    const frame = this.ctx.frame, f = frame.toField(n.p), o = frame.toField(n.p.clone().add(n.dir));
+    const d = { x: o.x - f.x, y: o.y - f.y, z: o.z - f.z }, amp = C.ampCenter(robot.alliance), gap = Math.max(0, C.W - f.y);
+    let best = { v: 2.5, t: 0.2, z: f.z, off: Infinity };
+    if (!robot.modelAmp) { // no AMP mechanism described yet: assisted, only the heading counts
+      const yaw = robot.config.launcher.turret ? robot.turretYaw : robot.pose.yaw, x = robot.pose.x + Math.tan(Math.PI / 2 - yaw) * (C.W - robot.pose.y);
+      const vel = frame.velToWorld(Math.cos(yaw) * 2.5, Math.sin(yaw) * 2.5, 1);
+      return { p: n.p, axis: n.axis, vel: new THREE.Vector3(vel.x, vel.y, vel.z), to: { x, z: C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2 }, t: 0.2, hit: Math.sin(yaw) > 0.3 && Math.abs(x - amp.x) < AMP_CAPTURE };
+    }
+    if (d.y > 0.05) for (let v = 1.5; v <= 6; v += 0.25) {
+      const t = gap / (v * d.y), z = f.z + v * d.z * t - 4.905 * t * t, off = Math.abs(z - C.AMP_POCKET_BOTTOM - C.AMP_POCKET_HEIGHT / 2);
+      if (off < best.off - 1e-4) best = { v, t, z, off };
+    }
+    const x = f.x + d.x * best.v * best.t;
+    const hit = d.y > 0.05 && Math.abs(x - amp.x) < AMP_CAPTURE && best.z > C.AMP_POCKET_BOTTOM + inch(1) && best.z < C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT;
+    return { p: n.p, axis: n.axis, vel: n.dir.clone().multiplyScalar(best.v), to: { x, z: best.z }, t: best.t, hit };
+  }
+
+  /** A robot at its AMP presses G: the NOTE leaves its AMP rollers. In the pocket it goes through the sensor [M 6.5.1]; off it, it is a loose NOTE. */
   scoreAmp(robot: Robot, i: number): void {
     const a = robot.alliance;
     const { pool, score } = this.ctx;
     if (!this.isAuto() && !this.isTeleop()) return;
-    this.slideFromRobot(robot, 'amp', 0);
+    const fly = this.ampFlight(robot);
+    if (!fly) return;
     robot.held.splice(robot.held.indexOf(i), 1);
+    this.ampFeed.delete(robot.id);
+    robot.fireCooldown = 0.45;
+    robot.ampDeploy = true;
+    this.ampRelease.set(robot.id, this.now + 0.6);
+    if (!fly.hit) {
+      const v = robot.body.linvel();
+      pool.placeWorld(i, fly.p, fly.vel.clone().add(new THREE.Vector3(v.x, v.y, v.z)), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), fly.axis));
+      pool.releaseGhost(i, () => spawnClearance(robot, pool.position(i), pool.colliderRadius, pool.colliderRadius) > 0.02);
+      this.launches.set(i, { robotId: robot.id, alliance: a, t: this.now });
+      robot.noteLaunch(i);
+      this.ctx.toast('AMP missed: line up with the opening', 'info', a, robot);
+      return;
+    }
+    const amp = C.ampCenter(a), side = C.AMP_POCKET_WIDTH / 2 - C.NOTE_OUTER_RADIUS, mid = C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2;
+    const to = this.ctx.frame.toWorld(clamp(fly.to.x, amp.x - side, amp.x + side), C.W + C.AMP_POCKET_DEPTH / 2, clamp(fly.to.z, mid - inch(1.5), mid + inch(1.5)));
+    this.slides = this.slides.filter((x) => !(x.kind === 'amp' && x.a === a));
+    this.slides.push({ kind: 'amp', a, c: 0, t: 0, from: fly.p.toArray(), axis: fly.axis.toArray(), down: 0, vel: fly.vel.toArray(), to: to.toArray(), reach: clamp(1.4 * fly.t + 0.06, 0.16, AMP_REACH_SECONDS) });
     pool.reserve(i, `amp:${a}`);
     const auto = this.isAuto();
     score.add(a, auto ? 'autoAmp' : 'amp', ampPoints(auto), this.now, robot.id);
@@ -314,18 +431,15 @@ export class CrescendoRules implements SeasonRules {
     score.inc(a, 'ampNotes');
     // NOTES delivered during AMPLIFICATION earn points but don't count toward the next one [M 6.5.3].
     if (!this.amplified(a)) this.bank[a] = Math.min(2, this.bank[a] + 1);
-    robot.fireCooldown = 0.45;
-    robot.ampDeploy = true;
-    this.ampRelease.set(robot.id, this.now + 0.6);
     this.ctx.toast(`AMP +${ampPoints(auto)}${this.bank[a] >= 2 && !this.amplified(a) ? ' · AMPLIFY ready (B)' : ''}`, 'good', a, robot);
   }
 
-  /** Start the drawn motion of a NOTE leaving the robot for the AMP or a TRAP, from where the robot holds it now. */
-  private slideFromRobot(robot: Robot, kind: 'amp' | 'trap', c: number): void {
-    const s = robot.stowedWorldPose();
+  /** Start the drawn motion of a NOTE leaving the robot for a TRAP, from where the robot holds it now. */
+  private slideFromRobot(robot: Robot, kind: 'trap', c: number): void {
+    const s = this.notePose(robot);
     if (!s) return;
     this.slides = this.slides.filter((x) => !(x.kind === kind && x.a === robot.alliance && x.c === c));
-    this.slides.push({ kind, a: robot.alliance, c, t: 0, from: s.position.toArray(), axis: s.normal.toArray(), down: 0 });
+    this.slides.push({ kind, a: robot.alliance, c, t: 0, from: s.p.toArray(), axis: s.axis.toArray(), down: 0 });
   }
 
   /** Pose a sliding NOTE's mesh. */
@@ -335,12 +449,14 @@ export class CrescendoRules implements SeasonRules {
     if (s.kind === 'amp') {
       // Through the pocket's open front, then it falls behind the front panel.
       const p = C.ampCenter(s.a), z = C.AMP_POCKET_BOTTOM + inch(9.5);
-      const mouth = this.ctx.frame.toWorld(p.x, C.W + C.AMP_POCKET_DEPTH / 2, z);
+      const mouth = s.to ? new THREE.Vector3(...s.to) : this.ctx.frame.toWorld(p.x, C.W + C.AMP_POCKET_DEPTH / 2, z);
       const out = this.ctx.frame.velToWorld(0, 1, 0);
       if (axis.dot(out) < 0) qFrom.setFromUnitVectors(RING_AXIS, axis.negate());
-      const k = smooth(clamp(s.t / AMP_REACH_SECONDS, 0, 1)), fall = Math.max(0, s.t - AMP_REACH_SECONDS);
-      mesh.position.lerpVectors(from, mouth, k);
-      mesh.position.y += Math.sin(Math.PI * k) * 0.06 - 4.905 * fall * fall;
+      const reach = s.reach ?? AMP_REACH_SECONDS, u = clamp(s.t / reach, 0, 1), k = u * u, fall = Math.max(0, s.t - reach);
+      // Leaves the way the rollers throw it, and is stopped by the back of the pocket.
+      const h = u * (1 - u) * (1 - u);
+      mesh.position.lerpVectors(from, mouth, smooth(u)).addScaledVector(new THREE.Vector3(...(s.vel ?? [0, 1, 0])), h * reach);
+      mesh.position.y -= 4.905 * fall * fall;
       mesh.quaternion.slerpQuaternions(qFrom, new THREE.Quaternion().setFromUnitVectors(RING_AXIS, out), k);
       return;
     }
@@ -369,6 +485,7 @@ export class CrescendoRules implements SeasonRules {
     if (robot.climbPhase !== 'hanging' || c === null || robot.fireCooldown > 0 || !robot.scoringMechanismReady) return;
     if (robot.config.climber.maxLevel < 2) return this.tell(robot, 'No TRAP mechanism on this robot (Climber: Chain + TRAP)');
     if (note === undefined) return this.tell(robot, 'No NOTE to place in the TRAP');
+    if (robot.modelAmp?.trap && (robot.ampLoad ?? 1) < 1) return;
     if (this.trapScored[a][c]) return this.tell(robot, 'This TRAP already holds a NOTE (max. 1 per TRAP)');
     this.slideFromRobot(robot, 'trap', c);
     robot.held.splice(robot.held.indexOf(note), 1);
@@ -388,6 +505,12 @@ export class CrescendoRules implements SeasonRules {
    * accepts rising entries (a descending lob hits the hood).
    */
   aimTarget(robot: Robot): AimTarget | null {
+    const target = this.speakerTarget(robot);
+    // A turret stays on the AMP until the arm has let go of the NOTE and come back in.
+    if (robot.ampDeploy && !robot.lastCommand.shoot && robot.config.launcher.turret) target.hold = { turret: this.ampHold(robot).turret };
+    return target;
+  }
+  private speakerTarget(robot: Robot): AimTarget {
     const a = robot.alliance;
     const p = robot.pose;
     const sp = C.speakerCenter(a);
@@ -416,6 +539,10 @@ export class CrescendoRules implements SeasonRules {
   passTarget(robot: Robot): AimTarget | null {
     const a = robot.alliance;
     const p = robot.pose;
+    if (robot.config.options?.amp !== false && this.nearAmp(robot)) {
+      const amp = C.ampCenter(a);
+      return { point: this.ctx.frame.toWorld(amp.x, amp.y, C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2), hold: this.ampHold(robot) };
+    }
     const inOpp = this.inWing(robot, opponent(a));
     const x = inOpp ? C.WING_DEPTH + 1.3 : 2.4;
     const y = inOpp ? clamp(p.y, 1.2, C.W - 1.2) : C.W / 2 + 1.75;
@@ -927,7 +1054,13 @@ export class CrescendoRules implements SeasonRules {
       m.visible = r.held.length > r.piecesInTransit && r.held.some((i) => i < 0 || (!C.isHighNote(i) && pool.state[i] === 'held'));
       const seat = this.seats.get(r.id)!;
       m.position.copy(seat.position); m.quaternion.copy(seat.quaternion);
-      if (m.visible && r.feedStroke > 0) this.poseFeed(r, m, r.feedStroke);
+      if (m.visible && ((this.ampFeed.get(r.id) ?? 0) > 0 || (r.modelAmp?.hold && (r.ampLoad ?? 0) > 0))) {
+        const n = this.notePose(r)!, inv = r.nodeWorldMatrix(m.parent!).invert();
+        m.position.copy(n.p).applyMatrix4(inv);
+        const axis = RING_AXIS.clone().applyQuaternion(m.quaternion), want = n.axis.transformDirection(inv);
+        if (axis.dot(want) < 0) want.negate();
+        m.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, want));
+      } else if (m.visible && r.feedStroke > 0) this.poseFeed(r, m, r.feedStroke);
     }
   }
 
@@ -959,6 +1092,7 @@ export class CrescendoRules implements SeasonRules {
       trap: { blue: [...this.trapScored.blue], red: [...this.trapScored.red] },
       high: { ...this.highNotesLeft },
       slides: this.slides.map((s) => ({ ...s, from: [...s.from], axis: [...s.axis] })),
+      feed: this.ctx.robots.flatMap((r) => { const load = r.ampLoad ?? 0, feed = this.ampFeed.get(r.id) ?? 0; return load > 0 || feed > 0 ? [[r.id, +load.toFixed(3), +feed.toFixed(3)] as [number, number, number]] : []; }),
       ens: { ...this.forcedEnsemble },
     };
   }
@@ -973,6 +1107,12 @@ export class CrescendoRules implements SeasonRules {
     this.trapScored = { blue: [...s.trap.blue], red: [...s.trap.red] };
     this.highNotesLeft = { ...s.high };
     this.slides = (s.slides ?? []).map((x) => ({ ...x }));
+    const feed = new Map((s.feed ?? []).map((f) => [f[0], f]));
+    for (const r of this.ctx.robots) {
+      const f = feed.get(r.id);
+      if (r.modelAmp?.hold) r.ampLoad = f?.[1] ?? 0;
+      if (f?.[2]) this.ampFeed.set(r.id, f[2]); else this.ampFeed.delete(r.id);
+    }
     this.forcedEnsemble = { ...s.ens };
   }
 }
