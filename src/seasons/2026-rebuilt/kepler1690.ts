@@ -136,7 +136,7 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
     // The covered conveyor lane beside it: what lands on its cover rolls back off.
     ...[-0.255, -0.14, -0.03].flatMap(z => [x0 + 0.045, tx + 0.03].map(x => ({ x, z, radius: 0.09, flat: true, bottom: deckY - 0.02, top: x > tx ? H + 0.1 : deckY })))];
   const inHopper = (x: number, z: number) => Math.hypot(x - tx, z - tz) > 0.23 && x < tx - 0.04; // short of the turret; a heap may stand over the inner half of the lane cover
-  const fill = fillBlock(k.visual, { x: 0, y0: bt - 0.032, exactFloor: true, length: hx * 2, width: hz * 2, height: top - bt + 0.03, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, heap: 0.2, keepouts: k.visual.userData.fuelKeepouts, inside: inHopper });
+  const fill = fillBlock(k.visual, { x: 0, y0: bt - 0.032, exactFloor: true, length: hx * 2, width: hz * 2 - .006, height: top - bt + 0.03, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, heap: 0.2, keepouts: k.visual.userData.fuelKeepouts, inside: inHopper });
   // Floor: rollers across the robot in curved silver side plates, rising to the bumper at the intake end (#30, #65).
   const rollerY = bt - 0.052, laneX = tx, floor: THREE.Object3D[] = [], rows: P2[] = Array.from({ length: 7 }, (_, i) => [-L / 2 + 0.034 + i * 0.0475, rollerY + [0.034, 0.02, 0.01, 0.004, 0, 0, 0][i]]);
   // The last two stop at the tower and feed the lane.
@@ -300,6 +300,7 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [cxF - 0.03, bt + 0.06, gz],
     // The floor drives FUEL as far as the lane's belt, which takes it sideways to the tower.
+    shootIntake: { kind: 'retract', after: 2.6, time: 1.6 }, // pushes what lies on the intake onto the roller floor [EST]
     mech: { belts: [{ x: [laneX - 0.075, hx], z: [-hz, tz], v: [0, 3.2] }, { x: [-L, -0.04], z: [-hz, hz], v: [2.5, 0] }, { x: [-L, laneX - 0.075], z: [-hz, hz], v: [4, 0] }], rollers: [...floor.map(node => ({ node, axis: 'z' as const, radius: 0.0195, length: 2 * hz - 0.07, run: 'feed' as const })), { node: lane, at: [laneX + 0.05, rollerY, 0] as [number, number, number], axis: 'z' as const, radius: 0.018, length: ll, run: 'feed' as const }] },
     flow: {
       intake: it.intake,

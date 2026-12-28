@@ -64,7 +64,7 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
       extension.position.x = side * (dv - 1) * .3;
       for (const t of turrets) { t.g.rotation.y = k.turret.rotation.y; t.sh.update(s); }
       rotorRate = dyeRotorRate(rotorRate, s, 9);
-      for (const r of rotors) spin(r, rotorRate, s.dt, 'y');
+      rotors.forEach((r, i) => spin(r, i ? rotorRate : -rotorRate, s.dt, 'y')); // mirrored: each carries FUEL outward to its turret
       for (const c of columns) for (const r of c.rollers) spin(r, rotorRate * 4, s.dt, 'y');
     },
   };

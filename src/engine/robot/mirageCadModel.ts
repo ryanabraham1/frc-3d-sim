@@ -52,7 +52,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   for (const r of rollers) intake.attach(r);
   const tip = new THREE.Object3D(); tip.position.set(-.585, .08, 0); intake.add(tip);
   // FUEL rests on the spindexer floors and the extension box floor, behind the turret rings.
-  const pile = fuel(k, -.60, .03, .152, .535, .70, -.30);
+  const pile = fuel(k, -.60, .018, .152, .535, .70, -.30);
   // Over the bumper, up the sloped plate behind it (CD post 8), down onto the discs.
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) =>
     x < -.36 ? .17 : x < -.29 ? .17 + (x + .36) * .9 : x < -.25 ? .233 - (x + .29) * 1.8 : .161;
@@ -79,7 +79,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
       // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
       feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
-      rotorRate = dyeRotorRate(rotorRate, s, 24);
+      rotorRate = dyeRotorRate(rotorRate, s, 18);
       for (const h of sides) {
         // Both heads share the simulated aim; remove each head's own export yaw first.
         h.turret.rotation.y = k.turret.rotation.y - h.yaw;

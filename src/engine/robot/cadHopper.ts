@@ -10,7 +10,7 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
   const group = new THREE.Group(); group.name = 'cad-hopper-fuel'; k.visual.add(group);
   const base = top ? .1524 : limestone ? .17 : .14;
   const back = top ? .23 : limestone ? .075 : .045; // 581: the front panel over its kicker rollers
-  const width = top ? .67 : limestone ? .65 : .67;
+  const width = top ? .652 : limestone ? .65 : .67;
   const front = top ? -.61 : limestone ? -.56 : -.64;
   const roof = top ? .69 : limestone ? .53 : .51;
   // A stretching net roof (581): FUEL can rise above the rigid roof into the net's dome.

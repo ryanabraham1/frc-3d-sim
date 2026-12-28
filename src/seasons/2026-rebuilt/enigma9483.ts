@@ -64,7 +64,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   const rx = xb(-0.07), R = 0.245, rotorY = bt + 0.0, rotor = new THREE.Group(); rotor.name = 'enigma-spindexer'; rotor.position.set(rx, rotorY, 0); k.visual.add(rotor);
   cyl(rotor, R, 0.01, grip, 0, 0, 0, 'y', 48); ring(rotor, R - 0.012, R, 0.004, silver, 0, 0.005, 0, 56);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.1, 28), grip); cone.position.y = 0.055; rotor.add(cone); cyl(rotor, 0.012, 0.012, steel, 0, 0.1, 0, 'y', 6);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const rib = box(rotor, 0.135, 0.012, 0.012, rubber, Math.cos(a) * 0.162, 0.01, -Math.sin(a) * 0.162); rib.rotation.y = a; rivets(rotor, [[Math.cos(a) * 0.11, 0.018, -Math.sin(a) * 0.11], [Math.cos(a) * 0.21, 0.018, -Math.sin(a) * 0.21]], 'y', steel, 0.0045); }
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const rib = box(rotor, 0.135, 0.012, 0.012, rubber, Math.cos(a) * 0.162, 0.01, -Math.sin(a) * 0.162); rib.rotation.y = a; rivets(rotor, [[Math.cos(a) * 0.11, 0.018, -Math.sin(a) * 0.11], [Math.cos(a) * 0.21, 0.018, -Math.sin(a) * 0.21]], 'y', steel, 0.0045); }
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.008, R + 0.008, 0.03, 48, 1, true), colM); bowl.position.set(rx, rotorY - 0.005, 0); k.visual.add(bowl); ring(k.visual, R + 0.004, R + 0.024, 0.004, silver, rx, rotorY + 0.006, 0, 56);
   for (const s of [-1, 1]) box(k.visual, L - 0.05, 0.02, 0.03, satin, 0, bt - 0.018, s * (R + 0.035));
   hw.kraken(k.visual, rx - xb(0.0), bt - 0.07, 0, 'y'); battery(k.visual, xb(0.23), bt - 0.09, -0.13); controller(k.visual, xb(0.25), bt - 0.03, 0.12, 0x39ff6a);
@@ -99,7 +99,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     } });
 
   // ── Extension: black end panel, smoked sides, silver corner angles, zip ties ──
-  const it = rackIntake(k, { name: 'enigma', travel: 0.24, drop: 0.05, extHeight: H - bt - 0.2 }), hd = it.head, X = it.x, ez = hz - 0.032, foot = bt + 0.19, eT = H - 0.022, inner = 0.31;
+  const it = rackIntake(k, { name: 'enigma', travel: 0.24, drop: 0.05, extHeight: H - bt - 0.2, extWidth: 2 * (hz - 0.064) }), hd = it.head, X = it.x, ez = hz - 0.032, foot = bt + 0.19, eT = H - 0.022, inner = 0.31;
   for (const s of [-1, 1]) {
     const z = s * ez;
     pocketPlate(hd, [[X(-0.004), foot - 0.012], [X(-0.004), eT], [X(-inner), eT + 0.006], [X(-inner), foot + 0.05], [X(-inner + 0.06), foot - 0.0]], [], smoke, z, 0.004).userData.fuelStructure = true;
@@ -149,7 +149,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     ...[-1, 1].flatMap(s => [0.09, 0.2, 0.31].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, flat: true, bottom: deckY - 0.01, top: x > 0.3 ? H + 3 : x > 0.15 ? H + 0.05 : deckY }))),
     // Corners of the fixed end: swerve modules and power distribution.
     ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, bottom: bt - 0.1, top: deckY }))];
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.056), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
+  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.064), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
     inside: (x, z) => Math.hypot(x - tx, z) > 0.175 && (x - tx) * xb(1) < 0.13 });
   // Beside the plate FUEL lies on its flush rim and rolls in over it. [EST] hidden in the photo
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - rx, z) > R + 0.02 ? rotorY + 0.01 : rotorY + 0.005;
@@ -158,6 +158,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [endX - xb(0.03), wallTop + 0.01, hz - 0.05],
+    shootIntake: { kind: 'retract', after: 2, time: 3 }, // brings in what lies in the extension [EST]
     floorRotor: { node: rotor, radius: R, inward: 0.025, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,

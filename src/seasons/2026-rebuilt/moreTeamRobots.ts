@@ -313,14 +313,16 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: 0, y0: bt, length: L * 0.96, width: W * 0.96, height: hopH, m: white, frame: blackTube });
   for (const s of [-1, 1]) box(k.visual, L * 0.3, hopH, 0.01, black, -side * L * 0.33, bt + hopH / 2, s * W * 0.483);
   box(k.visual, 0.01, hopH, W * 0.97, black, -side * L * 0.483, bt + hopH / 2, 0);
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity });
+  // FUEL lies round the turret, not on its ring.
+  k.visual.userData.fuelKeepouts = [{ x: L * 0.02, z: 0, radius: 0.2, bottom: H - 0.1, top: H + 3 }];
+  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts });
   // Sliding hopper extension that deploys with the intake.
   const tray = new THREE.Group();
   k.visual.add(tray);
   hopperWalls(tray, { intakeSide: k.groundSide, floorDepth: .12, x: side * (L / 2 - 0.12), y0: bt + 0.02, length: 0.24, width: W * 0.9, height: hopH * 0.85, m: white, frame: blackTube });
   // Dye rotor and the inset turret, yellow ring and wire guides on top.
   const rr = Math.min(L, W) * 0.4, cx = L * 0.02;
-  const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2 });
+  const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2, hand: -1 });
   const t = k.turret;
   t.position.set(cx, H - 0.07, 0);
   const sh = turretShooter(t, { width: 0.19, wheel: mat(0x2a2d32, { rough: 0.8 }), plate: black, accent: yellow, height: 0.15, topY: 0.06 });
@@ -344,7 +346,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
       const dv = latch(d, s);
       intake.update(s, dv);
       tray.position.x = side * dv * 0.2;
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 9 : -1.2, 6, s.dt);
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -9 : 1.2, 6, s.dt);
       spin(dye.floor, rotorRate, s.dt, 'y');
       for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
@@ -383,7 +385,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',
       description: '5940 BREAD. Their pre-DCMP DOUBLE TURRET robot: two independent turrets over a floor conveyor, black net roof. Twice the stream but power-hungry (brownouts, so they rebuilt into a drum shooter for DCMP). Both turrets share one simulated aim. Holds about 33 FUEL packed around the two turrets (user-reported ~30); rate is an estimate.',
       source: 'Chief Delphi "5940 BREAD 2026 Double Turret CAD Release" (Croquembouche, Q&A on brownouts)',
-      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 10); /* [EST] what its half-length hopper holds under the stretched net. The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .18, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = -.053; c.launcher.height = c.height - .115; /* over the back of the drawn flywheels */ setRebuiltAccuracy(c, 84); }) },
+      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 16, climb: 0 }, (c) => { stretchNet(c, 7); /* [EST] what its half-length hopper holds under the stretched net. The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .18, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = -.053; c.launcher.height = c.height - .115; /* over the back of the drawn flywheels */ setRebuiltAccuracy(c, 84); }) },
     { id: 'chunk-7769', team: 7769, name: 'CHUNK',
       description: '7769 The CREW (5 blue banners). Wide fixed shooter on 4 in Stealth wheels with a compliant-wheel feeder; the hood swings up around the flywheel shaft to shoot and drops for the TRENCH. Black sponsor-plated polycarb hopper under a net; the intake rides out on independently driven racks and shuffles while firing to prevent jams. Loads the public CAD. Under-trench box, so it holds about 37 FUEL [EST: packed into the modeled box; the team quotes almost 70, but a non-expanding trench-height hopper holds far less]. Its L1 climb arm is modeled but, like every stock 2026 robot, it starts without a climb. Rate and speed are estimates.',
       source: 'Onshape public "Full Robot" (assembly "Chunk") https://ostcse.onshape.com/documents/692fc43a78732f76f6a7fc01; Chief Delphi "FRC 7769 - CAD & Tech Slides : CHUNK" and Q&A',

@@ -1329,17 +1329,17 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     floor.add(mesh);
     return mesh;
   };
-  const N = 14;
+  const N = 6; // few and wide: a finer pattern looks as if it turned backwards at 30-60 frames a second
   for (let i = 0; i < N; i++) {
     const a0 = (i / N) * Math.PI * 2 + 0.03;
     const da = (Math.PI * 2) / N - 0.06;
-    flat(new THREE.RingGeometry(R * 0.62, R * 0.94, 3, 1, a0, da), 0.0045, pocketM);
-    flat(new THREE.RingGeometry(R * 0.3, R * 0.56, 2, 1, a0 + Math.PI / N, da), 0.0045, pocketM);
+    flat(new THREE.RingGeometry(R * 0.62, R * 0.94, 8, 1, a0, da), 0.0045, pocketM);
+    flat(new THREE.RingGeometry(R * 0.3, R * 0.56, 8, 1, a0, da), 0.0045, pocketM);
   }
-  const bolts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.006, 6), mat(0xb9c0c8, { metal: 0.8 }), 2 * N);
+  const bolts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.006, 6), mat(0xb9c0c8, { metal: 0.8 }), N);
   const m4 = new THREE.Matrix4();
-  for (let i = 0; i < 2 * N; i++) {
-    const a = (i / (2 * N)) * Math.PI * 2;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
     m4.makeTranslation(Math.cos(a) * R * 0.97, 0.006, Math.sin(a) * R * 0.97);
     bolts.setMatrixAt(i, m4);
   }

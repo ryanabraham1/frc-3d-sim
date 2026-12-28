@@ -168,7 +168,7 @@ export class StowBay {
   private liveCavity(): Cavity | null {
     const cav = this.robot.fuelCavity();
     if (!cav) return null;
-    const inset = Math.min(0.009, this.pool.spec.radius - this.ballRadius + 0.004); // a tightly packed load keeps its room
+    const inset = Math.min(0.012, this.pool.spec.radius - this.ballRadius + 0.004);
     cav.min.x += inset; cav.max.x -= inset; cav.min.z += inset; cav.max.z -= inset;
     return cav;
   }
@@ -854,7 +854,7 @@ export class StowBay {
    * it and under the roof / net there. False when nothing fits (the hopper is physically full).
    * With `heap` (the mechanisms to keep clear of) the pile may stand over the rim of an open hopper.
    */
-  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts'], grid = 1.6): boolean {
+  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts'], grid = 1.6, fine = false): boolean {
     this.frame();
     const rs = this.radius * this.ballScale, step = rs * grid;
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
@@ -870,10 +870,10 @@ export class StowBay {
       const x = cx - hx + (a / nx) * 2 * hx, z = cz - hz + (b / nz) * 2 * hz;
       let y = Math.max(cav.min.y + this.floorLift, floorAt(x, z)) + rs + SKIN;
       for (const q of balls) {
-        const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, reach = 4 * rs * rs;
+        const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, reach = (fine ? 3.5 : 4) * rs * rs; // the last ones squeeze in: foam gives 6 %
         if (d2 < reach) y = Math.max(y, q.y + Math.sqrt(reach - d2) + SKIN);
       }
-      if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs) continue;
+      if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs + (fine ? 0.006 : 0)) continue;
       if (heap && y > cav.max.y && (Math.abs(x - cx) > hx - rs * 0.6 || Math.abs(z - cz) > hz - rs * 0.6 || beyondFuelOutline(x, z, cav.outline) > -rs * 1.6)) continue; // it would roll off there
       if (cav.throat && y + rs > throatLip(cav.throat)[1] && x + rs > throatWall(cav.throat, Math.max(y, throatLip(cav.throat)[1] + 1e-3))) continue;
       const score = heap && y > cav.max.y - rs ? y + rs * Math.max(Math.abs(x - cx) / hx, Math.abs(z - cz) / hz) : y;
@@ -882,7 +882,8 @@ export class StowBay {
       if (clearFuelKeepouts(probe, rs, heap && y + rs > cav.max.y ? heap : cav.keepouts ?? [], cav) || clearHopperChamfer(probe, rs, cav.chamfer) || clearFuelOutline(probe, rs, cav.outline)) continue;
       best = new THREE.Vector3(x, y, z); least = score;
     }
-    if (!best) return false;
+    // Nearly full, the last gaps lie between the coarse grid's points.
+    if (!best) return !fine && this.insertOnPile(i, cav, heap, 0.5, true);
     this.place(i, best);
     this.stowed.add(i);
     this.pool.setStowed(i, GROUPS.stowed, this.ballScale);

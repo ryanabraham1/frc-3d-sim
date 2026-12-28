@@ -138,7 +138,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   // The grooved upright rollers beside the lanes stand inside the walls.
   k.visual.userData.fuelKeepouts = [-1, 1].map(s => ({ x: xb(-0.09), z: s * (W / 2 - 0.068), radius: 0.036, bottom: bt - 0.05, top: H + 3 }));
   const cx = (front + rear) / 2, h = top - bt;
-  const fill = fillBlock(k.visual, { x: cx, y0: bt - 0.0225, exactFloor: true, length: len * 0.98, width: W * 0.92, height: (c.hopperExpansion?.fullHeight ?? H) - bt + 0.0125, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
+  const fill = fillBlock(k.visual, { x: cx, y0: bt - 0.0225, exactFloor: true, length: len * 0.98, width: W * 0.92 - 0.025, height: (c.hopperExpansion?.fullHeight ?? H) - bt + 0.0125, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = () => bt - 0.0225; // the roller tops
   const pile = hopperStow({ x: cx, y0: bt + 0.03, length: len * 0.9, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };
   return {

@@ -313,7 +313,7 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
   k.visual.userData.fuelKeepouts = [{ x: 0, z: 0, radius: .105, bottom: dyeY + .08, top: H - .13 }, { x: 0, z: 0, radius: .13, bottom: H - .13, top: H - .036 }, { x: 0, z: 0, radius: ringR + .04, bottom: H - .06, top: H + .2 },
     // The turret motors hang in the front corners under the bearing deck.
     ...[-1, 1].map(s => ({ x: front * .23, z: s * .23, radius: .1, bottom: H - .2, top: H + .2 }))];
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + .03, length: L * .97, width: W * .95, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: (x, z) => Math.hypot(x, z) > .13 && front * x + Math.abs(z) < hx + hz - cut, ceiling: deckRoof });
+  const fill = fillBlock(k.visual, { x: -front * .02, y0: bt + .03, length: L * .97 - .04, width: W * .95 - .012, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: (x, z) => Math.hypot(x, z) > .13 && front * x + Math.abs(z) < hx + hz - cut, ceiling: deckRoof });
   // A smoked ramp in the sliding end rolls FUEL off the bumper onto the plate's fence. [EST: hidden under FUEL in every photo]
   const RAMP = .2, rampLow = dyeY + .11, rampHigh = sy0 + .055;
   { const m = box(slide, Math.hypot(RAMP, rampHigh - rampLow), .004, 2 * ez - .03, smoke, xe - side * RAMP / 2, (rampHigh + rampLow) / 2 - .003, 0); m.name = 'madtown-ramp'; m.rotation.z = side * Math.atan2(rampHigh - rampLow, RAMP); }
