@@ -394,6 +394,8 @@ export class StowBay {
   /** Single-file feeders: the balls in each lane, the one nearest the wheels first. `off` is what is left of the gap from
    * where a ball was picked up to the lane; `s` how far along the lane it is (m). */
   private readonly lines: { i: number; s: number; off: THREE.Vector3 }[][] = [];
+  /** Each lane as it was one step ago. */
+  private readonly lastLane: THREE.Vector3[][] = [];
   /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and gets there in `eta` seconds. */
   private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; eta: number; asked: number; z: number }>();
   /** Where the feeder wants each of its balls at the end of this step (robot frame). */
@@ -414,7 +416,7 @@ export class StowBay {
   }
   private clearStaging(): void {
     for (const i of [...this.staging]) this.giveBack(i);
-    this.lines.length = this.starving.length = 0;
+    this.lines.length = this.starving.length = this.lastLane.length = 0;
     this.channel.clear();
     this.fedAt.clear();
   }
@@ -450,9 +452,12 @@ export class StowBay {
     const at = new THREE.Vector3();
     for (let l = 0; l < lanes; l++) {
       const line = this.lines[l] ??= [];
-      if (!feeding && !line.length) { this.starving[l] = 0; continue; }
-      const pts = this.robot.feedPath(l);
-      if (pts.length < 2) continue;
+      if (!feeding && !line.length) { this.starving[l] = 0; delete this.lastLane[l]; continue; }
+      const now = this.robot.feedPath(l), last = this.lastLane[l];
+      if (now.length < 2) continue;
+      this.lastLane[l] = now;
+      // Lanes that ride on a rotor or a turret: the balls go where the lane will be drawn once this step is over.
+      const pts = now.map((p, k) => last?.length === now.length && last[k].distanceTo(p) < 0.08 ? p.clone().multiplyScalar(2).sub(last[k]) : p);
       const cum = lengths(pts), len = cum[cum.length - 1], slots = Math.max(1, Math.min(8, Math.floor(len / pitch) + 1)), tail = line[line.length - 1];
       if (feeding && line.length < slots && (!tail || tail.s >= pitch * 0.9)) {
         const i = this.grab(pts[0], l);
@@ -653,17 +658,18 @@ export class StowBay {
     // A single-lane feeder with no declared floor is a spindexer / rotor hopper (the REBUILT single-lane pattern): its
     // floor turns about the hopper centre.
     const entry = this.entry(cav, new THREE.Vector3()), span = this.robot.drivenFloorSpan();
-    const rotors = this.robot.floorRotors();
-    if (!rotors.length && !wide && !span) {
+    const rotors = this.robot.floorRotors(), belts = agitate ? [] : this.robot.floorBelts();
+    if (!rotors.length && !belts.length && !wide && !span) {
       const radius = Math.max(cav.max.x - cav.min.x, cav.max.z - cav.min.z) / 2;
       rotors.push({ x: (cav.min.x + cav.max.x) / 2, z: (cav.min.z + cav.max.z) / 2, radius, rate: HIDDEN_ROTOR, inward: radius / 4 });
     }
     // One throat per feed lane; a ball heads for the one on its own rotor.
-    const throats = rotors.length > 1 ? rotors.map((_, k) => this.robot.feedEntry(k) ?? entry) : [entry];
+    const throats = rotors.length > 1 || belts.length ? (rotors.length > 1 ? rotors : this.robot.config.launcher.mounts ?? [0]).map((_: unknown, k: number) => this.robot.feedEntry(k) ?? entry) : [entry];
     const lo = span ? span[0] - r : -Infinity, hi = span ? span[1] + r : Infinity;
     const p = new THREE.Vector3(), rel = new THREE.Vector3(), want = new THREE.Vector3();
     const lin = this.robot.body.linvel(), base = new THREE.Vector3(lin.x, lin.y, lin.z).applyQuaternion(this.qi);
     // While feeding, the intake rollers keep turning too: a ball resting on one (on a folded intake) is rolled on in.
+    const floorAt = this.floorFn(cav); // trays and ramps beside the main floor carry what lies on them too
     const rollers = agitate || !this.robot.hasRollerHooks ? [] : this.robot.intakeRollers().map(k => ({ ...k, on: true }));
     for (const i of this.stowed) {
       if (this.staging.has(i)) continue;
@@ -675,12 +681,13 @@ export class StowBay {
         body.setLinvel({ x: v.x, y: v.y + (Math.min(v.y, down) - v.y) * STACK_GRIP, z: v.z }, true);
         continue;
       }
-      if ((p.y > (t ? Math.max(floor, throatFloor(t, p.x)) : floor) + r * 1.35 || p.x < lo || p.x > hi) && !(rollers.length && this.touchesRoller(p, rollers, this.radius))) continue;
+      if ((p.y > Math.max(floor, floorAt(p.x, p.z)) + r * 1.35 || p.x < lo || p.x > hi) && !(rollers.length && this.touchesRoller(p, rollers, this.radius))) continue;
       // A roller floor drives straight along the robot toward the entry line of a wide feeder, toward the lane of a
       // single one (converging every ball on one point only wedges the floor layer).
       // Real rollers are never perfectly square: a slight skew (alternating per ball) lets a ball pushed head-on into a
       // post slide round it instead of balancing there.
       const ri = rotors.findIndex(q => Math.hypot(p.x - q.x, p.z - q.z) < q.radius + r * 0.5), rotor = rotors[ri];
+      const belt = rotor ? undefined : belts.find(b => p.x > b.x[0] && p.x < b.x[1] && p.z > b.z[0] && p.z < b.z[1]);
       if (rotor) {
         // The plate carries what lies on it at its own speed, the way it is drawn turning; the guide or fin walks the
         // ball in toward the throat as it goes round (out again when the plate runs backwards to agitate the load).
@@ -689,15 +696,20 @@ export class StowBay {
         want.set(w * dz + walk * dx, 0, -w * dx + walk * dz);
         if (want.lengthSq() < 1e-4) continue;
       } else if (agitate) continue;
-      else want.set(entry.x - p.x, 0, wide ? Math.abs(entry.x - p.x) * (i % 2 ? 0.15 : -0.15) : entry.z - p.z);
-      if (!rotor) {
+      else if (belt) want.set(belt.v[0], 0, belt.v[1]);
+      else {
+        // Beside the plates of a rotor hopper the tray rolls it onto the nearest plate, which takes it round from there.
+        const to = rotors.length ? rotors.reduce((a, b) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(p.x - a.x, p.z - a.z) ? b : a) : entry;
+        want.set(to.x - p.x, 0, wide ? Math.abs(to.x - p.x) * (i % 2 ? 0.15 : -0.15) : to.z - p.z);
+      }
+      if (!rotor && !belt) {
         const d = want.length();
         if (d < r * 0.5) continue;
         want.multiplyScalar(FLOOR_SPEED / d);
       }
       const v = body.linvel();
       rel.set(v.x, v.y, v.z).applyQuaternion(this.qi).sub(base);
-      const grip = rotor ? 0.12 : t ? 0.6 : 0.3; // the drawn plate and fins already drag it (see buildCad)
+      const grip = rotor ? 0.12 : t || belt ? 0.6 : 0.3; // the drawn plate and fins already drag it (see buildCad)
       rel.x += (want.x - rel.x) * grip; rel.z += (want.z - rel.z) * grip;
       rel.add(base).applyQuaternion(this.q);
       body.setLinvel({ x: rel.x, y: rel.y, z: rel.z }, true);

@@ -172,14 +172,31 @@ export function build971Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean):
   heads.forEach((head,i)=>{head.attach(wheels[i]);head.attach(hoods[i]);});
   const intake=p('intake',[-.28445,.175757,0]);
   const tip=new THREE.Object3D();tip.position.set(-.55,.16535,0);root.add(tip);intake.attach(tip);
-  // Keep fuel behind the turret inlets and above the sloping imported roller floor.
-  const pile=fuel(k,-.56,.10,.17,.545,.70,-.36,(x,z)=>x<-.04||Math.abs(z)<.105);
+  // How FUEL travels (this CAD; two wjojarth posts on Chief Delphi 515582 describe the mecanum pair): the intake drops it on a floor of
+  // powered rollers that slopes down toward the shooters. Two staggered pairs of mecanum stacks stand in the middle, square
+  // to that floor, and turn against each other, so they split the pile left and right. Each half runs under two cross
+  // rollers into its own black curved chute, up through the turret bearing, and in between hood and flywheel.
+  // [EST]: surface speeds of the rollers.
+  const spinners=(['inner','outer'] as const).flatMap(n=>[-1,1].map(s=>({s,node:root.getObjectByName(`spindexer-${n}-${s<0?'left':'right'}`)})));
+  k.visual.userData.fuelKeepouts=[-1,1].flatMap(s=>[{x:-.084,z:s*.046,radius:.043,bottom:.12,top:k.config.height+3},{x:-.02,z:s*.095,radius:.043,bottom:.12,top:k.config.height+3}]);
+  const pile=fuel(k,-.56,-.016,.143,.545,.70,-.36);
+  // Tops of the imported floor rollers.
+  const floorY:[number,number][]=[[-.3,.246],[-.24,.236],[-.19,.218],[-.145,.176],[-.095,.156],[-.035,.149],[.03,.143]];
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor=(x:number)=>{
+    const i=floorY.findIndex(p=>x<p[0]);if(i===0)return floorY[0][1];if(i<0)return .143;
+    const [a,b]=[floorY[i-1],floorY[i]];return THREE.MathUtils.lerp(a[1],b[1],(x-a[0])/(b[0]-a[0]));};
+  const belts=[-1,1].map(s=>({x:[-.17,.05] as [number,number],z:(s<0?[-.15,0]:[0,.15]) as [number,number],v:[1.6,s*2] as [number,number]}));
   let deploy=1;const angles=[0,0];
   return {replaces,lightAt:[0,.6,.32],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.28,0)],stow:pile.stow,feed:(shot=0)=>{
-      const head=wheels[shot%2];return [new THREE.Vector3(-.2,.3,0),point(k,head,-.08,-.12),point(k,head,-.035,0),point(k,head,.035,.05)];}},
+    mech:{rollers:[],belts:[...belts,{x:[-.7,.05],z:[-.4,.4],v:[2.4,0]}]},
+    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.31,0)],stow:pile.stow,feed:(shot=0)=>{
+      // Chute first (fixed to the frame), then up the bearing, turning with the head to the back of its flywheel.
+      const s=shot%2?1:-1,yaw=k.turret.rotation.y,up=(x:number,y:number)=>new THREE.Vector3(.148+x*Math.cos(yaw),y,s*.2095-x*Math.sin(yaw));
+      return [[-.1,.236,.235],[-.03,.224,.225],[.045,.213,.212],[.1,.226,.2095],[.133,.256,.2095],[.15,.292,.2095]].map(([x,y,z])=>new THREE.Vector3(x,y,s*z)).concat(up(-.004,.33),up(-.02,.375),up(-.05,.425),up(-.062,.47));}},
     update(s){deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);if(!isAnimated())return;
       intake.rotation.z=-(1-deploy)*2.0;
+      const rate=s.enabled&&s.firing>0?30:s.enabled&&s.intaking?8:0;
+      for(const p of spinners)p.node?.rotateY(p.s*rate*s.dt);
       heads.forEach((head,i)=>{
         head.rotation.y=k.turret.rotation.y-(i===1?Math.PI/3:0);
         // Same hood CAD part: right export is pitched 0.647268 rad below the left.

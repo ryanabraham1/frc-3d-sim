@@ -1,9 +1,9 @@
-import { HOOD_SHOT_MAX, scoringEase } from './scoringReadiness';
+import { dyeRotorRate, HOOD_SHOT_MAX, scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { ModelKit, RobotModel, RobotModelBuilder } from './models';
-import { flowAt, getRobotEnvironment } from './models';
+import { getRobotEnvironment } from './models';
 import { buildReefscapeCad } from './reefscapeCadModels';
 import { buildCrescendoCad } from './crescendoCadModels';
 import { buildHeroCad } from './heroCadModels';
@@ -13,6 +13,7 @@ import { build9408Cad } from './gadgeteerCadModel';
 import { buildMystic498Cad } from './heroMystic498Cad';
 import { cadHopper } from './cadHopper';
 import { dumperFeed } from './dumperLane';
+import { rotorLane } from './cadRig';
 import { build9470Cad, build6800Cad, build971Cad, build1114Cad, build2910Cad } from './additionalCadModels';
 import { build6329Cad } from './romanCadModel';
 import { build1706Cad } from './mirageCadModel';
@@ -198,7 +199,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   root.add(intakeTip); intake.attach(intakeTip);
   const dumper = isToploader ? undefined : dumperFeed(k.visual, id);
   let deploy = 0;
-  let hoodAngle = 0;
+  let hoodAngle = 0, rotorRate = 0;
   const ease = (from: number, to: number, dt: number) => dt > 0 ? from + (to - from) * (1 - Math.exp(-7 * dt)) : to;
   const point = (o: THREE.Object3D, x = 0, y = 0, z = 0) => {
     k.visual.updateMatrixWorld(true);
@@ -212,7 +213,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
     // 581: SCORE_COMPACTION in the robot code: 0.7 s into the shot the slide runs from 11.8 in to 1 in. Speed [EST].
     shootIntake: isLimestone ? { kind: 'agitate', to: .38, after: .7, stroke: .43, period: 1.2 }
       : isToploader ? undefined : { kind: 'retract', to: .15, after: .7, time: 1.6 },
-    floorRotor: serializer ? { node: serializer, radius: .29, inward: .08 } : undefined,
+    floorRotor: serializer ? { node: serializer, radius: .12, inward: 0, deck: -.075 } : undefined,
     flow: {
       intake: () => isLimestone
         ? [new THREE.Vector3(-.65,.17,0),new THREE.Vector3(-.52,.30,0),new THREE.Vector3(-.40,.46,0),new THREE.Vector3(-.26,.59,0),new THREE.Vector3(-.13,.49,0)]
@@ -220,13 +221,10 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         : [point(intakeTip,0,.075), new THREE.Vector3(-.28,.3,0)],
       stow: hopper.stow,
       feed: (shot = 0) => {
-        // 604: the infeed roller rides on the serializer plate (CAD: -45 degrees at export), sweeps through the load and
-        // turns each ball in under the column, which lifts it.
-        if (isToploader) {
-          const turn = serializer!.rotation.y;
-          const at = (a: number, d: number, y: number) => new THREE.Vector3(.0254 + Math.cos(a + turn) * d, y, -Math.sin(a + turn) * d);
-          return [at(-.55, .18, .24), at(-.72, .15, .24), at(-.785, .07, .25), at(0, 0, .3), at(0, 0, .5), flowAt(k, flywheel,0,.035,.06), flowAt(k, flywheel,0,.07,-.025)];
-        }
+        // 604: the hook and the omni wheel ride on the serializer. FUEL is scooped into the pocket between them, slides in
+        // through the column's side, up its printed ramp and the tube, and waits under the flywheel in the turret. [CAD]
+        if (isToploader) return rotorLane([.0254, 0], serializer!.rotation.y, k.turret.rotation.y,
+          [[.202, .23, .15], [.2, .23, .06], [.173, .232, .006], [.12, .232, .0], [.05, .262, .004], [.0254, .34, 0], [.0254, .44, 0]], [[.002, .50], [-.008, .53]]);
         return dumper!(shot);
       },
     },
@@ -238,7 +236,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
         intake.rotation.z = -(1-deploy)*1.9;
         if (slider) slider.position.x = (1-deploy)*.23;
         if (turret) turret.rotation.y = k.turret.rotation.y - Math.PI/2;
-        if (serializer) serializer.rotation.y += (s.enabled ? s.firing > 0 ? 8 : -1.2 : 0)*s.dt;
+        if (serializer) serializer.rotation.y = (serializer.rotation.y - (rotorRate = dyeRotorRate(rotorRate, s, 8))*s.dt)%(Math.PI*2); // clockwise from above: the hook's open end leads
       } else if (isLimestone) {
         // The lower 0409 shaft is the intake hinge; 1507 is an upper roller shaft.
         // Deploy toward the floor around the fixed hinge, independently of the hopper slide.

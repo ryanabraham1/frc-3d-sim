@@ -71,8 +71,8 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   for (const s of [-1, 1]) {
     // Sloped blue printed covers over the swerve modules at the intake end.
     const pts: P2[] = [[xb(-L / 2 + 0.035), s * (W / 2 - 0.05)], [xb(-L / 2 + 0.035), s * 0.13], [xb(-0.24), s * 0.185], [xb(-0.17), s * 0.245], [xb(-0.12), s * (W / 2 - 0.05)]];
-    const cover = pocketPlate(k.visual, pts, [], blue, 0, 0.02); cover.rotation.x = Math.PI / 2; cover.position.y = bt + 0.034; cover.name = 'hailstorm-corner-cover'; cover.userData.fuelStructure = true;
-    rivets(k.visual, pts.map(([x, z]) => [x * 0.96 + cx * 0.04, bt + 0.046, z * 0.94] as P3), 'y', black);
+    const cover = pocketPlate(k.visual, pts, [], blue, 0, 0.02); cover.rotation.x = Math.PI / 2; cover.position.y = bt + 0.07; cover.name = 'hailstorm-corner-cover'; cover.userData.fuelStructure = true;
+    rivets(k.visual, pts.map(([x, z]) => [x * 0.96 + cx * 0.04, bt + 0.082, z * 0.94] as P3), 'y', black);
   }
   // Fixed kicker: hex shaft, blue sleeves over black spacers, blue collars.
   const kick = new THREE.Group(); kick.position.set(xb(-L / 2 + 0.028), bt - 0.008, 0); kick.name = 'hailstorm-kicker'; kick.userData.flowSpinAxis = 'z'; kick.userData.fuelDrivenSurface = true; k.visual.add(kick);
@@ -94,9 +94,12 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   // ── Turret table: silver plate on perforated posts, trussed brackets, wiring below ──
   const table = new THREE.Group(); table.name = 'hailstorm-turret-table'; table.userData.fuelStructure = true; k.visual.add(table);
   for (const x of [tx - 0.095, tx + 0.105]) for (const s of [-1, 1]) {
-    bar(table, [x, bt - 0.03, s * 0.135], [x, deckY - 0.004, s * 0.135], 0.0254, perf);
-    roundPlate(table, [[x - 0.014, deckY - 0.004], [x + 0.055, deckY - 0.004], [x + 0.05, deckY - 0.03], [x - 0.0, deckY - 0.075], [x - 0.014, deckY - 0.07]], 0.01, 0.004, alu, s * 0.15, [[[x + 0.0, deckY - 0.014], [x + 0.036, deckY - 0.014], [x + 0.002, deckY - 0.05]]]);
-    rivets(table, [[x, deckY - 0.02, s * 0.153], [x + 0.042, deckY - 0.012, s * 0.153], [x, deckY - 0.062, s * 0.153]], 'z', steel);
+    // The inner pair stands outside the bowl's fence and carries the table on a cross tube.
+    const lz = x < tx ? 0.245 : 0.135, dz = lz - 0.135;
+    bar(table, [x, bt - 0.03, s * lz], [x, deckY - 0.004, s * lz], 0.0254, perf);
+    if (dz) box(table, 0.0254, 0.006, lz, perf, x, deckY - 0.004, s * lz / 2);
+    roundPlate(table, [[x - 0.014, deckY - 0.004], [x + 0.055, deckY - 0.004], [x + 0.05, deckY - 0.03], [x - 0.0, deckY - 0.075], [x - 0.014, deckY - 0.07]], 0.01, 0.004, alu, s * (0.15 + dz), [[[x + 0.0, deckY - 0.014], [x + 0.036, deckY - 0.014], [x + 0.002, deckY - 0.05]]]);
+    rivets(table, [[x, deckY - 0.02, s * (0.153 + dz)], [x + 0.042, deckY - 0.012, s * (0.153 + dz)], [x, deckY - 0.062, s * (0.153 + dz)]], 'z', steel);
   }
   const circle = (r: number, n = 32) => Array.from({ length: n }, (_, i) => [tx + Math.cos(-i * 2 * Math.PI / n) * r, Math.sin(-i * 2 * Math.PI / n) * r] as P2);
   const slots = Array.from({ length: 4 }, (_, i) => { const a = Math.PI / 4 + i * Math.PI / 2, p = (r: number, d: number): P2 => [tx + Math.cos(a + d) * r, Math.sin(a + d) * r]; return [p(0.125, -0.2), p(0.165, -0.1), p(0.165, 0.1), p(0.125, 0.2)]; });
@@ -107,8 +110,9 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   for (let i = 0; i < 5; i++) hw.cable(table, [[tx + 0.12, bt + 0.03 + i * 0.007, -0.27], [tx + 0.13, bt + 0.06 + i * 0.004, -0.12], [tx + 0.13, bt + 0.05 + i * 0.006, 0.1], [tx + 0.1, bt + 0.02 + i * 0.008, 0.27]], i === 3 ? wires.red : wires.blue, 0.0035);
   hw.cable(table, [[tx + 0.115, bt + 0.05, 0.27], [tx + 0.12, bt + 0.075, 0.2], [tx + 0.12, bt + 0.11, 0.15], [tx + 0.09, deckY + 0.02, 0.125]], wires.black, 0.009);
   // Lift from the bowl's rim into the throat.
-  const lifts = [0, 1, 2].map(i => wheelRow(table, tx - 0.125 + i * 0.03, bt + 0.055 + i * 0.05, [-0.035, 0.035], 0.02, 0.028, sleeve, black, 0.19));
-  for (const s of [-1, 1]) pocketPlate(table, [[tx - 0.16, bt + 0.02], [tx - 0.08, bt + 0.02], [tx - 0.045, deckY - 0.02], [tx - 0.085, deckY - 0.02], [tx - 0.16, bt + 0.09]], [], black, s * 0.09, 0.005);
+  // FUEL climbs out of the bowl over its fence, on two blue rollers behind it.
+  const lifts = ([[0.036, 0.085, 1], [0.071, 0.122, 1]] as P3[]).map(([x, y, turn]) => ({ o: wheelRow(table, tx + x, bt + y, [-0.035, 0.035], 0.02, 0.028, sleeve, black, 0.19), turn }));
+  for (const s of [-1, 1]) pocketPlate(table, [[tx + 0.02, bt + 0.05], [tx + 0.055, bt + 0.05], [tx + 0.095, bt + 0.125], [tx + 0.095, deckY - 0.004], [tx - 0.0, deckY - 0.004], [tx + 0.02, deckY - 0.05]], [], black, s * 0.09, 0.005);
 
   // Tall perforated post with the white cap and the white sleeved loop that follows the intake.
   const px = xb(0.045), pz = wallZ - 0.035;
@@ -122,7 +126,9 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   // ── Head ──
   const t = k.turret; t.position.set(tx, H - 0.12, 0);
   const head = new THREE.Group(); head.name = 'hailstorm-head'; head.userData.fuelStructure = true; t.add(head);
-  ring(head, 0.078, 0.108, 0.01, black, 0, -0.05, 0); ring(head, 0.085, 0.122, 0.005, alu, 0, -0.042, 0);
+  // The flywheels sit at the outer end of the ladder arms (FUfGkeY, cd0), so FUEL comes up on the turret's axis behind them.
+  head.position.x = 0.075;
+  ring(t, 0.082, 0.108, 0.01, black, 0, -0.05, 0); ring(t, 0.085, 0.122, 0.005, alu, 0, -0.042, 0);
   const F: P2 = [0.032, -0.0], hz = 0.082;
   for (const s of [-1, 1]) {
     const z = s * hz;
@@ -133,20 +139,19 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
     hw.drive(head, [-0.1, 0.03], [F[0], F[1]], z + s * 0.012, 0.014, 0.012); hw.drive(head, [-0.108, 0.066], [-0.1, 0.03], z + s * 0.02, 0.011, 0.012);
     rivets(head, [[-0.12, -0.03, z + s * 0.004], [0.045, -0.03, z + s * 0.004], [0.072, 0.0, z + s * 0.004], [-0.06, 0.044, z + s * 0.004]], 'z', black);
   }
-  for (const [x, y] of [[-0.108, 0.066], [-0.12, -0.028], [0.06, -0.028]] as P2[]) cyl(head, 0.0065, 2 * hz, black, x, y, 0, 'z', 10);
+  for (const [x, y] of [[0.055, 0.022], [0.06, -0.028]] as P2[]) cyl(head, 0.0065, 2 * hz, black, x, y, 0, 'z', 10);
   const fly = new THREE.Group(); fly.name = 'hailstorm-flywheel'; fly.position.set(F[0], F[1], 0); fly.userData.flowSpinAxis = 'z'; fly.userData.fuelDrivenSurface = true; head.add(fly);
   cyl(fly, 0.0075, 2 * hz + 0.03, steel, 0, 0, 0, 'z', 6);
   for (const s of [-1, 1]) { cyl(fly, 0.045, 0.026, sleeve, 0, 0, s * 0.021, 'z', 30); const rim = arcSheet(fly, 0.035, 0.011, 0, Math.PI * 2, 0.02, gold, s * 0.046, 30); rim.name = 'gold-rim'; for (let i = 0; i < 3; i++) box(fly, 0.076, 0.007, 0.014, gold, 0, 0, s * 0.046).rotation.z = i * Math.PI / 3; cyl(fly, 0.012, 0.022, gold, 0, 0, s * 0.046, 'z', 16); }
-  const feeds = [wheelRow(head, -0.1, 0.03, [-0.036, 0.036], 0.021, 0.03, rubber, black, 2 * hz + 0.02), wheelRow(head, -0.115, -0.028, [-0.036, 0.036], 0.015, 0.03, rubber, black, 2 * hz)];
   hw.kraken(head, -0.045, -0.012, hz + 0.045, 'z', -1); hw.kraken(head, -0.06, -0.012, -hz - 0.045, 'z', 1);
   roundPlate(head, [[-0.085, 0.045], [-0.06, 0.045], [-0.055, 0.1], [-0.072, 0.108], [-0.092, 0.1]], 0.006, 0.006, black, -hz + 0.012, [[[-0.076, 0.06], [-0.068, 0.06], [-0.068, 0.072], [-0.076, 0.072]]]);
   hw.cable(head, [[-0.05, 0.0, hz + 0.078], [-0.1, -0.01, hz + 0.05], [-0.11, -0.045, hz + 0.01], [-0.085, -0.05, hz - 0.01]], wires.black, 0.0075); hw.cable(head, [[-0.04, 0.012, hz + 0.076], [-0.08, 0.02, hz + 0.06], [-0.1, -0.02, hz + 0.02]], wires.red, 0.0035);
   const core = wrapHead(head, 'hailstorm', {
-    F, wheelR: 0.045, flywheel: fly, feeders: feeds, exitX: 0.08, stow: 2.56,
+    F, wheelR: 0.045, flywheel: fly, stow: 2.56,
     hood(g, r) {
-      arcSheet(g, r, 0.006, 0.02, 1.15, 2 * hz - 0.03, cream, 0, 20); arcSheet(g, r + 0.006, 0.003, 0.06, 1.1, 2 * hz - 0.05, white, 0, 18);
+      arcSheet(g, r, 0.006, 0.02, 0.74, 2 * hz - 0.03, cream, 0, 20); arcSheet(g, r + 0.006, 0.003, 0.06, 0.7, 2 * hz - 0.05, white, 0, 18);
       // Slim link from the flywheel axle to each edge of the hood sheet.
-      for (const s of [-1, 1]) { arcSheet(g, r - 0.006, 0.01, 0.02, 1.15, 0.005, alu, s * (hz - 0.011), 18); for (const a of [0.12, 0.95]) bar(g, [0, 0, s * (hz - 0.011)], [Math.cos(a) * r, Math.sin(a) * r, s * (hz - 0.011)], 0.009, alu); cyl(g, 0.014, 0.005, alu, 0, 0, s * (hz - 0.011), 'z', 18); }
+      for (const s of [-1, 1]) { arcSheet(g, r - 0.006, 0.01, 0.02, 0.74, 0.005, alu, s * (hz - 0.011), 18); for (const a of [0.12, 0.66]) bar(g, [0, 0, s * (hz - 0.011)], [Math.cos(a) * r, Math.sin(a) * r, s * (hz - 0.011)], 0.009, alu); cyl(g, 0.014, 0.005, alu, 0, 0, s * (hz - 0.011), 'z', 18); }
       cyl(g, 0.0055, 2 * hz - 0.01, steel, Math.cos(0.03) * r + 0.004, 0.0, 0, 'z', 8);
     },
   });
@@ -195,10 +200,14 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   }
   cyl(sw, 0.0085, iw + 0.045, black, side * sl, 0, 0, 'z', 6);
 
-  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.145, bottom: bt - 0.1, top: H + 0.15 }];
+  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.15, bottom: deckY - 0.01, top: H + 3 },
+    // Under the table the bowl runs on to the lift; past the bowl's fence are the electronics, not the hopper.
+    { x: tx + 0.16, z: 0, radius: 0.13, bottom: bt - 0.1, top: H + 3 }, ...[-1, 1].map(s => ({ x: tx + 0.09, z: s * 0.215, radius: 0.12, bottom: bt - 0.1, top: H + 3 })), ...[-1, 1].map(s => ({ x: tx - 0.05, z: s * 0.24, radius: 0.1, bottom: deckY - 0.09, top: H + 3 }))];
   // The hopper floor is the spindexer's own level (exactFloor): on the chassis rails, FUEL beside the bowl would sit in a
   // pit under its fence and never reach the turret.
   const h = H - bt - 0.03, fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.92, width: W * 0.92, height: h * 0.9, color: FUEL, capacity: c.hopperCapacity, exactFloor: true, keepouts: k.visual.userData.fuelKeepouts });
+  // The blue corner covers beside the bowl slope FUEL in over its fence.
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - cx, z) > R + 0.02 ? bt + 0.07 : bt + 0.018;
   const pile = hopperStow({ x: xb(-0.06), y0: bt + 0.03, length: L * 0.7, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };
   let rate = 0;
   return {
@@ -207,13 +216,13 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
     floorRotor: { node: rotor, radius: R, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
-      feed: () => [new THREE.Vector3(tx - 0.16, bt + 0.05 + FUEL_R, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => [new THREE.Vector3(tx - 0.19, bt + 0.018 + FUEL_R, 0.1), new THREE.Vector3(tx - 0.14, bt + 0.018 + FUEL_R, 0.03), new THREE.Vector3(tx - 0.09, bt + 0.018 + FUEL_R, 0), new THREE.Vector3(tx - 0.035, bt + 0.055 + FUEL_R, 0), new THREE.Vector3(tx, deckY - 0.01, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       const v = latchDeploy(d, s); it.update(s, v); loop.scale.x = 1 + it.travel * v / reach;
-      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 8 : -1.2, 6, s.dt); spin(rotor, rate, s.dt, 'y');
-      spin(kick, side * (s.enabled && s.intaking ? 22 : 0), s.dt); for (const l of lifts) spin(l, s.firing > 0 ? -25 : 0, s.dt);
+      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 12 : -1.2, 9, s.dt); spin(rotor, rate, s.dt, 'y');
+      spin(kick, side * (s.enabled && s.intaking ? 22 : 0), s.dt); for (const l of lifts) spin(l.o, s.firing > 0 ? -25 * l.turn : 0, s.dt);
       core.update(s);
     },
   };

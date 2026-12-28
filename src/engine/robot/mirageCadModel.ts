@@ -19,6 +19,12 @@ import { articulation, ease, fuel, point, replaces } from './additionalCadModels
  *  - Frame 25.2 x 29.5 in (chassis plates), CAD top 0.548 m: trench robot.
  *  - Capacity / rate / speed: no team figure. [EST] packed real-size FUEL; rate split over two streams.
  *
+ * How FUEL travels (CAD; the team calls it the "twindexer", CD post 8/9): the intake drops it over a sloped plate onto two
+ * flat discs, each in its own half of a curved fence. The outer edge of each disc runs toward the shooters, so FUEL comes
+ * round to the front, meets the curved guide between the discs and turns off into a black curved chute; rollers at the
+ * chute's top and back lift it through the turret ring, up between the rear accelerator wheels and the shooter wheels.
+ * [EST] which way the discs turn (from the guide and the inward slant of both chutes) and how fast.
+ *
  * Measured joints (robot metres): turret rings (gear centres) at (.165, .33, ±.2225); export head yaw from the 1 in → 3 in
  * wheel line: right -0.3437 rad, left -0.4896 rad (the two heads were exported at different yaws); spindexer axes
  * (-.0885, ±.1775). [EST] intake/extension travel 0.30 m (front returns to the frame line).
@@ -46,17 +52,23 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   for (const r of rollers) intake.attach(r);
   const tip = new THREE.Object3D(); tip.position.set(-.585, .08, 0); intake.add(tip);
   // FUEL rests on the spindexer floors and the extension box floor, behind the turret rings.
-  const pile = fuel(k, -.60, .03, .17, .535, .70, -.30);
+  const pile = fuel(k, -.60, .03, .152, .535, .70, -.30);
+  // Over the bumper, up the sloped plate behind it (CD post 8), down onto the discs.
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) =>
+    x < -.36 ? .17 : x < -.29 ? .17 + (x + .36) * .9 : x < -.25 ? .233 - (x + .29) * 1.8 : .161;
   let deploy = 1, spin = 0, feed = 0, rotorRate = 0;
   return {
     replaces, lightAt: [-.2, .56, .33], intakeAnchor: tip,
-    floorRotor: sides.map(h => ({ node: h.rotor, radius: .17 })),
+    floorRotor: sides.map((h, i) => ({ node: h.rotor, radius: .17, inward: i ? -.012 : .012 })),
+    shootIntake: { kind: 'retract', after: 0.6, time: 1.5 }, // "when pulling the intake in" the loose FUEL behind it runs onto the discs (team, CD post 9)
     flow: {
       intake: () => [point(k, tip, 0, .02), point(k, rollers[1], .04, -.02), new THREE.Vector3(-.33, .26, 0), new THREE.Vector3(-.2, .24, 0)],
       stow: pile.stow,
       feed: (shot = 0) => {
-        const head = sides[shot % 2];
-        return [new THREE.Vector3(.0315, .25, head.rotor.position.z), point(k, head.turret, 0, .02), point(k, head.wheels, -.09, -.02), point(k, head.wheels, .02, .06)];
+        const s = shot % 2 ? 1 : -1, yaw = k.turret.rotation.y;
+        const up = (x: number, y: number) => new THREE.Vector3(TURRET_X + x * Math.cos(yaw), y, s * TURRET_Z - x * Math.sin(yaw));
+        return [[.0, .236, .245], [.045, .222, .25], [.085, .215, .243], [.125, .24, .236], [.15, .28, .23]].map(([x, y, z]) => new THREE.Vector3(x, y, s * z))
+          .concat(up(0, .33), up(-.012, .4), up(-.015, .455));
       },
     },
     update(s) {
@@ -67,13 +79,13 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
       // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
       feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
-      rotorRate = dyeRotorRate(rotorRate, s, 9);
+      rotorRate = dyeRotorRate(rotorRate, s, 24);
       for (const h of sides) {
         // Both heads share the simulated aim; remove each head's own export yaw first.
         h.turret.rotation.y = k.turret.rotation.y - h.yaw;
         h.wheels.rotation.z += 60 * spin * s.dt;
         h.flywheel.rotation.z += 45 * spin * s.dt;
-        h.rotor.rotation.y += rotorRate * s.dt;
+        h.rotor.rotation.y += (h.rotor.position.z < 0 ? -1 : 1) * rotorRate * s.dt;
       }
       for (const r of rollers) r.rotation.z += 30 * feed * s.dt;
     },

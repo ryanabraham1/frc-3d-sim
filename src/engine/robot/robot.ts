@@ -15,7 +15,7 @@ import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, w
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
-import { fillBlock, pointIn, robotModelBuilder, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
+import { fillBlock, pointIn, robotModelBuilder, type FloorBelt, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
 import { PieceFlow } from './pieceFlow';
 import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
@@ -994,6 +994,7 @@ export class Robot {
       return { x: v.x, z: v.z, radius: rotor.radius, rate: this.rotorRates[i] ?? 0, inward: rotor.inward ?? 0 };
     });
   }
+  floorBelts(): FloorBelt[] { return this.model?.mech?.belts ?? []; }
   rotorNodes(): THREE.Object3D[] { return this.rotorSpecs.map(r => r.node); }
   get hasFloorRotor(): boolean { return this.rotorSpecs.length > 0; }
 
@@ -2621,7 +2622,13 @@ export class Robot {
     if (through) ballSide = this.rope[0]?.side ?? null;
     else if (this.bay) {
       // Only the ball that has reached the wheels can leave.
-      const pick = this.bay.pickForLaunch(this.exitIndex % launcherExitOffsets(c0).length);
+      const lanes = launcherExitOffsets(c0).length;
+      let pick = this.bay.pickForLaunch(this.exitIndex % lanes);
+      // Twin turrets take turns, but one with a ball at its wheels doesn't wait for one that has run dry.
+      for (let k = 1; pick < 0 && c.turret && k < lanes; k++) {
+        pick = this.bay.pickForLaunch((this.exitIndex + k) % lanes);
+        if (pick >= 0) this.exitIndex += k;
+      }
       // (Pieces held but never put in the hopper, e.g. scripted, still go the old way.)
       if (pick < 0 && this.bay.occupied) return null;
       this.nextUp(pick);

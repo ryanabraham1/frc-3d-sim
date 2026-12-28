@@ -133,8 +133,13 @@ export interface MechRoller {
  */
 export interface FloorRotor { node: THREE.Object3D; radius: number; inward?: number; deck?: number }
 
+/** A stretch of driven hopper floor (robot frame, m) that carries FUEL lying on it one way: v = [vx, vz] in m/s. */
+export interface FloorBelt { x: [number, number]; z: [number, number]; v: [number, number] }
+
 export interface HopperMechanism {
   rollers: MechRoller[];
+  /** Conveyors in the floor, first match wins; FUEL on the rest of the floor heads for the lane entry. */
+  belts?: FloorBelt[];
   /** A dye rotor: the spinning plate `node`, a driven floor `radius` wide. */
   rotor?: FloorRotor;
   /** Collider radius of held FUEL as a fraction of the real ball (default FUEL_PACK_RADIUS, foam squash under load). */

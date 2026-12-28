@@ -239,6 +239,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       config: teamConfig(1690, 'kepler-1690', { intake: 'both', aim: 'turret', hopper: 39, tall: false, rate: 12, climb: 0 }, (c) => {
         c.wheelCOF = 1.3; // [EST] spiked tread
         c.maxSpeed = 5.0; // [EST]
+        c.launcher.height = .33; // over the back of the drawn flywheel
       }),
     },
     {
@@ -247,6 +248,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       source: 'Chief Delphi "Team 9483 Presents: Enigma"; "What 1678\'s Robot Reveal Reveals About REBUILT"; The Blue Alliance 2026 media',
       config: teamConfig(9483, 'enigma-9483', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
         c.hopperCapacity = 80; // user: about 80, with the intake end run out
+        c.launcher.height = .534; // over the back of the drawn flywheel
       }),
     },
     {
@@ -255,6 +257,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       source: '4946 2026 Engineering Report; Chief Delphi "4946 The Alpha Dogs 2026 Robot: Moto Moto" and CAD/documentation release',
       config: teamConfig(4946, 'motomoto-4946', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
         c.hopperCapacity = 100; // user: holds 100, with the intake wings out
+        c.launcher.height = .579; // over the back of the drawn flywheel
         // Half circle of 16.375 in radius with a 30 in flat edge: modeled as a 30 × 25 in box (110 in perimeter).
         c.frameWidth = inch(30);
         c.frameLength = inch(25);

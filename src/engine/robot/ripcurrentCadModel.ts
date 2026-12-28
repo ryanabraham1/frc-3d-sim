@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fillBlock, type ModelKit, type RobotModel } from './models';
 import { scoringEase, nearestTurn } from './scoringReadiness';
 import { hopperNetCeiling } from './config';
+import { rotorLane } from './cadRig';
 
 /** NOMAD 6995 Tide Dye clone. CAD pivots + motion ranges reference its public
  * RobotVisualizer, HoodConstants (0–40 degrees), IntakeConstants (0.31 m / 10.8 degrees),
@@ -11,6 +12,8 @@ import { hopperNetCeiling } from './config';
  */
 // The CAD shoots toward (-cos(1.198), 0, +sin(1.198)), opposite the old reference.
 export const RIPCURRENT_EXPORT_YAW = 1.198 - Math.PI;
+/** Rivets, screws, bearings, gears and electronics: nothing a FUEL can feel beside the plates they sit in, and most of the triangles. */
+const HARDWARE=/rivet|bhcs|shcs|screw|bearing|washer|bushing|nut|pem_|gear|pulley|belt|kraken|mesh\d+_mesh|spacer|spring|radio|breaker|origin|connect|shaft|tensioner|camera|limelight|wheel_mount|tread|crush/i;
 export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: () => boolean): RobotModel {
   type Rig = {pivot:[number,number,number];axis:[number,number,number];parent:string;kind:string};
   const joints = new Map<string,{node:THREE.Group;axis:THREE.Vector3;rig:Rig;angle:number;steer?:THREE.Group}>();
@@ -35,7 +38,12 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   root.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material]){
     if(m instanceof THREE.MeshStandardMaterial&&m.name==='4414-bumper-fabric')m.color.copy((k.mats.bumper as THREE.MeshStandardMaterial).color);
   }});
-  const turret=joints.get('turret')!.node,hood=joints.get('hood')!,slide=joints.get('intake-slide')!;
+  // Everything on the rotor turns with it: plate, hook with its roller arc, infeed column (moved into the group by
+  // tools/split-4414-rotor.mjs) and the wheels over the column's mouth.
+  const dye=joints.get('dye-rotor')!.node;
+  for(const [name,j] of joints)if(name.startsWith('index-wheel'))dye.attach(j.node);
+  root.traverse(m=>{if(HARDWARE.test(m.name))m.userData.fuelNoContact=true;});
+  const turret=joints.get('turret')!.node,hood=joints.get('hood')!,hoodRoller=joints.get('hood-feeder')!,slide=joints.get('intake-slide')!;
   // Start aligned even before the first animation frame; CAD-pose mode still keeps the export heading.
   if(isAnimated())turret.rotation.y=k.turret.rotation.y-RIPCURRENT_EXPORT_YAW;
   k.visual.userData.fuelKeepouts = [
@@ -55,26 +63,33 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   hem.name='cad-4414-net-hem';hem.userData.fuelNoContact=true;k.visual.add(hem);
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.245,.0014,5,96),thread);
   collar.rotation.x=Math.PI/2;collar.position.y=rim;collar.name='cad-4414-net-turret-opening';collar.userData.fuelNoContact=true;k.visual.add(collar);
-  const ceiling = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
+  // The net lies on the top plate round the turret: FUEL domes it up over the open hopper only, never onto the plate.
+  const dome = hopperNetCeiling({...k.config,hopperExpansion:{...k.config.hopperExpansion!,area}},rim);
+  const ceiling = (x:number,z:number)=>x>.15?rim-.02:dome(x,z);
   const pile = fillBlock(k.visual,{x:area.cx,y0:.12,length:area.sx*2,width:area.sz*2,height:k.config.hopperExpansion!.fullHeight-.12,exactFloor:true,color:0xf7cd1c,capacity:k.config.hopperCapacity,keepouts:k.visual.userData.fuelKeepouts,ceiling,
     inside:(x,z)=>x+Math.abs(z)<.61});
+  const fuel=k.visual.getObjectByName('hopper-fuel-pile')!;
+  // Beside the round tub FUEL lies on the printed "stadium" pieces, 9 cm over the plate. [CAD]
+  fuel.userData.fuelFloor=(x:number,z:number)=>x>-.12&&Math.hypot(x,z)>.325?.2:.113;
   const tip = new THREE.Object3D(); tip.name = 'cad-4414-intake-anchor';
   tip.position.set(-.59, .10, 0); root.add(tip);root.updateMatrixWorld(true);slide.node.attach(tip);
-  const point = (x: number, y: number, z = 0) => {
-    k.visual.updateMatrixWorld(true);
-    return k.visual.worldToLocal(joints.get('shooter-frame')!.node.localToWorld(new THREE.Vector3(x,y,z)));
-  };
+  // A ball's way in: on the plate in the hook's pocket, along the roller arc to the column's mouth, under its wheels and
+  // up the column's slanted rollers (rotor frame, turning with it); then up through the turret behind the feed rollers to
+  // the flywheel (turret frame, +x = forward). It waits there, touching the flywheel.
+  const ROTOR_LANE=[[-.197,.19,-.125],[-.188,.19,-.05],[-.14,.193,.01],[-.085,.2,.008],[-.03,.235,.0],[0,.30,0]] as const;
+  const TURRET_LANE=[[-.003,.36],[-.008,.41],[-.012,.44]] as const;
+  const feedLane=()=>rotorLane([0,0],2*Math.atan2(dye.quaternion.y,dye.quaternion.w),k.turret.rotation.y,ROTOR_LANE,TURRET_LANE);
   let deploy=0,hoodAngle=0,rotorSpeed=0;
   const spin=(j:typeof hood,rate:number,dt:number)=>{j.angle=(j.angle+rate*dt)%(Math.PI*2);j.node.quaternion.setFromAxisAngle(j.axis,j.angle);};
   return {
     replaces: ['bumpers','chassis','launcher','hopper','intakeRollers','climber','funnel'],
     lightAt: [0,.48,.32], intakeAnchor: tip,
     shootIntake: { kind: 'agitate' }, // shakes in and out while shooting, then shuts [user, watching the robot]
-    floorRotor: { node: joints.get('dye-rotor')!.node, radius: .3, inward: .3 / (Math.PI * 2) },
+    floorRotor: { node: dye, radius: .3, inward: 0, deck: -.0115 },
     flow: {
       intake: () => {k.visual.updateMatrixWorld(true);return [k.visual.worldToLocal(tip.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(-.28,.22,0)];},
       stow: () => new THREE.Vector3(-.25,.27,0),
-      feed: () => [point(0,.25),point(-.018275,.43,.066485),point(-.018275-.08*Math.cos(1.198),.56,.066485+.08*Math.sin(1.198))],
+      feed: feedLane,
     },
     update(s) {
       pile.set(s.fill);
@@ -85,27 +100,30 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
       const targetYaw=k.turret.rotation.y-RIPCURRENT_EXPORT_YAW;
       turret.rotation.y=scoringEase(turret.rotation.y,nearestTurn(targetYaw,turret.rotation.y),s.dt);
       // Team code maps launch elevation = 85 degrees - hood actuator angle (limited to 0..40).
-      // The supplied CAD is at the high-lob / zero-actuator reference.
-      const desired=s.aiming||s.firing>0 ? THREE.MathUtils.clamp(85*Math.PI/180-s.hood,0,40*Math.PI/180) : 40*Math.PI/180;
+      // The supplied CAD is drawn with the hood all the way out (roller 40 degrees over the flywheel's back): the flattest
+      // shot. Folded (0) is the steepest one and the travel pose.
+      const desired=s.aiming||s.firing>0 ? THREE.MathUtils.clamp(85*Math.PI/180-s.hood,0,40*Math.PI/180) : 0;
       hoodAngle=scoringEase(hoodAngle,desired,s.dt);// [EST] Register the supplied export zero by 1 degree; actuator travel remains the code's 0..40 degrees.
-      hood.node.quaternion.setFromAxisAngle(hood.axis,-hoodAngle-Math.PI/180);
-      hood.node.userData.hoodParked=hoodAngle>39.5*Math.PI/180;
+      hood.node.quaternion.setFromAxisAngle(hood.axis,hoodAngle-41*Math.PI/180);
+      hood.node.userData.hoodParked=hoodAngle<.5*Math.PI/180;
       // Linear rack: latch deployed after enabling.
       deploy=scoringEase(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);
       const retract=(1-deploy)*.31;
+      fuel.userData.resizeFuelBin({x:(.35-.61+retract)/2,length:.96-retract});
       slide.node.position.set(retract,retract*Math.sin(10.8*Math.PI/180),0);
       k.visual.userData.hopperNetProfile.area={cx:-.13+retract/2,sx:.48-retract/2,sz:.43};
       const hemPositions=hem.geometry.getAttribute('position') as THREE.BufferAttribute;
       const original=hem.userData.originalPositions??=Float32Array.from(hemPositions.array);
       for(let i=0;i<hemPositions.count;i++){const x=original[i*3];hemPositions.setX(i,x+retract*THREE.MathUtils.clamp((.18-x)/.79,0,1));}
       hemPositions.needsUpdate=true;hem.geometry.computeBoundingSphere();
-      // Hook RPMs from DyeRotorConstants; index wheels and flywheel only run while commanded.
-      {const want=!s.enabled?0:s.firing>0?120*Math.PI/30:-30*Math.PI/30;rotorSpeed=want+(rotorSpeed-want)*Math.exp(-10*s.dt);} // never a gate on the shot
+      // Feeding, the hook's open end leads (clockwise from above) and scoops FUEL off the plate; between shots it creeps the
+      // other way, wedge first, to loosen the load. RPMs from DyeRotorConstants; index wheels and flywheel only run while commanded.
+      {const want=!s.enabled?0:s.firing>0?-120*Math.PI/30:30*Math.PI/30;rotorSpeed=want+(rotorSpeed-want)*Math.exp(-10*s.dt);} // never a gate on the shot
       const rotor=joints.get('dye-rotor')!;
       spin(rotor,rotorSpeed,s.dt);
       for(const j of joints.values()){
         if(j.rig.kind==='flywheel')spin(j,s.enabled&&(s.aiming||s.firing>0)?70:0,s.dt);
-        if(j.rig.kind==='index')spin(j,s.enabled&&(s.aiming||s.firing>0)?2160*Math.PI/30:0,s.dt);
+        if(j.rig.kind==='index')spin(j,s.enabled&&(s.aiming||s.firing>0)?(j===hoodRoller?-1:1)*2160*Math.PI/30:0,s.dt);
         if(j.rig.kind==='intakeRoller')spin(j,s.enabled&&s.intaking?-35:0,s.dt);
         if(j.rig.kind==='drive'){
           const [x,,z]=j.rig.pivot,vx=s.vx+s.omega*z,vz=s.vz-s.omega*x,speed=Math.hypot(vx,vz);

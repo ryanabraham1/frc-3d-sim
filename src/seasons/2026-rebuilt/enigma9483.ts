@@ -65,7 +65,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   cyl(rotor, R, 0.01, grip, 0, 0, 0, 'y', 48); ring(rotor, R - 0.012, R, 0.004, silver, 0, 0.005, 0, 56);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.1, 28), grip); cone.position.y = 0.055; rotor.add(cone); cyl(rotor, 0.012, 0.012, steel, 0, 0.1, 0, 'y', 6);
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const rib = box(rotor, 0.135, 0.012, 0.012, rubber, Math.cos(a) * 0.162, 0.01, -Math.sin(a) * 0.162); rib.rotation.y = a; rivets(rotor, [[Math.cos(a) * 0.11, 0.018, -Math.sin(a) * 0.11], [Math.cos(a) * 0.21, 0.018, -Math.sin(a) * 0.21]], 'y', steel, 0.0045); }
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.008, R + 0.008, 0.045, 48, 1, true), colM); bowl.position.set(rx, rotorY + 0.012, 0); k.visual.add(bowl); ring(k.visual, R + 0.004, R + 0.024, 0.004, silver, rx, rotorY + 0.034, 0, 56);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.008, R + 0.008, 0.03, 48, 1, true), colM); bowl.position.set(rx, rotorY - 0.005, 0); k.visual.add(bowl); ring(k.visual, R + 0.004, R + 0.024, 0.004, silver, rx, rotorY + 0.006, 0, 56);
   for (const s of [-1, 1]) box(k.visual, L - 0.05, 0.02, 0.03, satin, 0, bt - 0.018, s * (R + 0.035));
   hw.kraken(k.visual, rx - xb(0.0), bt - 0.07, 0, 'y'); battery(k.visual, xb(0.23), bt - 0.09, -0.13); controller(k.visual, xb(0.25), bt - 0.03, 0.12, 0x39ff6a);
 
@@ -74,7 +74,9 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   ring(t, 0.1, 0.128, 0.012, satin, 0, 0, 0, 48); ring(t, 0.094, 0.104, 0.018, silver, 0, 0, 0, 48);
   const teeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.007, 0.011, 0.005), satin, 72), d = new THREE.Object3D(); for (let i = 0; i < 72; i++) { const a = i / 36 * Math.PI; d.position.set(Math.cos(a) * 0.13, 0.006, -Math.sin(a) * 0.13); d.rotation.y = a; d.updateMatrix(); teeth.setMatrixAt(i, d.matrix); } t.add(teeth);
   const head = new THREE.Group(); head.name = 'enigma-turret-head'; t.add(head);
-  const F: P2 = [0.03, 0.012], pz = 0.072;
+  // FUEL rises on the turret's axis, so the flywheel sits a ball's half width ahead of it and the hood arches over the axis.
+  head.position.x = 0.078;
+  const F: P2 = [0.03, 0.012], pz = 0.084;
   const sector = (r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [F[0] + Math.cos(a) * r, F[1] + Math.sin(a) * r] as P2; });
   for (const s of [-1, 1]) {
     const z = s * pz;
@@ -84,16 +86,15 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     hw.bearing(head, F[0], F[1] + 0.0, z + s * 0.005, 0.017); hw.bearing(head, -0.11, 0.07, z + s * 0.005, 0.012); hw.drive(head, [-0.11, 0.07], [F[0], F[1]], z + s * 0.014, 0.018, 0.014);
     box(head, 0.17, 0.014, 0.012, silver, -0.012, 0.014, z + s * 0.009);
   }
-  for (const [x, y] of [[-0.12, 0.05], [0.065, 0.02], [-0.1, 0.02]] as P2[]) cyl(head, 0.006, 2 * pz, silver, x, y, 0, 'z', 10);
+  for (const [x, y] of [[0.07, 0.02], [0.055, 0.05]] as P2[]) cyl(head, 0.006, 2 * pz, silver, x, y, 0, 'z', 10);
   const fly = wheelRow(head, F[0], F[1], [-0.036, 0, 0.036], 0.048, 0.032, rubber, silver, 2 * pz + 0.03, steel); fly.name = 'enigma-flywheel';
-  const kick = wheelRow(head, -0.128, 0.0, [-0.03, 0.03], 0.017, 0.026, rubber, satin, 2 * pz, steel);
   hw.kraken(head, -0.045, 0.045, pz + 0.045, 'z', -1); hw.kraken(head, -0.045, 0.045, -pz - 0.045, 'z', 1); hw.kraken(head, 0.035, 0.04, -pz - 0.045, 'z', 1);
   hw.camera(head, 0.085, 0.04, pz + 0.03, 0, 0.85); box(head, 0.03, 0.05, 0.012, silver, 0.06, 0.03, pz + 0.03);
-  hw.cable(head, [[-0.05, 0.05, pz + 0.078], [-0.1, 0.04, pz + 0.06], [-0.11, 0.012, pz + 0.02], [-0.095, -0.01, 0.04]], wires.black, 0.0065); hw.cable(head, [[0.075, 0.03, pz + 0.05], [0.02, 0.012, pz + 0.06], [-0.07, 0.015, pz + 0.04]], wires.blue, 0.003);
-  const core = wrapHead(head, 'enigma', { F, wheelR: 0.048, flywheel: fly, feeders: [kick], stow: 2.35, exitX: 0.08,
+  hw.cable(head, [[-0.05, 0.05, pz + 0.078], [-0.1, 0.04, pz + 0.06], [-0.11, 0.012, pz + 0.03], [-0.095, -0.006, pz + 0.018]], wires.black, 0.0065); hw.cable(head, [[0.075, 0.03, pz + 0.05], [0.02, 0.012, pz + 0.06], [-0.07, 0.015, pz + 0.04]], wires.blue, 0.003);
+  const core = wrapHead(head, 'enigma', { F, wheelR: 0.048, flywheel: fly, stow: 2.35, exitX: 0.08,
     hood(g, r) {
-      arcSheet(g, r - 0.004, 0.004, 0.02, 1.05, 2 * pz - 0.028, satin, 0, 20);
-      for (const s of [-1, 1]) { arcSheet(g, r - 0.014, 0.014, 0.0, 1.08, 0.004, silver, s * (pz - 0.01), 18); for (const a of [0.1, 0.95]) bar(g, [0, 0, s * (pz - 0.01)], [Math.cos(a) * (r - 0.008), Math.sin(a) * (r - 0.008), s * (pz - 0.01)], 0.009, silver); }
+      arcSheet(g, r - 0.004, 0.004, 0.02, 0.72, 2 * pz - 0.028, satin, 0, 20);
+      for (const s of [-1, 1]) { arcSheet(g, r - 0.014, 0.014, 0.0, 0.75, 0.004, silver, s * (pz - 0.01), 18); for (const a of [0.1, 0.66]) bar(g, [0, 0, s * (pz - 0.01)], [Math.cos(a) * (r - 0.008), Math.sin(a) * (r - 0.008), s * (pz - 0.01)], 0.009, silver); }
       cyl(g, 0.006, 2 * pz - 0.02, steel, r + 0.002, 0.004, 0, 'z', 10);
     } });
 
@@ -143,9 +144,15 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   [wires.red, wires.green, wires.blue, wires.yellow].forEach((m, i) => hw.cable(hd, [[X(-0.056), bt + 0.118 + i * 0.004, mz + side * 0.02], [X(-0.05 + i * 0.006), bt + 0.095 + i * 0.006, mz - side * 0.03], [X(-0.09), bt + 0.1 + i * 0.006, mz - side * 0.06], [X(-0.2), bt + 0.13 + i * 0.005, mz - side * 0.066]], m, 0.0028));
 
   // ── Load ──
-  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.1, bottom: bt + 0.16, top: deckY }, { x: tx, z: 0, radius: 0.112, bottom: deckY - 0.01, top: H + 0.05 }];
+  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.1, bottom: bt + 0.16, top: deckY }, { x: tx, z: 0, radius: 0.112, bottom: deckY - 0.01, top: H + 3 },
+    // Nothing rests on the turret deck: it is outside the hopper, over the fixed end.
+    ...[-1, 1].flatMap(s => [0.09, 0.24].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, bottom: deckY - 0.01, top: H + 3 }))),
+    // Corners of the fixed end: swerve modules and power distribution.
+    ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, bottom: bt - 0.1, top: deckY }))];
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.056), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
     inside: (x, z) => Math.hypot(x - tx, z) > 0.175 && (x - tx) * xb(1) < 0.13 });
+  // Beside the plate FUEL lies on its flush rim and rolls in over it. [EST] hidden in the photo
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - rx, z) > R + 0.02 ? rotorY + 0.01 : rotorY + 0.005;
   const deploy = { v: 0 }, pile = hopperStow({ x: xb(-0.1), y0: bt + 0.02, length: L * 0.6, width: W * 0.8, height: H - bt - 0.1, r: FUEL_R });
   let rate = 0;
   return {
@@ -154,12 +161,13 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     floorRotor: { node: rotor, radius: R, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
-      // The spindexer sweeps FUEL into the column's open side; the lift wheels carry it up to the turret.
-      feed: () => [new THREE.Vector3(tx - xb(0.125), rotorY + 0.012 + FUEL_R, 0), new THREE.Vector3(tx - xb(0.012), rotorY + 0.03 + FUEL_R, 0), new THREE.Vector3(tx - xb(0.012), deckY - 0.05, 0), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      // The spindexer carries a ring of about 7 balls, so 14 a second takes 2 turns a second. It sweeps them round into the
+      // column's open side; the lift wheels carry them up to the turret. [EST] hidden in the photo
+      feed: () => [new THREE.Vector3(tx - xb(0.085), rotorY + 0.012 + FUEL_R, 0.125), new THREE.Vector3(tx - xb(0.072), rotorY + 0.012 + FUEL_R, 0.05), new THREE.Vector3(tx - xb(0.012), rotorY + 0.03 + FUEL_R, 0), new THREE.Vector3(tx - xb(0.012), deckY - 0.08, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill); it.update(s, latchDeploy(deploy, s));
-      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 9 : -1.2, 6, s.dt); spin(rotor, rate, s.dt, 'y');
+      rate = approach(rate, !s.enabled ? 0 : s.firing > 0 ? 15 : -1.2, 9, s.dt); spin(rotor, rate, s.dt, 'y');
       for (const l of lifts) spin(l, s.firing > 0 ? side * 25 : 0, s.dt);
       core.update(s);
     },
