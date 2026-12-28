@@ -266,11 +266,13 @@ export class FabricNet {
         pos[k + c] = p + v + (c === 0 ? gx : c === 1 ? gy : gz);
       }
     }
-    const lx = 2 * f.sx / nx * this.style.slack, lz = 2 * f.sz / nz * this.style.slack;
+    // Cut to the shape it is tied to: longer where the tie line climbs.
+    const lx = 2 * f.sx / nx, lz = 2 * f.sz / nz, { anchor } = this, slack = this.style.slack;
+    const rest = (flat: number, a: number, b: number) => { const rise = anchor[b * 3 + 1] - anchor[a * 3 + 1]; return (rise ? Math.hypot(flat, rise) : flat) * slack; };
     for (let it = 0; it < ITERATIONS; it++) {
       for (let j = 0, n = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, n++) {
-        if (i < nx) this.cord(n, n + 1, lx);
-        if (j < nz) this.cord(n, n + row, lz);
+        if (i < nx) this.cord(n, n + 1, rest(lx, n, n + 1));
+        if (j < nz) this.cord(n, n + row, rest(lz, n, n + row));
       }
       this.collide(f, it === ITERATIONS - 1);
     }

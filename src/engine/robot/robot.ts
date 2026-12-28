@@ -538,16 +538,27 @@ export class Robot {
       return { lo: Math.min(a, b), hi: Math.max(a, b), base, f: t.fabric };
     });
     if (!spans.length) return () => Infinity;
+    const R = Robot.NET_FUEL_R;
     return (x, z) => {
       let roof = Infinity;
-      for (const { lo, hi, base, f } of spans) if (x > lo && x < hi) roof = Math.min(roof, base + (typeof f.y === 'number' ? f.y : f.y(x, z)) + f.holds! * (1 - Math.min(1, Math.abs(2 * z / f.width)) ** 2));
+      for (const { lo, hi, base, f } of spans) {
+        if (x < lo - R || x > hi + R) continue;
+        const give = base + f.holds! * (1 - Math.min(1, Math.abs(2 * z / f.width)) ** 2);
+        // The whole ball, not just its top: where the net is steep its side meets the cloth first.
+        for (const k of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) {
+          const at = x + k * R;
+          if (at > lo && at < hi) roof = Math.min(roof, give + (typeof f.y === 'number' ? f.y : f.y(at, z)) + R * (1 - Math.sqrt(1 - k * k)));
+        }
+      }
       return roof;
     };
   }
 
+  /** Lowest tie point of a strung net where it hangs now (robot frame). */
   private netLow(t: { ties: THREE.Object3D; fabric: FabricHandle }): number {
-    const y = t.fabric.y;
-    return typeof y === 'number' ? y + t.ties.position.y : Math.min(y(t.fabric.x0, 0), y(t.fabric.x1, 0));
+    const y = t.fabric.y, at = this.liveMatrix(t.ties), v = new THREE.Vector3();
+    if (typeof y === 'number') return y + at.elements[13];
+    return at.elements[13] + Math.min(...[t.fabric.x0, t.fabric.x1].map((x) => y(v.set(x, 0, 0).applyMatrix4(at).x, 0)));
   }
 
   private buildVisual(scene: THREE.Scene): void {

@@ -55,7 +55,8 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   band(0.03, 0.012, alu, y0, wallR - 0.003);
   // Bolts along the foot of the sheet.
   rivets(k.visual, Array.from({ length: 19 }, (_, i) => { const a = -Math.PI / 2 + (i + 0.5) / 19 * Math.PI; return [centerX + f * Math.cos(a) * wallR, bt + 0.012, Math.sin(a) * wallR] as P3; }), 'y', steel, 0.006, 0.006);
-  k.visual.userData.fuelOutline = outline.map(p => [...p]);
+  // What holds the FUEL: inside the clear sheet, and as wide as the intake's wings at the flat side.
+  k.visual.userData.fuelOutline = outline.map(([x, z], i) => i < 2 ? [x, Math.sign(z) * (R - 0.066)] : [centerX + (x - centerX) * (1 - 0.01 / R), z * (1 - 0.01 / R)]);
 
   // ── Dye rotor: gray fence, clear spoked plate, gray spiral guide winding in to the column's mouth ──
   const fenceR = R * 0.85, rotorY = bt - 0.018, colR = 0.112;
@@ -217,7 +218,7 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
     const flat = bar0[1] + (pv[1] + nose[1] - bar0[1]) * u;
     return y + over * (d > 0.045 ? Math.max(0, wingTop(d) + 0.004 - flat) : 0);
   };
-  const net = fabricHandle(k.visual, { name: 'motomoto-intake-net', style: NET_STYLES['motomoto-4946'], x0: 0, x1: side * SPAN, y: tieY, width: netW, holds: 0.05 });
+  const net = fabricHandle(k.visual, { name: 'motomoto-intake-net', style: NET_STYLES['motomoto-4946'], x0: 0, x1: side * SPAN, y: tieY, width: netW, holds: 0.03 });
   bar(arm, [nose[0], nose[1], -iw / 2], [nose[0], nose[1], iw / 2], 0.006, steel); // hem rod across the nose of the wings [EST]
   const hang = (dv: number) => { // the net rides the intake as it folds
     const a = arm.rotation.z, c = Math.cos(a), sn = Math.sin(a); end[0] = pv[0] + nose[0] * c - nose[1] * sn; end[1] = pv[1] + nose[0] * sn + nose[1] * c; over = dv * dv * dv;
