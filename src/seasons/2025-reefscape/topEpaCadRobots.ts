@@ -1,3 +1,4 @@
+import { TAIYAKI, taiyakiJoints } from '@engine/robot/taiyakiCadModel';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, deployableIntake, drivebase, intakeDeployTarget, mat, pivot, registerRobotModel, sidePlates, spin, tubeMat, wheelShaft, type ModelKit } from '@engine/robot/models';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
@@ -7,7 +8,7 @@ import { WISP, wispJoints } from '@engine/robot/wispCadModel';
 import { inch } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
 import { transferFold } from './transferVisual';
-import { place, reachWith, stowed } from './additionalTeamRobots';
+import { place, stowed } from './additionalTeamRobots';
 
 /**
  * Public Onshape releases of the next five 2025 teams by EPA (Spectrum CAD Collection). The imported CAD rigs are in
@@ -17,26 +18,35 @@ import { place, reachWith, stowed } from './additionalTeamRobots';
 
 // ── 5940 BREAD Taiyaki: left-side cascade elevator, pivoting CORAL+ALGAE effector, rear floor intake, right climber ──
 registerRobotModel('taiyaki-5940', (k: ModelKit) => {
-  const silver = tubeMat(0xb9bec4), black = mat(0x1a1b1e, { metal: .3, rough: .5 }), db = drivebase(k, { tube: silver });
-  const ex = .19, ez = -.13, bt = k.config.bumperTop, la = .43, y0 = .25;
-  for (const z of [ez - .07, ez + .07]) bar(k.visual, [ex, bt, z], [ex, 1.04, z], .035, silver);
-  const carriage = pivot(k.visual, ex, y0, -.095), head = pivot(carriage, 0, 0);
-  sidePlates(head, [[0, -.03], [la, -.03], [la, .03], [0, .03]], .05, black);
-  sidePlates(head, [[.05, .2], [.36, .2], [.36, .26], [.05, .26]], .05, black);
-  const wheels = wheelShaft(head, la, 0, { n: 2, r: .0375, w: .02, span: .07, colors: [0x2a2c2f] });
-  const held = pivot(head, la, 0, .095), algae = pivot(head, .17, -.41, .25);
+  const silver = tubeMat(0xb9bec4), black = mat(0x1a1b1e, { metal: .3, rough: .5 }), tray = mat(0x707980, { metal: .4, rough: .5 }), db = drivebase(k, { tube: silver });
+  const bt = k.config.bumperTop, [px, py, pz] = TAIYAKI.pivot, joints = taiyakiJoints(), at = (x: number, y: number) => [x - px, y - py] as const;
+  const stage = pivot(k.visual, 0, 0), carriage = pivot(k.visual, 0, 0);
+  for (const x of [.03, .35]) { bar(k.visual, [x, bt, -.2], [x, 1.02, -.2], .035, silver); bar(stage, [x, .15, -.165], [x, .98, -.165], .028, silver); }
+  bar(k.visual, [.03, 1.02, -.2], [.35, 1.02, -.2], .035, silver); bar(stage, [.03, .98, -.165], [.35, .98, -.165], .028, silver);
+  for (const y of [.14, .3]) bar(carriage, [.05, y, -.13], [.33, y, -.13], .03, black);
+  bar(carriage, [px, .14, -.13], [px, .3, -.13], .05, black); bar(carriage, [px, py, -.13], [px, py, pz + .02], .06, silver);
+  // Head, in the CAD's exported pose: an arm from the pivot to the CORAL fingers, and the ALGAE claw's plates beside it.
+  const head = pivot(carriage, px, py), rod = (a: readonly [number, number], b: readonly [number, number], z0: number, z1: number, w: number, m: THREE.Material) => bar(head, [a[0], a[1], z0], [b[0], b[1], z1], w, m);
+  rod([0, 0], [0, 0], pz, .19, .04, black);
+  rod([0, 0], at(.19, .56), 0, 0, .03, silver); rod(at(.19, .56), at(.306, .655), 0, 0, .025, silver);
+  for (const z of [.137, .19]) { rod([0, 0], at(.388, .242), z, z, .014, silver); rod([0, 0], at(.33, .63), z, z, .02, silver); rod(at(.33, .63), at(.477, .598), z, z, .014, silver); }
+  const wheels = [[.298, .634, 0, .064, .025], [.315, .676, 0, .064, .025], [.388, .242, .152, .1, .038], [.477, .598, .152, .1, .038]].map(([x, y, z, span, r]) => { const w = wheelShaft(pivot(head, x - px, y - py, z), 0, 0, { n: 2, r, w: .02, span: span * .75, colors: [0x2a2c2f] }); w.traverse((o) => { o.userData.spins = true; }); return w; });
+  const held = pivot(head, ...at(TAIYAKI.coral[0], TAIYAKI.coral[1])), algae = pivot(head, ...at(TAIYAKI.algae[0], TAIYAKI.algae[1]), TAIYAKI.algae[2]);
+  // Indexer tray and lane.
+  for (const [x, l, w] of [[-.26, .22, .5], [.105, .51, .15]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(l, .004, w), tray); m.position.set(x, TAIYAKI.lane - .06, 0); k.visual.add(m); }
+  for (const x of [-.3, .3]) bar(k.visual, [x, .08, 0], [x, TAIYAKI.lane - .06, 0], .025, silver);
+  for (const z of [-.08, .08]) bar(k.visual, [-.02, .2, z], [.36, .2, z], .012, tray);
   const intake = deployableIntake(k, { reach: k.config.intake.reach, rollers: 2, frame: black, rollerMaterial: mat(0x222326) });
   const climb = pivot(k.visual, .03, .44, .34);
-  bar(climb, [0, 0, 0], [0, .28, 0], .03, mat(0xc0362c));
-  let deploy = 0, yc = y0, phi = Math.PI / 2;
-  const ycJoint = liftJoint(), phiJoint = armJoint();
-  return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [0, 0, 1], handoffStyle: 'conveyor', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: intake.tip,
+  bar(k.visual, [.03, bt, .34], [.03, .44, .34], .03, silver); bar(climb, [0, 0, 0], [0, .28, 0], .03, mat(0xc0362c));
+  let deploy = 0;
+  return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [Math.cos(TAIYAKI.nose), Math.sin(TAIYAKI.nose), 0], coralBore: true, handoffStyle: 'conveyor', algaeAnchor: algae, algaeGripScale: [.94, .98, .96], intakeAnchor: intake.tip, lightAt: [.19, 1.06, -.2],
+    flow: { handoff: TAIYAKI.route, handoffAxis: [1, 0, 0], handoffTurn: [.28, .7], bufferAt: .7 },
     update(s) {
-      const p = place(s), goal = stowed(p) || p.handoff ? { yc: y0, phi: Math.PI / 2 } : reachWith(p, 1, ex, la, y0, y0 + 1.62);
-      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
-      carriage.position.y = yc; head.rotation.z = phi;
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
-      spin(wheels, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
+      const p = place(s), { rise, turn } = joints(p, s.dt);
+      carriage.position.y = rise; stage.position.y = rise / 2; head.rotation.z = turn;
+      deploy = p.handoff ? deploy : approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
+      for (const w of wheels) spin(w, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.x = approach(climb.rotation.x, 1.1 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);
     } };
 });
@@ -177,6 +187,7 @@ function team(teamNumber: number, model: string, o: { frame: [number, number]; h
   c.climber.secondsToClimb = o.climb;
   if (o.netBack) c.placement!.netSide = 'back';
   if (model === 'wisp-422') c.placement!.handoffSeconds = 1; // folds up over the funnel, then runs the CORAL in [EST from Intake.java's order]
+  if (model === 'taiyaki-5940') { c.placement!.handoffSeconds = .7; c.placement!.algaeToolOffset = [0, -.152]; } // stops in the gut, then onto the fingers [EST]; claw 6 in right of the fingers (CAD)
   if (model === 'relay-3005') c.placement!.standoff = [.51, .62, .62, .62]; // the laterator slides .385 m out for L2-L4 (LateratorConstants)
   if (o.floorAlgaeFront) c.intake.groundYaw = 0; // floor ALGAE enters the front roller; CORAL stays station-fed
   return normalizeReefscapeConfig(c);
@@ -185,9 +196,9 @@ function team(teamNumber: number, model: string, o: { frame: [number, number]; h
 export function topEpaCadRobots(): TeamRobot[] {
   return [
     { id: 'taiyaki-5940', team: 5940, name: 'Taiyaki',
-      description: '5940 BREAD. 29.5 in square. Two-stage cascade elevator (full height in 0.5 s) carrying a pivoting single-motor end effector with CORAL fingers beside an ALGAE claw, so it can hold one of each. Full-width rear floor intake and star-wheel indexer, torsion-spring deep-cage climber (1.5 s lift). 15 ft/s drive. Cycle and harvest times are simulator estimates.',
+      description: '5940 BREAD. 29.5 in square. Two-stage cascade elevator (full height in 0.5 s) carrying a pivoting single-motor end effector: fingers that go inside the CORAL, beside an ALGAE claw. It holds one or the other; with ALGAE in the claw a CORAL waits in the indexer. Full-width rear floor intake and star-wheel indexer, torsion-spring deep-cage climber (1.5 s lift). 15 ft/s drive. Cycle and harvest times are simulator estimates.',
       source: 'Public Onshape "5940 BREAD 2025 - Taiyaki" https://cad.onshape.com/documents/96a5f9f437337066b2987626; CAD release and technical binder https://www.chiefdelphi.com/t/501347',
-      config: team(5940, 'taiyaki-5940', { frame: [29.5, 29.5], height: 1.06, lift: 2.5, release: .3, harvest: .35, speed: 4.57, climb: 1.5, intake: 'ground', algae: 'reef', algaeScore: 'both', storage: 'separate' }) },
+      config: team(5940, 'taiyaki-5940', { frame: [29.5, 29.5], height: 1.06, lift: 2.5, release: .3, harvest: .35, speed: 4.57, climb: 1.5, intake: 'ground', algae: 'reef', algaeScore: 'both', storage: 'buffered' }) },
     { id: 'wisp-422', team: 422, name: 'Wisp',
       description: '422 Mech Tech Dragons. About 28.5 in square (CAD). Continuous-belt three-stage elevator carrying a wheeled manipulator on a wrist: CORAL sits end-on between two rows of wheels, ALGAE is clamped between the upper row and fixed bars. Rear station funnel plus a star-wheel floor arm that flips CORAL up into the funnel, right-side hook climber. Rates are simulator estimates (the linked binder was removed).',
       source: 'Public Onshape "Wisp Public" (Main Assembly) https://cad.onshape.com/documents/2bae4024a467119e47dc96b0; CAD release https://www.chiefdelphi.com/t/501340, reveal https://www.chiefdelphi.com/t/497928',
