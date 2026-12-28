@@ -67,14 +67,15 @@ describe('CAD mechanism paths', () => {
     expect(k.config.launcher.minAngle).toBe(k.config.launcher.maxAngle);
   });
 
-  it('Skyfall carries its hooks on the arm and reverses the feed path for AMP', () => {
+  it('Skyfall carries its hooks on the arm and sends the AMP NOTE out of the rear of the arm', () => {
     const k=kit(2024,'skyfall-1114'),model=robotModelBuilder('skyfall-1114')!(k);
     settle(model,state({climb:1}));
     expect(local(k,model.climbAnchor!).y).toBeGreaterThan(1);
     const hook=k.visual.getObjectByName('skyfall-climb-hook-1')!;
     expect(hook.parent?.name).toBe('skyfall-shooter-arm');
     settle(model,state({amp:true}));
-    expect(model.flow!.feed!()[1].y).toBeGreaterThan(.7);
+    const out=local(k,model.amp!.exit),seat=local(k,model.heldAnchor!);
+    expect(out.y).toBeGreaterThan(.7); expect(out.x).toBeLessThan(seat.x-.2);
     settle(model,state({aiming:true,hood:.9}));
     const feed=model.flow!.feed!();
     expect(feed[1].x).toBeGreaterThan(feed[0].x);

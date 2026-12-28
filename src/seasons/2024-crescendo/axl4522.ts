@@ -11,13 +11,17 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, cutPlate, disc
  * Open Alliance thread 457550. Written archetype: the same thread and the Onshape "How Team SCREAM Designs Winning Robots".
  *  - Archetype: ELEVATOR carrying a PITCHING SHOOTER HEAD, no turret.
  *  - Scoring end: four big wheels (front, over the battery, Limelight and braces). Intake end: opposite (back), where the pit
- *    photo shows the belted roller plates; the head has small transfer / TRAP rollers on that side.
+ *    photo shows the belted roller plates; a roller tray with a slanted end wing runs back from the head on that side.
+ *  - AMP and TRAP: out of that rear wing, wheels away from the wall. Reveal video EDsLU8u4JzQ 38.5-40.7 s: backs its intake
+ *    end to the AMP, two-stage lift up, head tipped so the wing slopes down about 15 deg into the opening, NOTE out under the
+ *    end roller. TRAP the same with the head level (qHK7oVS, 47-50 s). Lift heights and wing length are [EST] from those frames.
  *  - Colours: raw perforated aluminium everywhere (no dark or gold frame), one grey and one off-white wheel per shaft, yellow
  *    pulley flanges, black carbon tubes beside the uprights, black looms, tan / bronze plates on top of the leaning arms.
  *  - Climber: winch drum by the elevator foot and a leaning arm per side with a bronze hook plate; that the arm tube telescopes
  *    is [EST]. LED strips on the front braces (qHK7oVS).
  *  - Height ~26 in, scaled from the pit photo against the frame [EST]. Capacity 1 NOTE (G409).
  */
+const AMP_TILT = 0.26;
 registerRobotModel('axl-4522', (k: ModelKit) => {
   prepareParts();
   const { frameLength: L, frameWidth: W, bumperTop: bt, height: H } = k.config, f = -k.groundSide;
@@ -87,7 +91,10 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
   const lift = tr.map(([x, y], i) => gripTube(r, x, y, i ? 0.0165 : 0.0185, 2 * iz - 0.012)); kraken(r, -L / 2 + 0.17, bt + 0.02, iz - 0.075);
   harness(r, [[-0.12, bt + 0.01, 0.12], [-0.02, bt + 0.03, 0.05], [0.07, bt - 0.02, 0.1], [0.14, bt - 0.02, 0.02]], 0.006);
 
-  // ── Moving stage and shooter head ──
+  // ── Middle stage, moving stage and shooter head ──
+  const mid = pivot(r, 0, 0); mid.name = 'axl-middle-stage';
+  for (const s of [-1, 1]) beam(mid, [ux - 0.027, bt + 0.03, s * (uz - 0.032)], [ux - 0.027, top - 0.03, s * (uz - 0.032)], 0.0254, 0.0254, rawTube);
+  for (const y of [bt + 0.045, top - 0.045]) beam(mid, [ux - 0.027, y, -uz + 0.045], [ux - 0.027, y, uz - 0.045], 0.0127, 0.0254, rawTube);
   const stage = pivot(r, 0, 0), sz2 = uz - 0.032;
   for (const s of [-1, 1]) { beam(stage, [ux, bt + 0.03, s * sz2], [ux, top - 0.03, s * sz2], 0.0254, 0.0254, rawTube); for (const y of [bt + 0.05, top - 0.1]) disc(stage, ux + 0.012, y, s * (sz2 + 0.013), 0.011, 0.012, STEEL, 14); }
   const crown = pivot(stage, ux, top - 0.014); crown.rotation.y = Math.PI / 2; trussPlate(crown, [[-sz2 - 0.012, -0.014], [sz2 + 0.012, -0.014], [sz2 + 0.012, 0.014], [-sz2 - 0.012, 0.014]], zigzag([-sz2, -0.012], [sz2, -0.012], [-sz2, 0.012], [sz2, 0.012], 17), { w: 0.005, t: 0.0254, m: raw });
@@ -100,11 +107,14 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
     arcRib(head, 0, 0, 0.082, 0.014, 0, Math.PI * 2, 0.01, BLACK, s * (hz + 0.018)); for (let i = 0; i < 40; i++) { const a = i * Math.PI / 20, t = box(head, 0.006, 0.006, 0.008, BLACK, Math.cos(a) * 0.084, Math.sin(a) * 0.084, s * (hz + 0.018)); t.rotation.z = a; } for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; bar(head, [0, 0, s * (hz + 0.018)], [Math.cos(a) * 0.072, Math.sin(a) * 0.072, s * (hz + 0.018)], 0.01, NYLON); }
     for (const [x, y] of [...wh, [0.03, -0.066] as P2]) { bearing(head, x, y, s * (hz + 0.004), 0.0135); disc(head, x, y, s * (hz + 0.0085), 0.0175, 0.002, yellow, 20); disc(head, x, y, s * (hz + 0.0195), 0.0175, 0.002, yellow, 20); }
     beltRun(head, [0.03, -0.066], wh[s > 0 ? 0 : 1], s * (hz + 0.014), 0.0135, 0.0135, 0.008); kraken(head, 0.03, s > 0 ? -0.066 : -0.06, s * (hz - 0.078), 'z', s > 0 ? 1 : -1);
-    // Transfer / TRAP roller wing on the back of the head.
-    trussPlate(head, [[-0.055, 0.045], [-0.055, -0.05], [-0.1, -0.05], [-0.15, 0.052], [-0.142, 0.062], [-0.1, 0.03]], [[[-0.055, 0.0], [-0.115, -0.02]], [[-0.06, 0.04], [-0.1, -0.045]]], { w: 0.007, t: 0.005, m: raw, z: s * (hz - 0.012), bosses: [[-0.095, -0.038, 0.012], [-0.138, 0.048, 0.012], [-0.09, 0.02, 0.012]] }); beltRun(head, [-0.095, -0.038], [-0.138, 0.048], s * (hz - 0.003), 0.011, 0.011, 0.007);
+    // Roller tray behind the uprights and the slanted wing with the end roller: AMP and TRAP leave between its last two rollers.
+    trussPlate(head, [[-0.055, 0.06], [-0.055, -0.062], [-0.2, -0.062], [-0.232, -0.045], [-0.232, 0.03], [-0.2, 0.062]], zigzag([-0.065, -0.055], [-0.215, -0.055], [-0.065, 0.055], [-0.215, 0.055], 5), { w: 0.0085, t: 0.005, m: raw, z: s * (hz - 0.012), bosses: [[-0.12, 0.044, 0.013], [-0.19, 0.044, 0.013], [-0.12, -0.044, 0.013], [-0.215, -0.044, 0.014]] });
+    trussPlate(head, [[-0.2, -0.062], [-0.232, -0.06], [-0.315, 0.052], [-0.31, 0.074], [-0.286, 0.074], [-0.2, 0.0]], [[[-0.21, -0.03], [-0.29, 0.06]]], { w: 0.0085, t: 0.005, m: raw, z: s * (hz - 0.004), bosses: [[-0.298, 0.06, 0.014]] });
+    beltRun(head, [-0.045, -0.038], [-0.12, -0.044], s * (hz - 0.003), 0.011, 0.011, 0.007); beltRun(head, [-0.12, -0.044], [-0.215, -0.044], s * (hz - 0.021), 0.011, 0.011, 0.007); beltRun(head, [-0.215, -0.044], [-0.298, 0.06], s * (hz + 0.005), 0.011, 0.011, 0.007);
   }
   const fly = wh.map(([x, y]) => { const g = flywheels(head, x, y, { zs: [0.085], r: 0.0508, w: 0.07, half: hz, tread: grey, hub: BLACK, grooves: 2 }); flywheels(g, 0, 0, { zs: [-0.085], r: 0.0508, w: 0.06, half: 0.01, tread: pale, hub: BLACK, grooves: 1 }); return g; });
-  const small = [flexShaft(head, -0.045, 0.034, { n: 7, r: 0.0175, w: 0.014, span: 2 * hz - 0.05, m: RUBBER }), flexShaft(head, 0.045, 0.045, { n: 7, r: 0.0175, w: 0.014, span: 2 * hz - 0.05, m: RUBBER }), gripTube(head, -0.045, -0.038, 0.0135, 2 * hz - 0.012), gripTube(head, -0.095, -0.038, 0.011, 2 * hz - 0.04), gripTube(head, -0.138, 0.048, 0.011, 2 * hz - 0.04)];
+  const small = [flexShaft(head, -0.045, 0.034, { n: 7, r: 0.0175, w: 0.014, span: 2 * hz - 0.05, m: RUBBER }), flexShaft(head, 0.045, 0.045, { n: 7, r: 0.0175, w: 0.014, span: 2 * hz - 0.05, m: RUBBER }), gripTube(head, -0.045, -0.038, 0.0135, 2 * hz - 0.012), gripTube(head, -0.12, -0.044, 0.0135, 2 * hz - 0.04), gripTube(head, -0.215, -0.044, 0.0135, 2 * hz - 0.04), gripTube(head, -0.298, 0.06, 0.016, 2 * hz - 0.03),
+    ...[-0.12, -0.19].map(x => flexShaft(head, x, 0.044, { n: 7, r: 0.0175, w: 0.014, span: 2 * hz - 0.06, m: RUBBER }))];
   box(head, 0.12, 0.003, 2 * hz - 0.012, raw, 0.02, -0.026, 0); for (const [x, y] of [[0.09, 0.078], [-0.062, 0.0], [0.1, -0.078]]) disc(head, x, y, 0, 0.0055, 2 * hz, STEEL, 6);
   gear(head, 0.07, -0.045, 0, 0.02, 24, 0.008, STEEL, 0);
   // Taped harness looping from the head over the cross tube to the deck.
@@ -113,25 +123,28 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
   wire(loom, [[hx + 0.005, ltop, 0.05], [hx + 0.07, ltop * 0.72, 0.055], [ux + 0.2, ltop * 0.4, 0.05], [ux + 0.185, ltop * 0.1, 0.03], [ux + 0.15, 0, 0.02]], 0x17181a, 0.0125);
   wire(r, [[ux + 0.15, ly, 0.02], [ux + 0.112, crossY + 0.028, 0.02], [ux + 0.088, crossY - 0.04, 0.02], [ux + 0.12, bt + 0.02, 0.03]], 0x17181a, 0.0125);
 
-  const held = pivot(head, 0.0, 0.004); held.name = 'axl-note';
+  const held = pivot(head, -0.03, 0.004); held.name = 'axl-note'; // between the tray rollers, short of the wheels
+  const exit = pivot(head, -0.42, -0.03); exit.name = 'axl-amp-exit'; exit.rotation.z = Math.PI + 0.18; // under the end roller
   const rest = 0.55; let ext = 0, tilt = rest, climb = 0; head.rotation.z = tilt;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
     climbAnchor: arms[1],
+    amp: { exit, yaw: Math.PI, path: () => [flowAt(k, head, -0.12, 0.0, 0), flowAt(k, head, -0.27, 0.002, 0)] },
     lightAt: [f * (L / 2 - 0.05), bt + 0.05, f * 0.02],
     // Under the bumper, up the belted rollers at the back and into the head's rear wing.
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, lift.slice(1), 0.035), flowAt(k, head, -0.09, 0.0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
-      const amped = !!(s.amp ?? s.passing);
-      ext = scoringSlew(ext, amped ? inch(14) : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext; loom.scale.y = 1 + ext / ltop;
-      // Level with the shot for the SPEAKER, up and nosed down for the AMP; back at the transfer angle otherwise.
-      tilt = scoringSlew(tilt, amped ? -0.6 : s.enabled && (s.aiming || s.firing > 0) ? s.hood : rest, ARM_SWING_RATE, s.dt, 8); head.rotation.z = tilt;
+      const amped = !!(s.amp ?? s.passing), trap = !amped && s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0; // hanging with a NOTE: up to the TRAP
+      const aim = s.enabled && (s.aiming || s.firing > 0); // steep shots lift the head enough for the tray to clear the transfer rollers [EST]
+      ext = scoringSlew(ext, amped ? inch(16) : trap ? inch(17) : aim ? Math.max(0, (s.hood - 0.8) * 0.28) : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext; mid.position.y = ext / 2; loom.scale.y = 1 + ext / ltop;
+      // At the shot angle for the SPEAKER; up with the rear wing sloping down into the AMP, level at the TRAP.
+      tilt = scoringSlew(tilt, amped ? AMP_TILT : trap ? 0 : aim ? s.hood : rest, ARM_SWING_RATE, s.dt, 8); head.rotation.z = tilt;
       climb += ((s.climb > 0.5 ? 0.3 : s.climb > 0.05 ? 0.05 : 0) - climb) * (1 - Math.exp(-5 * Math.max(s.dt, 0))); for (const a of arms) a.position.y = climb;
-      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.intaking || s.firing > 0 ? 24 : 0;
+      const fs = s.enabled ? 40 + 50 * s.firing : 0, run = amped ? -24 : s.intaking || s.firing > 0 ? 24 : 0;
       spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
-      small.forEach((x, i) => spin(x, i < 2 ? run : -run, s.dt)); for (const x of lift) spin(x, -run, s.dt);
+      small.forEach((x, i) => spin(x, i < 2 || i > 4 ? run : -run, s.dt)); for (const x of lift) spin(x, -run, s.dt);
     },
   };
 });
