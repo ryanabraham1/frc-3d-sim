@@ -1286,14 +1286,15 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
   }
   const rollers: THREE.Object3D[] = [];
   const rollerM = mat(0x111214, { rough: 0.8 });
-  // Open tower: ring plates joined by standoffs, a partial sheet wall (open toward the spiral) and lift rollers.
+  // Feed column: a tube FUEL fits up, open toward the spiral over one ball's height, between ring plates on standoffs.
+  const open = Math.min(1.35, Math.asin(Math.min(1, 0.079 / o.towerR)) + 0.05), mouthTop = 0.172; // half angle and height of its mouth
   const tower = new THREE.Group();
   // On a dye rotor the infeed column rides on the plate and sweeps round with it. [604, 1987 and 4414 CAD]
   tower.position.set(tx, 0, 0);
   tower.userData.fuelNoContact = true; // the model's keepout is the column: its posts must not catch FUEL going round
   (o.guide === false ? g : floor).add(tower);
   const th = o.towerTop - y0;
-  for (const y of [0.01, th * 0.5, th - 0.01]) {
+  for (const y of [0.01, Math.max(mouthTop + 0.004, th * 0.5), th - 0.01]) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(o.towerR, o.towerR + 0.022, 32), accent);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = y;
@@ -1301,20 +1302,25 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
     tower.add(ring);
   }
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
+    const a = -entry + open + 0.12 + (i / 5) * (Math.PI * 2 - 2 * open - 0.24); // clear of the mouth
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, th, 6), mat(0x2a2d32, { metal: 0.6 }));
     p.position.set(Math.cos(a) * (o.towerR + 0.011), th / 2, Math.sin(a) * (o.towerR + 0.011));
     tower.add(p);
   }
-  const sheet = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, th * 0.62, 32, 1, true, entry + Math.PI / 2 + 0.9, Math.PI * 1.3), wallM);
-  (sheet.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  sheet.position.y = th * 0.62 / 2 + th * 0.2;
-  tower.add(sheet);
-  for (const y of [th * 0.35, th * 0.7]) {
-    const lift = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, o.towerR * 1.6, 10), rollerM);
+  wallM.side = THREE.DoubleSide;
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, mouthTop - 0.012, 32, 1, true, entry + Math.PI / 2 + open, Math.PI * 2 - 2 * open), wallM);
+  cuff.position.y = (mouthTop + 0.012) / 2;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(o.towerR, o.towerR, Math.max(0.01, th - 0.01 - mouthTop), 32, 1, true), wallM);
+  tube.position.y = (mouthTop + th - 0.01) / 2;
+  tower.add(cuff, tube);
+  // Lift rollers in the tube's back wall, just touching the ball going up.
+  for (const [y, s] of [[mouthTop * 0.55, 1], [mouthTop + (th - mouthTop) * 0.35, 1], [mouthTop + (th - mouthTop) * 0.35, -1]]) {
+    const at = Math.max(0.084, o.towerR - 0.004), seat = new THREE.Group();
+    seat.position.set(-Math.cos(entry) * at * s, y, Math.sin(entry) * at * s);
+    seat.rotation.y = entry;
+    const lift = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, o.towerR * 0.9, 10), rollerM);
     lift.rotation.x = Math.PI / 2;
-    lift.position.set(-o.towerR * 0.55, y, 0);
-    tower.add(lift);
+    seat.add(lift); tower.add(seat);
     rollers.push(lift);
   }
   // Krakens driving the plate from outside the fence.
@@ -1341,7 +1347,8 @@ export function dyeRotor(parent: THREE.Object3D, o: { x: number; y0: number; R: 
       const turn = floor.rotation.y; // the opening is wherever the plate has carried it
       const pt = (a: number, rad: number, y: number) => new THREE.Vector3(tx + Math.cos(a + turn) * rad, y, -Math.sin(a + turn) * rad);
       const y = r + 0.006, by = o.towerR + r;
-      const pts = [pt(entry + 0.35, by, y), pt(entry + 0.1, by - 0.02, y), pt(entry, by * 0.5, r + 0.01), pt(entry, 0, r + 0.035), pt(entry, 0, th - r - 0.02)];
+      const over = o.guide === false ? y : r + 0.022; // rides over the rib's inner end
+      const pts = [pt(entry + 0.2, by + 0.02, over), pt(entry, by - 0.01, over), pt(entry, by * 0.45, r + 0.02), pt(entry, 0, r + 0.05), pt(entry, 0, Math.max(r + 0.08, th - r - 0.02))];
       return pts.map((p) => p.add(g.position));
     },
   };
