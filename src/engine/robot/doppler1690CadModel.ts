@@ -51,7 +51,7 @@ export function buildDopplerCad(root: THREE.Group, k: ModelKit, animated: () => 
         fold = actuator(fold,hang && s.climb <= .5 ? Math.PI : 0,4,s.dt);
         hook = actuator(hook,hang ? -1.85 : 0,3,s.dt);
       }
-      shooter.rotation.z = -pitch; arms.rotation.z = fold;
+      shooter.rotation.z = 0 - pitch; arms.rotation.z = fold;
       for (const h of hooks) h.rotation.z = hook;
     },
   };
