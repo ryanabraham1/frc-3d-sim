@@ -641,13 +641,13 @@ export class StowBay {
     // A single-lane feeder with no declared floor is a spindexer / rotor hopper (the REBUILT single-lane pattern): its
     // floor turns about the hopper centre.
     const entry = this.entry(cav, new THREE.Vector3()), span = this.robot.drivenFloorSpan();
-    const rotors = this.robot.floorRotors();
-    if (!rotors.length && !wide && !span) {
+    const rotors = this.robot.floorRotors(), belts = agitate ? [] : this.robot.floorBelts();
+    if (!rotors.length && !belts.length && !wide && !span) {
       const radius = Math.max(cav.max.x - cav.min.x, cav.max.z - cav.min.z) / 2;
       rotors.push({ x: (cav.min.x + cav.max.x) / 2, z: (cav.min.z + cav.max.z) / 2, radius, rate: HIDDEN_ROTOR, inward: radius / 4 });
     }
     // One throat per feed lane; a ball heads for the one on its own rotor.
-    const throats = rotors.length > 1 ? rotors.map((_, k) => this.robot.feedEntry(k) ?? entry) : [entry];
+    const throats = rotors.length > 1 || belts.length ? (rotors.length > 1 ? rotors : this.robot.config.launcher.mounts ?? [0]).map((_: unknown, k: number) => this.robot.feedEntry(k) ?? entry) : [entry];
     const lo = span ? span[0] - r : -Infinity, hi = span ? span[1] + r : Infinity;
     const p = new THREE.Vector3(), rel = new THREE.Vector3(), want = new THREE.Vector3();
     const lin = this.robot.body.linvel(), base = new THREE.Vector3(lin.x, lin.y, lin.z).applyQuaternion(this.qi);
@@ -664,6 +664,7 @@ export class StowBay {
       // Real rollers are never perfectly square: a slight skew (alternating per ball) lets a ball pushed head-on into a
       // post slide round it instead of balancing there.
       const ri = rotors.findIndex(q => Math.hypot(p.x - q.x, p.z - q.z) < q.radius + r * 0.5), rotor = rotors[ri];
+      const belt = rotor ? undefined : belts.find(b => p.x > b.x[0] && p.x < b.x[1] && p.z > b.z[0] && p.z < b.z[1]);
       if (rotor) {
         // The plate carries what lies on it at its own speed, the way it is drawn turning; the guide or fin walks the
         // ball in toward the throat as it goes round (out again when the plate runs backwards to agitate the load).
@@ -672,19 +673,20 @@ export class StowBay {
         want.set(w * dz + walk * dx, 0, -w * dx + walk * dz);
         if (want.lengthSq() < 1e-4) continue;
       } else if (agitate) continue;
+      else if (belt) want.set(belt.v[0], 0, belt.v[1]);
       else {
         // Beside the plates of a rotor hopper the tray rolls it onto the nearest plate, which takes it round from there.
         const to = rotors.length ? rotors.reduce((a, b) => Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(p.x - a.x, p.z - a.z) ? b : a) : entry;
         want.set(to.x - p.x, 0, wide ? Math.abs(to.x - p.x) * (i % 2 ? 0.15 : -0.15) : to.z - p.z);
       }
-      if (!rotor) {
+      if (!rotor && !belt) {
         const d = want.length();
         if (d < r * 0.5) continue;
         want.multiplyScalar(FLOOR_SPEED / d);
       }
       const v = body.linvel();
       rel.set(v.x, v.y, v.z).applyQuaternion(this.qi).sub(base);
-      const grip = rotor ? 0.12 : 0.3; // the drawn plate and fins already drag it (see buildCad)
+      const grip = rotor ? 0.12 : belt ? 0.6 : 0.3; // the drawn plate and fins already drag it (see buildCad)
       rel.x += (want.x - rel.x) * grip; rel.z += (want.z - rel.z) * grip;
       rel.add(base).applyQuaternion(this.q);
       body.setLinvel({ x: rel.x, y: rel.y, z: rel.z }, true);

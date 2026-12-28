@@ -18,6 +18,10 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //      pivots on the FRAME (rubber wheel on the pivot) and hooks over the bumper with a tube near the carpet (#42, #66).
 //    - Floor: big black rollers ACROSS the robot in curved silver side plates (#30, #65), then a covered conveyor lane
 //      along the scoring end that carries FUEL sideways to the tower (#15, #21), white funnel sheets either side (#9).
+//    - FUEL path: over the friction kicker onto the floor rollers, forward (the last rollers run faster, which breaks up
+//      the pile [EST]) between the white funnel sheets, under the black cover into the lane, sideways along its belt past a
+//      powered upright roller (#21) to the corner tower, up between the green wheels, through the bearing, behind the
+//      flywheel. Five motors drive floor and lane (#65).  The lane's belt and speeds are [EST] from #21.
 //    - Tower: silver 1 in posts, X plate at mid height, green lift wheels on fore-and-aft shafts (#42, #45, #59), clear
 //      skins, black swerve / motors / wiring; LED arc under a curved clear shield (alliance or status colour; blue here).
 //    - Head: black flywheel with a cream gear, silver lattice hood arms with twin black belts to green lip wheels, black
@@ -120,20 +124,27 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
     hw.kraken(k.visual, ...N(0.225, 0.0), z - sz * 0.078, 'z', sz);
     rivets(k.visual, [[0.112, 0.112], [0.18, 0.128], [0.253, 0.142], [0.187, 0.056], [0.262, 0.074]].map(([d, y]) => [...N(d, y), z + sz * 0.0045] as P3), 'z', black, 0.0045);
     // White funnel sheet inside, bent toward the tower on the near side (#9, #21), taped with dark tape.
-    const sheetM = mat(0xe6e4dc, { rough: 0.8, metal: 0, opacity: 0.9 }), g = new THREE.Group(), zi = sz * (hz - 0.062); g.name = 'kepler-funnel-sheet'; g.userData.fuelNoContact = true; k.visual.add(g);
+    const sheetM = mat(0xe6e4dc, { rough: 0.8, metal: 0, opacity: 0.9 }), g = new THREE.Group(), zi = sz * (hz - 0.062); g.name = 'kepler-funnel-sheet'; g.userData.fuelNoContact = sz < 0; k.visual.add(g);
     if (sz < 0) { box(g, 0.24, 0.13, 0.003, sheetM, inb(0.2), bt + 0.075, zi); for (const [d, y] of [[0.12, 0.125], [0.2, 0.13], [0.29, 0.12]]) box(g, 0.03, 0.026, 0.004, seamM, inb(d), bt + y, zi).rotation.z = 0.2; }
     else { const a: P2 = [inb(0.12), zi], b: P2 = [x0 - 0.012, z0 + 0.03], w = Math.hypot(b[0] - a[0], b[1] - a[1]); g.position.set((a[0] + b[0]) / 2, bt, (a[1] + b[1]) / 2); g.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
       pocketPlate(g, [[-w / 2, -0.03], [w / 2, -0.03], [w / 2, 0.13], [w * 0.36, 0.178], [w * 0.0, 0.178], [-w / 2, 0.1]], [], sheetM, 0, 0.003); for (let i = 0; i < 5; i++) box(g, w * 0.62, 0.008, 0.0045, seamM, w * 0.1, 0.01 + i * 0.024, 0).rotation.z = -0.12; }
   }
   // ── FUEL storage ──
-  k.visual.userData.fuelKeepouts = [{ x: tx, z: tz, radius: 0.145, bottom: bt - 0.12, top: H + 0.18 },
+  k.visual.userData.fuelKeepouts = [{ x: tx, z: tz, radius: 0.145, bottom: bt - 0.12, top: H + 3 },
+    // Tower deck corners, and the wedge behind the funnel sheet.
+    { x: x0 + 0.035, z: hz - 0.03, radius: 0.09, bottom: deckY - 0.02, top: H + 3 }, { x: -0.01, z: 0.27, radius: 0.145, bottom: 0.03, top: H + 3 }, { x: x0 + 0.045, z: z0 - 0.035, radius: 0.09, bottom: deckY - 0.02, top: H + 3 },
     // The covered conveyor lane beside it: nothing rests on its cover.
-    ...[-0.255, -0.13].map(z => ({ x: tx - 0.01, z, radius: 0.09, bottom: deckY - 0.02, top: H + 0.18 }))];
+    ...[-0.255, -0.14, -0.03].flatMap(z => [x0 + 0.045, tx + 0.03].map(x => ({ x, z, radius: 0.09, bottom: deckY - 0.02, top: H + 3 })))];
   const inHopper = (x: number, z: number) => Math.hypot(x - tx, z - tz) > 0.23 && x < x0 + 0.02; // no ball fits between the lane cover and the TRENCH height
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.02, length: hx * 2, width: hz * 2, height: (top - bt) * 0.97, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: inHopper });
+  const fill = fillBlock(k.visual, { x: 0, y0: bt - 0.032, exactFloor: true, length: hx * 2, width: hz * 2, height: top - bt + 0.03, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: inHopper });
   // Floor: rollers across the robot in curved silver side plates, rising to the bumper at the intake end (#30, #65).
   const rollerY = bt - 0.052, laneX = tx, floor: THREE.Object3D[] = [], rows: P2[] = Array.from({ length: 7 }, (_, i) => [-L / 2 + 0.034 + i * 0.0475, rollerY + [0.034, 0.02, 0.01, 0.004, 0, 0, 0][i]]);
+  // The last two stop at the tower and feed the lane.
+  for (const x of [0.0235, 0.071]) floor.push(drum(k.visual, 0.0195, z0 + hz - 0.06, rubber, x, rollerY, (z0 - hz) / 2 + 0.005, { cap: black, shaft: steel }));
   for (const [x, y] of rows) floor.push(drum(k.visual, 0.0195, 2 * hz - 0.07, rubber, x * f, y, 0, { cap: black, shaft: steel }));
+  // FUEL lies on the roller tops: the belts below carry it, so the fast little drums themselves don't drag it.
+  for (const d of floor) d.userData.fuelNoContact = true;
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) => rollerY + 0.0195 + 0.034 * THREE.MathUtils.clamp((-0.18 - x) / 0.13, 0, 1);
   for (const s of [-1, 1]) {
     const z = s * (hz - 0.024), top0 = rows.map(([x, y]) => [x * f, y + 0.012] as P2), low = [...rows].reverse().map(([x, y]) => [x * f, y - 0.03 - (x < -0.2 ? 0 : 0.012)] as P2);
     pocketPlate(k.visual, [...top0, [0.0, rollerY + 0.012], [0.0, rollerY - 0.04], ...low], rows.slice(0, 6).map(([x, y], i) => [[(x + 0.013) * f, y - 0.004], [(rows[i + 1][0] - 0.013) * f, rows[i + 1][1] - 0.004], [(x + 0.024) * f, y - 0.026]] as P2[]), alu, z, 0.005);
@@ -143,14 +154,21 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
   box(k.visual, 2 * hx, 0.005, 2 * hz, black, 0, rollerY - 0.045, 0);
   // Conveyor lane across the scoring end: long drums between silver angles, low and high rails, black faceted cover.
   const lane = new THREE.Group(); lane.name = 'kepler-conveyor-lane'; lane.userData.fuelStructure = true; k.visual.add(lane);
-  const l0 = -hz + 0.02, l1 = tz - 0.02, lz = (l0 + l1) / 2, ll = l1 - l0, laneDrums = [drum(lane, 0.021, ll, rubber, laneX, rollerY, lz, { cap: black, shaft: steel }), drum(lane, 0.016, z0 - l0 - 0.02, rubber, x0 + 0.012, deckY - 0.024, (l0 + z0) / 2, { cap: black }), drum(lane, 0.016, z0 - l0 - 0.02, rubber, laneX + 0.095, deckY - 0.024, (l0 + z0) / 2, { cap: black })];
+  const belt = new THREE.Group(); belt.name = 'kepler-lane-belt'; belt.userData.fuelNoContact = true; lane.add(belt);
+  const l0 = -hz + 0.02, l1 = tz - 0.02, lz = (l0 + l1) / 2, ll = l1 - l0, laneDrums = [drum(lane, 0.016, z0 - l0 - 0.02, rubber, x0 + 0.012, deckY - 0.024, (l0 + z0) / 2, { cap: black }), drum(lane, 0.016, z0 - l0 - 0.02, rubber, laneX + 0.095, deckY - 0.024, (l0 + z0) / 2, { cap: black })];
+  // #21 looks along it: a flat belt between silver rails under the FUEL, on a pulley at each end, and a powered upright
+  // roller where the lane meets the tower.
+  box(belt, 0.046, 0.004, ll, seamM, laneX, rollerY + 0.018, lz); box(belt, 0.046, 0.004, ll, seamM, laneX, rollerY - 0.018, lz);
+  const pulleys = [l0, l1].map(z => { const p = drum(belt, 0.0175, 0.046, rubber, laneX, rollerY, z, { cap: black, shaft: steel }); p.rotation.y = Math.PI / 2; const g = new THREE.Group(); belt.add(g); g.add(p); return p; });
+  const corner = new THREE.Group(); corner.name = 'kepler-corner-roller'; corner.position.set(x0 + 0.052, bt + 0.055, z0 - 0.01); lane.add(corner);
+  cyl(corner, 0.027, 0.13, rubber, 0, 0, 0, 'y', 20); for (const y of [-0.04, 0.0, 0.04]) cyl(corner, 0.0285, 0.006, seamM, 0, y, 0, 'y', 20); cyl(corner, 0.006, 0.2, steel, 0, 0.01, 0, 'y', 8);
   for (const s of [-1, 1]) { bar(lane, [laneX + s * 0.034, rollerY + 0.004, l0], [laneX + s * 0.034, rollerY + 0.004, l1], 0.011, alu); bar(lane, [laneX + s * 0.085, rollerY + 0.0, l0], [laneX + s * 0.085, rollerY + 0.0, l1], 0.02, black); for (let i = 0; i < 5; i++) box(lane, 0.016, 0.0165, 0.003, rubber, laneX + s * 0.034, rollerY + 0.004, l0 + ll * (i + 0.5) / 5); }
   box(lane, 0.004, 0.13, z0 - l0, mat(0xe6e4dc, { rough: 0.8, metal: 0 }), laneX + 0.098, bt + 0.045, (l0 + z0) / 2);
   const slats = new THREE.Group(); slats.position.x = laneX + 0.104; slats.rotation.y = -Math.PI / 2; lane.add(slats);
   webPlate(slats, [[l0, bt - 0.03], [z0 - 0.02, bt - 0.03], [z0 - 0.02, bt + 0.055], [l0, bt + 0.055]], [(l0 + z0) / 2, bt + 0.012], alu, 0, { t: 0.004, ring: 0.3, web: 0.14, maxEdge: 0.08 });
   const cover = pocketPlate(lane, [[laneX - 0.115, deckY - 0.004], [laneX + 0.075, deckY - 0.004], [laneX + 0.075, deckY + 0.03], [laneX + 0.05, deckY + 0.046], [laneX - 0.055, deckY + 0.046], [laneX - 0.115, deckY + 0.014]], [], mat(0x15171a, { rough: 0.38, metal: 0.1 }), (l0 + z0) / 2 - 0.004, z0 - l0 - 0.02); cover.name = 'kepler-lane-cover'; cover.userData.fuelNoContact = true;
   for (const x of [x0 + 0.004, laneX + 0.1]) bar(lane, [x, bt - 0.03, l0 + 0.004], [x, deckY - 0.004, l0 + 0.004], 0.02, alu);
-  hw.kraken(lane, laneX + 0.02, deckY - 0.05, l0 + 0.012, 'x', 1); hw.kraken(lane, laneX + 0.075, bt + 0.03, l0 + 0.03, 'y'); hw.kraken(lane, x0 - 0.03, bt + 0.06, z0 + 0.02, 'y');
+  hw.kraken(lane, laneX + 0.02, deckY - 0.05, l0 + 0.012, 'x', 1); hw.kraken(lane, laneX + 0.075, bt + 0.03, l0 + 0.03, 'y'); hw.kraken(lane, x0 - 0.03, bt + 0.06, z0 + 0.075, 'y');
   hw.drive(lane, [laneX, rollerY], [x0 + 0.012, deckY - 0.024], l0 - 0.004, 0.014, 0.01);
 
   // ── Scoring end: centre column in the bumper gap with Limelights, RSL and the climber ring; open electronics bays ──
@@ -185,8 +203,10 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
   // ── Head on the 8 in bearing ──
   const t = k.turret; t.position.set(tx, top - 0.05, tz);
   const head = new THREE.Group(); head.name = 'kepler-gear-shooter'; head.userData.fuelStructure = true; t.add(head);
-  ring(head, 0.078, 0.11, 0.012, black, 0, -0.112, 0); ring(head, 0.092, 0.104, 0.014, steel, 0, -0.104, 0);
-  const wallRing = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.106, 0.034, 36, 1, true), mat(0x17191c, { rough: 0.55 })); (wallRing.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wallRing.position.y = -0.085; head.add(wallRing);
+  // FUEL rises on the bearing's axis, so the flywheel sits a ball's half width ahead of it and the canopy arches over the axis.
+  head.position.x = 0.072;
+  ring(t, 0.082, 0.11, 0.012, black, 0, -0.112, 0); ring(t, 0.092, 0.104, 0.014, steel, 0, -0.104, 0);
+  const wallRing = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.106, 0.034, 36, 1, true), mat(0x17191c, { rough: 0.55 })); (wallRing.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wallRing.position.y = -0.085; t.add(wallRing);
   const F: P2 = [0.035, -0.045], pz = 0.084, cream = mat(0xd8c9a0, { rough: 0.5, metal: 0.1 }), blueBlock = mat(0x2a55c8, { rough: 0.45, metal: 0.2 });
   for (const s of [-1, 1]) {
     const z = s * (pz - 0.012);
@@ -201,19 +221,19 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
   arcSheet(fly, 0.036, 0.009, 0, Math.PI * 2, 0.088, rubber, 0, 30); arcSheet(fly, 0.032, 0.004, 0, Math.PI * 2, 0.092, alu, 0, 30); cyl(fly, 0.0075, 2 * pz + 0.03, steel, 0, 0, 0, 'z', 6); cyl(fly, 0.013, 0.094, alu, 0, 0, 0, 'z', 18);
   for (let i = 0; i < 3; i++) box(fly, 0.066, 0.008, 0.09, alu, 0, 0, 0).rotation.z = i * Math.PI / 3;
   pocketPlate(fly, Array.from({ length: 64 }, (_, i) => [Math.cos(i * Math.PI / 32) * (i % 2 ? 0.029 : 0.0262), Math.sin(i * Math.PI / 32) * (i % 2 ? 0.029 : 0.0262)] as P2), [], cream, 0.05, 0.008);
-  const feeder = wheelRow(head, -0.055, -0.118, [-0.04, 0, 0.04], 0.022, 0.024, green, black, 2 * pz); feeder.name = 'kepler-upfeed';
+  const feeder = wheelRow(head, -0.168, -0.142, [-0.04, 0, 0.04], 0.022, 0.024, green, black, 2 * pz); feeder.name = 'kepler-upfeed';
   hw.kraken(head, 0.082, -0.066, -0.0, 'z', 1); hw.kraken(head, F[0] + 0.02, F[1] - 0.03, -pz - 0.044, 'z', 1);
   bar(head, [-0.07, -0.1, -0.115], [-0.078, 0.052, -0.115], 0.012, black); hw.camera(head, -0.08, 0.066, -0.115, 0, 0.9); bar(head, [-0.07, -0.1, -pz + 0.01], [-0.07, -0.1, -0.115], 0.012, black);
-  for (let i = 0; i < 6; i++) hw.cable(head, [[0.06 + i * 0.004, -0.045, 0.074], [0.03, -0.072 - i * 0.004, 0.092 + i * 0.002], [-0.01 + i * 0.004, -0.085, 0.09], [-0.03 + i * 0.006, -0.118, 0.066]], [wires.blue, wires.red, wires.yellow, wires.black, wires.green, wires.red][i], 0.0027);
-  hw.cable(head, [[-0.02, -0.096, 0.09], [-0.06, -0.075, 0.108], [-0.085, -0.085, 0.085], [-0.08, -0.12, 0.05]], mat(0x1d2c5e, { rough: 0.7, metal: 0 }), 0.0085);
+  for (let i = 0; i < 6; i++) hw.cable(head, [[0.06 + i * 0.004, -0.045, 0.074], [0.03, -0.072 - i * 0.004, 0.092 + i * 0.002], [-0.01 + i * 0.004, -0.085, 0.09], [-0.03 + i * 0.006, -0.118, 0.092]], [wires.blue, wires.red, wires.yellow, wires.black, wires.green, wires.red][i], 0.0027);
+  hw.cable(head, [[-0.02, -0.096, 0.09], [-0.06, -0.075, 0.108], [-0.085, -0.085, 0.098], [-0.08, -0.12, 0.092]], mat(0x1d2c5e, { rough: 0.7, metal: 0 }), 0.0085);
   const core = wrapHead(head, 'kepler', {
     F, wheelR: 0.045, flywheel: fly, feeders: [feeder], stow: 2.62,
     // Canopy: long silver lattice arms from the flywheel axle to the lip, black vented cover, ribbed black racks (#42, #59).
     hood(g, R) {
-      const tip: P2 = [R + 0.012, 0];
+      const tip: P2 = [R + 0.012, 0], Q = 0.7; // the canopy stops short of the throat behind the flywheel
       for (const s of [-1, 1]) {
         const z = s * pz;
-        const p = (r: number, a: number): P2 => [Math.cos(a) * r, Math.sin(a) * r], n: P2[] = [[-0.004, -0.013], [R * 0.55, -0.016], [R + 0.018, -0.017], [R + 0.03, 0.006], p(R + 0.022, 0.32), p(R + 0.018, 0.66), p(R + 0.006, 0.98), p(R * 0.55, 1.05), [-0.012, 0.012]];
+        const p = (r: number, a: number): P2 => [Math.cos(a * Q) * r, Math.sin(a * Q) * r], n: P2[] = [[-0.004, -0.013], [R * 0.55, -0.016], [R + 0.018, -0.017], [R + 0.03, 0.006], p(R + 0.022, 0.32), p(R + 0.018, 0.66), p(R + 0.006, 0.98), p(R * 0.55, 1.05), [-0.012, 0.012]];
         n.forEach((q, i) => bar(g, [...q, z], [...n[(i + 1) % n.length], z], 0.0058, alu));
         const m1 = p(R * 0.52, 0.3), m2 = p(R * 0.8, 0.52), m3 = p(R * 0.82, 0.16);
         for (const [q, r] of [[n[0], m1], [m1, n[1]], [m1, m3], [m3, n[2]], [m3, n[4]], [m1, m2], [m2, n[4]], [m2, n[5]], [m2, n[6]], [m1, n[7]], [n[7], m2], [n[1], m3]] as [P2, P2][]) bar(g, [...q, z], [...r, z], 0.0045, alu);
@@ -225,11 +245,11 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
         pocketPlate(g, [...teeth, ...back], [], black, s * 0.062, 0.016);
       }
       // Vented black cover: rim strips, spokes and a solid boss.
-      for (const z of [-0.05, 0.05]) arcSheet(g, R + 0.003, 0.004, 0.1, 1.04, 0.01, black, z, 20);
-      for (const [a0, a1] of [[0.08, 0.22], [0.94, 1.06]]) arcSheet(g, R + 0.003, 0.004, a0, a1, 0.108, black, 0, 5);
-      arcSheet(g, R + 0.0035, 0.004, 0.4, 0.76, 0.046, black, 0, 8);
-      for (const a of [0.45, 0.58, 0.71]) for (const s of [-1, 1]) arcSheet(g, R + 0.003, 0.004, a - 0.022, a + 0.022, 0.032, black, s * 0.036, 3);
-      for (const z of [-0.02, 0, 0.02]) for (const [a0, a1] of [[0.2, 0.42], [0.74, 0.96]]) arcSheet(g, R + 0.003, 0.004, a0, a1, 0.006, black, z, 5);
+      for (const z of [-0.05, 0.05]) arcSheet(g, R + 0.003, 0.004, 0.1 * Q, 1.04 * Q, 0.01, black, z, 20);
+      for (const [a0, a1] of [[0.08, 0.22], [0.94, 1.06]]) arcSheet(g, R + 0.003, 0.004, a0 * Q, a1 * Q, 0.108, black, 0, 5);
+      arcSheet(g, R + 0.0035, 0.004, 0.4 * Q, 0.76 * Q, 0.046, black, 0, 8);
+      for (const a of [0.45, 0.58, 0.71]) for (const s of [-1, 1]) arcSheet(g, R + 0.003, 0.004, (a - 0.022) * Q, (a + 0.022) * Q, 0.032, black, s * 0.036, 3);
+      for (const z of [-0.02, 0, 0.02]) for (const [a0, a1] of [[0.2, 0.42], [0.74, 0.96]]) arcSheet(g, R + 0.003, 0.004, a0 * Q, a1 * Q, 0.006, black, z, 5);
       // Flat printed brow over the lip.
       box(g, 0.004, 0.05, 2 * pz - 0.01, black, R + 0.031, 0.012, 0);
     },
@@ -279,17 +299,20 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [cxF - 0.03, bt + 0.06, gz],
+    // The floor drives FUEL as far as the lane's belt, which takes it sideways to the tower.
+    mech: { belts: [{ x: [laneX - 0.075, hx], z: [-hz, tz], v: [0, 3.2] }, { x: [-L, -0.04], z: [-hz, hz], v: [2.5, 0] }, { x: [-L, laneX - 0.075], z: [-hz, hz], v: [4, 0] }], rollers: [...floor.map(node => ({ node, axis: 'z' as const, radius: 0.0195, length: 2 * hz - 0.07, run: 'feed' as const })), { node: lane, at: [laneX + 0.05, rollerY, 0] as [number, number, number], axis: 'z' as const, radius: 0.018, length: ll, run: 'feed' as const }] },
     flow: {
       intake: it.intake,
       stow: () => { const p = pile.stow(); if (!inHopper(p.x, p.z)) p.x = Math.min(p.x, x0 - 0.08, tx - 0.24); return p; },
       // The floor rollers bring FUEL forward into the lane, the lane carries it sideways to the tower, the green wheels lift it.
-      feed: () => [new THREE.Vector3(laneX, laneY, -W * 0.12), new THREE.Vector3(tx, laneY + 0.03, tz), ...core.path().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => [new THREE.Vector3(laneX, laneY, -0.06), new THREE.Vector3(laneX, laneY, tz - 0.07), new THREE.Vector3(tx, laneY + 0.02, tz - 0.012), new THREE.Vector3(tx, laneY + 0.07, tz), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },
     update(s) {
       db.update(s); pile.setFill(s.fill); const v = latchDeploy(deploy, s); it.update(s, v); hd.position.x -= side * 0.036 * (1 - v); hook.rotation.z = side * 2.1 * (1 - Math.min(1, v * 2.2)); fill.set(s.fill); core.update(s);
       const rate = s.enabled && (s.intaking || s.aiming || s.firing > 0) ? 22 : 0;
       for (const w of [...floor, ...laneDrums, kicker]) spin(w, -rate, s.dt);
       for (const w of greens) spin(w, rate, s.dt);
+      for (const w of pulleys) w.rotation.z -= rate * s.dt; corner.rotation.y -= rate * s.dt;
     },
   };
 });
