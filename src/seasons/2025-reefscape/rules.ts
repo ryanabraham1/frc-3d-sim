@@ -11,6 +11,7 @@ import { Referee } from '@engine/match/referee';
 import { throwVelocity } from '@engine/gamepiece/pool';
 import { groundSideSign, stationSideSign, toolLateral } from '@engine/robot/config';
 import { animateAlgaeGrip } from './algaeVisual';
+import { handoffPoint } from '@engine/robot/handoff';
 import { blendCoralPose, coralReleasePose, coralTransferPose, ejectTravel, pickupTravel, PICKUP_SECONDS } from './transferVisual';
 import type { AimTarget, Robot, RobotCommand } from '@engine/robot/robot';
 import { clamp, inch, wrapAngle } from '@engine/units';
@@ -26,9 +27,18 @@ export interface CoralPlacement { i: number; alliance: Alliance; level: number; 
  * the scoring direction, `side` quarter turns from the front: 0 = front or stowed, +1 / -1 = left / right (side scorers),
  * 2 = back (end scorers that flip the arm over the top).
  * `handoff` runs 0→1 while a floor-intaken CORAL travels from the ground intake into the end effector (0 = none).
- * `eject` runs 0→1 while the end effector's rollers drive a CORAL out toward the BRANCH (0 = none); it leaves at 1.
+ * `eject` runs 0→1 while rollers drive a piece out (0 = none); it leaves at 1. `out` says which piece and where to:
+ * unset = CORAL onto a BRANCH, `net` / `proc` = ALGAE into the NET / PROCESSOR, `spit` = CORAL out onto the carpet.
  */
-interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number }
+interface MechanismState { height: number; level: number; harvest: number; forward: number; aligned: boolean; side: number; handoff: number; algae?: boolean; eject?: number; out?: OutKind }
+type OutKind = 'net' | 'proc' | 'spit';
+
+/** One held piece's drawn motion (robot frame): what holds it, its last drawn pose, and the travel in progress (`from` null = seated). */
+interface Glide { i: number; holder: string; position: THREE.Vector3; quaternion: THREE.Quaternion; from: THREE.Vector3 | null; fromQ: THREE.Quaternion; age: number; seconds: number }
+/** Average speed of a piece being drawn into or across the robot (m/s). [EST, visual only] */
+const GLIDE_SPEED = 2.5;
+/** Handoff progress at which a buffered CORAL waits in the conveyor. */
+const BUFFER_PROGRESS = 0.5;
 
 /** Held CORAL center height where the end effector meets the stowed ground intake. [EST] */
 const HANDOFF_HEIGHT = 0.42;
@@ -44,6 +54,16 @@ export const EJECT_SECONDS = 0.15;
  */
 const NET_RELEASE_HEIGHT = inch(80);
 const NET_OUTTAKE = { up: 3.7, out: 1.5 };
+/** Seconds the rollers take to push each kind of piece from its seat to where it leaves the robot. [EST] */
+const OUT_SECONDS: Record<OutKind, number> = { net: 0.2, proc: 0.3, spit: 0.25 };
+/** Spitting CORAL back through the floor intake: it retraces the whole handoff route first. [EST] */
+const REVERSE_SECONDS = 0.5;
+/** How squarely the end effector must face the PROCESSOR to feed it (rad). */
+const PROCESSOR_FACING = 0.3;
+/** Staged reef ALGAE: height of its center above the lower level's nominal height, and how long knocking it off the pipes takes (s). */
+const REEF_ALGAE_RISE = 0.08, DISLODGE_SECONDS = 0.2;
+/** A fed ALGAE rolls this far past the wall (m) before the HUMAN PLAYER has it, at least at this speed (m/s), within this time (s). */
+const DELIVER_DEPTH = 0.4, DELIVER_SPEED = 1.5, DELIVER_SECONDS = 0.6;
 export interface ReefscapeNetState {
   placements: CoralPlacement[];
   mechanisms: [number, MechanismState][];
@@ -54,13 +74,13 @@ export interface ReefscapeNetState {
 
 export class ReefscapeRules implements SeasonRules {
   recoveryState() {
-    return { visible: this.netState(), fields: captureFields(this, 'plannedTargets hpTimer chuteQueue candidates autoKeys autoTrough passThrough alignNoise simTime defenderTime cageContacts protectedContacts notices launchedBy autoAssessed bargeAssessed'.split(' ')),
+    return { visible: this.netState(), fields: captureFields(this, 'plannedTargets hpTimer chuteQueue candidates autoKeys autoTrough passThrough delivering netted dislodging alignNoise simTime defenderTime cageContacts protectedContacts notices launchedBy autoAssessed bargeAssessed'.split(' ')),
       ref: this.ref.recoveryState(), pins: this.pins.recoveryState(), cages: ALLIANCES.flatMap(a => this.refs.cages[a].map(c => c.recoveryState())), grips: this.ctx.robots.flatMap((r) => r.grip && r.climbSlot !== null ? [{ robotId: r.id, slot: r.climbSlot, grip: r.grip.recoveryState() }] : []) as { robotId: number; slot: number; grip: GripRecovery }[] };
   }
   restoreRecovery(state: unknown): void {
     const s = state as ReturnType<ReefscapeRules['recoveryState']>;
     this.applyNetState(s.visible);
-    restoreFields(this, 'plannedTargets hpTimer chuteQueue candidates autoKeys autoTrough passThrough alignNoise simTime defenderTime cageContacts protectedContacts notices launchedBy autoAssessed bargeAssessed'.split(' '), s.fields);
+    restoreFields(this, 'plannedTargets hpTimer chuteQueue candidates autoKeys autoTrough passThrough delivering netted dislodging alignNoise simTime defenderTime cageContacts protectedContacts notices launchedBy autoAssessed bargeAssessed'.split(' '), s.fields);
     this.ref.restoreRecovery(s.ref);
     this.pins.restoreRecovery(s.pins);
     ALLIANCES.flatMap(a => this.refs.cages[a]).forEach((c, i) => c.restoreRecovery(s.cages[i]));
@@ -80,10 +100,16 @@ export class ReefscapeRules implements SeasonRules {
   private readonly masts = new Map<number, THREE.Mesh[]>();
   private readonly elevatorColliders = new Map<number, RAPIER.Collider>();
   private readonly heldVisuals = new Map<number, { coral: THREE.Mesh; algae: THREE.Mesh }>();
-  private readonly scoredVisuals = new Map<number, THREE.Mesh>();
-  /** Visual only: the CORAL each robot last held, and where (robot frame) a newly picked-up one lay and for how long. */
-  private readonly lastHeldCoral = new Map<number, number>();
-  private readonly pickups = new Map<number, { position: THREE.Vector3; quaternion: THREE.Quaternion; age: number }>();
+  /** Visual only: per robot and piece type, what holds the piece and how it was last drawn (see `glide`). */
+  private readonly glides = new Map<string, Glide>();
+  /** Visual only: world position of reef ALGAE that left the REEF this frame. */
+  private readonly pulled = new Map<number, THREE.Vector3>();
+  /** ALGAE already counted in a PROCESSOR, still rolling through its opening: index → alliance and seconds since. */
+  private readonly delivering = new Map<number, { a: Alliance; t: number }>();
+  /** ALGAE counted in each NET. They stay real pieces lying in it. */
+  private readonly netted = new Map<number, Alliance>();
+  /** Reef ALGAE being knocked off its pipes: slid from → to (world), then let go with `v`. */
+  private readonly dislodging = new Map<number, { t: number; from: [number, number, number]; to: [number, number, number]; v: [number, number, number] }>();
   private hpTimer: Record<Alliance, number> = { blue: 0, red: 0 };
   /** Manual (H) drops waiting for the CHUTE to clear, by station index; a second CORAL dropped on top of one still in the CHUTE would wedge both. */
   private chuteQueue: Record<Alliance, number[]> = { blue: [], red: [] };
@@ -111,7 +137,7 @@ export class ReefscapeRules implements SeasonRules {
   private readonly tmpQ = new THREE.Quaternion();
   private readonly tmpQ2 = new THREE.Quaternion();
   private readonly tmpV = new THREE.Vector3();
-  private readonly algaeGeo = new THREE.SphereGeometry(C.ALGAE_RADIUS, 32, 22); // held and scored ALGAE (a handful of meshes): round up close
+  private readonly algaeGeo = new THREE.SphereGeometry(C.ALGAE_RADIUS, 32, 22); // held ALGAE (a handful of meshes): round up close
   private readonly coralMat = new THREE.MeshStandardMaterial({ color: C.COLORS.coral, roughness: 0.65, side: THREE.DoubleSide });
   private readonly algaeMat = new THREE.MeshStandardMaterial({ color: C.COLORS.algae, roughness: 0.7 });
 
@@ -149,7 +175,7 @@ export class ReefscapeRules implements SeasonRules {
 
   stage(): void {
     const { pool, robots } = this.ctx;
-    this.placements.length = 0; this.bufferPassLatch.clear(); this.autoKeys.clear(); this.candidates.clear(); this.passThrough.clear(); this.launchedBy.clear(); this.cageContacts.clear(); this.protectedContacts.clear(); this.pins.reset(); this.ref.reset();
+    this.placements.length = 0; this.bufferPassLatch.clear(); this.autoKeys.clear(); this.candidates.clear(); this.passThrough.clear(); this.delivering.clear(); this.netted.clear(); this.dislodging.clear(); this.launchedBy.clear(); this.cageContacts.clear(); this.protectedContacts.clear(); this.pins.reset(); this.ref.reset();
     this.autoTrough = { blue: 0, red: 0 };
     this.autoAssessed = this.bargeAssessed = false;
     for (const r of robots) r.releaseGrip();
@@ -337,7 +363,7 @@ export class ReefscapeRules implements SeasonRules {
     if (!m) return cmd;
     // Once the rollers engage, finish this assisted release before accepting a new
     // level or drive command. Manual placement still inherits the driver's motion.
-    if (robot.config.autoAlign && (m.eject ?? 0) > 0) return { ...cmd, vx: 0, vy: 0, omega: 0 };
+    if (robot.config.autoAlign && (m.eject ?? 0) > 0 && m.out !== 'spit') return { ...cmd, vx: 0, vy: 0, omega: 0 };
     m.aligned = false;
     const coral = this.held(robot, false);
     const reef = C.reefCenter(robot.alliance);
@@ -347,6 +373,11 @@ export class ReefscapeRules implements SeasonRules {
     const coralPlace = cmd.shoot && coral !== undefined && !this.coralBuffered(robot);
     const net = algaeNet ? this.netPose(robot) : null;
     const nearNet = !!net && Math.hypot(net.x - robot.pose.x, net.y - robot.pose.y) < 2.5;
+    // At the PROCESSOR it turns the end effector to the opening; the driver keeps the position.
+    if (robot.config.autoAlign && cmd.pass && !cmd.shoot && !robot.isClimbing && robot.config.processor!.enabled && this.held(robot, true) !== undefined && this.nearProcessor(robot)) {
+      const err = this.processorError(robot);
+      if (Math.abs(err) > 0.05) return { ...cmd, omega: clamp(err * 6, -robot.config.maxOmega, robot.config.maxOmega) };
+    }
     if (!robot.config.autoAlign || !(coralPlace || algaeNet) || robot.isClimbing || !(coralPlace ? near : nearNet)) {
       if (!cmd.shoot && !algaeNet) this.alignNoise.delete(robot.id);
       return cmd;
@@ -368,11 +399,17 @@ export class ReefscapeRules implements SeasonRules {
     const mechanism = robot.config.placement!;
     if (!cmd.pass) this.bufferPassLatch.delete(robot.id);
     if ((m.eject ?? 0) > 0) {
-      // The rollers are driving CORAL out of the end effector: the mechanism holds its pose until the piece leaves.
-      const coral = this.held(robot, false);
-      m.eject = (m.eject ?? 0) + dt / EJECT_SECONDS;
-      if (coral === undefined) m.eject = 0;
-      else if (m.eject >= 1) { m.eject = 0; this.ejectCoral(robot, coral, m.level); }
+      // The rollers are driving a piece out of the end effector: the mechanism holds its pose until the piece leaves.
+      const out = m.out, i = this.held(robot, out === 'net' || out === 'proc');
+      m.eject = (m.eject ?? 0) + dt / (out === undefined ? EJECT_SECONDS : out === 'spit' && this.reverses(robot) ? REVERSE_SECONDS : OUT_SECONDS[out]);
+      if (i === undefined) { m.eject = 0; m.out = undefined; }
+      else if (m.eject >= 1) {
+        m.eject = 0; m.out = undefined;
+        if (out === undefined) this.ejectCoral(robot, i, m.level);
+        else if (out === 'net') this.outtakeNet(robot, i);
+        else if (out === 'proc') this.releaseToProcessor(robot, i);
+        else this.spitCoral(robot, i);
+      }
       robot.placeAnim = { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side) };
       robot.advanceScoringMechanisms(dt);
       return true;
@@ -427,7 +464,12 @@ export class ReefscapeRules implements SeasonRules {
     const hasTool = robot.config.intake.secondary || mechanism.enabled;
     const harvest = algae === undefined && cmd.intake && cmd.algaeMode && !cmd.shoot && hasTool && (face % 2 === 0 ? 3 : 2) <= mechanism.maxLevel && nearReef && this.reefAlgae(harvestAlliance, face);
     if (harvest && canHold) m.algae = true;
-    if (harvest) desiredHeight = C.LEVEL_HEIGHTS[face % 2 === 0 ? 3 : 2] + 0.08;
+    if (harvest) {
+      desiredHeight = this.reefAlgaePoint(harvestAlliance, face).z;
+      // Reach out to the ALGAE, as far as the mechanism goes.
+      const at = this.reefAlgaePoint(harvestAlliance, face), out = (at.x - robot.pose.x) * Math.cos(robot.pose.yaw) + (at.y - robot.pose.y) * Math.sin(robot.pose.yaw);
+      desiredForward = clamp(out, desiredForward, Math.max(desiredForward, fMax));
+    }
     m.height += clamp(desiredHeight - m.height, -mechanism.liftSpeed * dt, mechanism.liftSpeed * dt);
     m.forward += clamp(desiredForward - m.forward, -1.2 * dt, 1.2 * dt);
     this.updateElevatorCollider(robot, m.height);
@@ -440,6 +482,9 @@ export class ReefscapeRules implements SeasonRules {
         const i = this.algaeIndex(harvestAlliance, face);
         this.ctx.pool.tag[i] = null; m.harvest = 0;
         if (canHold) {
+          // Its body leaves from where it was staged, so it is drawn being pulled off the pipes into the claw.
+          const at = this.reefAlgaePoint(harvestAlliance, face);
+          this.ctx.pool.placeWorld(i, this.ctx.frame.toWorld(at.x, at.y, at.z));
           this.ctx.pool.hold(i, robot.id); robot.held.push(i);
           this.ctx.toast('ALGAE removed · branch level cleared', 'good', robot.alliance, robot);
         } else {
@@ -462,20 +507,58 @@ export class ReefscapeRules implements SeasonRules {
       m.eject = 1e-6; // the rollers start driving it out; ejectCoral releases it once it has left the tool
     } else if (algae !== undefined && robot.fireCooldown <= 0 && (cmd.pass || cmd.shoot)) {
       if (!robot.scoringMechanismReady) return true;
-      if (cmd.pass && robot.config.processor!.enabled && (this.nearProcessor(robot) || !robot.config.options?.net)) this.feedProcessor(robot, algae);
+      if (cmd.pass && robot.config.processor!.enabled && (this.nearProcessor(robot) || !robot.config.options?.net)) this.feedProcessor(robot, m);
       else if (algaeNet) {
         if (!net) this.tell(robot, 'Drive up to the BARGE facing your NET · the elevator rises and outtakes the ALGAE');
-        else if ((!robot.config.autoAlign || m.aligned) && Math.abs(m.height - desiredHeight) < 0.03 && Math.abs(m.forward - desiredForward) < 0.03) this.outtakeNet(robot, algae);
+        else if ((!robot.config.autoAlign || m.aligned) && Math.abs(m.height - desiredHeight) < 0.03 && Math.abs(m.forward - desiredForward) < 0.03) this.startOut(m, 'net');
       } else this.tell(robot, cmd.pass ? 'No ALGAE scoring mechanism on this robot' : 'No ALGAE NET mechanism on this robot');
     } else if (cmd.pass && coral !== undefined && !this.bufferPassLatch.has(robot.id) && robot.fireCooldown <= 0) {
       // Short reverse-intake ejection is the explicit G412 exception (about 3 ft).
-      const p = robot.pose;
-      this.release(robot, coral);
-      this.ctx.pool.placeWorld(coral, this.ctx.frame.toWorld(p.x + Math.cos(p.yaw) * (robot.footprint.length / 2 + 0.18), p.y + Math.sin(p.yaw) * (robot.footprint.length / 2 + 0.18), 0.18), this.ctx.frame.velToWorld(Math.cos(p.yaw) * 0.7, Math.sin(p.yaw) * 0.7, 0));
-      this.launchedBy.set(coral, { robotId: robot.id, at: this.ctx.clock.elapsed });
-      robot.fireCooldown = 0.6;
+      m.handoff = 0;
+      this.startOut(m, 'spit');
     }
     return true;
+  }
+
+  private startOut(m: MechanismState, out: OutKind): void { m.out = out; m.eject = 1e-6; }
+
+  /** CORAL goes back out the way it came when a floor intake hands it to a separate end effector; otherwise the tool spits it out in front. */
+  private reverses(robot: Robot): boolean {
+    const c = robot.config;
+    return c.intake.enabled && c.intake.primary !== false && c.intake.ground !== false && (c.placement!.handoffSeconds ?? 0) > 0 && robot.modelHandoffStyle !== 'direct';
+  }
+
+  /** Robot-frame pose (mesh +Y = tube axis) where `spitCoral` lets go, lying across its direction of travel. */
+  private spitPose(robot: Robot): { position: THREE.Vector3; quaternion: THREE.Quaternion; yaw: number } {
+    const reverse = this.reverses(robot), mouth = robot.mouth('coral');
+    const yaw = !reverse ? 0 : mouth.yaw ?? (mouth.side < 0 ? Math.PI : 0);
+    const edge = (Math.abs(Math.cos(yaw)) * robot.footprint.length + Math.abs(Math.sin(yaw)) * robot.footprint.width) / 2 + (reverse ? 0.14 : 0.1);
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    return { yaw, position: new THREE.Vector3(edge, reverse ? 0.16 : 0.34, 0).applyQuaternion(turn),
+      quaternion: turn.multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1))) };
+  }
+
+  private spitCoral(robot: Robot, i: number): void {
+    const pose = this.spitPose(robot), body = this.bodyMatrix(robot), v = robot.fieldVelocity, dir = robot.pose.yaw + pose.yaw;
+    this.release(robot, i);
+    // Body +X is the tube axis; the mesh's is +Y.
+    const q = body.q.clone().multiply(pose.quaternion).multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)));
+    this.ctx.pool.placeWorld(i, pose.position.applyQuaternion(body.q).add(body.p), this.ctx.frame.velToWorld(v.vx + Math.cos(dir) * 0.8, v.vy + Math.sin(dir) * 0.8, 0), q);
+    this.ctx.pool.setIgnoreRobots(i, true);
+    this.passThrough.set(i, this.simTime + 0.25);
+    this.launchedBy.set(i, { robotId: robot.id, at: this.ctx.clock.elapsed });
+    robot.fireCooldown = 0.6;
+  }
+
+  private bodyMatrix(robot: Robot): { p: THREE.Vector3; q: THREE.Quaternion } {
+    const t = robot.body.translation(), r = robot.body.rotation();
+    return { p: new THREE.Vector3(t.x, t.y, t.z), q: new THREE.Quaternion(r.x, r.y, r.z, r.w) };
+  }
+
+  /** Field position of the ALGAE staged on a REEF face. */
+  private reefAlgaePoint(a: Alliance, face: number): { x: number; y: number; z: number } {
+    const c = C.reefCenter(a), angle = C.sideYaw(a, face * Math.PI / 3), r = C.REEF_APOTHEM - 0.07;
+    return { x: c.x + Math.cos(angle) * r, y: c.y + Math.sin(angle) * r, z: C.LEVEL_HEIGHTS[face % 2 === 0 ? 3 : 2] + REEF_ALGAE_RISE };
   }
 
   /**
@@ -507,14 +590,16 @@ export class ReefscapeRules implements SeasonRules {
 
   /** Drop staged reef ALGAE past the side of the face's pipe pair, away from the robot, so it falls to the carpet. */
   private dislodgeAlgae(robot: Robot, i: number, a: Alliance, face: number): void {
-    const c = C.reefCenter(a), angle = C.sideYaw(a, face * Math.PI / 3);
+    const c = C.reefCenter(a), angle = C.sideYaw(a, face * Math.PI / 3), at = this.reefAlgaePoint(a, face);
     const n = { x: Math.cos(angle), y: Math.sin(angle) }, t = { x: -n.y, y: n.x };
     const lateral = (robot.pose.x - c.x) * t.x + (robot.pose.y - c.y) * t.y;
     const sign = lateral > 0 ? -1 : 1;
-    const r = C.REEF_APOTHEM - 0.07, off = sign * 0.41;
-    const z = C.LEVEL_HEIGHTS[face % 2 === 0 ? 3 : 2] + 0.08;
-    this.ctx.pool.placeWorld(i, this.ctx.frame.toWorld(c.x + n.x * r + t.x * off, c.y + n.y * r + t.y * off, z),
-      this.ctx.frame.velToWorld(n.x * 1.1 + t.x * sign * 0.7, n.y * 1.1 + t.y * sign * 0.7, 0.4));
+    const off = sign * 0.41;
+    const from = this.ctx.frame.toWorld(at.x, at.y, at.z), to = this.ctx.frame.toWorld(at.x + t.x * off, at.y + t.y * off, at.z);
+    const v = this.ctx.frame.velToWorld(n.x * 1.1 + t.x * sign * 0.7, n.y * 1.1 + t.y * sign * 0.7, 0.4);
+    // The tool rolls it sideways off the pipe pair first (beforeStep), then it is free.
+    this.ctx.pool.placeWorld(i, from);
+    this.dislodging.set(i, { t: 0, from: from.toArray(), to: to.toArray(), v: v.toArray() });
     this.launchedBy.set(i, { robotId: robot.id, at: this.ctx.clock.elapsed });
   }
 
@@ -529,7 +614,8 @@ export class ReefscapeRules implements SeasonRules {
   private release(robot: Robot, i: number): void {
     const transferring = i >= C.CORAL_COUNT && this.coralBuffered(robot);
     robot.held.splice(robot.held.indexOf(i), 1);
-    if (transferring) { this.mechanisms.get(robot.id)!.handoff = 1e-6; this.bufferPassLatch.add(robot.id); }
+    // A buffered CORAL waits partway along the conveyor and carries on from there.
+    if (transferring) { this.mechanisms.get(robot.id)!.handoff = this.bufferPoint(robot) ? BUFFER_PROGRESS : 1e-6; this.bufferPassLatch.add(robot.id); }
   }
 
 
@@ -539,7 +625,7 @@ export class ReefscapeRules implements SeasonRules {
     const placed = new Set(this.placements.map((p) => p.i));
     for (let i = 0; i < pool.count; i++) {
       const isAlgae = i >= C.CORAL_COUNT;
-      if (pool.state[i] !== 'field' || robot.capacityLeft <= 0 || this.held(robot, isAlgae) !== undefined || placed.has(i)) continue;
+      if (pool.state[i] !== 'field' || robot.capacityLeft <= 0 || this.held(robot, isAlgae) !== undefined || placed.has(i) || this.delivering.has(i) || this.netted.has(i) || this.dislodging.has(i)) continue;
       const launched = this.launchedBy.get(i);
       if (launched?.robotId === robot.id && this.ctx.clock.elapsed - launched.at < 0.65) continue;
       const p = pool.position(i);
@@ -693,15 +779,35 @@ export class ReefscapeRules implements SeasonRules {
     }
   }
 
-  private feedProcessor(robot: Robot, i: number): void {
+  /** Turn (rad) that would point the end effector at our PROCESSOR. */
+  private processorError(robot: Robot): number {
+    const p = C.processor(robot.alliance);
+    return wrapAngle(Math.atan2(p.y - robot.pose.y, p.x - robot.pose.x) - robot.pose.yaw);
+  }
+
+  private feedProcessor(robot: Robot, m: MechanismState): void {
     const p = C.processor(robot.alliance);
     const dist = Math.hypot(p.x - robot.pose.x, p.y - robot.pose.y);
     if (dist > 1.45) { this.tell(robot, 'Drive to your PROCESSOR · G feeds ALGAE into its opening'); return; }
-    const dx = p.x - robot.pose.x, dy = p.y - robot.pose.y;
-    const d = Math.max(0.01, dist);
+    if (Math.abs(this.processorError(robot)) > PROCESSOR_FACING) {
+      if (!robot.config.autoAlign) this.tell(robot, 'Turn your ALGAE mechanism toward the PROCESSOR');
+      return;
+    }
+    this.startOut(m, 'proc');
+  }
+
+  /** World pose and velocity of the ALGAE as the rollers let it go into the PROCESSOR. */
+  private processorRelease(robot: Robot): { pos: THREE.Vector3; vel: THREE.Vector3 } {
+    const p = C.processor(robot.alliance), dx = p.x - robot.pose.x, dy = p.y - robot.pose.y;
+    const dist = Math.hypot(dx, dy), d = Math.max(0.01, dist);
     const pos = this.ctx.frame.toWorld(robot.pose.x + dx / d * (robot.footprint.length / 2 + C.ALGAE_RADIUS + 0.04), robot.pose.y + dy / d * (robot.footprint.length / 2 + C.ALGAE_RADIUS + 0.04), inch(7) + C.ALGAE_RADIUS + 0.015);
     const flight = Math.max(0.06, (dist - robot.footprint.length / 2 - C.ALGAE_RADIUS - 0.04) / 2.3);
-    this.release(robot, i); this.ctx.pool.placeWorld(i, pos, this.ctx.frame.velToWorld(dx / d * 2.3, dy / d * 2.3, 4.905 * flight + 0.03));
+    return { pos, vel: this.ctx.frame.velToWorld(dx / d * 2.3, dy / d * 2.3, 4.905 * flight + 0.03) };
+  }
+
+  private releaseToProcessor(robot: Robot, i: number): void {
+    const { pos, vel } = this.processorRelease(robot);
+    this.release(robot, i); this.ctx.pool.placeWorld(i, pos, vel);
     this.onLaunch(robot, i); robot.fireCooldown = 0.65;
   }
 
@@ -780,6 +886,14 @@ export class ReefscapeRules implements SeasonRules {
 
   beforeStep(dt: number): void {
     this.simTime += dt;
+    for (const [i, d] of this.dislodging) {
+      d.t += dt;
+      const body = this.ctx.pool.bodies[i], k = Math.min(1, d.t / DISLODGE_SECONDS), e = k * k * (2 - k);
+      if (this.ctx.pool.state[i] !== 'field') { this.dislodging.delete(i); continue; }
+      body.setTranslation({ x: d.from[0] + (d.to[0] - d.from[0]) * e, y: d.from[1], z: d.from[2] + (d.to[2] - d.from[2]) * e }, true);
+      body.setLinvel(k >= 1 ? { x: d.v[0], y: d.v[1], z: d.v[2] } : { x: 0, y: 0, z: 0 }, true);
+      if (k >= 1) this.dislodging.delete(i);
+    }
     for (const [i, until] of this.passThrough) if (this.simTime >= until) { this.ctx.pool.setIgnoreRobots(i, false); this.passThrough.delete(i); }
     if (!this.activeScoring()) return;
     for (const a of ALLIANCES) {
@@ -810,6 +924,25 @@ export class ReefscapeRules implements SeasonRules {
     for (let i = C.CORAL_COUNT; i < pool.count; i++) {
       if (pool.state[i] !== 'field') continue;
       const p = frame.toField(pool.position(i));
+      const fed = this.delivering.get(i);
+      if (fed) {
+        // Counted already: it rolls on through the opening to the HUMAN PLAYER instead of vanishing in it.
+        fed.t += dt;
+        const depth = fed.a === 'blue' ? -p.y : p.y - C.FIELD_WIDTH;
+        if (depth > DELIVER_DEPTH || fed.t > DELIVER_SECONDS) { this.delivering.delete(i); pool.reserve(i, `hp:${opponent(fed.a)}`); continue; }
+        const v = pool.velocity(i), into = fed.a === 'blue' ? 1 : -1; // world z = -field y
+        if (v.z * into < DELIVER_SPEED) pool.bodies[i].setLinvel({ x: v.x * 0.8, y: v.y, z: DELIVER_SPEED * into }, true);
+        continue;
+      }
+      const caught = this.netted.get(i);
+      if (caught) {
+        const n = C.netCenter(caught);
+        if (p.z > C.NET_HEIGHT - 0.4 && Math.abs(p.x - n.x) < C.NET_WIDTH / 2 + 0.3 && Math.abs(p.y - n.y) < C.NET_LENGTH / 2 + 0.3) continue;
+        // Knocked back out by another ALGAE: only what is in the NET counts.
+        this.netted.delete(i); pool.setTag(i, null);
+        score.add(caught, 'net', -4, this.ctx.clock.elapsed, this.scorer(i, caught)); score.inc(caught, 'net', -1);
+        continue;
+      }
       for (const a of ALLIANCES) {
         const pr = C.processor(a);
         const pastWall = a === 'blue' ? p.y < 0.05 : p.y > C.FIELD_WIDTH - 0.05;
@@ -817,7 +950,7 @@ export class ReefscapeRules implements SeasonRules {
           const by = this.scorer(i, a);
           score.add(a, 'processor', 6, this.ctx.clock.elapsed, by); score.inc(a, 'processor');
           if (by !== undefined) score.tally(by, 'algaeScored');
-          pool.reserve(i, `hp:${opponent(a)}`);
+          this.delivering.set(i, { a, t: 0 });
           this.ctx.toast(`${a.toUpperCase()} PROCESSOR · +6 · ALGAE delivered to ${opponent(a).toUpperCase()} human player`, 'good', a);
           break;
         }
@@ -826,13 +959,18 @@ export class ReefscapeRules implements SeasonRules {
           const by = this.scorer(i, a);
           score.add(a, 'net', 4, this.ctx.clock.elapsed, by); const count = score.inc(a, 'net');
           if (by !== undefined) score.tally(by, 'algaeScored');
-          pool.reserve(i, `net:${a}:${count}`); this.ctx.toast(`${a.toUpperCase()} NET · +4`, 'good', a); break;
+          this.netted.set(i, a); pool.setTag(i, `net:${a}:${count}`);
+          // The slack net soaks up the landing; it stays where it settles.
+          const v = pool.velocity(i);
+          pool.bodies[i].setLinvel({ x: v.x * 0.3, y: v.y * 0.3, z: v.z * 0.3 }, true);
+          const w = pool.bodies[i].angvel(); pool.bodies[i].setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true);
+          this.ctx.toast(`${a.toUpperCase()} NET · +4`, 'good', a); break;
         }
       }
     }
     // Accidental out-of-field pieces are safely returned (§6.9); preserve total supply.
     for (let i = 0; i < pool.count; i++) {
-      if (pool.state[i] !== 'field') continue;
+      if (pool.state[i] !== 'field' || this.delivering.has(i)) continue;
       const p = frame.toField(pool.position(i));
       if (p.x < -0.7 || p.x > C.FIELD_LENGTH + 0.7 || p.y < -0.7 || p.y > C.FIELD_WIDTH + 0.7 || p.z < -0.3) {
         this.ref.ejected(i); // G407
@@ -1116,9 +1254,13 @@ export class ReefscapeRules implements SeasonRules {
   }
 
   updateVisuals(dt: number, time: number, robotVisualsMirrored = false): void {
-    const { pool, frame, score } = this.ctx;
+    const { pool, score } = this.ctx;
     for (const a of ALLIANCES) {
-      for (let f = 0; f < 6; f++) this.refs.algae[a][f].visible = this.reefAlgae(a, f);
+      for (let f = 0; f < 6; f++) {
+        const staged = this.refs.algae[a][f], still = this.reefAlgae(a, f);
+        if (staged.visible && !still) this.pulled.set(this.algaeIndex(a, f), staged.getWorldPosition(new THREE.Vector3()));
+        staged.visible = still;
+      }
       this.refs.algaeColliders[a].forEach((c, f) => c.setEnabled(this.reefAlgae(a, f)));
       for (const [i, light] of this.refs.lights[a].entries()) {
         const coop = score.counter('blue', 'processor') >= 2 && score.counter('red', 'processor') >= 2;
@@ -1175,29 +1317,37 @@ export class ReefscapeRules implements SeasonRules {
       } else if (held.coral.parent !== carriage) carriage.add(held.coral);
       // Seat the tube in the tool first, so a handoff ends exactly where the tool then holds it.
       if(anchor && !this.coralBuffered(robot))fitCoralInTool(held.coral,anchor);
-      if (anchor && this.coralBuffered(robot)) {
-        const path = robot.modelHandoffPath;
-        const intakeBuffer = robot.config.options?.coralBufferLocation === 'intake';
-        const buffer = intakeBuffer && robot.modelIntakeAnchor ? robot.visual.worldToLocal(robot.modelIntakeAnchor.getWorldPosition(new THREE.Vector3())) : path?.at(-1) ?? new THREE.Vector3(-robot.footprint.length * .25, robot.config.bumperTop + .09, 0);
+      const buffered = this.coralBuffered(robot);
+      if (anchor && buffered) {
+        const buffer = this.bufferPoint(robot, held.coral)
+          ?? (robot.config.options?.coralBufferLocation === 'intake' && robot.modelIntakeAnchor ? robot.visual.worldToLocal(robot.modelIntakeAnchor.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(-robot.footprint.length * .25, robot.config.bumperTop + .09, 0));
         held.coral.position.copy(anchor.worldToLocal(robot.visual.localToWorld(buffer.clone())));
         // Horizontal CORAL in the conveyor, independent of the arm carrying ALGAE.
         const orientation = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(0, 0, 1));
         held.coral.quaternion.copy(anchor.getWorldQuaternion(this.tmpQ).invert().multiply(robot.visual.quaternion).multiply(orientation));
       }
+      if (!anchor) held.algae.position.set(0.36, -0.24, 0);
       animateAlgaeGrip(held.algae, held.algae.visible, robot.modelAlgaeGripScale, dt, robot.modelAlgaeGripThroat);
+      const ejecting = (m.eject ?? 0) > 0;
       if (m.handoff > 0 && held.coral.visible) this.animateHandoff(robot, held.coral, m.handoff);
-      if ((m.eject ?? 0) > 0 && held.coral.visible) this.animateEject(robot, held.coral, m);
-      this.animatePickup(robot, held.coral, dt);
+      if (ejecting && !m.out && held.coral.visible) this.animateEject(robot, held.coral, m);
+      if (ejecting && m.out === 'spit' && held.coral.visible) this.animateSpit(robot, held.coral, m.eject!);
+      if (ejecting && (m.out === 'net' || m.out === 'proc') && held.algae.visible) this.animateAlgaeOut(robot, held.algae, m);
+      this.glide(robot, held.coral, false, buffered ? 'buffer' : m.handoff > 0 ? 'handoff' : 'tool', dt);
+      this.glide(robot, held.algae, true, 'tool', dt);
     }
-    for (const mesh of this.scoredVisuals.values()) mesh.visible = false;
-    for (let i = C.CORAL_COUNT; i < pool.count; i++) {
-      const tag = pool.tag[i];
-      if (pool.state[i] !== 'reserve' || !tag?.startsWith('net:')) continue;
-      const [, a, count] = tag.split(':'); const n = C.netCenter(a as Alliance), k = Number(count) - 1;
-      const mesh = this.scoredMesh(i, true); mesh.visible = true;
-      mesh.position.copy(frame.toWorld(n.x + ((k % 2) - 0.5) * 0.43, n.y - 1.4 + Math.floor(k / 2) * 0.43, C.NET_HEIGHT + C.ALGAE_RADIUS));
-    }
+    this.pulled.clear();
   }
+
+  /** Where a CORAL waits (robot frame) while the tool carries ALGAE: partway along the conveyor, or null when the robot has none. */
+  private bufferPoint(robot: Robot, coral?: THREE.Mesh): THREE.Vector3 | null {
+    const path = robot.modelHandoffPath, style = robot.modelHandoffStyle, anchor = robot.modelHeldAnchor;
+    if (robot.config.options?.coralBufferLocation === 'intake' || !anchor || !path || path.length < 2 || (style !== undefined && style !== 'conveyor')) return null;
+    if (!coral) return path[0];
+    robot.visual.updateMatrixWorld(true);
+    return handoffPoint(path, robot.visual.worldToLocal(coral.getWorldPosition(new THREE.Vector3())), BUFFER_PROGRESS);
+  }
+
   /**
    * Handoff animation: the CORAL rides the ground intake as it folds in (first half), then transfers into the end
    * effector (second half), turning from lying across the intake to the end effector's hold. Drawn in the robot frame
@@ -1237,42 +1387,86 @@ export class ReefscapeRules implements SeasonRules {
     coral.position.copy(pose.position); coral.quaternion.copy(pose.quaternion);
   }
 
-  /**
-   * Pickup: a newly held CORAL is drawn from where it lay on the carpet (or in the CHUTE) into the intake over
-   * PICKUP_SECONDS, rather than appearing inside the robot. Robot frame, so it follows a moving robot. Visual only.
-   */
-  private animatePickup(robot: Robot, coral: THREE.Mesh, dt: number): void {
-    const i = this.held(robot, false);
-    const previous = this.lastHeldCoral.get(robot.id);
-    if (i === undefined) { this.lastHeldCoral.delete(robot.id); this.pickups.delete(robot.id); return; }
-    if (i !== previous) {
-      this.lastHeldCoral.set(robot.id, i);
-      this.pickups.delete(robot.id);
-      // Held pieces keep the pose they last had on the field; reserve pieces (preloads) are nowhere near the robot.
-      const p = this.ctx.pool.position(i), r = this.ctx.pool.bodies[i].rotation();
-      const world = new THREE.Vector3(p.x, p.y, p.z), visual = robot.visual;
-      if (previous === undefined && world.distanceTo(visual.position) < 2) {
-        visual.updateMatrixWorld(true);
-        // Field CORAL bodies run their tube along +X; the held mesh runs it along +Y.
-        const q = new THREE.Quaternion(r.x, r.y, r.z, r.w).multiply(this.tmpQ2.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
-        this.pickups.set(robot.id, { position: visual.worldToLocal(world), quaternion: visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q), age: 0 });
-      }
-    }
-    const pick = this.pickups.get(robot.id);
-    if (!pick || !coral.visible) return;
-    pick.age += dt;
-    if (pick.age >= PICKUP_SECONDS) { this.pickups.delete(robot.id); return; }
-    const pose = this.coralInRobotFrame(robot, coral);
-    const from = pick.position.clone(), fromQ = pick.quaternion.clone();
-    blendCoralPose(from, fromQ, pose.position, pose.quaternion, pickupTravel(pick.age));
-    coral.position.copy(from); coral.quaternion.copy(fromQ);
+  /** Spitting CORAL out: back along the handoff route to the floor intake (or straight out of the tool), then out of the mouth. */
+  private animateSpit(robot: Robot, coral: THREE.Mesh, eject: number): void {
+    const back = this.reverses(robot) ? 0.7 : 0;
+    // A folding intake meets the tool at 0.65 of the handoff; before that the piece only rides the intake.
+    const start = robot.modelHandoffStyle === undefined || robot.modelHandoffStyle === 'conveyor' ? 0 : 0.65;
+    if (back > 0) this.animateHandoff(robot, coral, 1 - (1 - start) * Math.min(1, eject / back));
+    const pose = this.coralInRobotFrame(robot, coral), out = this.spitPose(robot);
+    blendCoralPose(pose.position, pose.quaternion, out.position, out.quaternion, ejectTravel((eject - back) / (1 - back)));
+    coral.position.copy(pose.position); coral.quaternion.copy(pose.quaternion);
   }
 
-  private scoredMesh(i: number, algae: boolean): THREE.Mesh {
-    let mesh = this.scoredVisuals.get(i);
-    if (!mesh) { mesh = new THREE.Mesh(algae ? this.algaeGeo : this.coralGeo, algae ? this.algaeMat : this.coralMat); mesh.castShadow = true; this.refs.scored.add(mesh); this.scoredVisuals.set(i, mesh); }
-    return mesh;
+  /** ALGAE outtake: rolled from its seat to where `outtakeNet` / `releaseToProcessor` lets it go. */
+  private animateAlgaeOut(robot: Robot, algae: THREE.Mesh, m: MechanismState): void {
+    const parent = algae.parent!, visual = robot.visual;
+    visual.updateMatrixWorld(true);
+    const from = algae.getWorldPosition(new THREE.Vector3());
+    const to = m.out === 'proc' ? this.processorRelease(robot).pos
+      : visual.localToWorld(new THREE.Vector3(Math.cos(m.side * Math.PI / 2) * m.forward, m.height, -Math.sin(m.side * Math.PI / 2) * m.forward));
+    algae.position.copy(parent.worldToLocal(from.lerp(to, ejectTravel(m.eject ?? 0))));
   }
+
+  /**
+   * Keeps a held piece's motion continuous. Whenever what holds it changes (it is picked up from the carpet or pulled off
+   * the REEF, the tool takes it from the conveyor, it moves into its buffer) the piece is drawn travelling from where it was
+   * last seen to where it is held now, at a roller's pace, instead of appearing there. Robot frame, so it follows a
+   * moving robot. Visual only.
+   */
+  private glide(robot: Robot, mesh: THREE.Mesh, algae: boolean, holder: string, dt: number): void {
+    const key = `${robot.id}:${algae}`, i = this.held(robot, algae);
+    if (i === undefined || !mesh.visible) { this.glides.delete(key); return; }
+    const visual = robot.visual, parent = mesh.parent!;
+    visual.updateMatrixWorld(true);
+    const robotQ = visual.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const target = visual.worldToLocal(mesh.getWorldPosition(new THREE.Vector3()));
+    const targetQ = robotQ.clone().multiply(mesh.getWorldQuaternion(new THREE.Quaternion()));
+    let g = this.glides.get(key);
+    const fresh = !g || g.i !== i;
+    if (!g || fresh) {
+      // Held pieces keep the pose they last had on the field; preloads and reserve pieces are nowhere near the robot.
+      g = { i, holder, position: target.clone(), quaternion: targetQ.clone(), from: null, fromQ: targetQ.clone(), age: 0, seconds: 0 };
+      this.glides.set(key, g);
+      const p = this.ctx.pool.position(i), r = this.ctx.pool.bodies[i].rotation(), world = new THREE.Vector3(p.x, p.y, p.z);
+      // Multiplayer clients never get the pose of a staged ALGAE: use the REEF face it has just left.
+      if (this.pulled.has(i)) world.copy(this.pulled.get(i)!);
+      if (world.distanceTo(visual.position) < 2.2) {
+        // Field CORAL bodies run their tube along +X; the held mesh runs it along +Y.
+        const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+        if (!algae) q.multiply(this.tmpQ2.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
+        g.position.copy(visual.worldToLocal(world)); g.quaternion.copy(robotQ).multiply(q);
+        this.startGlide(g, target);
+      }
+    } else if (g.holder !== holder) {
+      // (A handoff starts at the intake, where the piece already is.)
+      if (g.holder !== 'tool' || holder !== 'handoff') this.startGlide(g, target);
+      g.holder = holder;
+    }
+    if (g.from) {
+      g.age += dt;
+      const t = pickupTravel(g.age, g.seconds);
+      if (t >= 1) g.from = null;
+      else {
+        const p = g.from.clone(), q = g.fromQ.clone();
+        blendCoralPose(p, q, target, targetQ, t);
+        // An ALGAE collected at the other end of the robot is lifted over it, not dragged through it.
+        if (algae) p.y += Math.sin(Math.PI * t) * Math.min(0.25, 0.3 * Math.hypot(g.from.x - target.x, g.from.z - target.z));
+        mesh.position.copy(parent.worldToLocal(visual.localToWorld(p.clone())));
+        if (!algae) mesh.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(visual.getWorldQuaternion(new THREE.Quaternion())).multiply(q));
+        target.copy(p); targetQ.copy(q);
+      }
+    }
+    g.position.copy(target); g.quaternion.copy(targetQ);
+  }
+
+  private startGlide(g: Glide, to: THREE.Vector3): void {
+    const distance = g.position.distanceTo(to);
+    if (distance < 0.01) { g.from = null; return; }
+    g.from = g.position.clone(); g.fromQ = g.quaternion.clone(); g.age = 0;
+    g.seconds = clamp(distance / GLIDE_SPEED, PICKUP_SECONDS, 0.45);
+  }
+
   results(): MatchResults {
     return reefscapeResults(this.ctx.score, { blue: this.ctx.robots.filter((r) => r.alliance === 'blue').length, red: this.ctx.robots.filter((r) => r.alliance === 'red').length }, this.forcedBarge);
   }

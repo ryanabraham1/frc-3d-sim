@@ -906,7 +906,9 @@ export class Robot {
    * `mode`: 'mech' = the physical hopper for models with mechanism hooks (`RobotModel.mech`; robots without them keep
    * the particle pile); 'stowbay' = the older wall-slab hopper (StowBay) for any FUEL robot.
    */
+  private piecePool: GamePiecePool | null = null;
   attachPool(pool: GamePiecePool, mode: 'mech' | 'stowbay' = 'stowbay'): void {
+    this.piecePool = pool;
     if (this.bay || this.mech || !this.fuelPiles.length) return;
     this.measuredTop = -1; // a drawn-pile measurement no longer describes the load
     if (mode === 'mech') {
@@ -1403,13 +1405,23 @@ export class Robot {
     if (best && entry) { best.userData.receiveFuel(entry); best.userData.fuelPendingArrival = true; }
   }
 
-  /** Advance the team model's animation (called from syncVisual, once per rendered frame). */
+  /** Seconds of mechanism motion the physics loop has done since the last drawn frame. */
+  private simAnimated = 0;
+  /** Advance the team model's animation (each physics step, and from syncVisual for any time physics didn't cover). */
   private animateModel(frameDt?: number, simulation = false): void {
-    if (!simulation && frameDt === undefined && this.scoringSimulated && this.netAct === null && Math.abs(this.anim.fill - Math.min(1, (this.held.length - this.piecesInTransit) / Math.max(1,this.config.hopperCapacity))) < 1e-6) {
-      const dt = frameDt ?? this.physics.dt;
-      this.distributeFuel();
-      for (const animate of this.fuelAnimations) animate({ ...this.anim, dt });
-      return;
+    if (simulation) this.simAnimated = Math.min(0.25, this.simAnimated + (frameDt ?? 0));
+    else if (this.scoringSimulated && this.netAct === null) {
+      // The physics loop already moved every joint and roller through this time (advanceScoringMechanisms). Moving them
+      // again for the drawn frame ran mechanisms at double speed, and a frame with no time in it snapped them to target.
+      const left = frameDt === undefined ? 0 : frameDt - this.simAnimated;
+      this.simAnimated = 0;
+      if (left < 1e-4) {
+        this.anim.fill = clamp((this.held.length - this.piecesInTransit) / Math.max(1, this.config.hopperCapacity), 0, 1);
+        this.distributeFuel();
+        for (const animate of this.fuelAnimations) animate({ ...this.anim, dt: frameDt ?? this.physics.dt });
+        return;
+      }
+      frameDt = left;
     }
     const model = this.model;
     if (this.genericHood) this.poseGenericHood(frameDt ?? this.physics.dt);
@@ -2576,7 +2588,7 @@ export class Robot {
    * Compute a launch (world position + velocity) toward `target` or straight ahead.
    * Returns null if the launcher can't fire this tick.
    */
-  launch(target: AimTarget | null, rng: Rng): { pos: THREE.Vector3; vel: THREE.Vector3 } | null {
+  launch(target: AimTarget | null, rng: Rng): { pos: THREE.Vector3; vel: THREE.Vector3; rot?: THREE.Quaternion } | null {
     const c0 = this.config;
     const c = c0.launcher;
     // Wanting to fire runs the hopper's floor rollers toward the indexer, between shots too.
@@ -2600,6 +2612,7 @@ export class Robot {
       if (pick < 0 && this.bay.occupied) return null;
       const k = pick >= 0 ? this.held.lastIndexOf(pick) : -1;
       if (k >= 0) { this.held.splice(k, 1); this.held.push(pick); }
+      this.launchedFrom = pick >= 0 ? this.bay.localOf(pick) : null;
       // A wide shooter (dumper) launches each ball within this shot's (randomly chosen) lane, nudged toward where the
       // ball lies across the rollers but never past the lane's share of the drum. Launching from wherever the ball lay let
       // a load slumped against one wall stream out of the edge of the drum, where it missed.
@@ -2643,6 +2656,12 @@ export class Robot {
       const k = this.held.lastIndexOf(pick);
       if (k >= 0) { this.held.splice(k, 1); this.held.push(pick); }
     }
+    if (this.feedSeconds > 0) {
+      this.feedRunning = true;
+      this.feedTime += this.physics.dt;
+      if (this.feedTime < this.feedSeconds) return null;
+      this.feedTime = 0;
+    }
     // Fire from the current actuator pose; tracking lag remains a physical aiming error.
     if (this.shootWhileTracking) theta = this.shooterPitch;
     this.lastShotAngle = theta;
@@ -2663,7 +2682,8 @@ export class Robot {
     const horiz = sN * Math.cos(pitchN);
     // Loose fuel arrives in clumps, with gaps as the hopper settles. The bounded interval has mean 1/rate;
     // the physical hopper can still delay a shot until a ball arrives.
-    const interval = ball ? ball.interval : (c.unevenFeed ? rng.range(.45, 1.55) : 1) / c.rate;
+    // The feed stroke is part of each shot's cycle, not extra time on top of the rate.
+    const interval = Math.max(0, (ball ? ball.interval : (c.unevenFeed ? rng.range(.45, 1.55) : 1) / c.rate) - this.feedSeconds);
     const feedDelay = this.packLimit ? Math.max(interval, 2.1 * this._projectile.radius / Math.max(.5, horiz)) : interval;
     // Carry at most one frame of overshoot into the next interval so uneven timing does not reduce average BPS.
     this.fireCooldown = feedDelay + (c.unevenFeed ? Math.min(0, this.fireCooldown) : 0);
@@ -2673,7 +2693,11 @@ export class Robot {
     vel.applyQuaternion(tilt);
     vel.x += rv.x;
     vel.z += rv.z;
-    return { pos, vel };
+    if (this.feedSeconds <= 0) return { pos, vel };
+    // A flat piece leaves edge-on, lying in the plane of its flight.
+    const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(vel.y, Math.hypot(vel.x, vel.z)))
+      .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-vel.z, vel.x)));
+    return { pos, vel, rot };
   }
 
   /** Cap the fire rate so balls in one line stay a full ball apart at the apex of their arc, where they are slowest. */
@@ -2691,8 +2715,46 @@ export class Robot {
 
   /** Pieces this robot launched in the last ~0.6 s (piece index → seconds left): it can't re-intake its own shot. */
   private readonly launchedRecently = new Map<number, number>();
+  /**
+   * Seconds the feed rollers take to drive a stowed piece into the shooter wheels before it leaves (0 = not modelled).
+   * Seasons whose robots visibly hold one piece (2024 NOTES) set it, so the piece travels to the exit instead of
+   * jumping there; `feedStroke` (0 to 1) is how far along it is.
+   */
+  feedSeconds = 0;
+  private feedTime = 0;
+  private feedRunning = false;
+  get feedStroke(): number { return this.feedSeconds > 0 ? Math.min(1, this.feedTime / this.feedSeconds) : 0; }
+
+  /** Robot-frame pose of a flat piece leaving the shooter: at the exit, lying in the plane of the shot. */
+  shotPose(position: THREE.Vector3, normal: THREE.Vector3): void {
+    const ex = this.launcherExit(), yaw = this.config.launcher.turret ? wrapAngle(this.turretYaw - this.pose.yaw) : this.shotYawOffset;
+    position.set(ex.forward, ex.up, -ex.side);
+    normal.set(-Math.sin(this.shooterPitch), Math.cos(this.shooterPitch), 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  }
+
+  /** The mesh a season draws the stowed piece with, and its local axis (a ring's hole). Intake tokens end exactly on it. */
+  stowedPiece: { mesh: THREE.Object3D; axis: THREE.Vector3 } | null = null;
+  private stowedPose(): { position: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const s = this.stowedPiece;
+    if (!s) return null;
+    const m = this.liveMatrix(s.mesh);
+    return { position: new THREE.Vector3().setFromMatrixPosition(m), normal: s.axis.clone().transformDirection(m) };
+  }
+
+  /** World pose of the stowed piece from the physics body (the drawn robot can lag a frame), or null when none is drawn. */
+  stowedWorldPose(): { position: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const s = this.stowedPose();
+    if (!s) return null;
+    const t = this.body.translation(), r = this.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    return { position: s.position.applyQuaternion(q).add(t as THREE.Vector3), normal: s.normal.applyQuaternion(q) };
+  }
+
+  /** Where the hopper ball picked for this shot lay (robot frame), for a shot no indexer lane had staged. */
+  private launchedFrom: THREE.Vector3 | null = null;
   noteLaunch(i: number): void {
     this.launchedRecently.set(i, 0.6);
+    if (!this.mech) this.flow?.noteLaunched(i, this.launchedFrom);
+    this.launchedFrom = null;
   }
   justLaunched(i: number): boolean {
     return this.launchedRecently.has(i);
@@ -2709,6 +2771,8 @@ export class Robot {
       if (t <= dt) this.launchedRecently.delete(i);
       else this.launchedRecently.set(i, t - dt);
     }
+    if (!this.feedRunning) this.feedTime = Math.max(0, this.feedTime - dt); // let go mid-feed: the rollers back it down
+    this.feedRunning = false;
     this.updateClimb(dt);
     this.updateTipped(dt);
     this.bay?.update(dt);
@@ -2915,6 +2979,7 @@ export class Robot {
     this.scoringModelReady = false;
     this.scoringSimulated = false;
     this.fireCooldown = 0;
+    this.feedTime = 0;
     this.exitIndex = 0;
     this.dumperStream.reset();
     this.lastShotExit = null;
@@ -2940,6 +3005,7 @@ export class Robot {
     const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     this.flow = new PieceFlow(this.visual, make, {
       intake: (from) => this.intakePath(from ?? null),
+      seat: roll ? undefined : () => this.stowedPose(),
       arrive: this.fuelPiles.length ? position => this.receiveFuel(position) : undefined,
       take: roll && this.fuelPiles.length ? entry => {
         if (this.bay) return this.bay.takeForFeed(entry);
@@ -2982,6 +3048,13 @@ export class Robot {
         return [v(-c.frameLength * 0.05, c.bumperTop + pieceR + 0.02, -ex.side), v(ex.forward - 0.1, (c.bumperTop + top) / 2, -ex.side), v(ex.forward, top, -ex.side)];
       } : undefined,
       lanes: launcherExitOffsets(c).length,
+      launched: roll ? (i) => {
+        const pool = this.piecePool;
+        if (!pool || pool.state[i] !== 'field') return null;
+        const p = pool.position(i);
+        return this.visual.worldToLocal(new THREE.Vector3(p.x, p.y, p.z));
+      } : undefined,
+      drawLaunched: (i, mine) => { if (mine) this.piecePool?.leaving.add(i); else this.piecePool?.leaving.delete(i); },
       // Host: the exit the last shot actually left from. Replicas don't know it and alternate.
       shotLane: () => this.netAct === null ? this.lastShotExit : null,
     }, roll, pieceR, !this.lightweight && Robot.CAD_FUEL_CONTACTS && roll && this.fuelPiles.length && this.visual.userData.fuelCadContacts ? new FuelContacts(this.visual, this.visual, true, true) : undefined);
@@ -3035,8 +3108,8 @@ export class Robot {
   }
 
   /** A piece was just captured at this world position (animates it into the robot when piece flow is on). */
-  noteCapture(world: { x: number; y: number; z: number }): void {
-    if (!this.bay && !this.mech) this.flow?.noteCapture(world);
+  noteCapture(world: { x: number; y: number; z: number }, rot?: { x: number; y: number; z: number; w: number }): void {
+    if (!this.bay && !this.mech) this.flow?.noteCapture(world, rot);
   }
 
   /** Held pieces still animating into the robot (not yet drawn in the hopper / held position). */

@@ -138,7 +138,7 @@ export type RelayEvent =
   | { op: 'invite-dismissed'; id: string }
   | { op: 'invite-accepted'; room: string }
   | { op: 'created'; room: string; peerId: string; token: string }
-  | { op: 'joined'; room: string; peerId: string; hostId: string; token: string; resumed?: boolean }
+  | { op: 'joined'; room: string; peerId: string; hostId: string; token: string; resumed?: boolean; /** To a returning host: everyone in the room now. */ peers?: { peerId: string; name: string }[] }
   | { op: 'rooms'; rooms: RoomListing[] }
   | { op: 'queued'; mode: RankedMode; waiting: number }
   /** Periodic queue size while searching. */

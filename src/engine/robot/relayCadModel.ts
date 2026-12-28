@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scoringEase } from './scoringReadiness';
+import { liftJoint } from './scoringReadiness';
 import type { ModelKit, RobotModel } from './models';
 import { anchor, ease, mount, parked, placeOf, type V3 } from './reefscapeCadRig';
 
@@ -38,6 +38,7 @@ export function buildRelayCad(root: THREE.Group, _k: ModelKit, animated: () => b
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   const seat = new THREE.Vector2(ALGAE[0] - GRIP[0], ALGAE[1] - GRIP[1]);
   let rise = 0, tilt = 0, out = 0, slide = 0;
+  const riseJoint = liftJoint(), slideJoint = liftJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
@@ -50,13 +51,13 @@ export function buildRelayCad(root: THREE.Group, _k: ModelKit, animated: () => b
       // The elevator carries the ejector (or the swung-out ALGAE seat) to the placement height.
       const seatY = GRIP[1] + seat.clone().rotateAround(new THREE.Vector2(), want).y;
       const target = parked(p) ? 0 : p.height - (p.algae ? seatY : CORAL[1]);
-      rise = scoringEase(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
+      rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       stage1.position.y = rise / 3; stage2.position.y = rise * 2 / 3; carriage.position.y = rise;
       tilt = ease(tilt, want, s.dt, 7); gripper.rotation.z = tilt;
       // Laterator: pre-extends while rising, then slides the ejector out to put the CORAL on the release point.
       const rising = !parked(p) && !p.algae && Math.abs(rise - target) > .05;
       const reach = parked(p) || p.algae ? 0 : rising ? PRE : THREE.MathUtils.clamp(p.forward - CORAL[0], PRE, SLIDE);
-      slide = scoringEase(slide, reach, s.dt); ejector.position.x = slide;
+      slide = slideJoint(slide, reach, s.dt); ejector.position.x = slide;
       out = ease(out, CLIMB_OUT * THREE.MathUtils.clamp((s.climb - .25) / .75, 0, 1), s.dt, 6);
       climber.rotation.x = out;
     },

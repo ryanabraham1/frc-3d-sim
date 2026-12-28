@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scoringEase } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import type { ModelKit, RobotModel } from './models';
 import { anchor, ease, mount, parked, placeOf, type V3 } from './reefscapeCadRig';
 
@@ -40,6 +40,7 @@ export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: (
   const funnel = anchor(root, root, FUNNEL);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   let rise = 0, pitch = 0, deploy = 1, out = 0;
+  const riseJoint = liftJoint(), pitchJoint = armJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
@@ -57,7 +58,7 @@ export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: (
         const g = p.algae ? ALGAE : CORAL, seatY = PIVOT[1] + (g[0] - PIVOT[0]) * Math.sin(a) + (g[1] - PIVOT[1]) * Math.cos(a);
         r = THREE.MathUtils.clamp(p.height - seatY, RISE[0], RISE[1]);
       }
-      rise = scoringEase(rise, r, s.dt); pitch = scoringEase(pitch, a, s.dt);
+      rise = riseJoint(rise, r, s.dt); pitch = pitchJoint(pitch, a, s.dt);
       // Three-stage elevator: each stage carries an equal share of the carriage travel [EST: cascade rigging].
       stage2.position.y = rise / 3; stage3.position.y = rise * 2 / 3; carriage.position.y = rise;
       arm.rotation.z = pitch;

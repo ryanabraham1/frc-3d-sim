@@ -22,12 +22,21 @@ export interface FlowPaths {
   take?(entry: THREE.Vector3): { position: THREE.Vector3; release(position: THREE.Vector3): void } | null | undefined;
   /** Intake path after the capture point, ending at the stow point (where the held piece rests / the hopper). */
   intake(from?: THREE.Vector3 | null): THREE.Vector3[];
+  /**
+   * Flat pieces: where the season draws the stowed piece right now (robot frame, `normal` = the ring's axis). Tokens end
+   * exactly there, following a mechanism that moves while the piece is on its way.
+   */
+  seat?(): { position: THREE.Vector3; normal: THREE.Vector3 } | null;
   /** Hand a completed intake token to the hopper at this exact robot-frame position. */
   arrive?(position: THREE.Vector3): void;
   /** Stow → shooter path of feed lane `lane` (multi-piece robots). Omit for no feed animation. */
   feed?(lane: number): THREE.Vector3[];
   /** Feed lanes side by side (one per shooter exit / turret). Default 1. */
   lanes?: number;
+  /** Robot-frame position of a launched ball's real body right now, or null once it is no longer in flight. */
+  launched?(i: number): THREE.Vector3 | null;
+  /** Take over (or give back) drawing launched ball `i`. */
+  drawLaunched?(i: number, mine: boolean): void;
   /** Lane the most recent shot left from, when the robot knows it (host); replicas round-robin. */
   shotLane?(): number | null;
 }
@@ -51,7 +60,19 @@ interface Token {
   t: number;
   dur: number;
   kind: 'intake';
+  /** Flat pieces: the ring's axis (robot frame), carried along the path. */
+  normal: THREE.Vector3;
 }
+
+/** A launched ball drawn on its way from the indexer to its real body. */
+interface Exit { obj: THREE.Object3D; i: number; from: THREE.Vector3; t: number; dur: number }
+/** Gap (m) a drawn ball may close in one frame anyway, and how fast / how long it catches up otherwise. */
+const EXIT_GAP = 0.12, EXIT_SPEED = 7, EXIT_MIN = 0.034, EXIT_MAX = 0.1;
+
+/** Flat pieces: half the chord the path's direction is measured over (m, about a NOTE's radius: a stiff ring can't follow a
+ * sharp corner) and how fast rollers can turn the piece over (rad/s). */
+const RING_CHORD = 0.13;
+const RING_TURN = 14;
 
 /** Max animated pieces in flight per robot (a fast FUEL intake swallows ~10 / s). */
 const MAX_TOKENS = 14;
@@ -64,14 +85,28 @@ const MAX_SLOTS = 8;
 const DRAIN_AFTER = 1.2;
 const SHOT_KEEPS_FEEDING = 0.5;
 
+const RING_AXIS = new THREE.Vector3(0, 1, 0);
+const turnAxis = new THREE.Vector3();
+/** Rotate unit vector `v` toward unit vector `to` by at most `max` radians. */
+function turnToward(v: THREE.Vector3, to: THREE.Vector3, max: number): void {
+  const angle = v.angleTo(to);
+  if (angle < 1e-5) return;
+  if (angle <= max) { v.copy(to); return; }
+  turnAxis.crossVectors(v, to);
+  if (turnAxis.lengthSq() < 1e-10) turnAxis.set(1, 0, 0).cross(v);
+  v.applyAxisAngle(turnAxis.normalize(), max).normalize();
+}
+
 export class PieceFlow {
   readonly transportAudit = { arrivals: 0, blocked: 0 };
   private readonly free: THREE.Object3D[] = [];
   private readonly live: Token[] = [];
-  private readonly captures: THREE.Vector3[] = [];
+  private readonly captures: { p: THREE.Vector3; n: THREE.Vector3 }[] = [];
   private lastHeld = -1;
   private nextTokenId = 1;
   private readonly shotLanes: number[] = [];
+  private readonly launches: { i: number; from: THREE.Vector3 | null }[] = [];
+  private readonly exits: Exit[] = [];
 
   private readonly tmp = new THREE.Vector3();
   private readonly contactPosition = new Float32Array(3);
@@ -93,6 +128,43 @@ export class PieceFlow {
     private readonly contacts?: FuelContacts,
   ) {}
 
+  /** Which ball the latest launch (`noteShot`) was, and where in the hopper it lay if no lane had staged it. */
+  noteLaunched(i: number, from: THREE.Vector3 | null): void {
+    if (this.paths.feed && this.paths.launched) this.launches.push({ i, from });
+  }
+
+  /**
+   * A launch happens in the physics whether or not the drawn indexer has its ball at the wheels yet. Rather than have the
+   * ball vanish in the lane and appear at the exit, the lane's ball is accelerated out and merges with the real one just
+   * outside the robot.
+   */
+  private startExit(i: number, from: THREE.Vector3): void {
+    const to = this.paths.launched!(i);
+    if (!to) return;
+    const gap = from.distanceTo(to);
+    if (gap < EXIT_GAP) return;
+    const obj = this.acquire();
+    obj.position.copy(from);
+    this.paths.drawLaunched?.(i, true);
+    this.exits.push({ obj, i, from: from.clone(), t: 0, dur: Math.min(EXIT_MAX, Math.max(EXIT_MIN, gap / EXIT_SPEED)) });
+  }
+
+  private stepExits(dt: number): void {
+    for (let k = this.exits.length - 1; k >= 0; k--) {
+      const x = this.exits[k], to = this.paths.launched!(x.i);
+      x.t += dt;
+      if (!to || x.t >= x.dur) { this.endExit(x); this.exits.splice(k, 1); continue; }
+      const u = x.t / x.dur;
+      x.obj.position.lerpVectors(x.from, to, u * (0.4 + 0.6 * u)); // still gaining speed as it meets the real ball
+      if (this.roll) x.obj.rotation.z -= (EXIT_SPEED * dt) / this.radius;
+    }
+  }
+
+  private endExit(x: Exit): void {
+    this.paths.drawLaunched?.(x.i, false);
+    this.release(x.obj);
+  }
+
   /** A successful launch, even if an intake replaces it before the next visual update. */
   noteShot(lane: number): void {
     if (this.paths.feed) this.shotLanes.push(lane);
@@ -110,8 +182,11 @@ export class PieceFlow {
   }
 
   /** A piece was captured at this world position (call when it is pushed onto `robot.held`). */
-  noteCapture(world: { x: number; y: number; z: number }): void {
-    if (this.captures.length < MAX_TOKENS) this.captures.push(new THREE.Vector3(world.x, world.y, world.z));
+  noteCapture(world: { x: number; y: number; z: number }, rot?: { x: number; y: number; z: number; w: number }): void {
+    if (this.captures.length >= MAX_TOKENS) return;
+    const n = new THREE.Vector3(0, 1, 0);
+    if (rot) n.applyQuaternion(new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w));
+    this.captures.push({ p: new THREE.Vector3(world.x, world.y, world.z), n });
   }
 
   /** Pieces still travelling into the robot (drawn by the flow, not yet by the robot's held / hopper visual). */
@@ -140,6 +215,9 @@ export class PieceFlow {
     this.idleFor = 0;
     this.sinceShot = Infinity;
     this.shotLanes.length = 0;
+    this.launches.length = 0;
+    for (const x of this.exits) this.endExit(x);
+    this.exits.length = 0;
     this.captures.length = 0;
     this.lastHeld = held;
   }
@@ -157,16 +235,24 @@ export class PieceFlow {
     // Replicas only receive changes in inventory and still infer their shots below.
     const delta = held - this.lastHeld + this.shotLanes.length;
     if (this.shotLanes.length) {
-      for (const lane of this.shotLanes) this.shoot(lane);
+      // (A long frame can hold several shots: pair them in order.)
+      this.visual.updateMatrixWorld();
+      this.shotLanes.forEach((lane, k) => {
+        const lead = this.shoot(lane), launch = this.launches[k];
+        const from = lead ?? launch?.from;
+        if (launch && from) this.startExit(launch.i, from);
+      });
+      this.launches.length = 0;
       this.shotLanes.length = 0;
       this.sinceShot = 0;
     }
+    this.stepExits(dt);
     this.lastHeld = held;
     if (delta > 0) {
       this.visual.updateMatrixWorld();
       for (let k = 0; k < delta; k++) {
         const from = this.captures.shift();
-        if (from) this.spawnIntake(this.visual.worldToLocal(from));
+        if (from) this.spawnIntake(this.visual.worldToLocal(from.p), from.n.transformDirection(this.visual.matrixWorld.clone().invert()));
         else if (replica) this.spawnIntake(null);
       }
     } else if (delta < 0) {
@@ -215,11 +301,7 @@ export class PieceFlow {
         tok.obj.rotation.x += (tok.obj.position.z - this.tmp.z) / this.radius;
         tok.obj.rotation.z -= (tok.obj.position.x - this.tmp.x) / this.radius;
       } else {
-        // Flat pieces pitch with the path (riding up a ramp) and stay level otherwise.
-        const s = Math.min(tok.cum[tok.cum.length - 1], e * tok.cum[tok.cum.length - 1] + 0.02);
-        this.at(tok, s, this.tmp).sub(tok.obj.position);
-        const pitch = Math.atan2(this.tmp.y, Math.hypot(this.tmp.x, this.tmp.z) || 1e-6);
-        tok.obj.rotation.set(0, 0, Math.abs(pitch) > 1e-3 ? Math.sign(this.tmp.x || 1) * pitch : 0);
+        this.poseFlat(tok, u, e, dt);
       }
     }
   }
@@ -230,11 +312,38 @@ export class PieceFlow {
     this.free.length = 0;
   }
 
-  private spawnIntake(from: THREE.Vector3 | null): void {
+  /**
+   * A flat piece rides the rollers in its own plane: it keeps the way it lay when it was grabbed, turns only as far and as
+   * fast as the path bends it, and arrives on the pose the robot then holds it in (no flips at corners, no snap at the end).
+   */
+  private poseFlat(tok: Token, u: number, e: number, dt: number): void {
+    const len = tok.cum[tok.cum.length - 1], at = e * len;
+    this.at(tok, Math.min(len, at + RING_CHORD), this.motorTarget).sub(this.at(tok, Math.max(0, at - RING_CHORD), this.tmp));
+    if (this.motorTarget.lengthSq() > 1e-6) {
+      this.motorTarget.normalize();
+      const want = this.tmp.copy(tok.normal).addScaledVector(this.motorTarget, -tok.normal.dot(this.motorTarget));
+      if (want.lengthSq() > 1e-4) turnToward(tok.normal, want.normalize(), RING_TURN * dt);
+    }
+    const seat = this.paths.seat?.();
+    if (seat) {
+      const end = tok.pts[tok.pts.length - 1];
+      tok.obj.position.add(seat.position.sub(end).multiplyScalar(e));
+      if (seat.normal.dot(tok.normal) < 0) seat.normal.negate(); // a ring looks the same upside down
+      const left = Math.max(dt, tok.dur - tok.t + dt);
+      if (u > 0.55) turnToward(tok.normal, seat.normal, tok.normal.angleTo(seat.normal) * Math.min(1, (2 * dt) / left));
+    }
+    tok.obj.quaternion.setFromUnitVectors(RING_AXIS, tok.normal);
+  }
+
+  private spawnIntake(from: THREE.Vector3 | null, normal?: THREE.Vector3): void {
     const path = this.paths.intake(from);
     if (path.length < 1) return;
     const pts = from ? [from, ...path] : path;
-    this.spawn(pts, 'intake');
+    const tok = this.spawn(pts, 'intake');
+    if (tok && normal) {
+      tok.normal.copy(normal);
+      if (!this.roll) tok.obj.quaternion.setFromUnitVectors(RING_AXIS, normal);
+    }
   }
 
   /** Lane of a piece that just left: `back` = how many later shots in this same frame came after it. */
@@ -250,17 +359,19 @@ export class PieceFlow {
   }
 
   /** A piece left the robot: the lead piece of its lane goes into the shooter, the rest step up one slot. */
-  private shoot(exit: number): void {
-    if (!this.paths.feed || !this.lanes.length) return;
+  private shoot(exit: number): THREE.Vector3 | null {
+    if (!this.paths.feed || !this.lanes.length) return null;
     let lane = this.lanes[exit];
     if (!lane?.length) {
       // That lane was still loading: the piece came from whichever lane had one closest to the shooter.
       lane = this.lanes.reduce<Staged[] | undefined>((best, l) => l.length && (!best || l[0].s > best[0].s) ? l : best, undefined) ?? [];
     }
     const lead = lane.shift();
-    if (!lead) return;
+    if (!lead) return null;
+    const from = lead.obj.position.clone();
     this.release(lead.obj);
     for (const b of lane) b.slot--;
+    return from;
   }
 
   /**
@@ -378,7 +489,7 @@ export class PieceFlow {
     obj.position.copy(pts[0]);
     const tok: Token = {
       velocity: new THREE.Vector3(),
-      obj, pts, cum, t: 0, kind,
+      obj, pts, cum, t: 0, kind, normal: new THREE.Vector3(0, 1, 0),
       dur: Math.min(MAX_DUR, Math.max(MIN_DUR, len / SPEED)),
     };
     this.live.push(tok);

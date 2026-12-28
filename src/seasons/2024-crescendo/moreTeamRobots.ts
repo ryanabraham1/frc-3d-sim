@@ -1,4 +1,4 @@
-import { scoringApproach } from '@engine/robot/scoringReadiness';
+import { ARM_SWING_RATE, scoringActuator, scoringSlew } from '@engine/robot/scoringReadiness';
 import { buildSkyfall1114 } from './skyfall1114';
 import * as THREE from 'three';
 import { buildSnoopy6036 } from './snoopy6036';
@@ -102,7 +102,7 @@ registerRobotModel('typhoon-2910', (k: ModelKit) => {
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, conveyor, 0.03), ...overRollers(k, feed, 0.025)] },
     update(s) {
       base.update(s); intake.update(s);
-      tilt = scoringApproach(tilt, s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0, 10, s.dt);
+      tilt = scoringSlew(tilt, s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0, ARM_SWING_RATE, s.dt, 10);
       shooter.rotation.z = tilt;
       for (const w of wheels) spin(w, flywheel(s) * (w === wheels[0] ? -1 : 1), s.dt);
       for (const pl of pulleys) pl.rotation.z += flywheel(s) * s.dt * 0.3;
@@ -167,7 +167,7 @@ registerRobotModel('titan-581', (k: ModelKit) => {
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, conveyor, 0.03), ...overRollers(k, feed, 0.02)] },
     update(s) {
       base.update(s); intake.update(s);
-      ang = scoringApproach(ang, armAngle(s, 0.12), 8, s.dt);
+      ang = scoringSlew(ang, armAngle(s, 0.12), ARM_SWING_RATE, s.dt, 8);
       arm.rotation.z = ang;
       for (const w of wheels) spin(w, flywheel(s) * (w === wheels[0] ? -1 : 1), s.dt);
       for (const r of [...conveyor, ...feed]) spin(r, s.intaking || s.firing > 0 ? -22 : 0, s.dt);
@@ -258,7 +258,7 @@ registerRobotModel('nik-1678', (k: ModelKit) => {
     update(s) { base.update(s);
       deploy = approach(deploy, s.intaking ? 0 : -1.97, 7, s.dt); arm.rotation.z = deploy;
       lift = approach(lift, s.climb > 0 ? .42 : s.amp ? .303 : 0, 1, s.dt); tower.position.set(-.342 * lift, .94 * lift, 0);
-      head.rotation.z = s.aiming || s.firing > 0 ? Math.max(0, s.hood - .26) : 0;
+      head.rotation.z = scoringActuator(head.rotation.z, s.aiming || s.firing > 0 ? Math.max(0, s.hood - .26) : 0, ARM_SWING_RATE, s.dt);
       for (const w of wheels) spin(w, -flywheel(s), s.dt); for (const r of intakeRollers) spin(r, s.intaking ? 25 : 0, s.dt);
     } };
 });
@@ -280,7 +280,7 @@ registerRobotModel('riot-1706', (k: ModelKit) => {
   let lift = 0, reach = 0;
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); front.update(s);
-      head.rotation.z = s.aiming || s.firing > 0 ? Math.max(0, s.hood - .14) : 0;
+      head.rotation.z = scoringActuator(head.rotation.z, s.aiming || s.firing > 0 ? Math.max(0, s.hood - .14) : 0, ARM_SWING_RATE, s.dt);
       lift = approach(lift, s.climb > 0 && s.climb <= .5 ? .55 : s.amp ? .3 : 0, 1.2, s.dt); carriage.position.set(-.276 * lift, .961 * lift, 0);
       reach = approach(reach, s.climb > 0 ? (s.climb > .5 ? .45 : .08) : 0, .8, s.dt); hooks.position.y = reach;
       for (const w of wheels) spin(w, -flywheel(s), s.dt); spin(frontRoller, s.intaking ? 28 : 0, s.dt);
@@ -302,8 +302,8 @@ registerRobotModel('surge-3005', (k: ModelKit) => {
   let reach = 0;
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); intake.update(s);
-      launcher.rotation.z = s.amp ? .64 : s.aiming || s.firing > 0 ? Math.max(-.15, s.hood - .32) : 0;
-      nose.rotation.z = s.amp ? -1.6 : 0;
+      launcher.rotation.z = scoringActuator(launcher.rotation.z, s.amp ? .64 : s.aiming || s.firing > 0 ? Math.max(-.15, s.hood - .32) : 0, ARM_SWING_RATE, s.dt);
+      nose.rotation.z = scoringActuator(nose.rotation.z, s.amp ? -1.6 : 0, ARM_SWING_RATE, s.dt);
       reach = approach(reach, s.climb > 0 ? (s.climb > .5 ? .45 : .06) : 0, .8, s.dt); hook.position.y = reach;
       for (const w of wheels) spin(w, -flywheel(s), s.dt); spin(frontRoller, s.intaking ? 28 : 0, s.dt);
     } };
@@ -324,7 +324,7 @@ registerRobotModel('ultraviolet-3847', (k: ModelKit) => {
   let lift = 0, reach = 0;
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); intake.update(s);
-      launcher.rotation.z = s.aiming || s.firing > 0 ? Math.min(1.26, Math.max(0, s.hood)) : s.amp ? .98 : 0;
+      launcher.rotation.z = scoringActuator(launcher.rotation.z, s.aiming || s.firing > 0 ? Math.min(1.26, Math.max(0, s.hood)) : s.amp ? .98 : 0, ARM_SWING_RATE, s.dt);
       lift = approach(lift, s.amp ? .226 : s.climb > 0 && s.climb <= .5 ? .075 : 0, 1.2, s.dt); tower.position.set(-.259 * lift, .966 * lift, 0);
       reach = approach(reach, s.climb > .5 ? .35 : 0, .7, s.dt); slides.position.set(-.748 * reach, .663 * reach, 0);
       for (const w of wheels) spin(w, -flywheel(s), s.dt);

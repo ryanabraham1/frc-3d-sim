@@ -178,6 +178,8 @@ export class GamePiecePool {
   private shown = new Uint8Array(0);
   /** Held pieces another visual draws for now (a robot's indexer animation): their own instance stays hidden. */
   readonly drawnElsewhere = new Set<number>();
+  /** Just-launched pieces the shooting robot still draws for a few frames, from its indexer out to the real body (see PieceFlow). */
+  readonly leaving = new Set<number>();
   /** Multiplayer client: poses come from snapshots, so only pieces touched since the last draw are redrawn. */
   private replica = false;
   /** Multiplayer client: replica pieces simulated locally near the predicted robot (see net/localPieces.ts). */
@@ -333,19 +335,26 @@ export class GamePiecePool {
   get colliderHalfHeight(): number { return this.spec.shape === 'ring' ? ringHalfHeight(this.spec) : this.colliderRadius; }
 
   /** Put piece i on the field at a WORLD position with optional WORLD velocity. */
-  placeWorld(i: number, pos: THREE.Vector3, vel?: THREE.Vector3): void {
+  placeWorld(i: number, pos: THREE.Vector3, vel?: THREE.Vector3, rot?: { x: number; y: number; z: number; w: number }): void {
     this.leaveBay(i);
     if (this.ghost.delete(i)) this.setIgnoreRobots(i, false);
     const b = this.bodies[i];
     b.setEnabled(true);
     b.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
-    b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    b.setRotation(rot ? { x: rot.x, y: rot.y, z: rot.z, w: rot.w } : { x: 0, y: 0, z: 0, w: 1 }, true);
     b.setLinvel(vel ? { x: vel.x, y: vel.y, z: vel.z } : { x: 0, y: 0, z: 0 }, true);
     b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.state[i] = 'field';
     this.owner[i] = -1;
     this.tag[i] = null;
     this.shown[i] = 0;
+    this.changed.add(i);
+  }
+
+  /** Relabel a piece without moving it (e.g. an ALGAE resting in a NET it already scored in). Placing it again clears this. */
+  setTag(i: number, tag: string | null): void {
+    if (this.tag[i] === tag) return;
+    this.tag[i] = tag;
     this.changed.add(i);
   }
 
@@ -742,7 +751,7 @@ export class GamePiecePool {
 
   /** Is piece i drawn by the pool (on the field, or a real body in a robot's hopper)? Same test as syncVisuals. */
   isDrawn(i: number): boolean {
-    return !((this.state[i] !== 'field' && !this.stowed[i]) || (this.state[i] === 'held' && this.drawnElsewhere.has(i)));
+    return !((this.state[i] !== 'field' && !this.stowed[i]) || (this.state[i] === 'held' && this.drawnElsewhere.has(i)) || this.leaving.has(i));
   }
 
   /** Screen mirror of a simulation running elsewhere: draw piece i at this pose, or hide it (null). Call flushMirror after. */
@@ -769,7 +778,7 @@ export class GamePiecePool {
     let dirty = false;
     for (let i = 0; i < this.bodies.length; i++) {
       const mesh = this.meshes[this.meshIndex[i]];
-      if ((this.state[i] !== 'field' && !this.stowed[i]) || (this.state[i] === 'held' && this.drawnElsewhere.has(i))) {
+      if ((this.state[i] !== 'field' && !this.stowed[i]) || (this.state[i] === 'held' && this.drawnElsewhere.has(i)) || this.leaving.has(i)) {
         if (this.shown[i] !== 2) {
           mesh.setMatrixAt(i, HIDDEN);
           this.shown[i] = 2;

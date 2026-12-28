@@ -193,13 +193,27 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   };
 }
 
+/** A geometry that can be disposed or given more attributes on its own, over the same vertex and index buffers. */
+function shareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  out.name = source.name;
+  out.setIndex(source.index);
+  for (const name of Object.keys(source.attributes)) out.setAttribute(name, source.attributes[name]);
+  for (const g of source.groups) out.addGroup(g.start, g.count, g.materialIndex);
+  out.boundingBox = source.boundingBox?.clone() ?? null;
+  out.boundingSphere = source.boundingSphere?.clone() ?? null;
+  out.userData = { ...source.userData };
+  return out;
+}
+
 function ownedClone<T extends THREE.Object3D>(source:T, reefscapeId?: string, preserveAppearance = false):T {
   const clone=source.clone(true) as T;
   clone.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    // Each robot owns geometry; preview disposal and visual merging cannot alter the cached asset.
-    m.geometry = m.geometry.clone();
+    // Each robot owns its geometry object but shares the cached asset's vertex data (tens of MB per robot). Anything that
+    // moves vertices (merging, roller articulation) clones the geometry first.
+    m.geometry = shareGeometry(m.geometry);
     const materialCopies = (Array.isArray(m.material) ? m.material : [m.material]).map(material => {
       const copy = material.clone() as THREE.MeshStandardMaterial;
       if (copy.isMeshStandardMaterial) {

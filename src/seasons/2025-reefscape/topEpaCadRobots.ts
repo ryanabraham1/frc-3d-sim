@@ -1,5 +1,6 @@
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, deployableIntake, drivebase, intakeDeployTarget, mat, pivot, registerRobotModel, sidePlates, spin, tubeMat, wheelShaft, type ModelKit } from '@engine/robot/models';
+import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { inch } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
@@ -25,10 +26,11 @@ registerRobotModel('taiyaki-5940', (k: ModelKit) => {
   const climb = pivot(k.visual, .03, .44, .34);
   bar(climb, [0, 0, 0], [0, .28, 0], .03, mat(0xc0362c));
   let deploy = 0, yc = y0, phi = Math.PI / 2;
+  const ycJoint = liftJoint(), phiJoint = armJoint();
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [0, 0, 1], handoffStyle: 'conveyor', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: intake.tip,
     update(s) {
       const p = place(s), goal = stowed(p) || p.handoff ? { yc: y0, phi: Math.PI / 2 } : reachWith(p, 1, ex, la, y0, y0 + 1.62);
-      yc = approach(yc, goal.yc, 12, s.dt); phi = approach(phi, goal.phi, 9, s.dt);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       carriage.position.y = yc; head.rotation.z = phi;
       deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
       spin(wheels, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
@@ -50,12 +52,13 @@ registerRobotModel('wisp-422', (k: ModelKit) => {
   const climb = pivot(k.visual, -.05, .41, .34);
   bar(climb, [0, 0, 0], [0, .2, -.1], .03, black);
   let deploy = 0, yc = y0, hx = .2;
+  const ycJoint = liftJoint(), hxJoint = liftJoint();
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [0, 0, 1], handoffStyle: 'fold', algaeAnchor: algae, algaeGripScale: [.82, .94, .82], intakeAnchor: intake.tip,
     update(s) {
       const p = place(s), down = stowed(p) || !!p.handoff;
       // No wrist: the elevator alone sets the height; the held marker follows the release point out over the bumper.
-      yc = approach(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .5 : .24), 0, 1.6), 12, s.dt); carriage.position.y = yc;
-      hx = approach(hx, down ? .2 : Math.max(.2, p.forward), 12, s.dt); held.position.x = hx;
+      yc = ycJoint(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .5 : .24), 0, 1.6), s.dt); carriage.position.y = yc;
+      hx = hxJoint(hx, down ? .2 : Math.max(.2, p.forward), s.dt); held.position.x = hx;
       deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
       spin(wheels, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.x = approach(climb.rotation.x, 1.5 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);
@@ -77,10 +80,11 @@ registerRobotModel('singularity-1706', (k: ModelKit) => {
   const climb = pivot(k.visual, -.3, .46);
   bar(climb, [0, 0, 0], [-.14, .06, 0], .03, silver);
   let yc = y0, phi = -.7, out = 0;
+  const ycJoint = liftJoint(), phiJoint = armJoint();
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [1, 0, 0], handoffStyle: 'direct', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: held,
     update(s) {
       const p = place(s), goal = stowed(p) ? { yc: y0, phi: -.7 } : reachWith(p, 1, ex, la, y0, y0 + 1.8);
-      yc = approach(yc, goal.yc, 12, s.dt); phi = approach(phi, goal.phi, 9, s.dt);
+      yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       carriage.position.y = yc; arm.rotation.z = phi;
       out = approach(out, s.intaking && stowed(p) ? .43 : 0, 6, s.dt); roller.position.x = .3 + out;
       spin(wheels, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
@@ -103,12 +107,13 @@ registerRobotModel('relay-3005', (k: ModelKit) => {
   const climb = pivot(k.visual, .03, .46, .32);
   bar(climb, [0, 0, 0], [0, .12, -.22], .03, black);
   let yc = y0, hx = .15, tilt = 0;
+  const ycJoint = liftJoint(), hxJoint = liftJoint(), tiltJoint = armJoint();
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [.908, -.419, 0], handoffStyle: 'direct', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: held,
     update(s) {
       const p = place(s), down = stowed(p);
-      yc = approach(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .77 : .3), 0, 1.75), 12, s.dt); carriage.position.y = yc;
-      hx = approach(hx, down ? .15 : Math.max(.15, p.forward), 12, s.dt); held.position.x = hx;
-      tilt = approach(tilt, p.algae ? -1.2 : 0, 7, s.dt); gripper.rotation.z = tilt;
+      yc = ycJoint(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .77 : .3), 0, 1.75), s.dt); carriage.position.y = yc;
+      hx = hxJoint(hx, down ? .15 : Math.max(.15, p.forward), s.dt); held.position.x = hx;
+      tilt = tiltJoint(tilt, p.algae ? -1.2 : 0, s.dt); gripper.rotation.z = tilt;
       spin(rollers, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.x = approach(climb.rotation.x, 1.6 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);
     } };
@@ -131,12 +136,13 @@ registerRobotModel('redundancy-190', (k: ModelKit) => {
   const climb = pivot(k.visual, -.22, .13);
   bar(climb, [0, 0, 0], [.04, .45, 0], .03, red);
   let yc = y0, hx = .09, tilt = 0, out = 0;
+  const ycJoint = liftJoint(), hxJoint = liftJoint(), tiltJoint = armJoint();
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [.905, -.426, 0], handoffStyle: 'direct', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: held,
     update(s) {
       const p = place(s), down = stowed(p);
-      yc = approach(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .62 : .52), 0, 1.5), 12, s.dt); carriage.position.y = yc;
-      hx = approach(hx, down ? .09 : Math.max(.09, p.forward - ex), 12, s.dt); held.position.x = hx;
-      tilt = approach(tilt, p.algae ? .9 : 0, 7, s.dt); claw.rotation.z = tilt;
+      yc = ycJoint(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .62 : .52), 0, 1.5), s.dt); carriage.position.y = yc;
+      hx = hxJoint(hx, down ? .09 : Math.max(.09, p.forward - ex), s.dt); held.position.x = hx;
+      tilt = tiltJoint(tilt, p.algae ? .9 : 0, s.dt); claw.rotation.z = tilt;
       out = approach(out, s.intaking && down ? .25 : 0, 6, s.dt); roller.position.x = .35 + out;
       spin(star, s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.z = approach(climb.rotation.z, 1.2 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);

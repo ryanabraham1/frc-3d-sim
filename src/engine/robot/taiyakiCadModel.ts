@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scoringEase } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import type { ModelKit, RobotModel } from './models';
 import { anchor, ease, mount, parked, placeOf, point, type V3 } from './reefscapeCadRig';
 
@@ -34,6 +34,7 @@ export function buildTaiyakiCad(root: THREE.Group, k: ModelKit, animated: () => 
   const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   let rise = 0, pitch = 0, deploy = 1, out = 0;
+  const riseJoint = liftJoint(), pitchJoint = armJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     // CORAL runs lengthwise through the fingers, in the plane the pivot turns in (the wheel axles run across the
@@ -55,7 +56,7 @@ export function buildTaiyakiCad(root: THREE.Group, k: ModelKit, animated: () => 
       const seatY = PIVOT[1] + (g[0] - PIVOT[0]) * Math.sin(a) + (g[1] - PIVOT[1]) * Math.cos(a);
       // Swung back, the carriage rides up (code: 0.38 m) so the effector clears the indexer and carpet.
       const r = p.handoff || empty ? .3 : parked(p) ? 0 : THREE.MathUtils.clamp(p.height - seatY, RISE[0], RISE[1]);
-      rise = scoringEase(rise, r, s.dt); pitch = scoringEase(pitch, a, s.dt);
+      rise = riseJoint(rise, r, s.dt); pitch = pitchJoint(pitch, a, s.dt);
       carriage.position.y = rise;
       if (stage) stage.position.y = rise / 2; // cascade: stage 1 moves half the carriage travel
       head.rotation.z = pitch;

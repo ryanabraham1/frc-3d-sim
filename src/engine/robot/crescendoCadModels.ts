@@ -1,4 +1,4 @@
-import { scoringEase, scoringPosition } from './scoringReadiness';
+import { ARM_SWING_RATE, scoringActuator, scoringEase, scoringPosition } from './scoringReadiness';
 import { buildTyphoonCad } from './typhoonCadModel';
 import * as THREE from 'three';
 import { buildPrestoCad } from './prestoCadModel';
@@ -110,7 +110,7 @@ export function buildCrescendoCad(id: string, root: THREE.Group, k: ModelKit, an
         }
         scoringPosition(dopplerPitch,target);
         shooter.rotation.z = dopplerPitch;
-      } else shooter.rotation.z = (s.amp ?? s.passing) ? (typhoon ? 1.45-.435 : twister ? .14-.35 : rush ? .15-.15 : domotron ? -.45-.72 : 0) : s.aiming || s.firing > 0 ? THREE.MathUtils.clamp(s.hood,.14,1.08)-(typhoon ? .435 : twister ? .35 : rush ? .15 : domotron ? .72 : .02) : 0;
+      } else shooter.rotation.z = scoringActuator(shooter.rotation.z, (s.amp ?? s.passing) ? (typhoon ? 1.45-.435 : twister ? .14-.35 : rush ? .15-.15 : domotron ? -.45-.72 : 0) : s.aiming || s.firing > 0 ? THREE.MathUtils.clamp(s.hood,.14,1.08)-(typhoon ? .435 : twister ? .35 : rush ? .15 : domotron ? .72 : .02) : 0, ARM_SWING_RATE, s.dt);
       for(const c of climbers)c.rotation.z = s.climb*(typhoon ? 1.8 : twister ? .8 : domotron ? -1.4 : -1.85);
       if(rushClimb)rushClimb.position.y=.35*s.climb;
       for(const ski of skis)ski.rotation.z=-s.climb*.7;

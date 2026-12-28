@@ -63,7 +63,7 @@ damage, collusion), G425–G429 (humans).
 |---|---|
 | SPEAKER shots | **Physical.** A flat ring flies through the real hood geometry. The aim solver passes *under* the lip (ceilings) and accepts rising entries; a high lob hits the hood. Shots from far off the opening's axis (≳50°) mostly bounce off the hood cheeks — that's intended ("some shots are impossible"). |
 | Passing (G away from the AMP) | Physical lob into your WING (or into the NEUTRAL ZONE when you're in the opponent's WING), arcing over a STAGE in the way. |
-| AMP | **Assisted.** Drive against your AMP and press G: the NOTE animates into the pocket (a flat ring can't physically fit a 3⅞ in pocket in this engine). |
+| AMP | **Assisted.** Drive against your AMP and press G: the NOTE is drawn going from the robot's tool into the pocket and falling behind the front panel (a flat ring can't physically fit a 3⅞ in pocket in this engine). |
 | SOURCE | **Physical.** The human player (H, or automatic) puts a NOTE at the top of the 50° CHUTE on the part of the opening nearest your robot; it slides down and out. A robot with a SOURCE intake facing the opening catches it; otherwise it lands on the carpet for a ground intake. TELEOP only (SOURCE human players stand behind the STARTING LINE in AUTO), one NOTE in the CHUTE at a time. |
 | Chain climb | **Assisted** kinematic climb to the nearest free spot on the chain you're under (inside your STAGE ZONE), facing the core. Two robots can share a chain (HARMONY). |
 | TRAP | **Assisted.** While hanging with a NOTE and a "Chain + TRAP" climber, press Space. |
@@ -71,6 +71,16 @@ damage, collusion), G425–G429 (humans).
 
 **Known gap:** the STAGE chains are static visuals (climbs snap to them). Per `CLAUDE.md`, hung elements
 should be dynamic (`src/engine/field/hanging.ts`); converting the chains is a follow-up.
+
+### NOTE motion (estimates)
+
+- **Feed stroke:** the rollers take 0.1 s to drive the stowed NOTE into the shooter wheels; the shot leaves then. It is
+  part of the shot cycle, so the fire rate is unchanged.
+- **Flight:** a shot NOTE leaves in the plane of its flight and stays edge-on to it as the arc flattens (turned at up to
+  6 rad/s; real NOTES depend on spin and air, which aren't modelled).
+- **SPEAKER:** the points count at the opening as before; the NOTE then flies on up to 0.45 m inside before it is removed.
+- **AMP, TRAP, MICROPHONE:** scoring is immediate, the NOTE is drawn travelling to its resting place (0.64 s, 0.4 s, and a
+  fall down the pipe). These `slides` are in `netState()`, so every client sees the same motion.
 
 ## Robot archetypes
 

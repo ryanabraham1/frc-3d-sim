@@ -20,7 +20,6 @@ export interface ReefscapeFieldRefs {
   algaeColliders: Record<Alliance, RAPIER.Collider[]>;
   /** Trough colliders (L1), for "contacting the trough". */
   troughColliders: Record<Alliance, RAPIER.Collider[]>;
-  scored: THREE.Group;
 }
 
 export function coralGeometry() {
@@ -31,10 +30,8 @@ export function coralGeometry() {
 export function buildReefscapeField(ctx: SeasonContext): ReefscapeFieldRefs {
   const b = ctx.builder;
   const L = C.FIELD_LENGTH, W = C.FIELD_WIDTH;
-  const refs: ReefscapeFieldRefs = { branches: { blue: [], red: [] }, cages: { blue: [], red: [] }, cageDepth: { blue: [], red: [] }, lights: { blue: [], red: [] }, algae: { blue: [], red: [] }, algaeColliders: { blue: [], red: [] }, troughColliders: { blue: [], red: [] }, scored: new THREE.Group() };
+  const refs: ReefscapeFieldRefs = { branches: { blue: [], red: [] }, cages: { blue: [], red: [] }, cageDepth: { blue: [], red: [] }, lights: { blue: [], red: [] }, algae: { blue: [], red: [] }, algaeColliders: { blue: [], red: [] }, troughColliders: { blue: [], red: [] } };
   const tags: TagPose[] = [];
-  refs.scored.name = 'reefscape-scored-pieces';
-  b.root.add(refs.scored);
   b.carpet(C.COLORS.carpet);
   b.tape(L / 2, 0, L / 2, W, 0.05, 0xffffff);
 

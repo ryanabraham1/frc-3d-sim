@@ -424,8 +424,9 @@ describe('2024 CRESCENDO — manual facts', () => {
       sim.robot.aimTurretAt(sim.rules.aimTarget(sim.robot),sim.physics.dt);
       sim.robot.advanceScoringMechanisms(sim.physics.dt);
     }
-    const shot = sim.robot.launch(sim.rules.aimTarget(sim.robot), sim.rng)!;
-    sim.pool.placeWorld(sim.robot.held.pop()!, shot.pos, shot.vel);
+    let shot = null; // the feed rollers take a moment to drive the NOTE into the wheels
+    for (let n = 0; n < 30 && !shot; n++) shot = sim.robot.launch(sim.rules.aimTarget(sim.robot), sim.rng);
+    sim.pool.placeWorld(sim.robot.held.pop()!, shot!.pos, shot!.vel, shot!.rot);
     run(sim, 1.2);
     expect(sim.pool.countIn('reserve', 'speaker:blue')).toBe(1);
     expect(sim.ctx.score.category('blue', 'speaker')).toBe(sensorOnly);

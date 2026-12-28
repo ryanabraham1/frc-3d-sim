@@ -78,8 +78,8 @@ export function runMatch(season: SeasonDefinition, R: RapierModule, settings: Ga
           const shot = r.launch(target, sim.rng);
           if (shot) {
             const idx = r.held.pop()!;
-            pool.placeWorld(idx, shot.pos, shot.vel);
-            if (r.config.launcher.exitInside) pool.releaseGhost(idx, () => spawnClearance(r, pool.position(idx), pool.colliderRadius, pool.colliderHalfHeight) > 0.02);
+            pool.placeWorld(idx, shot.pos, shot.vel, shot.rot);
+            if (r.config.launcher.exitInside || shot.rot) pool.releaseGhost(idx, () => spawnClearance(r, pool.position(idx), pool.colliderRadius, shot.rot ? pool.colliderRadius : pool.colliderHalfHeight) > 0.02);
             r.noteLaunch(idx);
             rules.onLaunch(r, idx);
           }

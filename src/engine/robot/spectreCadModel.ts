@@ -1,4 +1,4 @@
-import { scoringEase } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 
@@ -36,6 +36,7 @@ export function buildSpectreCad(root:THREE.Group,k:ModelKit,animated:()=>boolean
   const gripOffset=held.position.clone();
   const coralAxis:[number,number,number]=[0,0,1];
   let pitch=.15,extension=0,toolPitch=125*Math.PI/180,slide=0;
+  const pitchJoint = armJoint(), extensionJoint = liftJoint(), toolPitchJoint = armJoint(), slideJoint = liftJoint();
   return {
     replaces:['chassis','mast','hopper','intakeRollers','climber','funnel'],
     heldAnchor:held,coralAxis,handoffStyle:'direct',algaeAnchor:algae,algaeGripScale:[.90,.82,.96],
@@ -76,8 +77,8 @@ export function buildSpectreCad(root:THREE.Group,k:ModelKit,animated:()=>boolean
         nextPitch=Math.atan2(dy,dx)-Math.atan2(crossOffset,reach);
         nextExtension=THREE.MathUtils.clamp(reach-baseReach,0,1.05);
       }
-      pitch=scoringEase(pitch,nextPitch,s.dt);extension=scoringEase(extension,nextExtension,s.dt);
-      toolPitch=scoringEase(toolPitch,nextTool,s.dt);slide=scoringEase(slide,nextSlide,s.dt);
+      pitch = pitchJoint(pitch,nextPitch, s.dt);extension = extensionJoint(extension,nextExtension, s.dt);
+      toolPitch = toolPitchJoint(toolPitch,nextTool, s.dt);slide = slideJoint(slide,nextSlide, s.dt);
       arm.rotation.z=pitch-sourcePitch;
       const shift=(extension-sourceExtension)/2;
       mid.position.copy(midBind).addScaledVector(rail,shift);

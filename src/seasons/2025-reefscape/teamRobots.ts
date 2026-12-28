@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringApproach, scoringSlew } from '@engine/robot/scoringReadiness';
+import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { wildStang111 } from './wildStang111';
 import { additionalReefscapeTeamRobots } from './additionalTeamRobots';
 import { moreReefscapeTeamRobots } from './moreTeamRobots';
@@ -118,7 +118,9 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
   const clawRoller = roller(claw, 0.03, 0.12, black, 0, 0.22);
   let ext = 0;
   let lift = 0;
+  const liftAxis = liftJoint();
   let angle = -1.8;
+  const angleJoint = armJoint();
   let deploy = 0;
   // The tube rides in the hood across the arm; the axis follows the arm so it leaves at the release angle.
   const coralAxis: [number, number, number] = [1, 0, 0];
@@ -140,8 +142,8 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
         goal = p.algae && p.height > 1.9 ? drop : -drop; // NET: arm up over the elevator
         pivotY = Math.max(PIVOT_Y, p.height - SEAT * Math.sin(goal));
       }
-      angle = scoringSlew(angle, goal, ARM_SWING_RATE, s.dt, 8);
-      lift = scoringApproach(lift, pivotY, 14, s.dt);
+      angle = angleJoint(angle, goal, s.dt);
+      lift = liftAxis(lift, pivotY, s.dt);
       ext = Math.max(0, lift - (H - 0.15));
       stages[0].position.y = ext * 0.5;
       stages[1].position.y = ext;
@@ -217,8 +219,11 @@ registerRobotModel('spectre-2910', (k: ModelKit) => {
   // Side brackets carry the roller on the truss (it slides along the top chords).
   sidePlates(climber, [[-0.035, 0.035], [0.035, 0.035], [0.02, 0.085], [-0.02, 0.085]], 0.088, black);
   let ang = 0.3;
+  const angJoint = armJoint();
   let len = seg;
+  const lenJoint = liftJoint();
   let wrist = 0;
+  const wristJoint = armJoint();
   const algaeHeld=pivot(eff.wrist,.29,0);
   const coralAxis:[number,number,number]=[0,0,1];
   return {
@@ -236,14 +241,14 @@ registerRobotModel('spectre-2910', (k: ModelKit) => {
       // Solve to the piece center, including the wrist-to-piece offset.
       const dx = forward - px - .1 * Math.cos(pitch);
       const dy = height - py - .1 * Math.sin(pitch);
-      ang = scoringApproach(ang, Math.atan2(dy, dx), 10, s.dt);
-      len = scoringApproach(len, Math.max(seg, Math.hypot(dx, dy)), 10, s.dt);
+      ang = angJoint(ang, Math.atan2(dy, dx), s.dt);
+      len = lenJoint(len, Math.max(seg, Math.hypot(dx, dy)), s.dt);
       arm.rotation.z = ang;
       const travel = len - seg;
       mid.position.x = travel * 0.5;
       inner.position.x = travel;
       tip.position.x = seg + travel;
-      wrist = scoringSlew(wrist, pitch - ang, ARM_SWING_RATE, s.dt, 8);
+      wrist = wristJoint(wrist, pitch - ang, s.dt);
       tip.rotation.z = wrist;
       spinRollers(eff.rollers, s);
       climber.position.x = approach(climber.position.x, s.climb > 0.1 ? seg * 0.3 : seg * 0.8, 5, s.dt);
@@ -318,8 +323,11 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
   const REST_LEAN = 0.6;
   const REST_ALONG = 0.72;
   let lean = REST_LEAN;
+  const leanJoint = armJoint();
   let along = REST_ALONG;
+  const alongJoint = liftJoint();
   let wrist = 0;
+  const wristJoint = armJoint();
   let deploy = 0;
   const coralAxis:[number,number,number]=[0,0,1];
   return {
@@ -344,13 +352,13 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       const fx = back ? -p.forward : p.forward;
       const dx = fx - 0.13 * Math.cos(w) - 0.04 * Math.cos(lean) - px;
       const dy = p.height - 0.13 * Math.sin(w) + 0.04 * Math.sin(lean) - py;
-      lean = scoringSlew(lean, handoff ? -0.12 : resting ? REST_LEAN : Math.max(back ? -0.75 : 0.05, Math.min(1.2, Math.atan2(dx, dy))), ARM_SWING_RATE, s.dt, 8);
-      along = scoringApproach(along, handoff ? 0.3 : resting ? REST_ALONG : Math.max(0.2, Math.hypot(dx, dy)), 10, s.dt);
+      lean = leanJoint(lean, handoff ? -0.12 : resting ? REST_LEAN : Math.max(back ? -0.75 : 0.05, Math.min(1.2, Math.atan2(dx, dy))), s.dt);
+      along = alongJoint(along, handoff ? 0.3 : resting ? REST_ALONG : Math.max(0.2, Math.hypot(dx, dy)), s.dt);
       tilt.rotation.z = -lean;
       const ext = Math.max(0, along - stageLen + 0.05);
       for (let i = 1; i < stages.length; i++) stages[i].position.y = (ext * i) / (stages.length - 1);
       carriage.position.set(0.04, along, 0);
-      wrist = scoringSlew(wrist, (handoff ? Math.PI - 0.6 : resting ? -0.2 : w) + lean, ARM_SWING_RATE, s.dt, 8);
+      wrist = wristJoint(wrist, (handoff ? Math.PI - 0.6 : resting ? -0.2 : w) + lean, s.dt);
       eff.wrist.rotation.z = wrist;
       spinRollers(eff.rollers, s);
       deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
