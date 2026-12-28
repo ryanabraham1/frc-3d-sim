@@ -42,6 +42,43 @@ function pick(from: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry
 }
 
 /**
+ * Sorts the connected pieces of a merged CAD node into new groups (robot-local, exported pose), so the links of a mechanism
+ * the export merged can each turn on their own. `pick` names a piece's group from its bounds and colour; undefined = it stays.
+ */
+export function splitPieces(root: THREE.Object3D, name: string, sort: (box: THREE.Box3, center: THREE.Vector3, color: number) => string | undefined): Record<string, THREE.Group> {
+  const out: Record<string, THREE.Group> = {}; root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = []; root.getObjectByName(name)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  const toRoot = root.matrixWorld.clone().invert(), v = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position'), idx = m.geometry.index, n = idx ? idx.count : pos.count;
+    const to = toRoot.clone().multiply(m.matrixWorld), seen = new Map<string, number>(), up: number[] = [], boxes: THREE.Box3[] = [], id = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(to);
+      const key = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`; let k = seen.get(key);
+      if (k === undefined) { seen.set(key, k = up.length); up.push(k); boxes.push(new THREE.Box3(v.clone(), v.clone())); }
+      id[i] = k;
+    }
+    const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const at = (i: number) => idx ? idx.getX(i) : i;
+    for (let i = 0; i < n; i += 3) for (let c = 1; c < 3; c++) { const a = find(id[at(i)]), b = find(id[at(i + c)]); if (a !== b) { up[b] = a; boxes[a].union(boxes[b]); } }
+    const color = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).color?.getHex() ?? 0;
+    const group = new Map<number, string>(), lists: Record<string, number[]> = {}, kept: number[] = [];
+    for (let i = 0; i < n; i += 3) {
+      const r = find(id[at(i)]); let g = group.get(r);
+      if (g === undefined) group.set(r, g = sort(boxes[r], boxes[r].getCenter(new THREE.Vector3()), color) ?? '');
+      (g ? lists[g] ??= [] : kept).push(at(i), at(i + 1), at(i + 2));
+    }
+    for (const [g, list] of Object.entries(lists)) {
+      if (!out[g]) { out[g] = new THREE.Group(); out[g].name = `${name}-${g}`; root.add(out[g]); }
+      const part = new THREE.Mesh(pick(m.geometry, list), m.material); part.name = `${m.name}-${g}`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
+      part.applyMatrix4(to); out[g].add(part);
+    }
+    if (kept.length < n) m.geometry = pick(m.geometry, kept);
+  }
+  return out;
+}
+
+/**
  * Moves the triangles of a merged CAD node whose centroid (robot-local, exported pose) passes `take` into a new group, so
  * a part the export merged with its base can turn on its own. Call it before the node is re-parented.
  */

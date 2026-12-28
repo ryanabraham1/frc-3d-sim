@@ -177,6 +177,8 @@ export interface RobotModel {
     handoff?(): THREE.Vector3[];
     /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */
     handoffAxis?: [number, number, number];
+    /** Tube axis (robot frame) as it comes in; unset = across the robot (z). A side intake takes it along the robot (x). */
+    entryAxis?: [number, number, number];
     /** Handoff progress (share of the conveyor's time) between which the CORAL turns to `handoffAxis`. Default 0.25–0.5. */
     handoffTurn?: [number, number];
     /** Handoff progress where a buffered CORAL waits (0.7 = at the end of `handoff`, in the cradle). */
