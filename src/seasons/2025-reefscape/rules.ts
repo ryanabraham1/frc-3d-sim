@@ -9,7 +9,7 @@ import type { PeriodChange } from '@engine/match/clock';
 import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
 import { Referee } from '@engine/match/referee';
 import { throwVelocity } from '@engine/gamepiece/pool';
-import { groundSideSign, stationSideSign, toolLateral } from '@engine/robot/config';
+import { groundSideSign, stationFace, toolLateral } from '@engine/robot/config';
 import { animateAlgaeGrip } from './algaeVisual';
 import type { PlaceAnim } from '@engine/robot/models';
 import { handoffPoint, overBumper } from '@engine/robot/handoff';
@@ -287,17 +287,19 @@ export class ReefscapeRules implements SeasonRules {
     const mode = robot.config.placement!.scoreSide;
     if (mode === 'ends') return Math.cos(toward - robot.pose.yaw) >= 0 ? 0 : 2;
     if (mode !== 'sides') return 0;
+    const only = robot.config.placement!.onlySide;
+    if (only) return only === 'left' ? 1 : -1;
     return Math.sin(toward - robot.pose.yaw) >= 0 ? 1 : -1;
   }
 
-  /** The end effector's offset across the scoring direction (`placement.toolOffset`). */
-  /** The robot's centre, moved across the scoring direction to where an off-centre tool is. */
+  /** The robot's centre, moved across the scoring direction to where an off-centre ALGAE tool is. */
   private toolBase(robot: Robot, side: number): { x: number; y: number } {
-    const dir = robot.pose.yaw + side * Math.PI / 2, lat = this.toolLateral(robot, side);
+    const dir = robot.pose.yaw + side * Math.PI / 2, lat = this.toolLateral(robot, side, true);
     return { x: robot.pose.x - Math.sin(dir) * lat, y: robot.pose.y + Math.cos(dir) * lat };
   }
-  private toolLateral(robot: Robot, side: number): number {
-    return toolLateral(robot.config, side);
+  /** The end effector's offset across the scoring direction (`placement.toolOffset` / `algaeToolOffset`). */
+  private toolLateral(robot: Robot, side: number, algae = false): number {
+    return toolLateral(robot.config, side, algae);
   }
 
   /** Half the bumper-to-bumper depth along the scoring direction. */
@@ -845,7 +847,7 @@ export class ReefscapeRules implements SeasonRules {
 
   /** What the robot's model needs to pose its mechanisms. */
   private placeAnim(robot: Robot, m: MechanismState): PlaceAnim {
-    return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side),
+    return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side, m.algae),
       reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, station: this.atStation(robot), coral: this.held(robot, false) !== undefined,
       ball: this.held(robot, true) !== undefined };
   }
@@ -854,10 +856,10 @@ export class ReefscapeRules implements SeasonRules {
   private atStation(robot: Robot): boolean {
     const c = robot.config, { x, y, yaw } = robot.pose;
     if (!c.intake.enabled || !c.intake.station) return false;
-    const face = yaw + (stationSideSign(c) < 0 ? Math.PI : 0);
+    const { yaw: mouth, half } = stationFace(c), face = yaw + mouth;
     return C.stations(robot.alliance).some((s) => {
       const dx = x - s.x, dy = y - s.y, out = dx * Math.cos(s.yaw) + dy * Math.sin(s.yaw), along = dy * Math.cos(s.yaw) - dx * Math.sin(s.yaw);
-      return out < c.frameLength / 2 + 0.9 && Math.abs(along) < C.STATION_WALL_LENGTH / 2 && Math.cos(face - s.yaw - Math.PI) > 0.8;
+      return out < half - c.bumperThickness + 0.9 && Math.abs(along) < C.STATION_WALL_LENGTH / 2 && Math.cos(face - s.yaw - Math.PI) > 0.8;
     });
   }
 
@@ -1144,9 +1146,8 @@ export class ReefscapeRules implements SeasonRules {
     let along = 0;
     if (robot) {
       // Aim at the robot's funnel side (or its ground-intake face).
-      const side = robot.config.intake.station ? stationSideSign(robot.config) : groundSideSign(robot.config);
-      const d = robot.footprint.length / 2 * side;
-      const fx = robot.pose.x + Math.cos(robot.pose.yaw) * d, fy = robot.pose.y + Math.sin(robot.pose.yaw) * d;
+      const m = robot.config.intake.station ? stationFace(robot.config) : { yaw: groundSideSign(robot.config) > 0 ? 0 : Math.PI, half: robot.footprint.length / 2 };
+      const fx = robot.pose.x + Math.cos(robot.pose.yaw + m.yaw) * m.half, fy = robot.pose.y + Math.sin(robot.pose.yaw + m.yaw) * m.half;
       along = clamp((fx - st.x) * t.x + (fy - st.y) * t.y, -C.STATION_MOUTH_WIDTH / 2 + C.CORAL_LENGTH / 2 + 0.03, C.STATION_MOUTH_WIDTH / 2 - C.CORAL_LENGTH / 2 - 0.03);
     }
     const top = C.chutePoint(st, along, C.CHUTE_LIP + C.CHUTE_LENGTH - 0.12);
@@ -1503,7 +1504,7 @@ export class ReefscapeRules implements SeasonRules {
     const from = algae.getWorldPosition(new THREE.Vector3());
     const to = m.out === 'proc' ? this.processorRelease(robot).pos
       : visual.localToWorld(new THREE.Vector3(Math.cos(m.side * Math.PI / 2) * m.forward, m.height, -Math.sin(m.side * Math.PI / 2) * m.forward)
-        .add(new THREE.Vector3(-Math.sin(m.side * Math.PI / 2), 0, -Math.cos(m.side * Math.PI / 2)).multiplyScalar(this.toolLateral(robot, m.side))));
+        .add(new THREE.Vector3(-Math.sin(m.side * Math.PI / 2), 0, -Math.cos(m.side * Math.PI / 2)).multiplyScalar(this.toolLateral(robot, m.side, true))));
     algae.position.copy(parent.worldToLocal(from.lerp(to, ejectTravel(m.eject ?? 0))));
   }
 

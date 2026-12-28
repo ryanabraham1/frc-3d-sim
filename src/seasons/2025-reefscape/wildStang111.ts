@@ -10,7 +10,7 @@ import { place, stowed } from './additionalTeamRobots';
 // independently driven CORAL and ALGAE heads on one rotating elevator arm.
 // Geometry, drive speed and actuator timings are gameplay-scale estimates.
 registerRobotModel('wildstang-111', k => {
-  const c = k.config, H = c.height, bt = c.bumperTop, ex = -.12;
+  const c = k.config, H = c.height, bt = c.bumperTop, ex = -.25;
   const silver = tubeMat(0xbcc5cd), black = mat(0x191b20);
   const db = drivebase(k, { tube: silver, motorRing: 0x6dc338 });
   const floorVisual=new THREE.Group();k.visual.add(floorVisual);
@@ -41,7 +41,9 @@ registerRobotModel('wildstang-111', k => {
     bar(armGeometry,[-.46,0,z],[0,.09,z],.02,silver);
     bar(armGeometry,[0,.09,z],[.66,0,z],.02,silver);
   }
-  const coralHead = pivot(armGeometry,.66,0), algaeHead = pivot(armGeometry,-.46,0);
+  // The two heads are 6.5 in apart along the robot, as in the CAD (placement.toolOffset / algaeToolOffset).
+  for (const [x,z] of [[.52,-.0935],[-.3,.0715]]) bar(armGeometry,[x,0,0],[x*1.1,0,z],.03,silver);
+  const coralHead = pivot(armGeometry,.66,0,-.0935), algaeHead = pivot(armGeometry,-.46,0,.0715);
   sidePlates(coralHead,[[-.08,-.08],[.14,-.08],[.14,.09],[-.08,.09]],.11,black);
   const coralRollers=[wheelShaft(coralHead,0,.065,{n:3,r:.035,w:.04,span:.18,colors:[0x6dc338]}),wheelShaft(coralHead,0,-.065,{n:3,r:.035,w:.04,span:.18,colors:[0x6dc338]})];
   const algaeRollers: THREE.Group[]=[];
@@ -84,6 +86,9 @@ export function wildStang111(): TeamRobot {
   c.teamNumber=111; c.model='wildstang-111'; c.height=inch(42);
   c.options={...c.options,dualPieceStorage:true};c.intake.groundYaw=-Math.PI/2;
   c.placement!.scoreSide='sides';
+  // Team code: CORAL and ALGAE always go out over the side opposite the floor intake; the station feeds that side too.
+  c.placement!.onlySide='left'; c.intake.stationYaw=Math.PI/2;
+  c.placement!.toolOffset=[-.0735,0]; c.placement!.algaeToolOffset=[.0915,0]; // the heads are 6.5 in apart along the robot (CAD)
   c.placement!.handoffSeconds=.6; c.placement!.liftSpeed=1.8; c.placement!.cycleSeconds=.45; c.climber.secondsToClimb=3;
   return {id:'wildstang-111',team:111,name:'WildStang',description:'111 WildStang. Elevator with a shared rotating arm carrying independent CORAL and ALGAE heads on opposite ends, green rollers, deployable ground intake, station-fed CORAL and a deep climber. Can hold one of each. Dimensions, speeds and timings are simulator estimates.',source:'Supplied 25W - WildStang 2025.glb; team reveal https://www.chiefdelphi.com/t/492790; team code https://github.com/wildstang/2025_111_robot_software',config:normalizeReefscapeConfig(c)};
 }

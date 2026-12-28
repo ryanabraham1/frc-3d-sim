@@ -357,7 +357,8 @@ describe('2025 physical piece storage', () => {
     sim.pool.placeField(0,2,1.37,C.CORAL_RADIUS);
     run(sim,.5,{...IDLE_COMMAND,intake:true}); expect(sim.robot.held).toEqual([126,0]);
     sim.robot.held.pop();sim.pool.reserve(0);
-    sim.pool.placeField(0,1.55,2,config.height+.1);
+    // The arm takes station CORAL over the side opposite the floor intake (team code CORAL_STATION_BACK).
+    sim.pool.placeField(0,2,2.45,config.height+.1);
     run(sim,.15,{...IDLE_COMMAND,intake:true}); expect(sim.robot.held).toEqual([126,0]);
   });
 

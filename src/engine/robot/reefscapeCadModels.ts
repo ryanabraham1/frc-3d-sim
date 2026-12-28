@@ -5,6 +5,7 @@ import { buildSpectreCad } from './spectreCadModel';
 import { buildTaiyakiCad } from './taiyakiCadModel';
 import { buildWispCad } from './wispCadModel';
 import { buildSingularityCad } from './singularityCadModel';
+import { buildWildstangCad } from './wildstangCadModel';
 import { buildRelayCad } from './relayCadModel';
 import { buildFireflyCad } from './fireflyCadModel';
 import { buildWhisperCad } from './whisperCadModel';
@@ -65,7 +66,7 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   if(id==='firefly-118')return buildFireflyCad(root,k,animated);
   if(id==='whisper-1690')return buildWhisperCad(root,k,animated);
   if(id==='sublime-1678')return buildSublimeCad(root,k,animated);
-  if(id==='wildstang-111')return wildstang(root,k,animated);
+  if(id==='wildstang-111')return buildWildstangCad(root,k,animated);
   if(id==='subzero-1778')return buildSubzeroCad(root,k,animated);
   if(id==='zuma-581')return buildZumaCad(root,k,animated);
   const f=fits[id], carriage=pivot(root,'carriage',[0,0,0]), stage=root.getObjectByName('elevator-stage');
@@ -153,32 +154,5 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
       // The positive fold swung the gearbox out under the side bumper.
       const fold=id==='sublime-1678'?-Math.PI/2:-1.1;
       climbAngle=ease(climbAngle,fold*(1-s.climb),s.dt);climb.rotation.x=climbAngle;
-    }};
-}
-
-function wildstang(root:THREE.Group,k:ModelKit,animated:()=>boolean):RobotModel {
-  const shaft:[number,number,number]=[-.088,.645463,0];
-  const carriage=pivot(root,'carriage',[0,0,0]),arm=pivot(root,'arm',shaft);
-  const coral=pivot(root,'coral-head',[-.005,.431,.20]),algae=pivot(root,'algae-head',[.085,.91,-.32]);
-  root.updateMatrixWorld(true);arm.attach(coral);arm.attach(algae);carriage.attach(arm);
-  const held=anchor(root,coral,[-.005,.431,.20]),algaeHeld=anchor(root,algae,[.085,.91,-.32]);
-  const intake=pivot(root,'intake',[.0603,.2556,.33435]),tip=anchor(root,intake,[.0603,.096,.735]);
-  const stage=root.getObjectByName('elevator-stage'),climb=pivot(root,'climber',[.28,.45,0]);
-  const climbHeld=anchor(root,climb,[.72,.53,.05]);
-  const coralVector=held.position.clone();coral.getWorldPosition(coralVector).sub(new THREE.Vector3().fromArray(shaft));
-  const algaeVector=new THREE.Vector3().fromArray([.085,.91,-.32]).sub(new THREE.Vector3().fromArray(shaft));
-  const seatFix=new SeatFix();let yc=.76,angle=0,deploy=0;
-  const ycJoint = liftJoint(), angleJoint = armJoint();
-  return {replaces,climbAnchor:climbHeld,heldAnchor:held,coralAxis:[1,0,0],handoffStyle:'fold',algaeAnchor:algaeHeld,algaeGripScale:[.70,1.04,1.07],intakeAnchor:tip,flow:{handoff:()=>[point(k,tip),new THREE.Vector3(0,.27,.26),point(k,held)]},lightAt:[-.20,1.07,0],
-    update(s){if(!animated())return;deploy=s.place?.handoff?1-transferFold(s.place.handoff):ease(deploy,s.intaking?1:0,s.dt);intake.rotation.x=-(1-deploy)*1.3;
-      const p=s.place??{height:.45,forward:.3,level:1},v=p.algae?algaeVector:coralVector,parked=p.height<=.46;
-      const c=seatFix.get(p.level,!!p.algae),length=Math.hypot(v.y,v.z),reach=Math.min(length,Math.max(.02,p.forward+c.x)),side=p.side===-1?1:-1;
-      const targetAngle=parked ? -.15 : Math.atan2(Math.sqrt(Math.max(0,length*length-reach*reach)),side*reach)-Math.atan2(v.y,v.z);
-      const targetY=Math.max(.42,parked ? .76 : p.height+c.y-Math.sqrt(Math.max(0,length*length-reach*reach)));
-      yc = ycJoint(yc,targetY, s.dt);angle = angleJoint(angle,targetAngle, s.dt);
-      carriage.position.y=yc-shaft[1];arm.rotation.x=-angle;
-      if(!parked&&!p.handoff&&Math.abs(yc-targetY)<.03&&Math.abs(angle-targetAngle)<.05){const seat=point(k,p.algae?algaeHeld:held),out=p.side===-1?seat.z:-seat.z;seatFix.learn(p.level,!!p.algae,p.forward-out,p.height-seat.y);}
-      if(stage)stage.position.y=Math.max(0,yc-.92);
-      climb.rotation.z=ease(climb.rotation.z,1.5*(1-s.climb),s.dt);
     }};
 }
