@@ -10,7 +10,7 @@ import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
 import { clamp, lerp, smoothstep, wrapAngle } from '../units';
 import { Rng } from '../random';
 import { DumperStream, type DumperBall } from './dumperStream';
-import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationFace, stationSideSign } from './config';
+import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, foldedFloor, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationFace, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
@@ -122,6 +122,11 @@ const BURST_HOLD_S = 0.6;
 /** Feed time a dumper can make up after waiting on a ball (s). */
 const ROPE_CATCH_UP_S = 0.05;
 
+/** A fixed beam robots drive under: plan rectangle (field coordinates, m) and the height of its underside. */
+export interface OverheadBeam { x0: number; x1: number; y0: number; y1: number; z: number }
+/** Time a sprung hopper top takes to stand back up once nothing holds it down (s). [EST] */
+const ROOF_SPRING_SECONDS = 0.25;
+
 /** Length (m) of the slope a hopper floor takes from the frame up over the bumper. */
 const FLOOR_RAMP = 0.12;
 export class Robot {
@@ -204,7 +209,7 @@ export class Robot {
     if (this.blockerDeploy > 0) return 0;
     // An open-top hopper lets one FUEL ride on top: at most capacity + 1 held, never an extra one per capture.
     let room = Math.max(0, this.hopperCapacity + (this.openHopper && this.fuelPiles.length ? (this.bay ? Robot.OVERFLOW_ROOM : 1) : 0) - this.held.length);
-    if (this.config.hopperExpansion && !this.manualHopper && this.overheadLimit < Infinity) {
+    if ((this.config.hopperFolds || (this.config.hopperExpansion && !this.manualHopper)) && this.overheadLimit < Infinity) {
       let n = this.held.length;
       while (n < this.config.hopperCapacity && loadedRobotHeight(this.config, n + 1) <= this.overheadLimit) n++;
       room = Math.min(room, n - this.held.length);
@@ -334,7 +339,7 @@ export class Robot {
         .setMass(0).setFriction(0).setCollisionGroups(collisionGroups(Group.HOOD_SKIRT, Group.HOOD_STOP)), this.body);
       this.hoodCollider.setEnabled(false);
     }
-    if (c.hopperExpansion) {
+    if (c.hopperExpansion || c.hopperFolds) {
       this.expansionCollider = this.physics.world.createCollider(R.ColliderDesc.cuboid(c.frameLength * 0.32, 0.001, c.frameWidth * 0.42)
         .setTranslation(-c.frameLength * 0.1, c.height, 0).setMass(0).setFriction(0.2).setCollisionGroups(GROUPS.robot), this.body);
       this.expansionCollider.setEnabled(false);
@@ -420,6 +425,36 @@ export class Robot {
     col.setTranslationWrtParent({ x: h.x + side * Math.cos(phi) * half, y: h.y + Math.sin(phi) * half, z: 0 });
     const ang = Math.atan2(Math.sin(phi), side * Math.cos(phi));
     col.setRotationWrtParent({ x: 0, y: 0, z: Math.sin(ang / 2), w: Math.cos(ang / 2) });
+  }
+
+  /** Fixed beams a sprung hopper top (`config.hopperFolds`) can run into; set by the season's `configureRobot`. */
+  overheadBeams: readonly OverheadBeam[] = [];
+  /** How far a sprung hopper top stands up: 1 = right up, 0 = flat on the box. */
+  roofUp = 1;
+  /**
+   * A sprung hopper top rides on whatever it touches: each beam over the robot pushes it down until it clears the
+   * underside, the FUEL below holds it up (`foldedFloor`), and past the beam it springs back. When the load won't let it
+   * down far enough, the load's own collider (`updateHopperEnvelope`) runs into the beam and stops the robot. Worked out
+   * from the pose alone, so multiplayer replicas fold the same way.
+   */
+  private updateRoof(dt: number, pose: FieldPose): void {
+    const f = this.config.hopperFolds, line = this.model?.roofline;
+    if (!f || !line) return;
+    let up = Math.min(1, this.roofUp + dt / ROOF_SPRING_SECONDS);
+    const floor = foldedFloor(this.config, this.held.length), cos = Math.cos(pose.yaw), sin = Math.sin(pose.yaw), near = 1.2;
+    for (const b of this.overheadBeams) {
+      if (pose.x < b.x0 - near || pose.x > b.x1 + near || pose.y < b.y0 - near || pose.y > b.y1 + near) continue;
+      // The part of the beam over the hopper's width, along the robot.
+      let ring = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => [(x - pose.x) * cos + (y - pose.y) * sin, (y - pose.y) * cos - (x - pose.x) * sin]);
+      for (const s of [-1, 1]) ring = ring.flatMap((p, i) => {
+        const q = ring[(i + 1) % ring.length], a = s * p[1] - f.area.sz, c = s * q[1] - f.area.sz, cut = a / (a - c);
+        return [...(a <= 0 ? [p] : []), ...((a <= 0) !== (c <= 0) ? [[p[0] + (q[0] - p[0]) * cut, p[1] + (q[1] - p[1]) * cut]] : [])];
+      });
+      if (!ring.length) continue;
+      const x0 = Math.min(...ring.map(p => p[0])), x1 = Math.max(...ring.map(p => p[0]));
+      while (up > floor && line(up, x0, x1) > b.z) up = Math.max(floor, up - 0.03);
+    }
+    this.roofUp = Math.max(floor, up);
   }
 
   private updateHopperEnvelope(): void {
@@ -854,6 +889,7 @@ export class Robot {
   get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
   get modelEntryAxis(): [number, number, number] | undefined { return this.model?.flow?.entryAxis; }
   get modelHandoffTurn(): [number, number] | undefined { return this.model?.flow?.handoffTurn; }
+  get modelAlgaeFloor(): { route: THREE.Vector3[]; press: [number, number, number][] } | undefined { return this.model?.flow?.algaeFloor?.(); }
   get modelCoralBore(): boolean { return !!this.model?.coralBore; }
   get modelBufferAt(): number | undefined { return this.model?.flow?.bufferAt; }
 
@@ -1496,7 +1532,7 @@ export class Robot {
     a.amp = this.enabled ? (this.netAct !== null ? (act & 16) !== 0 : this.ampDeploy ?? undefined) : false;
     a.ampLoad = this.ampLoad;
     a.aiming = (act & 8) !== 0 && this.enabled;
-    a.lowRoof = this.netAct !== null ? (act & 32) !== 0 : !!this.config.hopperFolds && this.overheadLimit < Infinity;
+    a.roofUp = this.roofUp;
     if (this.netAct !== null && this.config.shotBlocker) {
       // Replicas aren't driven: swing the blocker toward the host's state at the real deploy speed.
       this.blockerDeploy = clamp(this.blockerDeploy + ((act & 4) ? 1 : -1) * a.dt / this.config.shotBlocker.seconds, 0, 1);
@@ -1797,6 +1833,7 @@ export class Robot {
       else if (!cmd.block && this.held.length <= this.config.hopperExpansion!.startCount) this.hopperRaised = false;
     }
     this.updateHopperEnvelope();
+    this.updateRoof(dt, this.pose);
     this.updateBlocker(cmd, dt);
     if (this.climbPhase !== 'none') {
       // A physical climb keeps the wheels: the climb assist drives onto the cage, then they hold while the winch lifts.
@@ -3042,10 +3079,10 @@ export class Robot {
     };
   }
 
-  /** Mechanism bits replicated to clients: 1 intake, 2 pass, 4 shot blocker out, 8 aiming (shoot or pass held), 16 AMP deployed. */
+  /** Mechanism bits replicated to clients: 1 intake, 2 pass, 4 shot blocker out, 8 aiming (shoot or pass held), 16 AMP deployed, 64 FUEL in the mouth. */
   private actBits(): number {
     return (this.lastCommand.intake ? 1 : 0) | (this.lastCommand.pass ? 2 : 0) | ((this.manualHopper ? this.hopperRaised : this.lastCommand.block && this.blockerDeploy > 0) ? 4 : 0)
-      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0) | (this.config.hopperFolds && this.overheadLimit < Infinity ? 32 : 0)
+      | (this.lastCommand.shoot || this.lastCommand.pass ? 8 : 0) | (this.ampDeploy ? 16 : 0)
       | (this.collecting > 0 ? 64 : 0);
   }
 
@@ -3080,6 +3117,7 @@ export class Robot {
   // ───────────────────────── misc ─────────────────────────
 
   resetTo(pose: FieldPose): void {
+    this.roofUp = 1;
     const R = this.physics.R;
     this.body.setBodyType(R.RigidBodyType.Dynamic, true);
     const w = this.frame.toWorld(pose.x, pose.y, 0.002);
@@ -3350,6 +3388,7 @@ export class Robot {
     const now = (globalThis.performance?.now?.() ?? Date.now()) / 1000;
     const dt = frameDt ?? (this.lastSync < 0 ? 0 : clamp(now - this.lastSync, 0, 0.1));
     this.updateHopperEnvelope();
+    if (this.netAct !== null) this.updateRoof(dt, this.pose);
     this.updateHopperNet(dt);
     this.lastSync = now;
     const t = this.body.translation();

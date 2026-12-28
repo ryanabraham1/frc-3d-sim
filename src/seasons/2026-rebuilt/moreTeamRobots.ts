@@ -11,7 +11,7 @@ import { hopperNetCeiling, launcherExitOffsets } from '@engine/robot/config';
 import { KNOTTED_NET, fabricHandle, type FabricStyle } from '@engine/robot/fabricNet';
 import { motor } from '@engine/robot/mechanicalDetail';
 import { slidingHopper } from '@engine/robot/slidingHopper';
-import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAPACITY, chunkCad, romanII, stretchNet } from './config';
+import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAPACITY, chunkCad, hopperFlopper, romanII, stretchNet } from './config';
 
 /**
  * Five more real 2026 REBUILT robots. Looks follow each team's published CAD / reveal photos, drawn in the clean,
@@ -24,8 +24,8 @@ import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, ROMAN_CAP
  *  - 5940 BREAD Croquembouche: gold truss frame, black net roof, DOUBLE turret (CD double-turret CAD release).
  *  - 7769 The CREW CHUNK: black sponsor-plated polycarb walls and net, wide static-hood shooter, racked intake that
  *    slides out (CD CAD relhopper "almost 70", 50–60 in play).
- *  - 9128/10340 Itkan Triple Threat: black hex-perforated hopper, three fixed lanes with tubing-wrapped rollers and a
- *    static hood, twin top intake rollers; 15–16 BPS sustained, 20–25 initial (CD reveal Q&A); capacity 45 following user tuning.
+ *  - 9128/10340 Itkan Retrial: black hex-perforated net top, fixed full-width drums with grip-wrapped rollers and a
+ *    fixed hood, flip-down intake; 25–30 BPS (team interview), ~80 FUEL, half that under the TRENCH (CD).
  */
 
 const FUEL = 0xf7cd1c;
@@ -390,10 +390,10 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
       description: '7769 The CREW (5 blue banners). Wide fixed shooter on 4 in Stealth wheels with a compliant-wheel feeder; the hood swings up around the flywheel shaft to shoot and drops for the TRENCH. Black sponsor-plated polycarb hopper under a net; the intake rides out on independently driven racks and shuffles while firing to prevent jams. Loads the public CAD. Under-trench box, so it holds about 37 FUEL [EST: packed into the modeled box; the team quotes almost 70, but a non-expanding trench-height hopper holds far less]. Its L1 climb arm is modeled but, like every stock 2026 robot, it starts without a climb. Rate and speed are estimates.',
       source: 'Onshape public "Full Robot" (assembly "Chunk") https://ostcse.onshape.com/documents/692fc43a78732f76f6a7fc01; Chief Delphi "FRC 7769 - CAD & Tech Slides : CHUNK" and Q&A',
       config: cfg(7769, 'chunk-7769', { intake: 'both', aim: 'align', dumper: true, hopper: 37, tall: false, rate: 19, climb: 0 }, (c) => { chunkCad(c); stretchNet(c, 20); c.maxSpeed = 4.8; c.launcher.exitSpan = .39; fixedHood(c); setRebuiltAccuracy(c, 84); }) },
-    { id: 'triple-threat-9128', team: 9128, name: 'Triple Threat',
-      description: '9128 Itkan Robotics (twin of 10340). Three fixed shooter lanes with tubing-wrapped rollers under one static hood, black hex-perforated hopper, twin top intake rollers. 45 FUEL total following user tuning, including its intake-side hopper extension; 15–16 FUEL/s once the hopper is emptied, 20–25 in the first volley (team). Went undefeated at its first event.',
-      source: 'Chief Delphi "Itkan Robotics 2026 Robot Reveal: Triple Threat" (BPS and hopper Q&A)',
-      config: cfg(9128, 'triple-threat-9128', { intake: 'both', aim: 'align', dumper: true, hopper: 45, tall: false, rate: 20, climb: 0 }, (c) => { c.launcher.exits = 3; c.launcher.exitSpan = .64; c.maxSpeed = 4.7; c.hopperCovered = c.hopperFolds = true; c.height = .55; /* box to .53 with the net frame folded, about 28.5 in with it up (photo scale) */ /* static hood: range comes from wheel speed */ fixedHood(c); setRebuiltAccuracy(c, 82); }) },
+    { id: 'triple-threat-9128', team: 9128, name: 'Retrial',
+      description: '9128 Itkan Robotics, second 2026 robot (twin of 10340; the first was Triple Threat). Full-width drum shooter under a fixed hood, 25 FUEL/s with the duct-tape flaps on its conveyor (team). A flip-down intake pulls the hopper box out with it. The "Hopper Flopper", a passive sprung net top, lets the TRENCH arm push it flat: about 80 FUEL full, but it only fits under the arm with about 40 or fewer (team). No climb.',
+      source: 'Team interview https://youtu.be/5HtLpv4AtlE; Chief Delphi reveal, Q&A and season recap https://www.chiefdelphi.com/t/515730',
+      config: cfg(9128, 'triple-threat-9128', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: false, rate: 25, climb: 0 }, (c) => { c.launcher.exits = 3; c.launcher.exitSpan = .64; c.maxSpeed = 4.7; c.height = .55; /* box to .53 with the net top folded (photo scale) */ hopperFlopper(c); /* fixed hood: range comes from wheel speed */ fixedHood(c); setRebuiltAccuracy(c, 82); }) },
     { id: 'toploader-604', team: 604, name: 'Toploader',
       description: '604 Quixilver. A tall BUMP robot (27 in square) with a single-stream turret over a dye rotor ("serializer": about 15 FUEL/s in the team prototype, chosen over a 23/s full-width shooter so it can feed and score on the move), white corrugated-plastic walls, and a hopper that slides out with the intake. One-driver automated scoring. Holds 80–90 FUEL (user-reported; simulator uses 85) in its tall box and sliding hopper. Speed is a simulator estimate.',
       source: 'Chief Delphi "Team 604 Quixilver - 2026 Robot CAD and Code Release" (Toploader); The Blue Alliance 2026 photos',

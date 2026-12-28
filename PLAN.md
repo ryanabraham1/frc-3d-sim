@@ -259,3 +259,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   their drawn speed; no more parked balls at wide shooters; each 2026 robot feeds along the path measured from its CAD or
   photos; intakes move while shooting where the team's code does. 2025 pieces are held in the real claw (first: 2056, 118,
   1690, 1678; the rest and the 2024 robots follow). Notes: docs/ROBOT-MECHANISM-AUDIT.md.
+- 2026-12-28: **Folding tops, moving floors, handoff clearance.** 9128's hopper top folds only when the TRENCH arm touches it, and a load over about
+  half stops the robot (`Robot.updateRoof`); capacity 80. 254 has its belt floor, which tilts up as the intake comes in; capacity 80. 1778's and
+  581's CORAL ride the folding intake, and 190's floor ALGAE squeezes under the roller and over the bumper. The clearance limits per robot are in
+  `tests/slow/reefscape-piece-hold.test.ts`.

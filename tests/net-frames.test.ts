@@ -12,41 +12,68 @@ const sims: HeadlessSim[] = [];
 beforeAll(() => RAPIER.init());
 afterEach(() => { for (const sim of sims.splice(0)) sim.dispose(); });
 
-function sim(team: number, x: number, y: number): HeadlessSim {
-  const s = new HeadlessSim(season, RAPIER, { robot: cloneConfig(season.teamRobots!.find((t) => t.team === team)!.config), alliance: 'blue', pose: { x, y, yaw: 0 } });
+function sim(team: number, x: number, y: number, yaw = 0): HeadlessSim {
+  const s = new HeadlessSim(season, RAPIER, { robot: cloneConfig(season.teamRobots!.find((t) => t.team === team)!.config), alliance: 'blue', pose: { x, y, yaw } });
   sims.push(s);
   return s;
-}
-/** Top of the named parts in the robot frame, and the highest held ball. */
-function top(s: HeadlessSim, name: string): number {
-  s.robot.visual.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(s.robot.visual.getObjectByName(name)!, true);
-  return box.max.y - s.robot.visual.getWorldPosition(new THREE.Vector3()).y;
 }
 function heldLocal(s: HeadlessSim): THREE.Vector3[] {
   const t = s.robot.body.translation(), r = s.robot.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w).invert();
   return s.robot.held.map((i) => { const p = s.pool.bodies[i].translation(); return new THREE.Vector3(p.x - t.x, p.y - t.y, p.z - t.z).applyQuaternion(q); });
 }
 
-it('9128: the net frame stands up in the open, lies flat under the TRENCH arm and springs back', () => {
-  const s = sim(9128, C.HUB_CENTER.x - 2.4, C.TRENCH_OPENING_CENTER_Y), plate = 'triple-threat-hexagon-plate';
-  s.robot.held.length = 0;
-  s.run(0.5, { ...IDLE_COMMAND });
-  expect(top(s, plate)).toBeGreaterThan(0.7);
-  let under = 0, highest = 0;
-  for (let i = 0; i < 240; i++) {
-    s.run(1 / 60, { ...IDLE_COMMAND, vx: 4.5 });
-    const at = new THREE.Box3().setFromObject(s.robot.visual.getObjectByName(plate)!, true);
-    const lo = Math.min(...[at.min.x, at.max.x].map((x) => x)), hi = Math.max(at.min.x, at.max.x), arm = s.robot.visual.getWorldPosition(new THREE.Vector3()).x - s.robot.pose.x + C.HUB_CENTER.x;
-    if (hi > arm - C.TRENCH_ARM_DEPTH / 2 && lo < arm + C.TRENCH_ARM_DEPTH / 2) { under++; highest = Math.max(highest, top(s, plate)); }
+/** Drives 9128 at a TRENCH arm; the lowest and highest its net top stood while clear of the arm and while under it. */
+function through(load: number, yaw: number) {
+  const s = sim(9128, C.HUB_CENTER.x - 2.4, C.TRENCH_OPENING_CENTER_Y, yaw), r = s.robot, half = C.TRENCH_ARM_DEPTH / 2;
+  r.held.length = 0; s.load(load); s.run(1, { ...IDLE_COMMAND });
+  let clear = 1, under = 0, highest = 0, seen = 0;
+  for (let i = 0; i < 300; i++) {
+    s.run(1 / 60, { ...IDLE_COMMAND, vx: 3 });
+    r.visual.updateMatrixWorld(true);
+    const at = new THREE.Box3(), dx = r.pose.x - r.visual.getWorldPosition(new THREE.Vector3()).x;
+    for (const n of ['triple-threat-hexagon-plate', 'triple-threat-net-arch']) at.expandByObject(r.visual.getObjectByName(n)!, true);
+    if (at.max.x + dx < C.HUB_CENTER.x - half - 0.12) clear = Math.min(clear, r.roofUp);
+    for (const n of ['triple-threat-hexagon-plate', 'triple-threat-net-arch']) {
+      r.visual.getObjectByName(n)!.traverse((m) => {
+        if (!(m instanceof THREE.Mesh)) return;
+        const p = m.geometry.getAttribute('position'), v = new THREE.Vector3();
+        for (let k = 0; k < p.count; k++) {
+          v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld);
+          if (Math.abs(v.x + dx - C.HUB_CENTER.x) < half - 0.01) { seen++; highest = Math.max(highest, v.y); under = Math.max(under, 1 - r.roofUp); }
+        }
+      });
+    }
   }
-  expect(under).toBeGreaterThan(2);
-  expect(highest).toBeLessThan(C.TRENCH_CLEARANCE + 0.01);
-  expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 1);
-  expect(top(s, plate)).toBeGreaterThan(0.7);
+  return { clear, under, highest, seen, x: r.pose.x, up: r.roofUp, held: r.held.length };
+}
+
+it.each([['shooter end first', 0], ['intake end first', Math.PI]])('9128: the TRENCH arm itself pushes the empty net top down, %s, and it springs back', (_, yaw) => {
+  const t = through(0, yaw);
+  expect(t.clear).toBeGreaterThan(0.99); // nothing folds it before the arm is there
+  expect(t.seen).toBeGreaterThan(5);
+  expect(t.under).toBeGreaterThan(0.8);
+  expect(t.highest).toBeLessThan(C.TRENCH_CLEARANCE + 0.012);
+  expect(t.x).toBeGreaterThan(C.HUB_CENTER.x + 1);
+  expect(t.up).toBe(1);
+}, 60000);
+
+it('9128: fits under the TRENCH half full, but FUEL under the net top stops it at the arm when it is fuller', () => {
+  expect(through(36, 0).x).toBeGreaterThan(C.HUB_CENTER.x + 1);
+  for (const [load, yaw] of [[60, 0], [80, 0], [80, Math.PI]]) {
+    const t = through(load, yaw);
+    expect(t.x, `${load} FUEL`).toBeLessThan(C.HUB_CENTER.x + 0.1);
+    expect(t.held).toBeGreaterThan(load * 0.93);
+  }
+}, 120000);
+
+it('9128: a pick saved before the net top was simulated gets it, with the capacity it has now', () => {
+  const old = structuredClone(season.teamRobots!.find((t) => t.team === 9128)!.config) as unknown as { hopperFolds: unknown; hopperCapacity: number };
+  old.hopperFolds = true; old.hopperCapacity = 45;
+  const c = season.normalizeRobotConfig!(old as never);
+  expect([c.hopperCapacity, c.hopperFolds?.flatCount]).toEqual([80, 40]);
 });
 
-it.each([[9128, 45], [4946, 100]])('%s holds its full load under its net while it drives about', (team, load) => {
+it.each([[9128, 80], [4946, 100]])('%s holds its full load under its net while it drives about', (team, load) => {
   const s = sim(team, 3, 2.2);
   s.run(1, { ...IDLE_COMMAND, intake: true });
   s.robot.held.length = 0;

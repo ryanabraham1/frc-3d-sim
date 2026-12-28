@@ -317,7 +317,7 @@ robot's hardware so the comparison stays fair.
 | 2026 | 1778 HAILSTORM | spindexer with grip-taped "bottle rocket" cone (from 4180), compact turret, slapdown intake | cap 38 [fits under its hard lid], 11/s, intake 11/s |
 | 2026 | 5940 Croquembouche | double turret on a floor conveyor, black net roof; later rebuilt because of brownouts | cap 33 [packed; user-reported ~30], 16/s [EST], intake 13/s |
 | 2026 | 7769 CHUNK | static-hood wide shooter on 4 in stealth wheels, intake racks that slide out and shuffle | cap 37 [packed; the team quotes "almost 70" but a non-expanding trench-height hopper holds far less], 15/s [EST], intake 12/s |
-| 2026 | 9128 Triple Threat | three fixed lanes, hex-perforated hopper | cap 45 [user tuning], 16/s sustained (team; 20–25/s first volley), intake 17/s [EST] |
+| 2026 | 9128 Retrial (first version: Triple Threat) | three fixed lanes, fixed hood, flip-down intake whose pin pulls the hopper in, folding "hopper flopper" top | cap 80 (team: "full hopper (~80 fuel)"), about half of it fits under the TRENCH (team: "<~50% full"), 25/s (team interview: 25–30), intake 17/s [EST] |
 | 2026 | 604 Toploader | tall 27 in BUMP robot, single-stream turret over a dye rotor (team prototype ~15 BPS), white corrugated walls, hopper slides out with the intake, no climber | cap 85 [user-reported 80-90], 14/s [team prototype ~15], intake 16/s [EST] |
 | 2025 | 1678 SubLime, 971 Fiddler, 341 Miss Daisy | tall-tower tipping arm / truss elevator with maroon claw / continuous elevator + lantern shoulder | lift, cycle and speed [EST] |
 | 2024 | 1114 Skyfall, 2910 Typhoon, 581 Titan | pivoting shooter arm (code repo: arm + intake only) / TURRET with any-angle feed, slow climb / 25.5 × 28.5 in, long hooks | speed, accel, climb time [EST] |
@@ -331,21 +331,27 @@ hopper capacity and fire rate it is shown on each robot's picker card.
 
 The earlier session estimated capacity by packing real-size FUEL (5.91 in) into simplified hopper cavities,
 including slide-out bins. Those estimates are simulator tuning, not measurements of the real robots. User
-corrections take precedence: 2910 uses 40, 604 uses 85, 9128 uses 45, and 1678 uses 50 lowered / 65 raised.
+corrections take precedence: 2910 uses 40, 604 uses 85, and 1678 uses 50 lowered / 65 raised.
 4414 retains its documented 85. The modeled dimensions, net travel and remaining packing estimates are [EST].
 
 | Robot | Rigid box | Net stretch | Capacity |
 |---|---|---|---|
 | 581 Rubble | 42 | +23 (to 27 in) | 65 |
 | 6800 Downpour | 31 | +20 (to 27.5 in) | 51 |
-| 254 Overload | 40 | +22 (to 27 in) | 62 |
+| 254 Overload | 40 (50 under the TRENCH, slack net) | +40 (to 29.5 in [EST]) | 80 (binder p14: net stretches "from ~50 to ~80") |
 | 1323 MadTown | 45 | +15 (to 25 in; match video shows about one ball above the rim) | 60 |
 | 4414 RIPCURRENT | 57 | +28 (to 29.5 in) | 85 (binder) |
 | 9470 Ctrl-Alt-Defeat | 40 [EST] | +22 (to 27.5 in) | 62 |
 | 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |
 | 2910 / 971 / 9470 / 1114 | | | 40 [user tuning] / 35 / 62 [extension + net] / 55 |
-| 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 38 (lid) / 33 / 37 / 45 [user tuning] |
+| 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 38 (lid) / 33 / 37 / 80 (folding top, about 40 under the TRENCH) |
 | 604 / 9483 / 4946 / 3476 / 1690 | | | 85 / 80 / 100 [user tuning] / 70 / 39 |
+
+### Folding hopper top (`hopperFolds`)
+
+9128's top panels are passive: springs hold them up and the TRENCH arm pushes them down. `Robot.updateRoof` lowers the
+model's `roofline` only as far as the arm (`Robot.overheadBeams`, set by the season) pushes it, FUEL inside holds it up,
+and a load too tall for the arm makes the raised top solid, so the robot stops against it. Nothing folds in advance.
 
 ### Flexible hopper nets and loaded clearance
 

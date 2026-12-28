@@ -66,9 +66,6 @@ interface InHub {
 /** Seconds FUEL lies in the CORRAL before the human player has it back in the CHUTE's stock. [EST] */
 const CORRAL_PICKUP_S = 1;
 
-/** How far from the TRENCH arm a folding hopper top starts down (m), so it is flat before the arm is over it. */
-const FOLD_MARGIN = 0.35;
-
 export class RebuiltRules implements SeasonRules {
   recoveryState() {
     return { visible: this.netState(), fields: captureFields(this, 'releaseTimer lastHpOpen inHub launches g407Cooldown g403Called climbHintAt towerAuto towerTeleop g420Live g420Award g403Contacts hubDrops corralled catches strategicCatches passingAt underRobot'.split(' ')),
@@ -226,7 +223,7 @@ export class RebuiltRules implements SeasonRules {
     // Only the arm is overhead (the pedestal beside the opening is not driven under); see buildBumpsAndTrenches.
     const reach = Math.min(C.TRENCH_WIDTH, C.HUB_CENTER.y - C.HUB_SIZE / 2 - C.BUMP_WIDTH);
     for (const hubX of [C.HUB_CENTER.x, C.FIELD_LENGTH - C.HUB_CENTER.x]) {
-      const margin = vel && Math.abs(vel.vx) > 0.4 && vel.vx * (hubX - px) > 0 ? lookahead : folds ? FOLD_MARGIN : 0;
+      const margin = vel && Math.abs(vel.vx) > 0.4 && vel.vx * (hubX - px) > 0 ? lookahead : 0;
       if (maxX < hubX - C.TRENCH_ARM_DEPTH / 2 - margin || minX > hubX + C.TRENCH_ARM_DEPTH / 2 + margin) continue;
       if (minY < reach + margin || maxY > C.FIELD_WIDTH - reach - margin) return C.TRENCH_SAFE_HEIGHT;
     }

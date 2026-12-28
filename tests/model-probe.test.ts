@@ -41,7 +41,7 @@ function randomState(year: string): Partial<RobotAnimState> {
   };
   if (place && maybe(0.4)) place.height = 0.45;
   return { enabled, deployed: enabled || maybe(0.7), intaking: maybe(0.4), aiming, firing: aiming ? pick(0, 1, Math.random()) : 0, passing: maybe(0.2), amp: year === '2024' ? maybe(0.3) : undefined,
-    hood: 0.3 + Math.random() * 1.1, fill: pick(0, Math.random(), 1), climb: pick(0, 0, 1, 0.25, Math.random()), blocker: pick(0, 0, 1), lowRoof: maybe(0.2), place,
+    hood: 0.3 + Math.random() * 1.1, fill: pick(0, Math.random(), 1), climb: pick(0, 0, 1, 0.25, Math.random()), blocker: pick(0, 0, 1), roofUp: Math.random(), place,
     vx: pick(0, 3, -3), vz: pick(0, 3, -3), omega: pick(0, 4, -4), upx: pick(0, 0.3), upy: 0.95, upz: pick(0, -0.3) };
 }
 

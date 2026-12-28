@@ -17,8 +17,15 @@ export function stationFace(c: RobotConfig): { yaw: number; half: number } {
   return { yaw, half: (Math.abs(Math.cos(yaw)) * fp.length + Math.abs(Math.sin(yaw)) * fp.width) / 2 };
 }
 
+/** Lowest a folding hopper top can be pushed with `count` FUEL under it: 0 = flat on the box, 1 = held right up. */
+export function foldedFloor(c: RobotConfig, count: number): number {
+  const f = c.hopperFolds;
+  return f ? Math.min(1, Math.max(0, (count - f.flatCount) / Math.max(1, c.hopperCapacity - f.flatCount))) : 0;
+}
+
 /** Loaded envelope; fixed mechanism/launcher height remains unchanged. */
 export function loadedRobotHeight(c: RobotConfig, count: number): number {
+  if (c.hopperFolds) return c.height + (c.hopperFolds.fullHeight - c.height) * foldedFloor(c, count);
   const e = c.hopperExpansion;
   if (!e) return c.height;
   const sl = e.slack;
@@ -30,6 +37,7 @@ export function loadedRobotHeight(c: RobotConfig, count: number): number {
 
 /** Footprint of a stretching hopper net (robot frame): centered at `cx`, half extents `sx` (along x) and `sz`. */
 export function hopperNetArea(c: RobotConfig): { cx: number; sx: number; sz: number } {
+  if (c.hopperFolds) return c.hopperFolds.area;
   if (c.hopperExpansion?.area) return c.hopperExpansion.area;
   return { cx: -c.frameLength * 0.1, sx: c.frameLength * 0.38, sz: c.frameWidth * 0.46 };
 }
@@ -163,8 +171,12 @@ export interface RobotConfig {
   /** Optional flexible hopper roof: starts bulging above this load, reaches fullHeight at capacity. */
   /** A net / fabric cover over the hopper keeps FUEL in through tips and hits (no spilling). */
   hopperCovered?: boolean;
-  /** The hopper's top stands above `height` in the open and folds down under a low overhead (9128's net frame). */
-  hopperFolds?: boolean;
+  /**
+   * The hopper's sprung top stands `fullHeight` tall over a box `height` tall (9128's "Hopper Flopper"). Nothing drives it: a
+   * low overhead the robot runs into pushes it down (see `RobotModel.roofline`) as far as the FUEL under it lets it. Up to
+   * `flatCount` FUEL fit in the box, so it folds flat; more hold it up, and at capacity it can't fold at all.
+   */
+  hopperFolds?: { flatCount: number; fullHeight: number; area: { cx: number; sx: number; sz: number } };
   hopperExpansion?: { startCount: number; fullHeight: number; /** Net still slack up to `count` FUEL, only `height` tall there; stretches to fullHeight beyond. */ slack?: { count: number; height: number }; mechanism?: 'telescoping'; area?: { cx: number; sx: number; sz: number } };
   /**
    * Optional defensive SHOT BLOCKER: a panel hinged on the top edge of the intake side (so it extends over the same
@@ -394,6 +406,11 @@ export function sanitizeConfig(c: RobotConfig, maxHeight: number, maxPerimeter?:
     e.startCount = Number.isFinite(e.startCount) ? Math.max(0, Math.min(out.hopperCapacity - 1, e.startCount)) : out.hopperCapacity - 1;
     e.fullHeight = Number.isFinite(e.fullHeight) ? Math.max(out.height, Math.min(maxHeight, e.fullHeight)) : out.height;
     if (e.area && (!Number.isFinite(e.area.cx) || !Number.isFinite(e.area.sx) || !Number.isFinite(e.area.sz) || e.area.sx <= 0 || e.area.sz <= 0)) delete e.area;
+  }
+  if (typeof out.hopperFolds !== 'object') delete out.hopperFolds; // older saves only had a flag
+  else {
+    const f = out.hopperFolds;
+    f.flatCount = Math.max(0, Math.min(out.hopperCapacity - 1, f.flatCount)); f.fullHeight = Math.max(out.height, Math.min(maxHeight, f.fullHeight));
   }
   if (out.shotBlocker) {
     const b = out.shotBlocker;

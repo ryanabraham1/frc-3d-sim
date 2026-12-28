@@ -17,14 +17,14 @@ const THROUGH: Limits = {
   'whisper-1690': { 'handoff:coral': 40 },
   'lightning-2056': { 'handoff:coral': 23 },
   'firefly-118': { 'handoff:coral': 49, 'afloor:algae': 35 },
-  'zuma-581': { 'handoff:coral': 34 },
+  'zuma-581': { 'handoff:coral': 22 },
   'sublime-1678': { 'handoff:coral': 37, 'held+intaking:coral': 26, 'proc:algae': 29, 'afloor:algae': 48 },
-  'subzero-1778': { 'handoff:coral': 58 },
+  'subzero-1778': { 'handoff:coral': 19 },
   'quixilver-604-2025': { 'station:coral': 28, 'stow:coral': 16, 'L1-raise:coral': 15, 'L2-raise:coral': 15, 'L3-raise:coral': 15, 'L4-raise:coral': 15, 'L4-eject:coral': 32, 'afloor:algae': 14 },
   'taiyaki-5940': { 'floor:coral': 14, 'handoff:coral': 20 },
   'singularity-1706': { 'station:coral': 19, 'afloor:algae': 17 },
   'relay-3005': { 'station:coral': 38 },
-  'redundancy-190': { 'station:coral': 16, 'afloor:algae': 89 },
+  'redundancy-190': { 'station:coral': 16, 'afloor:algae': 38 },
 };
 /** Where a piece is more than 30 mm from everything for a few frames: rolling off the tool to the point the game lets go of it (mm, measured + 3). */
 const AIR: Limits = {

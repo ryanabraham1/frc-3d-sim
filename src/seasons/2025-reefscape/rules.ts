@@ -10,7 +10,7 @@ import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
 import { Referee } from '@engine/match/referee';
 import { throwVelocity } from '@engine/gamepiece/pool';
 import { groundSideSign, stationFace, toolLateral } from '@engine/robot/config';
-import { animateAlgaeGrip } from './algaeVisual';
+import { animateAlgaeGrip, pressAlgae } from './algaeVisual';
 import type { PlaceAnim } from '@engine/robot/models';
 import { handoffPoint, overBumper } from '@engine/robot/handoff';
 import { alongRoute, chuteTurn, blendCoralPose, troughAxis, coralReleasePose, coralTransferPose, ejectTravel, HANDOFF_RECEIVE, pickupTravel, PICKUP_SECONDS } from './transferVisual';
@@ -36,7 +36,7 @@ interface MechanismState { height: number; level: number; harvest: number; forwa
 type OutKind = 'net' | 'proc' | 'spit';
 
 /** One held piece's drawn motion (robot frame): what holds it, its last drawn pose, and the travel in progress (`from` null = seated). */
-interface Glide { i: number; holder: string; position: THREE.Vector3; quaternion: THREE.Quaternion; from: THREE.Vector3 | null; fromQ: THREE.Quaternion; age: number; seconds: number; chute?: THREE.Vector3[] }
+interface Glide { i: number; holder: string; position: THREE.Vector3; quaternion: THREE.Quaternion; from: THREE.Vector3 | null; fromQ: THREE.Quaternion; age: number; seconds: number; chute?: THREE.Vector3[]; /** The intake that is drawing it in, and `from` in its frame: it rides the intake as that folds. */ ride?: { by: THREE.Object3D; from: THREE.Vector3; fromQ: THREE.Quaternion } }
 /** Average speed of a piece being drawn into or across the robot (m/s). [EST, visual only] */
 const GLIDE_SPEED = 2.5;
 /** Handoff progress (drawn) at which a buffered CORAL waits in the conveyor, unless the model says otherwise. */
@@ -847,7 +847,7 @@ export class ReefscapeRules implements SeasonRules {
 
   /** What the robot's model needs to pose its mechanisms. */
   private placeAnim(robot: Robot, m: MechanismState): PlaceAnim {
-    return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side, m.algae),
+    return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff > 0 ? this.handoffProgress(robot, m.handoff) : 0, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side, m.algae),
       reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, station: this.atStation(robot), coral: this.held(robot, false) !== undefined,
       ball: this.held(robot, true) !== undefined };
   }
@@ -1537,11 +1537,19 @@ export class ReefscapeRules implements SeasonRules {
         if (!algae) q.multiply(this.tmpQ2.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
         g.position.copy(visual.worldToLocal(world)); g.quaternion.copy(robotQ).multiply(q);
         this.startGlide(g, target);
+        const by = robot.modelIntakeAnchor;
+        if (!algae && by && g.from && holder === 'handoff' && (robot.modelHandoffStyle === 'fold' || robot.modelHandoffStyle === 'toss')) {
+          g.ride = { by, from: by.worldToLocal(visual.localToWorld(g.from.clone())), fromQ: by.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(visual.getWorldQuaternion(new THREE.Quaternion())).multiply(g.fromQ) };
+        }
         // Out of the station it slides down the robot's chute, not straight through the mechanisms.
+        const floor = algae && g.from && g.position.y < 0.3 ? robot.modelAlgaeFloor : undefined;
+        if (floor && g.from!.x > floor.route[0].x) g.chute = floor.route;
         const chute = algae || g.position.y < robot.config.bumperTop + .2 ? undefined : robot.modelStationPath;
         if (chute?.length && g.from) {
           g.chute = chute;
-          const route = [g.from, ...chute, target];
+        }
+        if (g.chute && g.from) {
+          const route = [g.from, ...g.chute, target];
           g.seconds = clamp(route.slice(1).reduce((n, p, k) => n + p.distanceTo(route[k]!), 0) / GLIDE_SPEED, PICKUP_SECONDS, 0.6);
         }
       }
@@ -1553,6 +1561,10 @@ export class ReefscapeRules implements SeasonRules {
     if (g.from) {
       g.age += dt;
       const t = pickupTravel(g.age, g.seconds);
+      if (g.ride) {
+        g.from.copy(visual.worldToLocal(g.ride.by.localToWorld(g.ride.from.clone())));
+        g.fromQ.copy(robotQ).multiply(g.ride.by.getWorldQuaternion(new THREE.Quaternion())).multiply(g.ride.fromQ);
+      }
       if (t >= 1) g.from = null;
       else {
         // Up and over the bumper, never through it.
@@ -1564,9 +1576,15 @@ export class ReefscapeRules implements SeasonRules {
         else if (route.length > 2) handoffPoint(route.slice(0, -1), route[route.length - 1], g.age / g.seconds, p);
         // A ball on the carpet rolls up to the tool and climbs it at the end: nothing lifts it before the tool touches it.
         else if (algae && g.from.y < 0.3 && target.y > g.from.y) p.y = g.from.y + (target.y - g.from.y) * t ** 4;
+        // Nor does a CORAL on the carpet: it passes under the front rollers before the rest of the intake lifts it.
+        else if (g.ride && target.y > g.from.y) p.y = g.from.y + (target.y - g.from.y) * t ** 8;
         // An ALGAE collected at the other end of the robot is lifted over it, not dragged through it.
         if (algae && route.length === 2 && g.from.x * target.x + g.from.z * target.z < 0) p.y += Math.sin(Math.PI * t) * Math.min(0.25, 0.3 * Math.hypot(g.from.x - target.x, g.from.z - target.z));
         mesh.position.copy(parent.worldToLocal(visual.localToWorld(p.clone())));
+        if (algae && g.chute) for (const [x, y, r] of robot.modelAlgaeFloor?.press ?? []) {
+          const to = this.tmpV.set(x - p.x, y - p.y, 0), gap = to.length() - r;
+          if (gap < C.ALGAE_RADIUS) pressAlgae(mesh, to.setLength(gap).applyQuaternion(visual.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()).invert()));
+        }
         if (!algae) mesh.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(visual.getWorldQuaternion(new THREE.Quaternion())).multiply(q));
         target.copy(p); targetQ.copy(q);
       }
@@ -1577,7 +1595,7 @@ export class ReefscapeRules implements SeasonRules {
   private startGlide(g: Glide, to: THREE.Vector3): void {
     const distance = g.position.distanceTo(to);
     if (distance < 0.01) { g.from = null; return; }
-    g.chute = undefined; g.from = g.position.clone(); g.fromQ = g.quaternion.clone(); g.age = 0;
+    g.chute = undefined; g.ride = undefined; g.from = g.position.clone(); g.fromQ = g.quaternion.clone(); g.age = 0;
     g.seconds = clamp(distance / GLIDE_SPEED, PICKUP_SECONDS, 0.45);
   }
 

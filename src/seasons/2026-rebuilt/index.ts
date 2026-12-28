@@ -1,5 +1,6 @@
 import { prepareHubCad } from './hubCad';
 import type { RobotConfig } from '@engine/robot/config';
+import type { OverheadBeam } from '@engine/robot/robot';
 import { createRebuiltBot, REBUILT_AI_ROLES, REBUILT_AI_STRATEGIES } from './bots';
 import type { MapShape, SeasonDefinition } from '@engine/core/season';
 import { DEFAULT_CONTROLS_HELP } from '@engine/input/input';
@@ -36,6 +37,12 @@ function mapShapes(): MapShape[] {
 
 /** Field refs are created in buildField and handed to the rules. One game per page, so module scope is fine. */
 let fieldRefs: RebuiltFieldRefs | null = null;
+
+/** The four TRENCH arms (6 in deep, over the openings along both guardrails) as `buildBumpsAndTrenches` builds them. */
+const TRENCH_ARMS: OverheadBeam[] = [C.HUB_CENTER.x, C.FIELD_LENGTH - C.HUB_CENTER.x].flatMap((x) => {
+  const reach = Math.min(C.TRENCH_WIDTH, C.HUB_CENTER.y - C.HUB_SIZE / 2 - C.BUMP_WIDTH), x0 = x - C.TRENCH_ARM_DEPTH / 2, x1 = x + C.TRENCH_ARM_DEPTH / 2;
+  return [{ x0, x1, y0: 0, y1: reach, z: C.TRENCH_CLEARANCE }, { x0, x1, y0: C.FIELD_WIDTH - reach, y1: C.FIELD_WIDTH, z: C.TRENCH_CLEARANCE }];
+});
 
 export const rebuilt2026: SeasonDefinition = {
   prepareAssets: prepareHubCad,
@@ -102,6 +109,7 @@ export const rebuilt2026: SeasonDefinition = {
 
   configureRobot(robot) {
     robot.enableRoundHopper();
+    robot.overheadBeams = TRENCH_ARMS;
   },
 
   buildField(ctx) {

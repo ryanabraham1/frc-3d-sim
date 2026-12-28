@@ -1,35 +1,37 @@
 import * as THREE from 'three';
 import { dumperFeed } from '@engine/robot/dumperLane';
 import { NET_STYLES, fabricHandle, fabricMaterial, fabricTile } from '@engine/robot/fabricNet';
-import { approach, bar, battery, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
+import { bar, battery, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { FUEL, FUEL_R, flywheelSpeed, latchDeploy } from './rebuiltParts';
 import { cyl, drum, hardware, line, print, rackIntake, rivets, roundPlate, wheelRow, type P2, type P3 } from './photoParts';
 import { pocketPlate } from './teamShooterDetail';
 
-// ── 9128 Itkan Robotics TRIPLE THREAT. Verification checklist (CLAUDE.md "Never model a robot from a guess").
-//    Sources: TBA 2026 refs/9128-2026: qQsNBG0 (scoring end, silver version), tTk1qAo (held up, from behind and above the
-//    intake end), aQTnR2T (Championship, extension out, shooting; shooter plates painted black there), sheet.jpg (match
-//    photos); Chief Delphi reveal Q&A for lanes and rates.
-//    - Archetype: FIXED full-width dumper with a static hood, chassis aimed. LOW trench robot. The reveal says three
-//      lanes; no photo shows dividers in the hopper or the shooter, so none are drawn.
-//    - Ball path: intake rollers, floor rollers sloping down to the front, under the feed wheels at the foot of the
-//      black sheet (the kicker), up between sheet and wheels, over the two drums. Feed wheel height and floor slope
-//      [EST]. Nothing found on what the intake does while shooting, so it stays out.
-//    - Scoring end: front. Two big black grip-wrapped drums side by side ARE the shooter (the old model had them on the
-//      intake), FUEL rises between them and the black sheet behind and leaves over their tops (aQTnR2T).
-//    - Intake end: back. Black rollers with red bands low between silver bearing rails, under the box's lifted back panel.
+// ── 9128 Itkan Robotics RETRIAL, their second 2026 robot (Farmersville on; Triple Threat was the first).
+//    Verification checklist (CLAUDE.md "Never model a robot from a guess").
+//    Sources: [I] team interview "Behind the Bumpers", youtu.be/5HtLpv4AtlE; [CD] chiefdelphi.com/t/515730 (reveal, Q&A, season
+//    recap) and t/524218 #95; TBA 2026 photos refs/9128-2026: qQsNBG0 (scoring end, silver version), tTk1qAo (held up, from
+//    behind and above the intake end), aQTnR2T (Championship, full, shooting; plates painted black there).
+//    - Archetype: FIXED full-width drum shooter, chassis aimed, trench robot, no climb [I 6:53]. FIXED HOOD: a team member calls it
+//      "a fixed hood" [CD #8], and it is a plate bolted behind the drums with no actuator on it [I 2:35-3:05].
+//    - Ball path [I 2:27]: intake, seven conveyor rollers with duct-tape flaps, three 1 in transfer rollers up to the shooter
+//      against fixed tubes. Transfer roller heights and floor slope [EST].
+//    - Scoring end: front. Two big black grip-wrapped drums side by side ARE the shooter; FUEL rises between them and the black
+//      sheet behind and leaves over their tops (aQTnR2T). Robot turned round since Triple Threat, so it drives off intake first.
+//    - Intake end: back. FLIP-DOWN on a cycloidal pivot, not a linear slide [I 0:37-0:53]: one wrapped roller low outside the
+//      bumper and a bar behind it on black end plates. A pin on each plate rides in the slot of the hopper's outer panel, so
+//      the panels come out with the intake and are pulled back in as it goes up, "which helps with agitation" [I 1:07]. So the
+//      intake comes up while shooting; how fast is [EST]. Hinge position [EST] from the slot and the 0.2 m the panels move.
+//    - "Hopper Flopper" [I 3:14]: "a passive system", "very flexible", that "can go under the trench but also re-expand up". A
+//      hexagon plate on a front hoop and a net-wrapped arch behind it, hinged on the box; they push it down by hand at 3:27.
+//      The TRENCH arm does that here: it touches the net and pushes it down (Robot.updateRoof). "Only lets us go under the trench
+//      when we're < ~50% full" [t/524218 #95]: with more, FUEL holds it up and the arm stops the robot.
+//    - Capacity 80: "a full hopper (~80 fuel)" [CD #4, said of Triple Threat; Retrial was built to keep that capacity, CD #12].
+//      40 under the folded top. Rate 25/s: "with the tape, we get up to 25 to 30" [I 1:36].
 //    - Colours: silver lattice shooter plates with chain drives, black perforated crossbar and rear sheet, Limelight, amber
-//      RSL, two Krakens, silver tubes, thick black looms with yellow ties (qQsNBG0). Plain black outer panel with a cut
-//      lower corner, a slot and a white washer; it slides out and uncovers the sponsor panel with two silver rails
-//      (aQTnR2T). 
-//    - Net frame: a tall black plate of cut hexagons stands up behind the exit (qQsNBG0: about 0.19 m, nearly upright), a
-//      net-wrapped arch stands behind it (tTk1qAo), and knotted black net runs over both and down the sides to the end panel;
-//      a full load domes up under it well above the box (aQTnR2T). Box about 21 in, top of the plate about 28.5 in: scaled
-//      from the 5.91 in FUEL and the drums in the same two photos.
-//    - Not modelled: the logos on the far end of the outer panel (cut off by the tower in the only photo of them).
-//    - [EST]: exact split of the sliding panels, floor roller count, that the net frame is sprung and the TRENCH arm
-//      folds it back flat (it is a TRENCH robot, and no photo shows it stand under the arm). Capacity 45 and the
-//      rate are config values, unchanged.
+//      RSL, two Krakens, silver tubes, thick black looms with yellow ties (qQsNBG0). Plain black outer panel with a cut lower
+//      corner, the slot and the pin's white washer; it slides out on two silver rails over the sponsor panel (aQTnR2T).
+//    - Box about 21 in, top of the hexagon plate about 28.5 in: scaled from the 5.91 in FUEL and the drums in the photos.
+//    - Not modelled: the sponsor logos on the outer panel; the hexagon plate bends in real life and is a stiff hinged one here.
 /** Highest the FUEL under the raised net may stand: just inside the 30 in limit. */
 const NET_TOP = 0.752;
 registerRobotModel('triple-threat-9128', (k: ModelKit) => {
@@ -139,41 +141,60 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   const line2 = (x: number) => x > pose.tip[0] ? between(x, pose.tip, hinge) : x > pose.arch[0] ? between(x, pose.tip, pose.arch) : between(x, pose.arch, [pose.end, top + 0.004]);
   const ties = fabricHandle(k.visual, { name: 'hopper-net-lid', style, x0: -REACH, x1: 0, y: line2, width: pw });
   const roof = (x: number, z: number) => Math.min(NET_TOP, line2(x) + pose.up * 0.05 * (1 - Math.min(1, Math.abs(z) / hz) ** 2)); // the net gives a little in the middle
-  let up = 1;
-  const fold = (want: number, out: number, dt: number) => {
-    up = approach(up, want, want < up ? 26 : 7, dt); // the TRENCH arm knocks it flat, it springs back up
+  let out0 = -L / 2;
+  const fold = (up: number, out: number) => {
+    out0 = out;
     const a = FLAT + (UP - FLAT) * up, b = FLAT + (ARCH_UP - FLAT) * up; plateG.rotation.z = a; archG.rotation.z = b;
     pose.up = up; pose.tip = [hinge[0] + Math.cos(a) * plateLen, hinge[1] + Math.sin(a) * plateLen]; pose.arch = [archX + Math.cos(b) * archLen, top + 0.006 + Math.sin(b) * archLen]; pose.end = out;
     if (pose.arch[0] < out + 0.01) pose.arch[0] = out + 0.01;
     skirt.scale.y = tail.scale.y = Math.max(0.02, Math.sin(b) / Math.sin(ARCH_UP)); tail.scale.x = archX - out;
     ties.position.x = pose.tip[0]; ties.scale.x = Math.max(0.05, (pose.tip[0] - out) / REACH);
   };
-  fold(1, -L / 2, 0);
+  fold(1, -L / 2);
+  // Top edge of the frame and its net for the TRENCH arm to push on: back panel, arch, plate tip, hinge.
+  const roofline = (up: number, x0: number, x1: number): number => {
+    const a = FLAT + (UP - FLAT) * up, b = FLAT + (ARCH_UP - FLAT) * up, bar = 0.01;
+    const pts: P2[] = [[out0, top], [Math.max(out0, archX + Math.cos(b) * archLen), top + 0.006 + Math.sin(b) * archLen + bar], [hinge[0] + Math.cos(a) * plateLen, hinge[1] + Math.sin(a) * plateLen + bar], [hinge[0], hinge[1] + 0.006]];
+    let y = -Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const [p, q] = [pts[i - 1], pts[i]].sort((m, n) => m[0] - n[0]), lo = Math.max(p[0], x0), hi = Math.min(q[0], x1);
+      if (lo <= hi) for (const x of [lo, hi]) y = Math.max(y, q[0] - p[0] < 1e-6 ? Math.max(p[1], q[1]) : between(x, p, q));
+    }
+    return y;
+  };
 
-  // ── Outer panels, back panel and intake slide out together ──
-  const it = rackIntake(k, { name: 'triple-threat', travel: 0.2, drop: 0.045, extHeight: top - bt - 0.03 }), hd = it.head, X = it.x, oz = hz + 0.014, inX = Math.abs(X(0) - x1), pg = new THREE.Group(); // panels ride level while the rollers drop
+  // ── Flip-down intake; a pin on its end plates pulls the outer panels and back panel out with it ──
+  const it = rackIntake(k, { name: 'triple-threat', travel: 0.205, drop: 0, extHeight: top - bt - 0.03 }), hd = it.head, X = it.x, oz = hz + 0.014, inX = Math.abs(X(0) - x1), pg = new THREE.Group();
   pg.name = 'triple-threat-extension'; hd.add(pg);
   for (const s of [-1, 1]) {
     const z = s * oz;
-    const slot: P2[] = [[X(-0.165), bt + 0.035], [X(-0.157), bt + 0.035], [X(-0.157), bt + 0.125], [X(-0.165), bt + 0.125]];
+    const slot: P2[] = [[X(-0.226), bt + 0.03], [X(-0.214), bt + 0.03], [X(-0.214), bt + 0.165], [X(-0.226), bt + 0.165]];
     pocketPlate(pg, [[X(-inX + 0.004), top], [X(-0.006), top], [X(-0.006), bt + 0.128], [X(-0.03), bt + 0.09], [X(-0.115), bt + 0.004], [X(-inX + 0.02), bt + 0.004], [X(-inX + 0.004), bt + 0.03]], [slot], panel, z, 0.004).name = 'triple-threat-outer-panel';
-    cyl(pg, 0.0125, 0.004, white, X(-0.161), bt + 0.043, z + s * 0.003, 'z', 24); cyl(pg, 0.006, 0.006, satin, X(-0.161), bt + 0.043, z + s * 0.004, 'z', 12);
     rivets(pg, [[X(-0.16), top - 0.02, z + s * 0.003], [X(-0.16), top - 0.07, z + s * 0.003], [X(-0.02), top - 0.02, z + s * 0.003], [X(-0.02), top - 0.09, z + s * 0.003], [X(-0.26), top - 0.05, z + s * 0.003], [X(-0.26), bt + 0.03, z + s * 0.003]], 'z', steel, 0.0038);
-    // Low roller arm with its bearings.
-    roundPlate(hd, [[X(-0.2), bt + 0.05], [X(-0.2), bt + 0.078], [X(-0.03), bt + 0.082], [X(-0.012), bt + 0.05], [X(-0.03), bt + 0.022], [X(-0.075), bt + 0.022]], 0.014, 0.007, satin, s * (hz - 0.016));
-    for (const [d, y] of [[-0.036, 0.05], [-0.09, 0.064], [-0.14, 0.066]] as P2[]) hw.bearing(hd, X(d), bt + y, s * (hz - 0.011), 0.011);
-    hw.drive(hd, [X(-0.036), bt + 0.05], [X(-0.14), bt + 0.066], s * (hz - 0.024), 0.016, 0.016, satin);
+  }
+  // Intake pivot: hinged low inside the frame, rollers 0.35 m out. `at` = the plate's own coordinates, lying down (intake out).
+  const HINGE: P2 = [X(-0.18), bt - 0.03], PIN: P2 = [0.165, 0.07], SWING = 80 * Math.PI / 180, arm = new THREE.Group(), at = (d: number) => side * d;
+  arm.name = 'triple-threat-intake-arm'; arm.position.set(HINGE[0], HINGE[1], 0); arm.userData.fuelNoContact = true; k.visual.add(arm);
+  const pinX = (a: number) => PIN[0] * Math.cos(a) - PIN[1] * Math.sin(a), panelOut = (a: number) => THREE.MathUtils.clamp((pinX(a) - pinX(SWING)) / (pinX(0) - pinX(SWING)), 0, 1);
+  for (const s of [-1, 1]) {
+    // Black end plate: up over the bumper, down to the roller, with the pin through the panel's slot.
+    roundPlate(arm, [[at(-0.022), -0.018], [at(-0.022), 0.02], [at(0.1), 0.088], [at(0.25), 0.088], [at(0.345), 0.062], [at(0.37), 0.03], [at(0.345), 0.008], [at(0.3), 0.012], [at(0.265), 0.052], [at(0.13), 0.052], [at(0.022), -0.018]], 0.01, 0.007, satin, s * (hz - 0.016));
+    for (const [d, y] of [[0, 0], [0.344, 0.035], [0.275, 0.07]] as P2[]) hw.bearing(arm, at(d), y, s * (hz - 0.011), 0.011);
+    cyl(arm, 0.005, 0.034, satin, at(PIN[0]), PIN[1], s * (hz + 0.002), 'z', 10); cyl(arm, 0.0125, 0.003, white, at(PIN[0]), PIN[1], s * (oz + 0.0045), 'z', 24);
+    hw.drive(arm, [at(0.344), 0.035], [at(0.275), 0.07], s * (hz - 0.024), 0.016, 0.016, satin);
   }
   const bp = box(pg, 0.004, top - bt - 0.1, 2 * oz, panel, X(-0.005), (top + bt + 0.1) / 2, 0); bp.name = 'triple-threat-back-panel'; bp.userData.fuelStructure = true;
   const under = box(pg, 0.05, 0.003, 2 * oz - 0.02, panel, X(-0.028), bt + 0.092, 0); under.rotation.z = -side * -0.5;
   rivets(pg, [...line([X(-0.002), top - 0.012, -oz + 0.012], [X(-0.002), top - 0.012, oz - 0.012], 14), ...line([X(-0.002), bt + 0.115, -oz + 0.012], [X(-0.002), top - 0.02, -oz + 0.012], 7), ...line([X(-0.002), bt + 0.115, oz - 0.012], [X(-0.002), top - 0.02, oz - 0.012], 7)], 'x', steel, 0.003);
   const rl = 2 * hz - 0.05;
-  for (const [d, y, r, rate] of [[-0.036, 0.05, 0.02, 1.2], [-0.09, 0.064, 0.015, 1], [-0.14, 0.066, 0.015, 1]] as [number, number, number, number][]) it.run(drum(hd, r, rl, rubber, X(d), bt + y, 0, { cap: satin, shaft: steel, seams: 9, seam: red }), rate);
-  hw.kraken(hd, X(-0.185), bt + 0.085, -side * (hz - 0.075), 'z', -side); hw.drive(hd, [X(-0.185), bt + 0.085], [X(-0.14), bt + 0.066], -side * (hz - 0.034), 0.02, 0.012, satin);
+  for (const [d, y, r, rate] of [[0.344, 0.035, 0.024, 1.2], [0.275, 0.07, 0.013, 1]] as [number, number, number, number][]) it.run(drum(arm, r, rl, rubber, at(d), y, 0, { cap: satin, shaft: steel, seams: 9, seam: red }), rate);
+  for (const s of [-1, 1]) hw.kraken(arm, at(0.2), 0.07, s * (hz - 0.075), 'z', s); // two X44s on the rollers [I 1:03]
+  bar(arm, [at(0.12), 0.07, -hz + 0.02], [at(0.12), 0.07, hz - 0.02], 0.02, satin);
 
   const fill = fillBlock(k.visual, { x: (x1 + xEnd) / 2, y0: bt + 0.004, length: x1 - xEnd + 0.03, width: 2 * hz - 0.02, height: NET_TOP - bt - 0.006, color: FUEL, capacity: c.hopperCapacity, ceiling: roof });
   const deploy = { v: 0 }, pile = hopperStow({ x: (x1 + xEnd) / 2, y0: bt + 0.01, length: (x1 - xEnd) * 0.8, width: W * 0.82, height: (top - bt) * 0.8, r: FUEL_R });
   return {
+    roofline, shootIntake: { kind: 'retract', after: .8, time: 2.4 }, // up as the hopper empties: "helps with agitation" [I 1:07]
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [bx + 0.005, by - 0.055, 0.075],
     flow: {
@@ -182,7 +203,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
       feed: dumperFeed(k.visual, 'triple-threat-9128'),
     },
     update(s) {
-      db.update(s); fill.set(s.fill); pile.setFill(s.fill); { const v = latchDeploy(deploy, s); it.update(s, v); pg.position.y = it.drop * v; fold(s.lowRoof ? 0 : 1, X(-0.005) + side * it.travel * v, s.dt); }
+      db.update(s); fill.set(s.fill); pile.setFill(s.fill); { const a = SWING * (1 - latchDeploy(deploy, s)), d = panelOut(a); arm.rotation.z = side > 0 ? a : -a; it.update(s, d); fold(s.roofUp ?? 1, X(-0.005) + side * it.travel * d); }
       const fly = flywheelSpeed(s); for (const d of drums) spin(d, -fly, s.dt);
       spin(feeders[0], s.firing > 0 ? -26 : 0, s.dt); spin(feeders[1], s.firing > 0 ? -28 : 0, s.dt); spin(feeders[2], s.firing > 0 ? 30 : 0, s.dt);
       for (const r of floor) spin(r, s.enabled && (s.intaking || s.firing > 0) ? -20 : 0, s.dt);

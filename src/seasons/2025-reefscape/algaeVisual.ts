@@ -129,6 +129,7 @@ export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [num
     mesh.userData.gripAnchor = mesh.parent; mesh.userData.gripChecked = false; mesh.userData.gripDents = undefined; mesh.userData.gripBlend = 0;
     restore(mesh); mesh.scale.setScalar(1);
   }
+  if (mesh.userData.gripPressed) { restore(mesh); mesh.userData.gripPressed = false; mesh.userData.gripBlend = Math.min(0.99, mesh.userData.gripBlend ?? 0); }
   const original = mesh.userData.gripOriginal as Float32Array;
   if (!mesh.userData.gripChecked) {
     mesh.userData.gripShift ??= new THREE.Vector3();
@@ -154,6 +155,25 @@ export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [num
   }
   positions.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
+}
+
+/**
+ * Presses the held ball flat where a roller or edge squeezes it on its way in, this frame only (`animateAlgaeGrip` undoes it).
+ * `toward`: from the ball's centre straight to the contact, in the mesh's own frame, ending on its surface.
+ */
+export function pressAlgae(mesh: THREE.Mesh, toward: THREE.Vector3): void {
+  const h = toward.length(), positions = mesh.geometry.getAttribute('position');
+  if (h < 1e-4 || !mesh.userData.gripOriginal) return;
+  const u = toward.clone().divideScalar(h), soft = 0.02;
+  let moved = false;
+  for (let i = 0; i < positions.count; i++) {
+    const d = local.fromBufferAttribute(positions, i).dot(u), over = d - h + SKIN;
+    if (over < -3 * soft) continue;
+    local.addScaledVector(u, -soft * Math.log1p(Math.exp(over / soft))); // rounded shoulder into a flat patch
+    positions.setXYZ(i, local.x, local.y, local.z); moved = true;
+  }
+  if (!moved) return;
+  mesh.userData.gripPressed = true; positions.needsUpdate = true; mesh.geometry.computeVertexNormals();
 }
 
 function restore(mesh: THREE.Mesh): void {

@@ -44,10 +44,15 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
   const seat = new THREE.Vector2(ALGAE[0] - CLAW[0], ALGAE[1] - CLAW[1]);
   let rise = 0, tilt = 0, slide = 0, out = 0;
   const riseJoint = liftJoint();
+  root.traverse((o) => { if (/^mesh_(57_4|62)$/.test(o.name)) o.userData.spins = true; }); // the floor intake's 1 in roller
+  // Floor ALGAE rolls in under that roller and is squeezed over the bumper's top edge into the claw: 31 cm between the two for a
+  // 41 cm ball, so both press into it.
+  const EDGE: [number, number, number] = [.437, .165, 0], way = [[.69, .206], [.62, .222], [.558, .262], [.505, .35]].map(([x, y]) => new THREE.Vector3(x, y, 0));
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
-    intakeAnchor: funnel, flow: { station: () => [new THREE.Vector3(-.36, .86, 0), new THREE.Vector3(-.24, .78, 0), new THREE.Vector3(0, .67, 0)] }, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, 1.07, .2],
+    intakeAnchor: funnel, flow: { station: () => [new THREE.Vector3(-.36, .86, 0), new THREE.Vector3(-.24, .78, 0), new THREE.Vector3(0, .67, 0)],
+      algaeFloor: () => ({ route: way, press: [[.34 + slide * SLIDE, .365, .0125], EDGE] }) }, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, 1.07, .2],
     update(s) {
       if (!animated()) return;
       const p = placeOf(s), reach = p.reach === 'floor', stowed = placeParked(p);
@@ -55,9 +60,10 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
       const carry = !!p.ball && p.reach !== 'proc' && !reach;
       // Claw from STOW_DOWN (-77°, the export pose), V2_RedundancyManipulatorConstants: floor +3.5°, REEF +30.7°,
       // PROCESSOR +35.7°, STOW_UP +152° (carry and NET).
-      const want = reach ? .061 : carry ? 2.653 : !p.algae ? 0 : p.reach === 'proc' ? .623 : .536;
+      const lifting = carry && stowed && slide > .5 && tilt < .3 && rise < FLOOR_RISE + .08; // up off the roller's rail before it swings
+      const want = reach || lifting ? .061 : carry ? 2.653 : !p.algae ? 0 : p.reach === 'proc' ? .623 : .536;
       const seatY = CLAW[1] + seat.clone().rotateAround(new THREE.Vector2(), want).y;
-      const target = reach ? FLOOR_RISE : stowed ? 0 : p.height - (p.algae || p.reach ? seatY : CORAL[1]);
+      const target = reach ? FLOOR_RISE : carry && stowed && tilt < 1.2 ? FLOOR_RISE + .1 : stowed ? 0 : p.height - (p.algae || p.reach ? seatY : CORAL[1]);
       rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       // Mechanism3d: the carriage climbs its own stage first, then stage 1 carries the rest.
       stage.position.y = Math.max(0, rise - CARRIAGE_FIRST); carriage.position.y = rise;

@@ -143,7 +143,7 @@ export function subZero1778(): TeamRobot {
   config.options = { ...config.options, coralBuffer: true, coralBufferLocation: 'intake', dualPieceStorage: true };
   config.placement!.scoreSide = 'sides';
   config.placement!.toolOffset = [-0.241, 0]; // claw 9.5 in aft of center (team code CORAL_CENTER_OFFSET; supplied CAD)
-  config.placement!.handoffSeconds = 0.35; // [EST] linebreak-triggered: the CORAL is centered by the time the intake is up
+  config.placement!.handoffSeconds = 0.5; // [EST] linebreak-triggered: pulled in, then the intake folds up in about 0.3 s
   config.placement!.cycleSeconds = 0.4; // [EST] "some of the fastest CORAL scoring in the world"
   config.placement!.liftSpeed = 1.8; // [EST]
   // The arm scores out of both sides, so front/back is only a label: the floor intake keeps the usual back face and

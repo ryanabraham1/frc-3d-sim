@@ -139,6 +139,16 @@ export function romanII(c: RobotConfig): void {
 }
 
 /**
+ * 9128's "Hopper Flopper": a passive, sprung net top that the TRENCH arm pushes down and that comes back up [team interview,
+ * youtu.be/5HtLpv4AtlE 3:14]. "Only lets us go under the trench when we're < ~50% full" [chiefdelphi.com/t/524218 #95]; a full
+ * hopper is "~80 fuel" [t/515730 #4]. Heights scaled from photos; the box is under the net between shooter and end panel.
+ */
+export function hopperFlopper(c: RobotConfig): void {
+  c.hopperCapacity = 80; c.hopperCovered = true;
+  c.hopperFolds = { flatCount: 40, fullHeight: inch(28.5), area: { cx: -c.frameLength * 0.2, sx: c.frameLength * 0.27, sz: c.frameWidth / 2 - 0.05 } };
+}
+
+/**
  * A net roof over the hopper that stretches: the rigid box holds the current capacity (trench-safe), and `extra` more
  * FUEL fit as the net bulges above trench height up to 27 in [EST: extra layers measured from the hopper footprint].
  */
@@ -178,6 +188,7 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
   // Saved fixed-hood picks from before FIXED_HOOD_ANGLE carry the stock 62 deg hood, which can't score close in.
   if ((c.model === 'chunk-7769' || c.model === 'triple-threat-9128' || c.model === 'matterhorn-9496')
     && c.launcher.minAngle === c.launcher.maxAngle && Math.abs(c.launcher.angle - 62 * Math.PI / 180) < 0.01) fixedHood(c);
+  if (c.model === 'triple-threat-9128' && typeof c.hopperFolds !== 'object') hopperFlopper(c); // picks saved before its net top was simulated
   if (c.intake.rate !== undefined) c.intake.rate = Math.max(MIN_INTAKE_RATE, c.intake.rate);
   // Hoods only pivot about their own hinge (saved configs may still carry the old vertical hood slide).
   delete (c.launcher as { hoodLift?: unknown }).hoodLift;
@@ -321,6 +332,7 @@ export function rebuiltSpecBars(config: RobotConfig) {
   const intake = c.intake.ground && c.intake.station ? 'ground + OUTPOST' : c.intake.ground ? 'ground' : 'OUTPOST only';
   return [
     ...(c.hopperExpansion ? [{ label: 'Trench-safe load', value: c.hopperExpansion.mechanism === 'telescoping' ? `F toggles ${c.hopperExpansion.startCount}/${c.hopperCapacity} FUEL` : `≤${c.hopperExpansion.startCount} FUEL · net expands when fuller`, frac: c.hopperExpansion.startCount / c.hopperCapacity }] : []),
+    ...(c.hopperFolds ? [{ label: 'Trench-safe load', value: `≤${c.hopperFolds.flatCount} FUEL · net top folds under the arm`, frac: c.hopperFolds.flatCount / c.hopperCapacity }] : []),
     { label: 'FUEL hopper', value: `${c.hopperCapacity}`, frac: c.hopperCapacity / 80 },
     { label: 'Fire rate', value: `${c.launcher.rate} /s`, frac: c.launcher.rate / 35 },
     { label: 'Intake rate', value: c.intake.ground ? `${c.intake.rate ?? 'unlimited'} /s` : 'OUTPOST only', frac: c.intake.ground ? (c.intake.rate ?? 30) / 30 : 0.1 },

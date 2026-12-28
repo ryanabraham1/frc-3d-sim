@@ -88,8 +88,8 @@ export interface RobotAnimState {
    * periods (motors stop, mechanisms don't fold). False before the match starts, so robots set up stowed.
    */
   deployed?: boolean;
-  /** Under (or about to pass under) a low overhead, the 2026 TRENCH arm: parts that stand up over the robot are pushed flat. */
-  lowRoof?: boolean;
+  /** A sprung hopper top (`config.hopperFolds`): 1 (or unset) = standing up, 0 = pushed flat by what the robot is under. */
+  roofUp?: number;
   /** How far out an extended intake should be right now (1 = all the way): less than 1 while the robot shoots, on robots
    * that pull it in to push their FUEL into the feeder (see `ShootIntake`). */
   out?: number;
@@ -225,6 +225,11 @@ export interface RobotModel {
    * with several. Models with `mech.rotor` don't need it.
    */
   floorRotor?: FloorRotor | FloorRotor[];
+  /**
+   * Top edge of a sprung hopper top (`config.hopperFolds`) when it stands `up` (1 = right up, 0 = flat): highest point
+   * between `x0` and `x1` (robot frame), -Infinity where there is none. The robot pushes it down with what it runs into.
+   */
+  roofline?(up: number, x0: number, x1: number): number;
   /** What the extended intake does while shooting. Only for robots seen doing it. */
   shootIntake?: ShootIntake;
   /** Where the drawn mechanisms move held FUEL (see StowBay). */
@@ -242,6 +247,11 @@ export interface RobotModel {
     station?(): THREE.Vector3[];
     /** Floor CORAL transfer: intake → conveyor/cradle → end effector, re-read as mechanisms move. */
     handoff?(): THREE.Vector3[];
+    /**
+     * Floor ALGAE: where its centre goes between the carpet and the holder, and what squeezes it on the way (robot frame, along
+     * z: [x, y, radius] of a roller or an edge). The drawn ball is pressed flat against those instead of cut by them.
+     */
+    algaeFloor?(): { route: THREE.Vector3[]; press: [number, number, number][] };
     /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */
     handoffAxis?: [number, number, number];
     /** Tube axis (robot frame) as it comes in; unset = across the robot (z). A side intake takes it along the robot (x). */

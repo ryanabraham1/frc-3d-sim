@@ -58,7 +58,7 @@ export class RebuiltHud implements SeasonHud {
       const feeding = p.lastCommand.pass && !p.lastCommand.shoot && p.held.length > 0 ? '<div class="ok">Feeding → alliance zone</div>' : '';
       // Net robots swell as they fill; past this count they no longer fit under the TRENCH.
       let trenchMark = '', trenchWarn = '';
-      const swells = !!p.config.hopperExpansion && !p.manualHopper && cap > 0;
+      const swells = (!!p.config.hopperFolds || (!!p.config.hopperExpansion && !p.manualHopper)) && cap > 0;
       if (swells) {
         let safe = 0;
         while (safe < cap && loadedRobotHeight(p.config, safe + 1) <= TRENCH_SAFE_HEIGHT) safe++;

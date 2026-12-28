@@ -20,16 +20,16 @@ import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebui
 //      under its end panel, a 3 in roller tucked under that, a 2 in roller in blue bearing blocks above it, and a sprung
 //      kicker ramp: arms from the rack ends down and inward to the bumper, blue feet back out to a thin bar just off the
 //      carpet, BEHIND the main roller (technical binder p13, cd0, BQxxojQ). The bumper lifts it as the box comes in.
-//    - Hopper: near-black smoked polycarbonate; a loaded hopper glows olive-yellow through it (BQxxojQ). Bed of black
-//      rollers across the floor. White print, different on each side; NASA and Bellarmine College Preparatory on the end.
+//    - Hopper: near-black smoked polycarbonate; a loaded hopper glows olive-yellow through it (BQxxojQ). The floor is
+//      eight grey rubber-backed belts on a blue welded frame, hinged at the feeder and lifted by the intake's cam (binder p15). White print, different on each side; NASA and Bellarmine College Preparatory on the end.
 //    - Colours: black everything, blue accents, blue / red bumpers with white 254.
-//    - Ball path: main roller over the kicker ramp, bed of floor rollers sloping down to the front, under the lowest idler (the kicker), up
+//    - Ball path: main roller over the kicker ramp, belt floor sloping down to the front, under the lowest idler (the kicker), up
 //      between the idlers and the lower feed rollers (cd0), past the flywheel, over the front drum (72hb2vC). The
-//      intake comes in while it shoots, to 3 in from stowed (CD 516252 #113). Feed kicker height and floor slope are
-//      [EST]; the belt floor's tilt as the intake comes in moves the load but is not drawn.
-//    - Capacity 62 and 29 FUEL/s are the existing config [EST].
+//      intake comes in while it shoots, to 3 in from stowed (CD 516252 #113). Feed kicker height, the floor's
+//      slope and how far it tilts are [EST]; which end hinges is read from the binder render (motors and bracket).
+//    - Capacity: "A net on top stretches to increase capacity from ~50 to ~80" (binder p14). 29 FUEL/s is [EST].
 //    - Not confirmed: how the shot angle changes. Here the long roller behind the lane swings over the drum [EST], which
-//      puts it exactly where the photos show it when parked. The number of floor rollers is [EST].
+//      puts it exactly where the photos show it when parked.
 
 const LEFT: Print[] = [
   { text: 'WCP', u: -.12, v: .232, w: .05, h: .03, font: 'black' }, { text: 'GREG & GLORIA SHEAN', u: .025, v: .232, w: .16, h: .026, font: 'black' },
@@ -130,11 +130,30 @@ registerRobotModel('overload-254', (k: ModelKit) => {
     fasteners(k.visual, Array.from({ length: 6 }, (_, i) => [x0 + .03 + i * (x1 - x0 - .06) / 5, rim - .02] as [number, number]), sz * (wallZ + .004), screw);
     // Inner bracket plate that carries the slide's pinion (cd0: black pocketed plate low behind the shooter).
     pocketPlate(k.visual, [[x1 - .13, bt - .01], [x1 + .06, bt - .01], [x1 + .06, bt + .07], [x1 + .02, bt + .085], [x1 - .07, bt + .08], [x1 - .13, bt + .03]], [[[x1 - .1, bt + .005], [x1 - .05, bt + .005], [x1 - .055, bt + .06]], [[x1 - .035, bt + .006], [x1 + .04, bt + .006], [x1 - .04, bt + .065]], [[x1 + .045, bt + .015], [x1 + .045, bt + .06], [x1 - .01, bt + .066]]], black, sz * (hz + .01), .006);
-    motor(k.visual, x1 - .03, bt - .103, sz * (hz - .055), 0x1763e0); // under the roller bed
   }
-  const floor: THREE.Group[] = [];
-  // The bed falls a little toward the shooter, so the last roller hands FUEL to the kicker.
-  for (let i = 0; i < 7; i++) floor.push(knurled(k.visual, .019, W - .07, drumM, knurl, x0 + .035 + i * .0745, bt - .035 - i * .0037));
+  // Hopper floor (binder p15): eight rubber-backed belts on a welded blue frame, carbon tube shafts, tread rollers between
+  // the belts at the intake end, two Krakens slung under the feeder end. It hinges at the feeder end.
+  const BED = .425, bedR = .019, bedX = x0 + .488, bedY = bt - .057, bedW = W - .07; // 190T of 5 mm belt on 20T pulleys
+  const bed = pivot(k.visual, bedX, bedY); bed.name = 'overload-hopper-floor';
+  const frameBlue = mat(0x2430c8, { metal: .35, rough: .4 }), beltGrey = mat(0x8b8e92, { metal: 0, rough: .85 });
+  const beltZ = Array.from({ length: 8 }, (_, i) => (i - 3.5) * (bedW - .05) / 7);
+  const shafts = [0, -BED].map((x, end) => {
+    const g = new THREE.Group(); g.position.x = x; bed.add(g);
+    const cyl = (rad: number, len: number, m: THREE.Material, z: number, sides = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, sides).rotateX(Math.PI / 2), m); o.position.z = z; g.add(o); };
+    cyl(.0127, bedW, tubeBlack, 0);
+    for (const z of beltZ) cyl(bedR - .003, .022, black, z, 20);
+    if (end) for (let i = 0; i < 7; i++) if (i !== 3) { const r = knurled(g, bedR - .002, (bedW - .05) / 7 - .03, drumM, knurl, 0, 0); r.position.z = (beltZ[i] + beltZ[i + 1]) / 2; }
+    return g;
+  });
+  for (const z of beltZ) for (const y of [bedR - .0015, -bedR + .0015]) box(bed, BED, .003, .015, beltGrey, -BED / 2, y, z);
+  for (const x of [-.035, -BED + .035]) box(bed, .012, .006, bedW, frameBlue, x, 0, 0);
+  box(bed, BED - .07, .006, .012, frameBlue, -BED / 2, 0, 0);
+  for (const s of [-1, 1]) {
+    for (const [a, b] of [[-.035, -.11], [-BED + .035, -BED + .11]]) bar(bed, [a, 0, 0], [b, 0, s * bedW / 2], .010, frameBlue);
+    // Side plate with the closed cam track the intake's bearing runs in.
+    pocketPlate(bed, [[.014, -.014], [.014, .014], [-.10, .012], [-.24, -.004], [-BED - .012, .012], [-BED - .012, -.012], [-.26, -.040], [-.12, -.030]], [[[-.12, -.004], [-.24, -.015], [-.25, -.028], [-.13, -.018]]], frameBlue, s * (bedW / 2 + .004), .006);
+    motor(bed, -.075, -.048, s * (bedW / 2 - .055), 0x1763e0);
+  }
 
   // ── Rear box that telescopes over the bumper, with the intake flap under it.
   const slide = new THREE.Group(); slide.name = 'sliding-hopper'; k.visual.add(slide);
@@ -193,12 +212,16 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   const roof = (x: number, z: number) => x > laneX - .03 ? H - .055 : net(x, z);
   Object.assign(roof, { setStretch: net.setStretch });
   const bx = -L * .12, bl = L * .72;
-  const fill = fillBlock(k.visual, { x: bx, y0: bt + .03, length: bl * .97, width: W * .94, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, ceiling: roof });
+  const fill = fillBlock(k.visual, { x: bx, y0: bt - .035, length: bl * .97, width: W * .94, height: (c.hopperExpansion?.fullHeight ?? H) - bt + .025, color: FUEL, capacity: c.hopperCapacity, ceiling: roof });
+  // The intake's bearing pushes the floor up its cam track as the box comes in (binder p15): the back rises over the folded
+  // kicker ramp and the last FUEL runs down to the feeder. FUEL rests on the drawn belts at whatever angle they have.
+  const LEVEL = .05, STEEP = .42; // [EST] rest slope; the steep end clears the folded ramp and the upper roller
+  let tilt = LEVEL;
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) => {
+    const u = bedX - x;
+    return u < 0 ? -Infinity : bedY + Math.min(u, BED * Math.cos(tilt)) * Math.tan(tilt) + bedR / Math.cos(tilt);
+  };
   const slideFill = fillBlock(slide, { x: mid + side * .01, y0: bt + .055, length: E - .03, width: 2 * sz0 - .03, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .06, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
-  // A cam lifts the back of the belt floor clear of the intake as it comes in (binder p15, CD 516252 #91): the load rides
-  // up over the folded ramp and runs down to the feeder. The bed itself is drawn level.
-  let lifted = 0;
-  slide.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) => lifted * THREE.MathUtils.clamp(.34 - .40 * (xe - x) * side, 0, .30);
   const area = { cx: 0, sx: 0, sz: wallZ };
   k.visual.userData.hopperNetProfile = { rim: H, area };
   const netTo = (out: number) => { const a = xe + side * out, b = laneX; area.cx = (a + b) / 2; area.sx = Math.abs(a - b) / 2; };
@@ -221,9 +244,10 @@ registerRobotModel('overload-254', (k: ModelKit) => {
     return 1.3;
   });
   const liftAt = (slid: number) => { const f = THREE.MathUtils.clamp(slid / travel, 0, 1) * 40, i = Math.min(39, Math.floor(f)); return Math.min(LIFT[i] + (LIFT[i + 1] - LIFT[i]) * (f - i), Math.max(0, 39 - f) * .13); };
-  const pile = hopperStow({ x: bx, y0: bt + .03, length: bl * .9, width: W * .9, height: H - bt - .03, r: FUEL_R });
+  const pile = hopperStow({ x: bx, y0: bt - .035, length: bl * .9, width: W * .9, height: H - bt + .035, r: FUEL_R });
   const STOW = Math.PI * .94;
   let out = 0, lip = STOW, roll = 0;
+  bed.rotation.z = -LEVEL;
   hood.rotation.z = lip;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -246,11 +270,12 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       slide.position.x = side * slid;
       netTo(slid);
       ramp.rotation.z = -side * liftAt(slid);
-      lifted = Math.min(1, liftAt(slid) / .8);
+      tilt = LEVEL + (STEEP - LEVEL) * Math.min(1, liftAt(slid) / .8);
+      bed.rotation.z = -tilt;
       const run = s.enabled && (s.intaking || s.firing > 0) ? 1 : 0;
       roll = approach(roll, run * 26, 8, s.dt);
       spin(mainRoll, -side * roll, s.dt); spin(upper, -side * roll * 1.6, s.dt); spin(kick, side * roll, s.dt);
-      floor.forEach(r => spin(r, -roll * .6, s.dt)); feeders.forEach(r => spin(r, s.firing > 0 ? -roll : 0, s.dt)); idlers.forEach(r => spin(r, s.firing > 0 ? roll : 0, s.dt));
+      shafts.forEach(r => spin(r, -roll * .6, s.dt)); feeders.forEach(r => spin(r, s.firing > 0 ? -roll : 0, s.dt)); idlers.forEach(r => spin(r, s.firing > 0 ? roll : 0, s.dt));
       fill.set(s.fill);
       slideFill.set(out > .1 ? s.fill : 0);
       const speed = flywheelSpeed(s);

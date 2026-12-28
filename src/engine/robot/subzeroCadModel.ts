@@ -33,7 +33,7 @@ export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () =>
   const post = new THREE.Group(); root.add(post); bar(post, [.2325, .018, -.045], [.2325, .066, -.045], .016, mat(0x2a2c30));
   const stage = root.getObjectByName('elevator-stage');
   const held = anchor(root, head, CORAL), algae = anchor(root, head, ALGAE);
-  root.traverse((o) => { if (/^mesh_50/.test(o.name)) o.userData.spins = true; }); // the claw's four wheels
+  root.traverse((o) => { if (/^mesh_(50|69)/.test(o.name)) o.userData.spins = true; }); // the claw's four wheels, the intake's rollers
   const intake = mount(root, 'intake', HINGE), cup = anchor(root, intake, CUP);
   let y = REST, turn = Math.PI, deploy = 0, last = 1;
   const lift = liftJoint(), swing = armJoint(), dunk = followThrough();
