@@ -159,8 +159,8 @@ export function additionalCrescendoTeamRobots(): TeamRobot[] {
       source: 'https://www.chiefdelphi.com/t/2024-robonauts-cad-and-code-release/478131 — 2024 Twister Technical Binder; TBA 2024 photos',
       config: config(118, 'twister-118', true, 4.8, 8.8, 2.1, 25, 25, 27) },
     { id: 'tidepod-4414', team: 4414, name: 'TIDEPOD',
-      description: '4414 HighTide. Elevator robot: two vertical uprights braced by teal corner struts lift a black roller carriage with a hanging teal shooter arm for the AMP / TRAP, and carry the chain hooks; under-bumper intake with a roller ramp. Simulator estimates: 25 in stowed (from the match photo), 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
-      source: 'https://www.chiefdelphi.com/t/team-4414-hightide-2024-robot-tidepod/460154 — reveal; TBA 2024 match photo',
+      description: '4414 HighTide. Under-bumper intake feeding straight into a pitching eight-flywheel shooter; for the AMP / TRAP the shooter tips up and passes the NOTE to a roller carriage on a leaning teal elevator, which drops it out over the intake end; spring hooks for the chain. Simulator estimates: 25 in stowed (from the match photo), 5.0 m/s drive, 11 m/s² acceleration and 1.8 s per climb level.',
+      source: 'https://www.youtube.com/watch?v=bmybbP0aJqo — Behind the Bumpers; Las Vegas qualification 46; TBA 2024 match photo',
       config: config(4414, 'tidepod-4414', false, 5.0, 11, 1.8, 25, 25) },
   ];
 }
