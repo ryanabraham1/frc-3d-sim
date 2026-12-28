@@ -10,6 +10,7 @@ import { buildRiotCad } from './riot1706CadModel';
 import { buildSurgeCad } from './surge3005CadModel';
 import { buildUltravioletCad } from './ultraviolet3847CadModel';
 import { buildNocturneCad } from './nocturne3467CadModel';
+import { buildTwisterCad } from './twister118CadModel';
 import type { ModelKit, RobotModel } from './models';
 
 /** Supplied 2024 assemblies in meters. +X points toward the shooter.
@@ -29,6 +30,7 @@ export function buildCrescendoCad(id: string, root: THREE.Group, k: ModelKit, an
   if (id === 'surge-3005') return buildSurgeCad(root, k, animated);
   if (id === 'ultraviolet-3847') return buildUltravioletCad(root, k, animated);
   if (id === 'nocturne-3467') return buildNocturneCad(root, k, animated);
+  if (id === 'twister-118') return buildTwisterCad(root, k, animated);
   const doppler = id === 'doppler-1690';
   const typhoon = id === 'typhoon-2910', twister = id === 'twister-118', rush = id === 'gold-rush-27', domotron = id === 'domotron-604';
   if (twister) root.traverse(o => {

@@ -174,8 +174,10 @@ export interface AmpMechanism {
   turret?: boolean;
   /** A separate holder (elevator carriage, amp arm) that takes the NOTE from the shooter before it goes up. */
   hold?: THREE.Object3D;
-  /** Robot-frame points between the shooter's seat and `hold`, and turret yaw (relative to the chassis) while handing over. */
+  /** Robot-frame points between the shooter's seat and `hold` (without a `hold`: `exit`, fed through in `feedSeconds`). */
   path?(): THREE.Vector3[];
+  feedSeconds?: number;
+  /** Turret yaw relative to the chassis while handing over to `hold`. */
   handoffYaw?: number;
   /** The TRAP is scored from `hold` too. */
   trap?: boolean;

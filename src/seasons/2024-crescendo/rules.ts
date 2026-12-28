@@ -315,7 +315,7 @@ export class CrescendoRules implements SeasonRules {
       else {
         const held = this.ampReady.get(robot.id) ?? 0;
         const go = robot.scoringMechanismReady && robot.fireCooldown <= 0 && (robot.ampLoad ?? 1) >= 1 && held >= 0.12 && (this.ampAligned(robot) || held > AMP_PATIENCE);
-        this.ampFeed.set(robot.id, clamp(feeding + (go || feeding > 0.5 ? dt : -dt) / AMP_FEED_SECONDS, 0, 1));
+        this.ampFeed.set(robot.id, clamp(feeding + (go || feeding > 0.5 ? dt : -dt) / (robot.modelAmp?.feedSeconds ?? AMP_FEED_SECONDS), 0, 1));
         if (feeding >= 1 || (go && !robot.modelAmp)) this.scoreAmp(robot, note);
       }
       return true;
@@ -375,8 +375,9 @@ export class CrescendoRules implements SeasonRules {
       }
       pose.dir = to.dir;
     };
-    if (load > 0) toward(m!.hold!, load, m!.path?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual))));
-    if (feed > 0 && m) toward(m.exit, feed * feed * (2 - feed));
+    const path = () => m!.path?.().map((v) => v.applyMatrix4(robot.nodeWorldMatrix(robot.visual)));
+    if (load > 0) toward(m!.hold!, load, path());
+    if (feed > 0 && m) toward(m.exit, m.hold || !m.path ? feed * feed * (2 - feed) : feed, m.hold ? undefined : path());
     return pose;
   }
 
@@ -396,7 +397,7 @@ export class CrescendoRules implements SeasonRules {
       return { p: n.p, axis: n.axis, vel: new THREE.Vector3(vel.x, vel.y, vel.z), to: { x, z: C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2 }, t: 0.2, hit: Math.sin(yaw) > 0.3 && Math.abs(x - amp.x) < AMP_CAPTURE };
     }
     if (d.y > 0.05) for (let v = 1.5; v <= 6; v += 0.25) {
-      const t = gap / (v * d.y), z = f.z + v * d.z * t - 4.905 * t * t, off = Math.abs(z - C.AMP_POCKET_BOTTOM - C.AMP_POCKET_HEIGHT / 2);
+      const t = gap / (v * d.y), z = f.z + v * d.z * t - 4.905 * t * t, off = Math.abs(z - C.AMP_POCKET_BOTTOM - C.AMP_POCKET_HEIGHT / 2) + 0.02 * v; // no faster than it has to be
       if (off < best.off - 1e-4) best = { v, t, z, off };
     }
     const x = f.x + d.x * best.v * best.t;
@@ -426,7 +427,7 @@ export class CrescendoRules implements SeasonRules {
       return;
     }
     const amp = C.ampCenter(a), side = C.AMP_POCKET_WIDTH / 2 - C.NOTE_OUTER_RADIUS, mid = C.AMP_POCKET_BOTTOM + C.AMP_POCKET_HEIGHT / 2;
-    const to = this.ctx.frame.toWorld(clamp(fly.to.x, amp.x - side, amp.x + side), C.W + C.AMP_POCKET_DEPTH / 2, clamp(fly.to.z, mid - inch(1.5), mid + inch(1.5)));
+    const to = this.ctx.frame.toWorld(clamp(fly.to.x, amp.x - side, amp.x + side), C.W + C.AMP_POCKET_DEPTH / 2, clamp(fly.to.z, mid - inch(3.5), mid + inch(3)));
     this.slides = this.slides.filter((x) => !(x.kind === 'amp' && x.a === a));
     this.slides.push({ kind: 'amp', a, c: 0, t: 0, from: fly.p.toArray(), axis: fly.axis.toArray(), down: 0, vel: fly.vel.toArray(), to: to.toArray(), reach: clamp(1.4 * fly.t + 0.06, 0.16, AMP_REACH_SECONDS) });
     pool.reserve(i, `amp:${a}`);
