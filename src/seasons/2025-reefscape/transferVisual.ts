@@ -39,7 +39,8 @@ export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D
   // Miss Daisy's team binder (p17): OTB roller tosses into the waiting claw.
   if (style === 'toss') position.y += Math.sin(Math.PI * receive) * .12;
   if (intake) across.premultiply(visual.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(intake.getWorldQuaternion(new THREE.Quaternion())));
-  quaternion.copy(across).slerp(endQ, receive);
+  quaternion.copy(across);
+  blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), endQ, receive);
 }
 
 /** Finish folding before the receiving rollers take the piece. */
@@ -103,4 +104,15 @@ export const PICKUP_SECONDS = 0.14;
 /** Pickup progress → share of the way from where the piece lay to where the robot holds it. */
 export function pickupTravel(age: number, seconds = PICKUP_SECONDS): number {
   return smooth(THREE.MathUtils.clamp(age / seconds, 0, 1));
+}
+
+/** The point a share `t` of the way along a polyline, by length. */
+export function alongRoute(route: THREE.Vector3[], t: number, out: THREE.Vector3): THREE.Vector3 {
+  let left = route.slice(1).reduce((n, p, i) => n + p.distanceTo(route[i]!), 0) * THREE.MathUtils.clamp(t, 0, 1);
+  for (let i = 1; i < route.length; i++) {
+    const d = route[i]!.distanceTo(route[i - 1]!);
+    if (left <= d) return out.lerpVectors(route[i - 1]!, route[i]!, d > 0 ? left / d : 1);
+    left -= d;
+  }
+  return out.copy(route[route.length - 1]!);
 }

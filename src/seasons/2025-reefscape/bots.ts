@@ -3,7 +3,7 @@ import { dist } from '@engine/ai/steering';
 import { TeamBrain } from '@engine/ai/team';
 import type { FieldPoint } from '@engine/coords';
 import type { AiChoice, SeasonContext } from '@engine/core/season';
-import { stationSideSign } from '@engine/robot/config';
+import { stationFace } from '@engine/robot/config';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
 import { wrapAngle } from '@engine/units';
 import * as C from './constants';
@@ -86,7 +86,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const speed = () => Math.max(1, r.config.maxSpeed * bot.pace * 0.7);
 
   /** Heading that points the robot's station funnel at a STATION whose opening faces `openingYaw` (field-out): back-funnel robots face away, front-funnel robots (2910's claw) face it. */
-  const stationYaw = (openingYaw: number) => (!r.config.intake.station ? openingYaw + Math.PI + r.intakeYawOffset : stationSideSign(r.config) > 0 ? openingYaw + Math.PI : openingYaw);
+  const stationYaw = (openingYaw: number) => (!r.config.intake.station ? openingYaw + Math.PI + r.intakeYawOffset : openingYaw + Math.PI - stationFace(r.config).yaw);
 
   /** CORAL STATION: split the two between teammates (closest free one), dock squarely at its mouth. */
   const supplyPose = () => {
@@ -191,7 +191,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     }
     const proc = C.processor(r.alliance);
     const goal = { x: proc.x, y: proc.y + (proc.y < 1 ? dockDistance + 0.05 : -dockDistance - 0.05) };
-    const cmd = bot.driveTo(goal, Math.atan2(proc.y - goal.y, 0));
+    const cmd = bot.driveTo(goal, Math.atan2(proc.y - goal.y, 0) + (r.config.placement!.processorSide === 'back' ? Math.PI : 0));
     cmd.pass = dist(r.pose, goal) < 0.3;
     return cmd;
   };

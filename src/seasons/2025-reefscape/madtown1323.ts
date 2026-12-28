@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { approach, bar, box, decal, drivebase, intakeDeployTarget, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
+import { approach, bar, placeParked, box, decal, drivebase, intakeDeployTarget, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, moduleCover, sensor, sheet, trussBar, type V3 } from './teamPartKit';
 import { transferFold } from './transferVisual';
@@ -23,6 +23,10 @@ import { transferFold } from './transferVisual';
  *  - Climber: two 3/4 in tubes on the elevator's upper face, sprung slider with two 3 in flex wheels, pulled down by
  *    folding the elevator. [B p14]
  *  - Capacity: one piece in the tool.
+ *  - ALGAE [V = Behind the Bumpers interview, youtu.be/Kdzjr_WtiFU 2:45-3:20]: off the floor at the back, the roller arm
+ *    level over the ball, the elevator laid back and the tool tipped down behind to pinch it ("it gets sucked in through
+ *    our algae intake and pinched through our end effector"); carried on the upturned tool; "platypus mode" feeds the
+ *    PROCESSOR with the elevator lying over the back and the tool straight out.
  *  - [EST]: pivot height, stage length (scaled from P1 against the 28 in frame), rest lean, intake arm lengths.
  */
 registerRobotModel('madtown-1323', (k: ModelKit) => {
@@ -233,7 +237,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
 
   const REST = 0.8, AMIN = 0.455, AMAX = 1.46, STOW: [number, number] = [PX - Math.sin(REST) * AMIN, PY + Math.cos(REST) * AMIN];
   const HAND = 1.3, handX = IX + CL * Math.cos(HAND), handY = IY + CL * Math.sin(HAND);
-  let lean = REST, along = AMIN, pitch = Math.PI / 2, roll = 0, cAng = 0.05, aAng = 1.33, climbS = 0.06, first = true;
+  let lean = REST, along = AMIN, pitch = Math.PI / 2, roll = 0, leaving = 0, cAng = 0.05, aAng = 1.33, climbS = 0.06, first = true;
   const leanJ = armJoint(), alongJ = liftJoint(), pitchJ = armJoint();
   const coralAxis: [number, number, number] = [0, -1, 0], b = new THREE.Vector3(), e2 = new THREE.Vector3(), pts = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), loom = new THREE.CatmullRomCurve3(pts);
   /** Tool direction nearest `want` that leaves the elevator long enough to reach (tx, ty) with the piece `d` out. */
@@ -248,10 +252,16 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
     intakeAnchor: tip, lightAt: [0.215, bt + 0.12, lz + 0.03],
     update(s) {
       const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, handing = (p.handoff ?? 0) > 0;
-      const parked = !handing && p.height <= 0.46, back = !parked && !handing && (p.side ?? 0) === 2, dir = back ? -1 : 1;
+      // Holding ALGAE, the tool stays up until the lift has passed its carrying height on the way to the NET.
+      const riding = !!p.algae && !p.reach && !p.algaeMode && s.fill > 0 && !p.coral && p.height < 1.3;
+      // Just handed over: the tool pulls the CORAL straight out of the intake's rollers before it swings round the back.
+      leaving = handing ? 0.22 : p.coral ? Math.max(0, leaving - s.dt) : 0;
+      const parked = !handing && (placeParked(p) || riding), back = !parked && !handing && (p.side ?? 0) === 2, dir = back ? -1 : 1;
       let tx = STOW[0], ty = STOW[1], tool0 = Math.PI / 2, rollGoal = 0;
-      if (handing) { tool0 = -1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2; } else if (!parked) {
-        const want = p.algae ? (p.height > 1.9 ? 1.3 : 0) : p.level === 4 ? 0 : p.level === 1 ? -0.25 : Math.PI / 2 - 0.61;
+      if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2; } else if (leaving > 0) {
+        tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0) + 0.17 * Math.cos(HAND); ty = handY - SEAT * Math.sin(tool0) + 0.17 * Math.sin(HAND); rollGoal = Math.PI / 2;
+      } else if (p.reach === 'floor') { tool0 = 3.98; tx = -0.66 - ALG * Math.cos(tool0); ty = 0.21 - ALG * Math.sin(tool0); } else if (!parked) {
+        const want = p.reach === 'proc' ? 0 : p.algae ? (p.height > 1.9 ? 1.3 : 0) : p.level === 4 ? 0 : p.level === 1 ? -0.25 : Math.PI / 2 - 0.61;
         const d = p.algae ? ALG : SEAT, x = dir * p.forward;
         tool0 = solve(x, p.height, d, back ? Math.PI - want : want);
         tx = x - d * Math.cos(tool0); ty = p.height - d * Math.sin(tool0);
@@ -274,11 +284,11 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       cable.forEach((q, i) => q.set(loom.getPoint(i / 11, b), loom.getPoint((i + 1) / 11, e2)));
       const g = gripRate(s); for (const w of pinch) spin(w.g, w.s * g, s.dt); throat.forEach((t, i) => spin(t, (i ? 1 : -1) * g, s.dt));
 
-      const out = intakeDeployTarget(s) > 0, low = back && lean > 0.9;
-      const cGoal = out ? Math.PI + 0.45 : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
+      const out = intakeDeployTarget(s) > 0 && !p.coral, low = back && lean > 0.9;
+      const cGoal = out ? Math.PI + 0.45 : leaving > 0 && !handing ? HAND : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
       cAng = approach(cAng, cGoal, handing ? 25 : 8, s.dt); coral.rotation.z = cAng;
-      aAng = approach(aAng, out || handing ? 2.45 : low ? 2.75 : s.climb > 0.02 ? 1.2 : 1.33, 7, s.dt); algae.rotation.z = aAng;
-      const run = s.enabled && (s.intaking || handing) ? 26 : 0; spin(top, run, s.dt); spin(bottom, -run, s.dt); spin(roller, run, s.dt);
+      aAng = approach(aAng, p.reach === 'floor' ? 2.57 : p.reach === 'proc' ? Math.PI + 0.12 : out || handing ? 2.45 : low ? 2.75 : s.climb > 0.02 ? 1.2 : 1.33, p.reach === 'proc' ? 16 : 7, s.dt); algae.rotation.z = aAng;
+      const run = s.enabled && (s.intaking || handing || p.reach === 'floor') ? 26 : 0; spin(top, run, s.dt); spin(bottom, -run, s.dt); spin(roller, run, s.dt);
       climbS = approach(climbS, s.climb <= 0.02 ? 0.02 : s.climb > 0.6 ? 0.33 : 0.12, 4, s.dt); slider.position.y = climbS;
       for (const w of clawWheels) spin(w.g, s.climb > 0.5 ? w.s * 14 : 0, s.dt);
       db.update(s);

@@ -11,6 +11,12 @@ export function stationSideSign(c: RobotConfig): 1 | -1 {
   return c.intake.stationSide === 'back' ? -1 : 1;
 }
 
+/** Yaw (robot frame, + = left) the station intake faces, and half the chassis depth that way. */
+export function stationFace(c: RobotConfig): { yaw: number; half: number } {
+  const yaw = c.intake.stationYaw ?? (stationSideSign(c) > 0 ? 0 : Math.PI), fp = footprint(c);
+  return { yaw, half: (Math.abs(Math.cos(yaw)) * fp.length + Math.abs(Math.sin(yaw)) * fp.width) / 2 };
+}
+
 /** Loaded envelope; fixed mechanism/launcher height remains unchanged. */
 export function loadedRobotHeight(c: RobotConfig, count: number): number {
   const e = c.hopperExpansion;
@@ -151,6 +157,8 @@ export interface RobotConfig {
      */
     station?: boolean;
     stationSide?: 'front' | 'back';
+    /** Station mouth yaw in robot coordinates (+ = left), for a robot fed from its side (2025 111). Overrides `stationSide`. */
+    stationYaw?: number;
   };
   /** Optional flexible hopper roof: starts bulging above this load, reaches fullHeight at capacity. */
   /** A net / fabric cover over the hopper keeps FUEL in through tips and hits (no spilling). */
@@ -261,8 +269,16 @@ export interface RobotConfig {
      * to one side (2025 1678) releases off-center, so auto-align shifts the robot to put the tool on the BRANCH.
      */
     toolOffset?: [number, number];
+    /** The same for the ALGAE holder when it is not in line with the CORAL one (2025 111: 6.5 in apart). Default: `toolOffset`. */
+    algaeToolOffset?: [number, number];
+    /** For a `sides` scorer that only ever places off one side (2025 111: its floor intake is on the other). */
+    onlySide?: 'left' | 'right';
     /** Per level (index 0 = L1): how far out from its center the robot holds the CORAL to score, so auto-align stands that far off. Unset = as close as the bumpers allow. */
     standoff?: readonly (number | undefined)[];
+    /** The end that feeds the PROCESSOR, for a mechanism that only gets that low on one end (`scoreSide` `ends`). */
+    processorSide?: 'back';
+    /** The mechanism drops ALGAE into the NET over its own back (2025 190: the claw stands up and opens backward). */
+    netSide?: 'back';
     /** Seconds to hand a floor-intaken piece from the ground intake to the end effector (0 = it intakes directly). */
     handoffSeconds?: number;
   };
@@ -291,8 +307,8 @@ export interface RobotConfig {
  * The end effector's offset across the scoring direction (m, + = 90° counter-clockwise of it) when it scores `side`
  * quarter turns from the front (`placement.toolOffset`): an arm behind the elevator sits aft of center on either side.
  */
-export function toolLateral(c: RobotConfig, side: number): number {
-  const o = c.placement?.toolOffset;
+export function toolLateral(c: RobotConfig, side: number, algae = false): number {
+  const o = (algae ? c.placement?.algaeToolOffset : undefined) ?? c.placement?.toolOffset;
   if (!o) return 0;
   const a = side * Math.PI / 2;
   return -o[0] * Math.sin(a) + o[1] * Math.cos(a);

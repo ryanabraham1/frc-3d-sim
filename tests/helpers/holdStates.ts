@@ -2,7 +2,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { HeadlessSim } from '../../src/engine/testing/headless';
 import { IDLE_COMMAND, type RobotCommand } from '../../src/engine/robot/robot';
-import { cloneConfig, type RobotConfig } from '../../src/engine/robot/config';
+import { cloneConfig, stationFace, type RobotConfig } from '../../src/engine/robot/config';
 import { reefscape2025 as season } from '../../src/seasons/2025-reefscape';
 import * as C from '../../src/seasons/2025-reefscape/constants';
 
@@ -43,9 +43,13 @@ export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, list
     sim.pool.placeField(0, at.x, at.y, C.CORAL_RADIUS); go(sim, 0.02, cmd, 'floor');
     go(sim, 2, cmd, 'handoff', 1, () => sim.robot.held.includes(0) && mech(sim).handoff === 0); go(sim, 1, cmd, 'held+intaking'); go(sim, 1, IDLE_COMMAND, 'stow-after'); log(`floor held=${sim.robot.held}`); sim.dispose(); });
   if (cfg0.intake.station) run('station', () => {
-    const sim = start({ x: 2.2, y: 2.2, yaw: 0 }), cmd = { ...IDLE_COMMAND, intake: true }; go(sim, 1, cmd, null);
-    for (let z = 0.4; z < 1.2; z += 0.05) { const at = mouth(sim, z, (w) => sim.robot.stationContains(w, C.CORAL_RADIUS), false); if (!at) continue; sim.pool.placeField(0, at.x, at.y, z); break; }
-    go(sim, 1, cmd, 'station', 1); log(`station held=${sim.robot.held}`); sim.dispose(); });
+    // Bumper 0.3 m off the CORAL STATION wall, station side to the chute.
+    const st = C.stations('blue')[0], face = stationFace(cfg0), d = face.half - cfg0.bumperThickness + 0.4;
+    const sim = start({ x: st.x + Math.cos(st.yaw) * d, y: st.y + Math.sin(st.yaw) * d, yaw: st.yaw + Math.PI - face.yaw }), cmd = { ...IDLE_COMMAND, intake: true }; go(sim, 1, cmd, null);
+    // A HUMAN PLAYER's CORAL down the real CHUTE: captured where it really arrives.
+    (sim.ctx as { playerRobot: unknown }).playerRobot = sim.robot; for (let n = 0; n < 3; n++) sim.pool.reserve(n, 'station:blue');
+    (sim.rules as any).dropCoral('blue', 0, sim.robot);
+    go(sim, 2, cmd, 'station', 1); log(`station held=${sim.robot.held}`); sim.dispose(); });
   run('stow', () => { const sim = start({ x: 2.2, y: 2.2, yaw: 0 }); hold(sim, 0); go(sim, 1.2, IDLE_COMMAND, null); go(sim, 0.1, IDLE_COMMAND, 'stow'); sim.dispose(); });
   for (const level of [1, 2, 3, 4]) run(`L${level}`, () => {
     const sim = start(season.testing!.scoringSpots('blue')[0]); hold(sim, 0); go(sim, 1, { ...IDLE_COMMAND, scoringLevel: level }, null);
@@ -53,12 +57,15 @@ export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, list
     const seen = go(sim, 5, cmd, `L${level}-raise`, 3, () => (mech(sim).eject ?? 0) > 0); go(sim, 0.4, cmd, `L${level}-eject`, 1, () => !sim.robot.held.length); if (!seen || sim.robot.held.length) log(`!! L${level} not released`); sim.dispose(); });
   if (cfg0.intake.secondary) {
     const d = C.REEF_APOTHEM + 0.2 + cfg0.frameLength / 2;
-    run('harvest', () => { for (const f of [0, 1]) { const y = C.sideYaw('blue', f * Math.PI / 3), sim = start({ x: rc.x + Math.cos(y) * d, y: rc.y + Math.sin(y) * d, yaw: y + Math.PI - (cfg0.placement!.scoreSide === 'sides' ? Math.PI / 2 : 0) }); const i = (sim.rules as any).algaeIndex('blue', f); sim.pool.reserve(i, `reef:blue:${f}`); const cmd = { ...IDLE_COMMAND, intake: true, algaeMode: true };
+    run('harvest', () => { for (const f of [0, 1]) { const y = C.sideYaw('blue', f * Math.PI / 3), sides = cfg0.placement!.scoreSide === 'sides', yaw = y + Math.PI - (sides ? Math.PI / 2 : 0), [tx, ty] = cfg0.placement!.algaeToolOffset ?? cfg0.placement!.toolOffset ?? [0, 0];
+      const [ox, oy] = sides ? [tx, 0] : [0, ty]; // drive so that the tool, not the robot's centre, faces the ball
+      const sim = start({ x: rc.x + Math.cos(y) * d - ox * Math.cos(yaw) + oy * Math.sin(yaw), y: rc.y + Math.sin(y) * d - ox * Math.sin(yaw) - oy * Math.cos(yaw), yaw }); const i = (sim.rules as any).algaeIndex('blue', f); sim.pool.reserve(i, `reef:blue:${f}`); const cmd = { ...IDLE_COMMAND, intake: true, algaeMode: true };
       if (!go(sim, 3, cmd, `harvest${f}`, 2, () => sim.robot.held.includes(i))) log(`!! harvest${f} failed`); go(sim, 0.8, cmd, `harvest${f}-held`, 2); go(sim, 0.8, IDLE_COMMAND, `harvest${f}-stow`, 2); sim.dispose(); } });
     run('algae', () => { const sim = start({ x: 2.2, y: 2.2, yaw: 0 }); hold(sim, A); go(sim, 1.2, IDLE_COMMAND, null); go(sim, 0.1, IDLE_COMMAND, 'algae'); go(sim, 1, { ...IDLE_COMMAND, intake: true }, 'algae+intaking'); sim.dispose(); });
     if (cfg0.hopperCapacity > 1) run('both', () => { const sim = start({ x: 2.2, y: 2.2, yaw: 0 }); hold(sim, 0); hold(sim, A); go(sim, 1.2, IDLE_COMMAND, null); go(sim, 0.1, IDLE_COMMAND, 'both'); go(sim, 1, { ...IDLE_COMMAND, intake: true }, 'both+intaking'); sim.dispose(); });
-    if (cfg0.options?.net) run('net', () => { const n = C.netCenter('blue'), sim = start({ x: n.x - 1.5, y: n.y, yaw: cfg0.placement!.scoreSide === 'sides' ? Math.PI / 2 : 0 }); hold(sim, A); go(sim, 1, IDLE_COMMAND, null); if (!go(sim, 4, { ...IDLE_COMMAND, pass: true }, 'net', 3, () => !sim.robot.held.length)) log('!! net not released'); sim.dispose(); });
-    if (cfg0.processor!.enabled) run('proc', () => { const p = C.processor('blue'), sim = start({ x: p.x, y: 0.85, yaw: -Math.PI / 2 }); hold(sim, A); go(sim, 1, IDLE_COMMAND, null); if (!go(sim, 3, { ...IDLE_COMMAND, pass: true }, 'proc', 2, () => !sim.robot.held.length)) log('!! proc not released'); sim.dispose(); });
+    if (cfg0.options?.net) run('net', () => { const n = C.netCenter('blue'), sim = start({ x: n.x - 1.5, y: n.y, yaw: cfg0.placement!.netSide === 'back' ? Math.PI : cfg0.placement!.scoreSide === 'sides' ? Math.PI / 2 : 0 }); hold(sim, A); go(sim, 1, IDLE_COMMAND, null); if (!go(sim, 4, { ...IDLE_COMMAND, pass: true }, 'net', 3, () => !sim.robot.held.length)) log('!! net not released'); sim.dispose(); });
+    if (cfg0.processor!.enabled) run('proc', () => { const p = C.processor('blue'), sides = cfg0.placement!.scoreSide === 'sides', [tx, ty] = cfg0.placement!.algaeToolOffset ?? cfg0.placement!.toolOffset ?? [0, 0];
+      const sim = start({ x: p.x - (sides ? tx : ty), y: 0.85, yaw: sides ? 0 : -Math.PI / 2 }); hold(sim, A); go(sim, 1, IDLE_COMMAND, null); if (!go(sim, 3, { ...IDLE_COMMAND, pass: true }, 'proc', 2, () => !sim.robot.held.length)) log('!! proc not released'); sim.dispose(); });
     if (cfg0.options?.algaeGround) run('afloor', () => { const sim = start({ x: 2.2, y: 2.2, yaw: 0 }), cmd = { ...IDLE_COMMAND, intake: true, algaeMode: true }; go(sim, 1, cmd, null);
       const at = mouth(sim, C.ALGAE_RADIUS, (w) => sim.robot.groundMouthContains(w, C.ALGAE_RADIUS, 'algae')); if (!at) return log('!! no algae mouth'); sim.pool.placeField(A, at.x, at.y, C.ALGAE_RADIUS); go(sim, 1, cmd, 'afloor', 2); go(sim, 1, IDLE_COMMAND, 'afloor-stow', 2); log(`afloor held=${sim.robot.held}`); sim.dispose(); });
   }

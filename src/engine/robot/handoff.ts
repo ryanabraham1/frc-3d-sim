@@ -14,9 +14,9 @@ export function handoffPoint(path: THREE.Vector3[], end: THREE.Vector3, progress
 /**
  * A route (robot frame) with every leg that would run through the bumper ring lifted over it: up to clear the bumper's top
  * by the piece's `radius` at its outer face, level across it, then on. Legs already high enough, and routes that never
- * cross, are returned as they are.
+ * cross, are returned as they are. `rolls`: a piece coming in off the carpet rolls right up to the bumper before it climbs.
  */
-export function overBumper(route: THREE.Vector3[], fp: { length: number; width: number }, top: number, radius: number, thickness = 0.09): THREE.Vector3[] {
+export function overBumper(route: THREE.Vector3[], fp: { length: number; width: number }, top: number, radius: number, thickness = 0.09, rolls = false): THREE.Vector3[] {
   const y = top + radius + 0.012, hx = fp.length / 2, hz = fp.width / 2;
   const outside = (p: THREE.Vector3) => Math.max(Math.abs(p.x) - hx, Math.abs(p.z) - hz); // > 0 = past the bumper's face
   const out: THREE.Vector3[] = [route[0]];
@@ -32,6 +32,8 @@ export function overBumper(route: THREE.Vector3[], fp: { length: number; width: 
         return new THREE.Vector3().lerpVectors(a, b, hi);
       };
       const via = [at(-radius * 0.5), at(thickness)].filter((p): p is THREE.Vector3 => !!p);
+      const touch = rolls && da > radius && a.y < y ? at(-radius) : null;
+      if (touch) { touch.y = a.y; out.push(touch); }
       if (da <= 0) via.reverse();
       for (const p of via) if (p.y < y) { p.y = y; out.push(p); }
     }

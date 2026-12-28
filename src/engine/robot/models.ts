@@ -36,8 +36,12 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   algaeMode?: boolean;
   /** Carrying ALGAE with nothing to score or collect: straight to the carry pose, whatever `height` still reads. */
   carry?: boolean;
+  /** At its own CORAL STATION with the station side toward the chute: a claw that collects from both waits up there. */
+  station?: boolean;
   /** The robot holds a CORAL (in the tool, the conveyor or its buffer). */
-  coral?: boolean }
+  coral?: boolean;
+  /** The robot holds an ALGAE, whichever piece the driver's buttons are on (`algae`). */
+  ball?: boolean }
 
 /** Is the end effector stowed for driving: not scoring, collecting off the REEF, handing off or reaching low for ALGAE? */
 export const placeParked = (p: PlaceAnim): boolean => (p.height <= 0.46 || !!p.carry) && !p.handoff && !p.reach;
@@ -202,6 +206,8 @@ export interface RobotModel {
     intake?(from?: THREE.Vector3 | null): THREE.Vector3[];
     stow?(): THREE.Vector3;
     feed?(shotIndex?: number): THREE.Vector3[];
+    /** CORAL from the CORAL STATION: points down the robot's own chute, between where it lands and the end effector. */
+    station?(): THREE.Vector3[];
     /** Floor CORAL transfer: intake → conveyor/cradle → end effector, re-read as mechanisms move. */
     handoff?(): THREE.Vector3[];
     /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */
