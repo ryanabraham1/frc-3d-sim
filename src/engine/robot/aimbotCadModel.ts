@@ -20,6 +20,12 @@ import { articulation, ease, fuel, point, replaces } from './additionalCadModels
  *  - Capacity: 100 FUEL and 8-10 FUEL/s are the team's figures (told to us by the user); the binder's design target is
  *    ~7/s. Drive speed [EST].
  *
+ * How FUEL travels (CAD and binder p.6): the intake's rollers bring it over the back rail, the sloped sheets round the
+ * spindexer (smoked in front, see the TBA photos) roll it onto the white ring, whose printed cone keeps it at the rim,
+ * inside a round fence. The fence is open only toward the turret tower: the ring turns counter-clockwise, so FUEL leaves
+ * straight forward into the tower, under the big rear wheels, and the belts and wheels on both sides of the tower lift it
+ * through the turret ring, up between hood rollers and flywheel. [EST] ring speed; slope of the smoked sheets (photo).
+ *
  * Measured joints (robot metres, X = source Y, Y = source Z, Z = source X): turret ring centre (.145, .495, .145) from the
  * 8.5 in bearing and its base plate; flywheel axis (.2195, .595) from the 3 in wheel stack; spindexer spline (-.07, ·, 0);
  * slapdown pivot axle (-.275, .215) (0500_Pivot_Axle). The export is the deployed intake. [EST] hood pivot axis
@@ -39,6 +45,8 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
   const hood = p('hood', [.14, .62, .17]);
   const flywheel = p('flywheel', [.2195, .595, .17]);
   turret.attach(hood); hood.attach(flywheel);
+  // The export files a quarter of the fixed fence and its foot under the ring; turning, they would sweep through the tower.
+  for (const n of ['mesh_56', 'mesh_60']) { const fence = root.getObjectByName('rotor')?.getObjectByName(n); if (fence) root.attach(fence); }
   const rotor = p('rotor', [-.07, .17, 0]);
   const intake = p('intake', [AIMBOT_INTAKE_PIVOT.x, AIMBOT_INTAKE_PIVOT.y, 0]);
   const hopperExt = p('hopper-ext', [0, 0, 0]);
@@ -48,8 +56,22 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
   k.visual.userData.fuelKeepouts=[
     {x:AIMBOT_TURRET.x,z:AIMBOT_TURRET.z,radius:.085,bottom:.15,top:.44},
     {x:AIMBOT_TURRET.x,z:AIMBOT_TURRET.z,radius:.18,bottom:.44,top:.95},
+    {x:-.07,z:0,radius:.045,bottom:.12,top:.29}, // spindexer cone
   ];
-  const pile = fuel(k, -.64, .34, .23, .72, .66, -.34, (x, z) => !(x > -.02 && z > -.02));
+  const pile = fuel(k, -.64, .34, .122, .72, .66, -.34, (x, z) => !(x > -.02 && z > -.02));
+  const FENCE = .222, RIM = .212, sheetY = (x: number, z: number) => RIM + (Math.hypot(x + .07, z) - FENCE) * (x > -.07 ? .95 : .4);
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) =>
+    x < -.3 ? .285 + (-.3 - x) * .12 : Math.hypot(x + .07, z) < FENCE - .012 ? .122 : Math.min(.45, sheetY(x, z));
+  // Smoked funnel sheets between the fence and the front corner (both TBA photos; missing from the export).
+  const pts: number[] = [], idx: number[] = [], N = 14;
+  for (let i = 0; i <= N; i++) {
+    const a = -Math.PI / 2 * i / N, c = Math.cos(a), s = Math.sin(a), out = Math.min(c > .01 ? .405 / c : 9, s < -.01 ? .335 / -s : 9);
+    for (const r of [FENCE, out]) { const x = -.07 + c * r, z = s * r; pts.push(x, sheetY(x, z), z); }
+    if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+  }
+  const funnel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x23231f, transparent: true, opacity: .5, roughness: .3, side: THREE.DoubleSide, depthWrite: false }));
+  funnel.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); funnel.geometry.setIndex(idx); funnel.geometry.computeVertexNormals();
+  funnel.name = 'aimbot-funnel'; funnel.userData.fuelNoContact = true; root.add(funnel);
   let deploy = 1, spin = 0, lift = 0, rotorRate = 0;
   return {
     replaces, lightAt: [.17, .5, .36], intakeAnchor: tip,
@@ -57,8 +79,11 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.46, .2, 0), new THREE.Vector3(-.3, .19, 0), new THREE.Vector3(-.15, .18, .05)],
       stow: pile.stow,
-      feed: () => [new THREE.Vector3(.05, .23, .1), new THREE.Vector3(.07, .23, .15), new THREE.Vector3(.145, .38, .15), point(k, turret, 0, .03, 0),
-        point(k, flywheel, -.05, .07, 0), point(k, flywheel, .07, .09, 0)],
+      feed: () => {
+        const T = AIMBOT_TURRET, yaw = k.turret.rotation.y, up = (x: number, y: number) => new THREE.Vector3(T.x + x * Math.cos(yaw), y, T.z - x * Math.sin(yaw));
+        return [new THREE.Vector3(-.04, .197, .138), new THREE.Vector3(.04, .198, .145), new THREE.Vector3(.1, .212, .145), new THREE.Vector3(.132, .26, .145), new THREE.Vector3(.138, .4, .145),
+          up(0, .5), up(-.018, .555), up(-.025, .594)];
+      },
     },
     update(s) {
       deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
@@ -72,7 +97,7 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
       turret.rotation.y = k.turret.rotation.y;
       spin = scoringEase(spin, s.enabled && (s.aiming || s.firing > 0) ? 1 : 0, s.dt);
       flywheel.rotation.z -= 60 * spin * s.dt;
-      rotorRate = dyeRotorRate(rotorRate, s, 8);
+      rotorRate = dyeRotorRate(rotorRate, s, 11);
       rotor.rotation.y += rotorRate * s.dt;
       // The whole flywheel pack tilts through the 27 degree range: flatter for long shots, steeper up close.
       lift = ease(lift, s.enabled && hoodLive(s) ? THREE.MathUtils.clamp((s.hood - .5) / .75, 0, 1) : 0, s.dt);

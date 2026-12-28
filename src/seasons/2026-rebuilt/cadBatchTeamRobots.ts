@@ -232,10 +232,10 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
       config: cfg(3256, 'aimbot-3256', { intake: 'both', aim: 'turret', hopper: AIMBOT_CAPACITY, tall: true, rate: 9, climb: 0 }, c => {
         // MK5n swerve chassis 27 x 27 in (binder p.3, CAD rails +-0.34 m); hopper walls reach 0.754 m (CAD).
         c.frameLength = c.frameWidth = .68; c.height = inch(30);
-        c.launcher.height = .63;
+        c.launcher.height = .554; // over the back of the CAD's flywheel
         // Turret ring centre 0.145 m forward and to the right of the frame centre (side is positive left).
         c.launcher.mounts = [{ forward: .145, side: -.145 }];
-        c.launcher.muzzleForward = .10;
+        c.launcher.muzzleForward = -.016;
         c.intake.reach = .22; c.intake.width = .62;
         c.maxSpeed = 4.3; setRebuiltAccuracy(c, 84);
       }) },
