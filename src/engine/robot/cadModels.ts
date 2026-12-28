@@ -27,7 +27,7 @@ import { finishReefscapeCad } from './reefscapeCadFinishes';
 export const HERO_CAD_MODEL_IDS = ['hero-constantine-1318','hero-sentinel-1923','hero-mantis-6800','hero-multiclass-6731','hero-fireweed-1540', 'hero-multiclass-5800', 'hero-multiclass-5800-gadgeteer', 'hero-nomad-6995','hero-poofs-254','hero-gadgeteer-9408','hero-mystic-498'] as const;
 /** Model ids that reuse another model's CAD file (every real team robot needs its own id; see shot-blocker.test.ts). */
 const CAD_ALIASES: Record<string, string> = { 'hero-multiclass-5800-gadgeteer': 'hero-multiclass-5800' };
-const setAsset = (id: string, scene: THREE.Group) => { assets.set(id, scene); for (const [alias, target] of Object.entries(CAD_ALIASES)) if (target === id) assets.set(alias, scene); };
+const setAsset = (id: string, scene: THREE.Group) => { dropLoose(id, scene); assets.set(id, scene); for (const [alias, target] of Object.entries(CAD_ALIASES)) if (target === id) assets.set(alias, scene); };
 export const CAD_2024_MODEL_IDS = ['doppler-1690','typhoon-2910','twister-118','gold-rush-27','domotron-604','roti-5940','presto-6328','snoopy-6036','nik-1678','riot-1706','surge-3005','ultraviolet-3847','nocturne-3467'] as const;
 export const CAD_2025_MODEL_IDS = ['spectre-2910','whisper-1690','wildstang-111','firefly-118','sublime-1678','zuma-581','quixilver-604-2025','subzero-1778','taiyaki-5940','wisp-422','singularity-1706','relay-3005','redundancy-190'] as const;
 export const CAD_MODEL_IDS = ['reblitz-2910', 'toploader-604', 'limestone-1678', 'rubble-581', 'ctrl-alt-defeat-9470', 'downpour-6800', 'mixtape-971', 'simbot-tim-1114', 'roman-6329', 'mirage-1706', 'chunk-7769', 'cyclone-1987', 'matterhorn-9496', 'aimbot-3256', 'ripcurrent-4414'] as const;
@@ -134,6 +134,33 @@ function dropPlaceholders(root: THREE.Object3D): void {
     o.geometry = o.geometry.clone();
     o.geometry.setIndex(kept);
   });
+}
+
+/** Scraps an export left hanging in the air, attached to nothing: part or mesh name and the box (robot frame, min then max) that holds it. */
+const LOOSE: Record<string, [mesh: string, box: [number, number, number, number, number, number]][]> = {
+  'ripcurrent-4414': [['3dp,_Stadium_battery_side_2', [-.42, .32, .37, -.32, .40, .43]]], // clip beside the hopper
+  'ctrl-alt-defeat-9470': [['frame', [-.03, .035, -.03, .07, .085, .13]], ['frame', [-.14, .04, .09, -.06, .08, .15]]], // two devices under the electronics pan
+};
+/** Runs once per file, when it is decoded. */
+function dropLoose(id: string, root: THREE.Object3D): void {
+  if (!LOOSE[id]) return;
+  root.updateMatrixWorld(true);
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), toRoot = root.matrixWorld.clone().invert();
+  for (const [name, b] of LOOSE[id]) {
+    const box = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+    root.getObjectByName(name)?.traverse((o) => {
+      const mesh = o as THREE.Mesh, index = mesh.geometry?.index;
+      if (!index) return;
+      const pos = mesh.geometry.getAttribute('position'), kept: number[] = [];
+      m.multiplyMatrices(toRoot, mesh.matrixWorld);
+      const inside = (n: number) => box.containsPoint(v.fromBufferAttribute(pos, n).applyMatrix4(m));
+      for (let i = 0; i < index.count; i += 3) {
+        const x = index.getX(i), y = index.getX(i + 1), z = index.getX(i + 2);
+        if (!(inside(x) && inside(y) && inside(z))) kept.push(x, y, z);
+      }
+      if (kept.length < index.count) mesh.geometry.setIndex(kept);
+    });
+  }
 }
 
 function buildCadModel(id: string, k: ModelKit): RobotModel {

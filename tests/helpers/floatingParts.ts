@@ -27,8 +27,8 @@ function surface(m: THREE.Mesh): Float32Array {
 export function floatingParts(robot: Robot, min = 8): string[] {
   const model = (robot as unknown as { model: RobotModel }).model, light = new THREE.Vector3(...(model.lightAt ?? [0, -9, 0]));
   robot.syncVisual(0.05); robot.visual.updateMatrixWorld(true);
-  const list: { mesh: THREE.Mesh; points: Float32Array }[] = [], found = new Map<string, string>(), v = new THREE.Vector3(); let time = 0;
-  robot.visual.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && mesh.geometry.getAttribute('position')?.count) list.push({ mesh, points: surface(mesh) }); });
+  const list: { mesh: THREE.Mesh; points: Float32Array }[] = [], found = new Map<string, string>(), v = new THREE.Vector3(), each = new THREE.Matrix4(); let time = 0;
+  robot.visual.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && mesh.geometry.getAttribute('position')?.count) list.push({ mesh, points: surface(mesh) }); });
   const shown = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; };
   MODEL_PROBES.forEach((probe, pose) => {
     if (probe.amp !== undefined) return;
@@ -37,11 +37,15 @@ export function floatingParts(robot: Robot, min = 8): string[] {
     const inv = robot.visual.matrixWorld.clone().invert(), cells = new Map<number, number>(), up: number[] = [], who: THREE.Mesh[] = [], at: THREE.Vector3[] = [];
     for (const { mesh, points } of list) {
       if (!shown(mesh)) continue;
+      const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? mesh as THREE.InstancedMesh : null;
+      for (let n = 0; n < (inst ? inst.count : 1); n++) {
       const to = inv.clone().multiply(mesh.matrixWorld);
+      if (inst) { inst.getMatrixAt(n, each); if (Math.abs(each.determinant()) < 1e-12) continue; to.multiply(each); }
       for (let i = 0; i < points.length; i += 3) {
         v.set(points[i], points[i + 1], points[i + 2]).applyMatrix4(to);
         const key = ((Math.floor(v.x / CELL) + 512) * 1024 + Math.floor(v.y / CELL) + 512) * 1024 + Math.floor(v.z / CELL) + 512;
         if (!cells.has(key)) { cells.set(key, up.length); up.push(up.length); who.push(mesh); at.push(v.clone()); }
+      }
       }
     }
     const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -52,7 +56,9 @@ export function floatingParts(robot: Robot, min = 8): string[] {
     for (const g of [...groups.values()].sort((a, b) => b.length - a.length).slice(1)) {
       const mid = g.reduce((s, i) => s.add(at[i]), new THREE.Vector3()).divideScalar(g.length);
       if (g.length < min || mid.distanceTo(light) < 0.1) continue;
-      const name = who[g[0]].name || who[g[0]].geometry.type; if (!found.has(name)) found.set(name, `${name} at ${mid.toArray().map((x) => x.toFixed(2))} in pose ${pose}`);
+      const m = who[g[0]], name = m.name || m.geometry.type, box = new THREE.Box3().setFromPoints(g.map((i) => at[i])).getSize(v), key = `${name} ${m.uuid}`;
+      const chain: string[] = []; for (let p = m.parent; p && p !== robot.visual; p = p.parent) if (p.name) chain.push(p.name);
+      if (!found.has(key)) found.set(key, `${name}${chain.length ? ` < ${chain.join(' < ')}` : ''} at ${mid.toArray().map((x) => x.toFixed(2))}, size ${box.toArray().map((x) => x.toFixed(2))}, in pose ${pose}`);
     }
   });
   return [...found.values()];

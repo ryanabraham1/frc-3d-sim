@@ -54,6 +54,8 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   const rim = .554, area = {cx:-.13,sx:.48,sz:.43};
   k.visual.userData.hopperNetProfile = {rim,area,openingRadius:.245};
   k.visual.userData.hopperChamfer = {hx:.35,hz:.43,cut:.17,fixedSide:1};
+  // The intake rack's inner plates stand 3 cm inside the walls at the back corners. [CAD]
+  k.visual.userData.fuelOutline = [[.35,-.416],[.35,.416],[-.42,.416],[-.62,.372],[-.62,-.372],[-.42,-.416]];
   // A continuous sewn hem makes the clipped diamond strands read as fabric.
   const perimeter = [[-.61,-.43],[.18,-.43],[.35,-.26],[.35,.26],[.18,.43],[-.61,.43]];
   const seam = new THREE.CurvePath<THREE.Vector3>();

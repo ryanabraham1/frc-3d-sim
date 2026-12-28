@@ -263,3 +263,4 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   half stops the robot (`Robot.updateRoof`); capacity 80. 254 has its belt floor, which tilts up as the intake comes in; capacity 80. 1778's and
   581's CORAL ride the folding intake, and 190's floor ALGAE squeezes under the roller and over the bumper. The clearance limits per robot are in
   `tests/slow/reefscape-piece-hold.test.ts`.
+- 2026-12-28: `tests/slow/floating-parts.test.ts` checks every 2024 and 2026 team robot (real CAD loaded) for parts hanging in the air, like the 2025 check.
