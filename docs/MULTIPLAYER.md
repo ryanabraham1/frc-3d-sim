@@ -32,7 +32,7 @@ station, bring their own robot config, and the host starts the match.
 |---|---|---|
 | Authority | **Host's browser** runs the one true simulation (existing `Game` + Rapier + season rules). | Zero engine duplication; no headless/Node port of rendering-coupled code; season modules need no net code beyond a tiny state hook. |
 | Transport | **WebSocket relay** (`ws` package). Tiny, game-agnostic: rooms + fan-out. | Vercel can't hold sockets; WebRTC still needs signaling + TURN. A relay is ~200 lines and runs anywhere. |
-| Where the relay runs | (a) **dev**: Vite plugin mounts it at `/ws` on the dev/preview server → `npm run dev` just works (LAN: `--host`). (b) **prod**: `npm run serve` = one Node process serving `dist/` + `/ws` (Render/Railway/Fly/any VPS). (c) static site elsewhere (Vercel) + `VITE_RELAY_URL=wss://relay.example.com/ws`. | One code path for all three. |
+| Where the relay runs | (a) **dev**: Vite plugin mounts it at `/ws` on the dev/preview server → `npm run dev` just works (LAN: `--host`). (b) **prod**: `npm run serve` = one Node process serving `dist/` + `/ws` (any VPS). (c) static site elsewhere (Vercel) + `VITE_RELAY_URL=wss://relay.example.com/ws`. | One code path for all three. |
 | Client sim | Clients **don't step physics**. They render snapshots with ~100 ms interpolation. Own robot: optional prediction (stage M8). | Simple + correct first; prediction is an add-on. |
 | Commands | Client sends its `RobotCommand` (already field-frame, camera-relative conversion done locally) ~30 Hz + on button change. Host holds last command per robot. | `RobotCommand` was designed as the multiplayer seam. |
 | Snapshots | Binary, 30 Hz (every 3rd 90 Hz step): all robots (pose, turret, held, climb) + only **moved** FUEL (int16 mm) + a JSON "meta" tail (clock, game state, piece state changes, score/rules when changed). Keyframe (everything) on start and when a client reports `ready`. | ~1–2 KB/snapshot → ~50 KB/s per client. Relay is reliable+ordered so deltas are safe. |
@@ -77,7 +77,7 @@ Text frames are JSON envelopes; binary frames are opaque.
 Limits: 12 peers/room, 256 KB max frame, ping/pong keep-alive every 20 s, codes = 4 letters (no I/O).
 Where the relay can't ping (Cloudflare), a peer silent for 75 s is dropped: clients send a heartbeat every 2 s.
 Per IP: 24 sockets, 8 room creations/min, 20 failed joins/min (stops code guessing). Set `TRUST_PROXY=1` behind a proxy so the
-real client IP is used (on by default on Render). A deliberate leave closes with code 4000 and frees the seat at once; any other
+real client IP is used. A deliberate leave closes with code 4000 and frees the seat at once; any other
 close (network drop, sleep) is a drop and gets the 30 s grace.
 
 ### 2.2 Game protocol (`src/engine/net/protocol.ts`)

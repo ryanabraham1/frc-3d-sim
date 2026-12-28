@@ -89,7 +89,7 @@ opponents are scored as winners. A dropped connection has the relay's 30 s recon
 - **Identity:** an anonymous device key in `localStorage` (`frc-sim-ranked-secret`). The relay stores only `sha256(secret)`, so a
   rating follows a browser. Clearing site data starts a new player; extra browsers can farm accounts. One device can't queue twice.
 - **Store:** `server/rankedStore.ts`. `MemoryStore` (default, resets on restart) or `SupabaseStore` when `SUPABASE_URL` and
-  `SUPABASE_SERVICE_KEY` are set **on the Render web service** (never the static site, never `VITE_`-prefixed). Run
+  `SUPABASE_SERVICE_KEY` are set **as Cloudflare Worker secrets** (docs/CLOUDFLARE.md) (never the static site, never `VITE_`-prefixed). Run
   `supabase/ranked.sql` once for a new database, or `supabase/ranked_migration_season.sql` if you already ran the first version
   (it moves per-mode ratings to one rating per season and drops the old table); RLS is enabled with no policies so only the service key can touch the tables.
 

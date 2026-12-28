@@ -33,7 +33,7 @@ Free-plan request/compute allowances still apply, especially when many players r
 
 ## Preserve ranked ratings
 
-Copy the existing Render server values into Worker secrets using the interactive prompts:
+Set the Supabase project's values as Worker secrets using the interactive prompts:
 
 ```sh
 npx wrangler secret put SUPABASE_URL --config cloudflare/wrangler.jsonc

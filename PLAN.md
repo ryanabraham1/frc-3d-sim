@@ -185,7 +185,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 
 ### Later (not in current scope)
 - [ ] Deploy to Vercel (needs user's Vercel account/team; static `dist/`, no server needed)
-- [x] Multiplayer — done 2026-09-29, full design + log in `docs/MULTIPLAYER.md` (deploy: free Render web service via `render.yaml`)
+- [x] Multiplayer — done 2026-09-29, full design + log in `docs/MULTIPLAYER.md` (deploy: site on Vercel, relay on Cloudflare, docs/CLOUDFLARE.md)
 - [ ] Official CAD GLB visual overlay (`engine/field/cadOverlay.ts` is ready; needs an exported GLB)
 - [ ] Robot presets; replay recording; driver practice stats
 - [ ] Rules not enforced: G408 catching hub FUEL, contact/defense rules, extension limits (R105), HP zone rules

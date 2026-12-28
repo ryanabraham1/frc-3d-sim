@@ -200,7 +200,7 @@ Vercel's build environment. WebRTC connects players directly to the host for dri
 snapshots when possible; Cloudflare automatically carries fallback traffic.
 
 Setup, ranked database secrets, local checks and free-plan limits: [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
-The Node relay and `render.yaml` remain available for local development and legacy hosting.
+The Node relay (`npm run serve`) remains available for local play.
 
 ## Sources
 

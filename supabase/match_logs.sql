@@ -1,7 +1,7 @@
 -- RETIRED (Dec 2026): match logs are no longer uploaded (docs/MATCH-LOGS.md). Kept for reference; don't run it.
 -- Match logs for imitation / RL training (docs/MATCH-LOGS.md). Only the relay's service-role key touches these:
 -- RLS is on with no policies and the bucket is private, so the public anon key can read and write nothing.
--- Run once in the same Supabase project the relay already uses for ranked play (SUPABASE_URL on Render).
+-- Run once in the same Supabase project the relay already uses for ranked play (the relay's SUPABASE_URL).
 
 insert into storage.buckets (id, name, public)
 values ('match-logs', 'match-logs', false)

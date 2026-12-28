@@ -2,7 +2,7 @@
  * Production server: serves the built static site (dist/) and the multiplayer relay at /ws on one port.
  *   npm run build && npm run serve          → http://localhost:8787
  * Env: PORT (default 8787), HOST (default 0.0.0.0), DIST (default ./dist),
- * TRUST_PROXY (1 = read the client IP from X-Forwarded-For; defaults on when running on Render).
+ * TRUST_PROXY (1 = read the client IP from X-Forwarded-For).
  * Runs directly with Node ≥ 22.18 / 23.6 (built-in TypeScript type stripping) — no build step.
  */
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -35,7 +35,7 @@ if (!existsSync(join(DIST, 'index.html'))) {
   console.warn(`[serve] ${DIST}/index.html not found — run "npm run build" first. Relay will still run.`);
 }
 
-const trustProxy = (process.env.TRUST_PROXY ?? (process.env.RENDER ? '1' : '0')) === '1';
+const trustProxy = process.env.TRUST_PROXY === '1';
 const matchLogs = matchLogHandler(createMatchLogStore(), { trustProxy, log: (m) => console.log(`[match-logs] ${m}`) });
 const soloScores = soloScoreHandler(undefined, { trustProxy, log: (m) => console.log(`[solo-scores] ${m}`) });
 
