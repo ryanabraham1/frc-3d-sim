@@ -46,8 +46,8 @@ describe('2025 top-EPA CAD rigs', () => {
       settle(model, { place: { height: 1.75, forward: .7, level: 4 } });
       const high = at(visual, model.heldAnchor!);
       expect(high.y - low.y, 'L4 lifts the CORAL').toBeGreaterThan(.9);
-      // 1706 shoots the CORAL down its channel, so it waits higher up on the channel's line.
-      expect(Math.abs(high.y - 1.75), 'CORAL reaches L4 height').toBeLessThan(id === 'singularity-1706' ? .4 : .25);
+      // 1706 and 422 run the CORAL out along its own line, so it waits higher up on that line.
+      expect(Math.abs(high.y - 1.75), 'CORAL reaches L4 height').toBeLessThan(id === 'singularity-1706' || id === 'wisp-422' ? .4 : .25);
       expect(high.x, 'CORAL stays at the front').toBeGreaterThan(0);
       settle(model, { place: { height: 1.2, forward: .6, level: 3, algae: true } });
       const algae = at(visual, model.algaeAnchor!);

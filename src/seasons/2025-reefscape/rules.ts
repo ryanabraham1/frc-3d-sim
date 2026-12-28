@@ -13,7 +13,7 @@ import { groundSideSign, stationFace, toolLateral } from '@engine/robot/config';
 import { animateAlgaeGrip } from './algaeVisual';
 import type { PlaceAnim } from '@engine/robot/models';
 import { handoffPoint, overBumper } from '@engine/robot/handoff';
-import { alongRoute, blendCoralPose, troughAxis, coralReleasePose, coralTransferPose, ejectTravel, HANDOFF_RECEIVE, pickupTravel, PICKUP_SECONDS } from './transferVisual';
+import { alongRoute, chuteTurn, blendCoralPose, troughAxis, coralReleasePose, coralTransferPose, ejectTravel, HANDOFF_RECEIVE, pickupTravel, PICKUP_SECONDS } from './transferVisual';
 import type { AimTarget, Robot, RobotCommand } from '@engine/robot/robot';
 import { clamp, inch, wrapAngle } from '@engine/units';
 import * as C from './constants';
@@ -1558,8 +1558,9 @@ export class ReefscapeRules implements SeasonRules {
         // Up and over the bumper, never through it.
         const route = overBumper([g.from, target], robot.footprint, robot.config.bumperTop, algae ? C.ALGAE_RADIUS : C.CORAL_RADIUS, undefined, algae && g.from.y < 0.3);
         const p = g.from.clone(), q = g.fromQ.clone();
-        blendCoralPose(p, q, target, targetQ, g.chute ? Math.min(1, t * 1.8) : t);
-        if (g.chute) alongRoute([g.from, ...g.chute, target], t, p);
+        const chute = g.chute && [g.from, ...g.chute, target];
+        blendCoralPose(p, q, target, chute ? chuteTurn(chute, t, targetQ) : targetQ, chute ? Math.min(1, t * 1.8) : t);
+        if (chute) alongRoute(chute, t, p);
         else if (route.length > 2) handoffPoint(route.slice(0, -1), route[route.length - 1], g.age / g.seconds, p);
         // A ball on the carpet rolls up to the tool and climbs it at the end: nothing lifts it before the tool touches it.
         else if (algae && g.from.y < 0.3 && target.y > g.from.y) p.y = g.from.y + (target.y - g.from.y) * t ** 4;

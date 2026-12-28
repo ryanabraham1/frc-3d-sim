@@ -3,8 +3,10 @@ import { approach, bar, deployableIntake, drivebase, intakeDeployTarget, mat, pi
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { SINGULARITY, singularityJoints } from '@engine/robot/singularityCadModel';
+import { WISP, wispJoints } from '@engine/robot/wispCadModel';
 import { inch } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
+import { transferFold } from './transferVisual';
 import { place, reachWith, stowed } from './additionalTeamRobots';
 
 /**
@@ -21,7 +23,7 @@ registerRobotModel('taiyaki-5940', (k: ModelKit) => {
   const carriage = pivot(k.visual, ex, y0, -.095), head = pivot(carriage, 0, 0);
   sidePlates(head, [[0, -.03], [la, -.03], [la, .03], [0, .03]], .05, black);
   sidePlates(head, [[.05, .2], [.36, .2], [.36, .26], [.05, .26]], .05, black);
-  const wheels = wheelShaft(head, la, 0, { n: 2, r: .025, w: .02, span: .07, colors: [0x2a2c2f] });
+  const wheels = wheelShaft(head, la, 0, { n: 2, r: .0375, w: .02, span: .07, colors: [0x2a2c2f] });
   const held = pivot(head, la, 0, .095), algae = pivot(head, .17, -.41, .25);
   const intake = deployableIntake(k, { reach: k.config.intake.reach, rollers: 2, frame: black, rollerMaterial: mat(0x222326) });
   const climb = pivot(k.visual, .03, .44, .34);
@@ -39,29 +41,34 @@ registerRobotModel('taiyaki-5940', (k: ModelKit) => {
     } };
 });
 
-// ── 422 Wisp: continuous 3-stage elevator with a fixed wrist-less manipulator, rear funnel + flip-up floor arm, right climber ──
+// ── 422 Wisp: continuous 3-stage elevator, wheeled manipulator on a wrist under fixed ALGAE bars, rear funnel + fold-up floor arm, right climber ──
 registerRobotModel('wisp-422', (k: ModelKit) => {
   const silver = tubeMat(0xc4c8cc), green = mat(0x2f9d4a, { rough: .6 }), black = mat(0x1a1b1e, { metal: .3, rough: .5 }), db = drivebase(k, { tube: silver });
-  const bt = k.config.bumperTop, y0 = .0;
-  for (const z of [-.2, .2]) bar(k.visual, [.02, bt, z], [.02, .95, z], .03, silver);
-  const carriage = pivot(k.visual, .02, y0);
-  sidePlates(carriage, [[0, .1], [.3, .1], [.3, .36], [0, .36]], .12, black);
-  const wheels = wheelShaft(carriage, .24, .3, { n: 4, r: .038, w: .02, span: .2, colors: [0x2f9d4a] });
-  const held = pivot(carriage, .2, .24), algae = pivot(carriage, .4, .5);
-  sidePlates(k.visual, [[-.38, .45], [-.12, .3], [-.12, .62], [-.38, .8]], .18, mat(0xd8e6ee, { opacity: .45 }));
+  const bt = k.config.bumperTop, [wx, wy] = WISP.wrist, rail = pivot(k.visual, .02, 0), rail2 = pivot(k.visual, .02, 0), carriage = pivot(k.visual, 0, 0), joints = wispJoints();
+  for (const z of [-.2, .2]) { bar(k.visual, [.02, bt, z], [.02, .95, z], .03, silver); bar(rail2, [0, .18, z * .85], [0, .94, z * .85], .025, silver); bar(rail, [0, .18, z * .7], [0, .94, z * .7], .025, silver); }
+  bar(carriage, [.02, .13, -.14], [.02, .13, .14], .03, black); bar(carriage, [.02, .52, -.14], [.02, .52, .14], .03, black);
+  for (const z of [-.105, .105]) { bar(carriage, [.02, .13, z], [.02, .52, z], .02, black); bar(carriage, [.02, .2, z], [wx, wy, z], .02, black); bar(carriage, [.02, .4, z], [.12, .41, z], .015, black); bar(carriage, [.12, .41, z], [.24, .52, z], .015, black); bar(carriage, [.24, .52, z], [.27, .64, z], .015, black); }
+  bar(carriage, [.27, .64, -.105], [.27, .64, .105], .02, black);
+  // The head at the code's angle: +x runs from the lower wheels to the upper ones.
+  const head = pivot(carriage, wx, wy), wheels = [0, WISP.arm].flatMap((x) => wheelShaft(head, x, 0, { n: 2, r: .0375, w: .02, span: .1, colors: [0x2f9d4a] }));
+  sidePlates(head, [[-.02, -.02], [WISP.arm + .02, -.02], [WISP.arm + .02, .02], [-.02, .02]], .075, black);
+  const held = pivot(head, WISP.arm / 2, 0), algae = pivot(carriage, ...WISP.clamped);
+  // Station funnel: a slope down to the manipulator between two walls.
+  sidePlates(k.visual, [[-.32, .5], [-.02, .19], [-.02, .3], [-.32, .8]], .2, mat(0xd8e6ee, { opacity: .45 }));
+  bar(k.visual, [-.17, bt, -.2], [-.17, .36, -.2], .025, silver); bar(k.visual, [-.17, bt, .2], [-.17, .36, .2], .025, silver);
   const intake = deployableIntake(k, { reach: k.config.intake.reach, rollers: 1, frame: green, rollerMaterial: black });
   const climb = pivot(k.visual, -.05, .41, .34);
-  bar(climb, [0, 0, 0], [0, .2, -.1], .03, black);
-  let deploy = 0, yc = y0, hx = .2;
-  const ycJoint = liftJoint(), hxJoint = liftJoint();
-  return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [0, 0, 1], handoffStyle: 'fold', algaeAnchor: algae, algaeGripScale: [.82, .94, .82], intakeAnchor: intake.tip,
+  bar(k.visual, [-.05, bt, .32], [-.05, .41, .32], .025, silver); bar(climb, [0, 0, 0], [0, .2, -.1], .03, black);
+  let deploy = 0;
+  return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [0, -1, 0], handoffStyle: 'fold', algaeAnchor: algae, algaeGripScale: [.96, .96, 1], intakeAnchor: intake.tip,
+    flow: { station: WISP.station, handoff: () => [new THREE.Vector3(), new THREE.Vector3(-.09, .62, 0), ...WISP.station().slice(3), new THREE.Vector3()] },
     update(s) {
-      const p = place(s), down = stowed(p) || !!p.handoff;
-      // No wrist: the elevator alone sets the height; the held marker follows the release point out over the bumper.
-      yc = ycJoint(yc, down ? y0 : THREE.MathUtils.clamp(p.height - (p.algae ? .5 : .24), 0, 1.6), s.dt); carriage.position.y = yc;
-      hx = hxJoint(hx, down ? .2 : Math.max(.2, p.forward), s.dt); held.position.x = hx;
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
-      spin(wheels, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
+      const p = place(s), { rise, wrist, ball } = joints(p, s.dt);
+      carriage.position.y = rise; rail.position.y = Math.max(0, rise - .457); rail2.position.y = Math.max(0, rise - 1.143);
+      head.rotation.z = wrist; algae.position.set(ball[0], ball[1], 0);
+      const goal = p.handoff ? 1 - transferFold(p.handoff) : p.coral || p.ball ? 0 : intakeDeployTarget(s);
+      deploy = p.handoff ? Math.min(deploy, goal) : approach(deploy, goal, 7, s.dt); intake.update(s, deploy);
+      for (const w of wheels) spin(w, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.x = approach(climb.rotation.x, 1.5 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);
     } };
 });
@@ -81,7 +88,7 @@ registerRobotModel('singularity-1706', (k: ModelKit) => {
   // Arm in the export's pose: clear CORAL channel (rollers under it, ALGAE plates over it) and the upper wheel arm.
   const at = (x: number, y: number): [number, number] => [x - ex, y - y0];
   sidePlates(arm, [at(.04, .37), at(.13, .33), at(.32, .17), at(.42, .27), at(.18, .5), at(.12, .5)], .066, clear);
-  const wheels = [wheelShaft(arm, ...at(.212, .264), { n: 2, r: .025, w: .02, span: .05, colors: [0x2a2c2f] }), wheelShaft(arm, ...at(.30, .18), { n: 2, r: .025, w: .02, span: .05, colors: [0x2a2c2f] })];
+  const wheels = [wheelShaft(arm, ...at(.212, .264), { n: 2, r: .0375, w: .02, span: .05, colors: [0x2a2c2f] }), wheelShaft(arm, ...at(.30, .18), { n: 2, r: .0375, w: .02, span: .05, colors: [0x2a2c2f] })];
   const green = [wheelShaft(arm, ...at(.424, .305), { n: 2, r: .0375, w: .025, span: .08, colors: [0x7ac943] }), wheelShaft(arm, ...at(.28, .69), { n: 2, r: .0375, w: .025, span: .08, colors: [0x7ac943] })];
   for (const z of [-.066, .066]) { bar(arm, [...at(.15, .49), z], [...at(.28, .69), z], .015, silver); bar(arm, [...at(.40, .27), z], [...at(.424, .305), z], .015, silver); bar(arm, [...at(.17, .475), z * .6], [...at(.38, .29), z * .6], .012, black); }
   const held = pivot(arm, ...at(Q.coral[0], Q.coral[1])), algae = pivot(arm, ...at(Q.algae[0], Q.algae[1])), mouth = pivot(k.visual, -.1545, .461);
@@ -169,6 +176,7 @@ function team(teamNumber: number, model: string, o: { frame: [number, number]; h
   c.placement!.liftSpeed = o.lift; c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
   c.climber.secondsToClimb = o.climb;
   if (o.netBack) c.placement!.netSide = 'back';
+  if (model === 'wisp-422') c.placement!.handoffSeconds = 1; // folds up over the funnel, then runs the CORAL in [EST from Intake.java's order]
   if (model === 'relay-3005') c.placement!.standoff = [.51, .62, .62, .62]; // the laterator slides .385 m out for L2-L4 (LateratorConstants)
   if (o.floorAlgaeFront) c.intake.groundYaw = 0; // floor ALGAE enters the front roller; CORAL stays station-fed
   return normalizeReefscapeConfig(c);
@@ -181,7 +189,7 @@ export function topEpaCadRobots(): TeamRobot[] {
       source: 'Public Onshape "5940 BREAD 2025 - Taiyaki" https://cad.onshape.com/documents/96a5f9f437337066b2987626; CAD release and technical binder https://www.chiefdelphi.com/t/501347',
       config: team(5940, 'taiyaki-5940', { frame: [29.5, 29.5], height: 1.06, lift: 2.5, release: .3, harvest: .35, speed: 4.57, climb: 1.5, intake: 'ground', algae: 'reef', algaeScore: 'both', storage: 'separate' }) },
     { id: 'wisp-422', team: 422, name: 'Wisp',
-      description: '422 Mech Tech Dragons. About 28.5 in square (CAD). Continuous-belt three-stage elevator carrying a fixed manipulator (no wrist) that ejects CORAL lying across the robot and pins ALGAE under its upper wheels. Rear station funnel plus a star-wheel floor arm that flips CORAL up into the funnel, right-side hook climber. Rates are simulator estimates (the linked binder was removed).',
+      description: '422 Mech Tech Dragons. About 28.5 in square (CAD). Continuous-belt three-stage elevator carrying a wheeled manipulator on a wrist: CORAL sits end-on between two rows of wheels, ALGAE is clamped between the upper row and fixed bars. Rear station funnel plus a star-wheel floor arm that flips CORAL up into the funnel, right-side hook climber. Rates are simulator estimates (the linked binder was removed).',
       source: 'Public Onshape "Wisp Public" (Main Assembly) https://cad.onshape.com/documents/2bae4024a467119e47dc96b0; CAD release https://www.chiefdelphi.com/t/501340, reveal https://www.chiefdelphi.com/t/497928',
       config: team(422, 'wisp-422', { frame: [28.5, 28.5], height: .952, lift: 2.2, release: .35, harvest: .4, speed: 4.6, climb: 2, intake: 'both', algae: 'reef', algaeScore: 'both', storage: 'shared' }) },
     { id: 'singularity-1706', team: 1706, name: 'Singularity',
