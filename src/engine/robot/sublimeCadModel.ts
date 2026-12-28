@@ -93,7 +93,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       upper.rotation.z = -t; lower.rotation.z = -link.lower; head.rotation.z = -link.head; head.position.set(-link.p[0], link.p[1], 0);
       for (const w of rollers) { w.userData.spins = true; if (deploy > .5 && s.enabled) spin(w, 30, s.dt); }
       // Down for a floor ALGAE, and out of the ball's way whenever it is low.
-      const low = p.reach === 'proc' ? -86 : down ? -52 : p.carry && y < HOLD_ALGAE - .02 ? -60 : 0;
+      const low = p.reach === 'proc' ? -86 : down ? (dwell < .22 ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : 0;
       pad = approach(pad, low * DEG, low ? 10 : 5, s.dt); pads.rotation.z = pad;
       fold = ease(fold, FOLDED * (1 - s.climb), s.dt); climb.rotation.x = fold;
     },
