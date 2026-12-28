@@ -39,7 +39,7 @@ export function buildDopplerCad(root: THREE.Group, k: ModelKit, animated: () => 
   let pitch = 0, fold = 0, hook = 0;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,k.config.frameWidth*.35],
+    intakeAnchor:intake,heldAnchor:held,lightAt:[.02,.116,.24],
     amp:{exit:shot,yaw:Math.PI,feedSeconds:.3},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.23,.115,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
