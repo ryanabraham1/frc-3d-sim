@@ -5,6 +5,7 @@ import { SEASONS } from '../src/seasons';
 import { HeadlessSim } from '../src/engine/testing/headless';
 import { cloneConfig } from '../src/engine/robot/config';
 import { IDLE_COMMAND } from '../src/engine/robot/robot';
+import { loadCad2026 } from './helpers/cad2026';
 import type { RobotCommand } from '../src/engine/robot/robot';
 
 const season = () => SEASONS.find(s => s.id === '2026-rebuilt')!;
@@ -181,6 +182,7 @@ it('shooting takes the ball nearest the launcher and that ball leaves, the rest 
 
 it('every 2026 robot with a hopper holds its full rated load and loses none at rest', async () => {
   await RAPIER.init();
+  await loadCad2026();
   const robots = [season().robotDefaults, ...season().teamRobots!.map(t => t.config)];
   let withBay = 0;
   for (const config of robots) {

@@ -36,6 +36,8 @@ const BURIED_SEAT = 0.45;
 const TIGHT_PACK = 0.48;
 /** A ball leaning on an open hopper's wall stays while its centre is no more than this many radii over the rim (it is wedged between the rim and the pile). */
 const RIM_HOLD = 0.5;
+/** How long after leaving the rollers (s), and at most how fast across the hopper (m/s), a collected ball is still landing [EST]. */
+const LANDING_TIME = 0.5, LANDING_SPEED = 1.6;
 /** Balls laid in rows on the floor (a team's staged preload) before the rest of a big load is poured on top. */
 const POURED_AFTER = 12;
 /** FUEL under a stretched net keeps nearly its full size and fills the net [EST]. */
@@ -100,6 +102,8 @@ export class StowBay {
    * Ball-to-ball contacts are the whole cost of a full hopper, and nothing below the top layers can move anyway.
    */
   private readonly buried = new Map<number, THREE.Vector3>();
+  /** Balls just off the intake's rollers, and how long they are still landing (s). */
+  private readonly landing = new Map<number, number>();
   /** How far the floor slab is raised over the cavity floor to stand in for the buried layers (m). */
   private floorLift = 0;
   private lastCheck = 0;
@@ -289,6 +293,7 @@ export class StowBay {
 
   forget(i: number): void {
     this.staging.delete(i);
+    this.landing.delete(i);
     this.fedAt.delete(i);
     this.channel.delete(i);
     for (const line of this.lines) { const k = line.findIndex(b => b.i === i); if (k >= 0) line.splice(k, 1); }
@@ -629,6 +634,7 @@ export class StowBay {
     // Balls being pulled in by the intake rollers along the model's own intake lane.
     // Models with roller hooks: the drawn rollers carry the ball. Others: the intake lane does, but only while the ball is
     // still on it (knocked off it, it is on its own).
+    this.softenLanding(dt, cav);
     const rollers = this.robot.intakeRollers(), hooks = !!this.robot.hasRollerHooks, byContact = true;
     for (const [i, f] of this.feeding) {
       const body = this.pool.bodies[i];
@@ -642,6 +648,7 @@ export class StowBay {
         this.feeding.delete(i);
         this.stowed.add(i);
         this.pool.setStowed(i, GROUPS.stowed, this.ballScale);
+        if (cav.open) this.landing.set(i, LANDING_TIME);
         continue;
       }
       if (byContact) {
@@ -813,6 +820,25 @@ export class StowBay {
   }
 
   /** Field FUEL touching a running capture roller comes in, where it is and moving as it is. */
+  /**
+   * A team tunes its intake so FUEL drops into the hopper instead of clearing its far wall: a ball that has just come off
+   * the rollers of an open hopper rises no higher than the rim and crosses it at a moderate speed.
+   */
+  private softenLanding(dt: number, cav: Cavity): void {
+    if (!this.landing.size) return;
+    const lin = this.robot.body.linvel(), p = new THREE.Vector3(), v = new THREE.Vector3();
+    for (const [i, left] of this.landing) {
+      if (left <= dt || !this.stowed.has(i)) { this.landing.delete(i); continue; }
+      this.landing.set(i, left - dt);
+      const body = this.pool.bodies[i], b = body.linvel();
+      this.toLocal(body.translation(), p);
+      v.set(b.x - lin.x, b.y - lin.y, b.z - lin.z);
+      const up = Math.sqrt(2 * 9.81 * Math.max(0, cav.max.y - p.y)), flat = Math.hypot(v.x, v.z), k = flat > LANDING_SPEED ? LANDING_SPEED / flat : 1;
+      if (v.y <= up && k === 1) continue;
+      body.setLinvel({ x: lin.x + v.x * k, y: lin.y + Math.min(v.y, up), z: lin.z + v.z * k }, true);
+    }
+  }
+
   private captureByContact(): void {
     const robot = this.robot;
     if (!robot.enabled || !robot.lastCommand.intake || robot.intakeRoom <= 0) return;
