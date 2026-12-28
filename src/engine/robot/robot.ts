@@ -1021,7 +1021,7 @@ export class Robot {
     const extension = this.visual.userData.netIntakeExtension;
     if (bin) return { cx: bin.x, sx: bin.length / 2, sz: bin.width / 2 };
     if (c.hopperExpansion?.area) return { cx: area.cx + (extension?.side ?? 0) * (extension?.length ?? 0) / 2, sx: area.sx + (extension?.length ?? 0) / 2, sz: area.sz };
-    const cav = this.fuelCavity();
+    const cav = this.hopperBox();
     return cav ? { cx: (cav.min.x + cav.max.x) / 2, sx: (cav.max.x - cav.min.x) / 2, sz: (cav.max.z - cav.min.z) / 2 } : area;
   }
 
@@ -1100,6 +1100,17 @@ export class Robot {
 
   /** Box in the robot frame that the active FUEL bins (main plus deployed extensions) enclose. */
   fuelCavity(): Cavity | null {
+    const cav = this.hopperBox(), throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
+    if (cav && throat) { // it runs on under the kicker, as far as the feeder's front
+      cav.throat = throat;
+      cav.min.y = Math.min(...throat.floor.map(p => p[1]));
+      cav.max.x = throat.to;
+    }
+    return cav;
+  }
+
+  /** The hopper's own box, up to the wall in front of the feeder. */
+  private hopperBox(): Cavity | null {
     const active = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0);
     const bins = active.length ? active : this.fuelPiles.slice(0, 1);
     const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
