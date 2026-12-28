@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bar, passThroughTarget, placeParked, spin, tubeMat, type ModelKit, type RobotModel } from './models';
 import { armJoint, liftJoint } from './scoringReadiness';
-import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeCadRig';
+import { anchor, ease, fourBar, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
 
 // 1690 Orbit WHISPER (2025). [R] reveal video youtu.be/Tnl4hQlI1Gc, [I] Behind the Bumpers interview youtu.be/cR4SveW2Rjc,
 // [T] team thread chiefdelphi.com/t/492064 (post numbers), [C] measured in the CAD release (same thread).
@@ -24,15 +24,8 @@ const TUBE = SHOULDER[1] - CORAL[1], BALL = SHOULDER[1] - ALGAE[1], CLIMB: V3 = 
 /** Carriage limits (`OVER_BANK`: the shoulder height at which a swinging CORAL clears the folded roller bank), the cradle under the elevator (CORAL centre), and the shoulder height that rides ALGAE over the mast. */
 const LOWEST = .32, OVER_BANK = 1.2, STAGE_FROM = .935, CRADLE_Y = .197, CARRY_Y = .66;
 // Four-bar of the roller bank (z, y): upper link A–P, lower link B–Q, roller head on P–Q.
-const A = [.145, .165], B = [.228, .051], P = [.513, .26], Q = [.62, .225], FOLD = 60 * Math.PI / 180;
-const len = (a: number[], b: number[]) => Math.hypot(b[0] - a[0], b[1] - a[1]), ang = (a: number[], b: number[]) => Math.atan2(b[1] - a[1], b[0] - a[0]);
-/** Turn of the lower link and of the roller head, and where P goes, with the upper link raised by `t`. */
-function fourBar(t: number): { lower: number; head: number; p: number[] } {
-  const u = ang(A, P) + t, p = [A[0] + len(A, P) * Math.cos(u), A[1] + len(A, P) * Math.sin(u)];
-  const d = len(B, p), l = len(B, Q), h = len(P, Q), b = ang(B, p) - Math.acos(THREE.MathUtils.clamp((l * l + d * d - h * h) / (2 * l * d), -1, 1));
-  const q = [B[0] + l * Math.cos(b), B[1] + l * Math.sin(b)];
-  return { lower: b - ang(B, Q), head: ang(p, q) - ang(P, Q), p };
-}
+const A: V2 = [.145, .165], B: V2 = [.228, .051], P: V2 = [.513, .26], Q: V2 = [.62, .225], FOLD = 60 * Math.PI / 180;
+const bank = fourBar(A, B, P, Q);
 
 export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
   splitPieces(root, 'intake', (b, c, color) => {
@@ -90,13 +83,13 @@ export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => 
       // Hanging inside the robot the cup stays above the conveyor and electronics.
       const clear = LOWEST + (CRADLE_Y + TUBE - LOWEST) * Math.max(0, Math.cos(turn));
       // On the intake side the arm first lifts what it holds over the roller bank, then swings.
-      const bank = s.dt > 0 && Math.min(turn, goal) < -.25 && Math.max(turn, goal) > -1.7;
-      if (bank) to = Math.max(to, OVER_BANK);
-      y = lift(y, Math.max(clear, to), s.dt); turn = swing(turn, bank && y < OVER_BANK - .12 ? turn : goal, s.dt);
+      const over = s.dt > 0 && Math.min(turn, goal) < -.25 && Math.max(turn, goal) > -1.7;
+      if (over) to = Math.max(to, OVER_BANK);
+      y = lift(y, Math.max(clear, to), s.dt); turn = swing(turn, over && y < OVER_BANK - .12 ? turn : goal, s.dt);
       carriage.position.y = y - SHOULDER[1]; arm.rotation.x = turn;
       if (stage) stage.position.y = Math.max(0, y - STAGE_FROM);
       deploy = ease(deploy, passThroughTarget(s), s.dt, 7);
-      const t = (1 - deploy) * FOLD, link = fourBar(t);
+      const t = (1 - deploy) * FOLD, link = bank(t);
       upper.rotation.x = -t; lower.rotation.x = -link.lower; head.rotation.x = -link.head; head.position.set(0, link.p[1], link.p[0]);
       if (deploy > .5 && (s.intaking || p.handoff)) for (const [i, w] of rollers.entries()) spin(w, i === 1 ? -30 : 30, s.dt, 'x');
       for (const w of rollers) w.userData.spins = true;
