@@ -72,7 +72,7 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
       carriage.position.y = y - SHOULDER[1]; arm.rotation.z = turn;
       if (stage) stage.position.y = THREE.MathUtils.clamp(y - STAGE_FROM, 0, STAGE_TRAVEL);
       deploy = approach(deploy, passThroughTarget(s), 9, s.dt); intake.rotation.z = -(1 - deploy) * 1.2;
-      pad = approach(pad, p.reach ? -.3 : .5, 8, s.dt); padPivot.rotation.z = pad;
+      pad = approach(pad, p.reach ? -.22 : .5, 8, s.dt); padPivot.rotation.z = pad;
       fold = ease(fold, Math.PI / 2 * (1 - s.climb), s.dt); climb.rotation.z = fold;
     },
   };
