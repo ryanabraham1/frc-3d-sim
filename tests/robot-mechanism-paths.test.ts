@@ -86,7 +86,8 @@ describe('CAD mechanism paths', () => {
       for (const hood of [.5,1.2]) {
         settle(model,state({ aiming:true, hood, fill:1 }));
         k.visual.updateMatrixWorld(true);
-        const direction = new THREE.Vector3(1,0,0).applyQuaternion(model.heldAnchor!.getWorldQuaternion(new THREE.Quaternion()));
+        // Titan's NOTE waits on the fixed queuer rollers: there the last stretch of the feed is the shooter's.
+        const run = model.flow!.feed?.(), direction = id === 'titan-581' ? run!.at(-1)!.clone().sub(run!.at(-2)!) : new THREE.Vector3(1,0,0).applyQuaternion(model.heldAnchor!.getWorldQuaternion(new THREE.Quaternion()));
         expect(Math.atan2(direction.y,direction.x)).toBeCloseTo(hood,3);
       }
     });

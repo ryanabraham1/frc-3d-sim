@@ -26,8 +26,7 @@ function flywheelSpeed(s: RobotAnimState): number {
 
 // ── 1690 Doppler (photos: Chief Delphi reveal, reveal video): an 11 in pancake robot with its electronics laid out
 //    open on the deck; a black shooter box on a silver ladder arm that lies flat and swings up to vertical for the
-//    AMP / TRAP; two thin black J-hooks for the chain. Intake and shooter share the front (the arm takes the NOTE
-//    straight from the intake) ──
+//    AMP / TRAP; two thin black J-hooks for the chain. The arm pivots above the rear intake and shoots over the front ──
 registerRobotModel('doppler-1690', (k: ModelKit) => {
   const c = k.config;
   const L = c.frameLength;
@@ -143,9 +142,6 @@ export function crescendoTeamRobots(): TeamRobot[] {
       config: teamConfig(1690, 'doppler-1690', { ground: true, source: true, shooter: 'pivot', aim: 'align', amp: true, climb: 1 }, (c) => {
         c.height = inch(11);
         c.launcher.height = inch(11);
-        // Intake under the arm's shooter end: both on the front (an exception to the usual opposite-face layout).
-        c.intake.groundSide = 'front';
-        c.intake.stationSide = 'front';
         c.maxSpeed = 5.6;
         c.mass = lb(115); // [EST]
       }),
