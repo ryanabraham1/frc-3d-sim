@@ -2602,7 +2602,13 @@ export class Robot {
     if (through) ballSide = this.rope[0]?.side ?? null;
     else if (this.bay) {
       // Only the ball that has reached the wheels can leave.
-      const pick = this.bay.pickForLaunch(this.exitIndex % launcherExitOffsets(c0).length);
+      const lanes = launcherExitOffsets(c0).length;
+      let pick = this.bay.pickForLaunch(this.exitIndex % lanes);
+      // Twin turrets take turns, but one with a ball at its wheels doesn't wait for one that has run dry.
+      for (let k = 1; pick < 0 && c.turret && k < lanes; k++) {
+        pick = this.bay.pickForLaunch((this.exitIndex + k) % lanes);
+        if (pick >= 0) this.exitIndex += k;
+      }
       // (Pieces held but never put in the hopper, e.g. scripted, still go the old way.)
       if (pick < 0 && this.bay.occupied) return null;
       this.nextUp(pick);

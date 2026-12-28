@@ -164,6 +164,7 @@ describe('CAD mechanism paths', () => {
       const sim = new HeadlessSim(season,RAPIER,{ robot:k.config, alliance:'blue', pose:{ x:2,y:2,yaw:0 } });
       try {
         const r=sim.robot; r.projectile={ radius:season.gamePiece.radius, airDamping:.02 };
+        sim.pool.bays.clear(); r.bay=null; // launch() is called without stepping the world: test the lanes, not the hopper
         sim.rules.stage(); r.enabled=true; r.held.push(-1,-1);
         r.lastCommand = { ...IDLE_COMMAND, shoot:true };
         for (let n=0;n<120;n++) { r.aimTurretAt(null,sim.physics.dt); r.advanceScoringMechanisms(sim.physics.dt); }
