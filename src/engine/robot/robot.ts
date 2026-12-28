@@ -1293,9 +1293,8 @@ export class Robot {
     const dynamic = new Set<THREE.Object3D>([this.turret, this.climberArm, this.hopperFill, this.statusLight, ...this.netFuel]);
     for (const o of this.intakeGuide) o.userData.keep = true;
     if (this.model && !this.probeModelDynamics(dynamic)) {
-      // Unknown which model parts move: keep the whole model as it is.
-      for (const o of this.visual.children.slice(this.modelStart[0])) dynamic.add(o);
-      for (const o of this.turret.children.slice(this.modelStart[1])) dynamic.add(o);
+      // Unknown which model parts move: keep every one as it is (a joint left out would be baked into its parent).
+      for (const o of [...this.visual.children.slice(this.modelStart[0]), ...this.turret.children.slice(this.modelStart[1])]) o.traverse((n) => dynamic.add(n));
     }
     return this.moving = dynamic;
   }
