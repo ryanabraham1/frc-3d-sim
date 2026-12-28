@@ -71,7 +71,11 @@ describe('2025 top-EPA CAD rigs', () => {
       const pivot = root.getObjectByName('cad-intake-pivot')!;
       settle(model, {});
       const stowedBox = new THREE.Box3().setFromObject(pivot, true);
-      settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1 } });
+      if (id === 'redundancy-190') { // a held intake button alone (station CORAL) leaves the ALGAE roller in
+        settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1 } });
+        expect(new THREE.Box3().setFromObject(pivot, true).max.x).toBeCloseTo(stowedBox.max.x, 3);
+      }
+      settle(model, { intaking: true, place: { height: .45, forward: .3, level: 1, ...(FRONT_FLOOR_ALGAE.has(id) ? { reach: 'floor' as const, algaeMode: true } : {}) } });
       const deployedBox = new THREE.Box3().setFromObject(pivot, true);
       if (FRONT_FLOOR_ALGAE.has(id)) expect(deployedBox.max.x - stowedBox.max.x, id).toBeGreaterThan(.2);
       else expect(stowedBox.min.x - deployedBox.min.x, id).toBeGreaterThan(.15); // rear intakes reach out the back

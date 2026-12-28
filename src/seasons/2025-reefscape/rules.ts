@@ -291,6 +291,11 @@ export class ReefscapeRules implements SeasonRules {
   }
 
   /** The end effector's offset across the scoring direction (`placement.toolOffset`). */
+  /** The robot's centre, moved across the scoring direction to where an off-centre tool is. */
+  private toolBase(robot: Robot, side: number): { x: number; y: number } {
+    const dir = robot.pose.yaw + side * Math.PI / 2, lat = this.toolLateral(robot, side);
+    return { x: robot.pose.x - Math.sin(dir) * lat, y: robot.pose.y + Math.cos(dir) * lat };
+  }
   private toolLateral(robot: Robot, side: number): number {
     return toolLateral(robot.config, side);
   }
@@ -822,15 +827,15 @@ export class ReefscapeRules implements SeasonRules {
     }
   }
 
-  private processorBearing(robot: Robot): number {
+  private processorBearing(robot: Robot, from: { x: number; y: number } = robot.pose): number {
     const p = C.processor(robot.alliance);
-    return Math.atan2(p.y - robot.pose.y, p.x - robot.pose.x);
+    return Math.atan2(p.y - from.y, p.x - from.x);
   }
 
   /** Turn (rad) that would point the end effector (its nearest scoring face) at our PROCESSOR. */
   private processorError(robot: Robot): number {
-    const bearing = this.processorBearing(robot);
-    return wrapAngle(bearing - robot.pose.yaw - this.processorSide(robot) * Math.PI / 2);
+    const side = this.processorSide(robot), bearing = this.processorBearing(robot, this.toolBase(robot, side));
+    return wrapAngle(bearing - robot.pose.yaw - side * Math.PI / 2);
   }
 
   /** The scoring side (quarter turns from the front) this robot feeds the PROCESSOR with. */
@@ -882,9 +887,9 @@ export class ReefscapeRules implements SeasonRules {
 
   /** World pose and velocity of the ALGAE as the rollers let it go into the PROCESSOR. */
   private processorRelease(robot: Robot): { pos: THREE.Vector3; vel: THREE.Vector3 } {
-    const p = C.processor(robot.alliance), dx = p.x - robot.pose.x, dy = p.y - robot.pose.y;
+    const from = this.toolBase(robot, this.processorSide(robot)), p = C.processor(robot.alliance), dx = p.x - from.x, dy = p.y - from.y;
     const dist = Math.hypot(dx, dy), d = Math.max(0.01, dist), out = this.halfDepth(robot) + C.ALGAE_RADIUS + 0.04;
-    const pos = this.ctx.frame.toWorld(robot.pose.x + dx / d * out, robot.pose.y + dy / d * out, PROCESSOR_HEIGHT);
+    const pos = this.ctx.frame.toWorld(from.x + dx / d * out, from.y + dy / d * out, PROCESSOR_HEIGHT);
     const flight = Math.max(0.06, (dist - out) / 2.3);
     return { pos, vel: this.ctx.frame.velToWorld(dx / d * 2.3, dy / d * 2.3, 4.905 * flight + 0.03) };
   }
@@ -903,9 +908,9 @@ export class ReefscapeRules implements SeasonRules {
   private outtakeNet(robot: Robot, i: number): void {
     const m = this.mechanisms.get(robot.id)!;
     const p = robot.pose, v = robot.fieldVelocity, dir = p.yaw + m.side * Math.PI / 2;
-    const out = { x: Math.cos(dir), y: Math.sin(dir) };
+    const out = { x: Math.cos(dir), y: Math.sin(dir) }, from = this.toolBase(robot, m.side);
     this.release(robot, i);
-    this.ctx.pool.placeWorld(i, this.ctx.frame.toWorld(p.x + out.x * m.forward, p.y + out.y * m.forward, m.height),
+    this.ctx.pool.placeWorld(i, this.ctx.frame.toWorld(from.x + out.x * m.forward, from.y + out.y * m.forward, m.height),
       this.ctx.frame.velToWorld(v.vx + out.x * NET_OUTTAKE.out, v.vy + out.y * NET_OUTTAKE.out, NET_OUTTAKE.up));
     this.ctx.pool.setIgnoreRobots(i, true);
     this.passThrough.set(i, this.simTime + 0.5);
@@ -1497,7 +1502,8 @@ export class ReefscapeRules implements SeasonRules {
     visual.updateMatrixWorld(true);
     const from = algae.getWorldPosition(new THREE.Vector3());
     const to = m.out === 'proc' ? this.processorRelease(robot).pos
-      : visual.localToWorld(new THREE.Vector3(Math.cos(m.side * Math.PI / 2) * m.forward, m.height, -Math.sin(m.side * Math.PI / 2) * m.forward));
+      : visual.localToWorld(new THREE.Vector3(Math.cos(m.side * Math.PI / 2) * m.forward, m.height, -Math.sin(m.side * Math.PI / 2) * m.forward)
+        .add(new THREE.Vector3(-Math.sin(m.side * Math.PI / 2), 0, -Math.cos(m.side * Math.PI / 2)).multiplyScalar(this.toolLateral(robot, m.side))));
     algae.position.copy(parent.worldToLocal(from.lerp(to, ejectTravel(m.eject ?? 0))));
   }
 

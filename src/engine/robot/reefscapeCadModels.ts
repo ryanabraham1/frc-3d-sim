@@ -8,6 +8,7 @@ import { buildSingularityCad } from './singularityCadModel';
 import { buildRelayCad } from './relayCadModel';
 import { buildFireflyCad } from './fireflyCadModel';
 import { buildWhisperCad } from './whisperCadModel';
+import { buildSubzeroCad } from './subzeroCadModel';
 import { buildSublimeCad } from './sublimeCadModel';
 import { buildRedundancyCad } from './redundancyCadModel';
 import { bar, tubeMat } from './models';
@@ -52,7 +53,6 @@ type Fit = { shoulder:[number,number,number]; wrist:[number,number,number]; grip
 const fits:Record<string,Fit> = {
   'whisper-1690': {shoulder:[-.2147,.8365,0],wrist:[0,.46,0],grip:[0,.35,0],intake:[0,.285,.07],tip:[0,.10,.67],stageRaised:0,stageTop:1.065,climb:[.26,.28,0]},
   'quixilver-604-2025': {shoulder:[.1016,1.208,0],wrist:[.62,1.08,0],grip:[.71,1.12,0],intake:[-.30,.70,0],tip:[-.3,.75,0],stageRaised:.4,stageTop:1.035,climb:[-.3429,.46355,0]},
-  'subzero-1778': {shoulder:[-.0635,.2667,.006],wrist:[-.0635,.68,.006],grip:[-.24,.756,.006],intake:[-.27,.17,0],tip:[-.58,.07,0],stageRaised:0,stageTop:1.035,climb:[.28,.25,.22]},
   'sublime-1678': {shoulder:[.1778,.52025,-.06],wrist:[.16,.82,-.06],grip:[.16,.82,-.06],intake:[-.055,.18,0],tip:[-.55,.09,0],stageRaised:0,stageTop:1.03,climb:[.03,.32,-.305]},
   'zuma-581': {shoulder:[.1651,1.85,0],wrist:[-.1379,1.3651,-.3895],grip:[-.165,1.335,-.45],intake:[-.27,.18,0],tip:[-.58,.08,0],stageRaised:.7874,stageTop:1.05,climb:[0,.444,.343]},
 };
@@ -68,7 +68,8 @@ export function buildReefscapeCad(id:string,root:THREE.Group,k:ModelKit,animated
   if(id==='whisper-1690')return buildWhisperCad(root,k,animated);
   if(id==='sublime-1678')return buildSublimeCad(root,k,animated);
   if(id==='wildstang-111')return wildstang(root,k,animated);
-  if(id==='zuma-581'||id==='subzero-1778')return sideScorer(id,root,k,animated);
+  if(id==='subzero-1778')return buildSubzeroCad(root,k,animated);
+  if(id==='zuma-581')return sideScorer(id,root,k,animated);
   const f=fits[id], carriage=pivot(root,'carriage',[0,0,0]), stage=root.getObjectByName('elevator-stage');
   const arm=pivot(root,'arm',f.shoulder), wrist=pivot(root,'effector',f.wrist);
   root.updateMatrixWorld(true);arm.attach(wrist);carriage.attach(arm);

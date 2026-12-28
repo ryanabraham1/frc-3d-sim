@@ -93,8 +93,10 @@ it('1778 CAD folds its floor intake upward and meets the hanging coral claw', ()
     expect(new THREE.Box3().setFromObject(visual,true).min.y).toBeGreaterThan(-.04);
   }
   const end=tip(),gripper=model.heldAnchor!.getWorldPosition(new THREE.Vector3());
-  expect(end.y-start.y).toBeGreaterThan(.3);
-  expect(end.distanceTo(gripper)).toBeLessThan(.12);
+  // Folded 126 degrees (Intake.kt), under the claw, which waits clear above the rollers for the CORAL to be spat up into it.
+  expect(end.y-start.y).toBeGreaterThan(.25);
+  expect(Math.abs(end.x-gripper.x)).toBeLessThan(.02);
+  expect(gripper.y-end.y).toBeGreaterThan(.1);expect(gripper.y-end.y).toBeLessThan(.17);
 });
 
 it('Orbit keeps its suction head rigid and folds its roller bank to score, and keeps it down while a CORAL goes through',()=>{
