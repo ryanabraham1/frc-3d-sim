@@ -2,9 +2,9 @@ import { scoringApproach, hoodLive } from '@engine/robot/scoringReadiness';
 import { adaptedDumper } from '@engine/robot/adaptedCadParts';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, deployableIntake, drivebase, fillBlock, flowAt, hoodShell, hopperStow, hopperWalls, lattice, mat, overBumperIntake, type ModelKit, pivot, registerRobotModel, roller, sidePlates, spin, tubeMat } from '@engine/robot/models';
+import { approach, bar, box, deployableIntake, drivebase, feedColumn, fillBlock, flowAt, hoodShell, hopperStow, hopperWalls, lattice, mat, overBumperIntake, type ModelKit, pivot, registerRobotModel, roller, sidePlates, spin, tubeMat } from '@engine/robot/models';
 import { belt, camera, fasteners, motor } from '@engine/robot/mechanicalDetail';
-import { hoodFor } from '@engine/robot/turretShooter';
+import { hoodFor, turretShooter, type TurretShooter } from '@engine/robot/turretShooter';
 import { inch } from '@engine/units';
 import { KNOTTED_NET, fabricHandle, fabricPanel } from '@engine/robot/fabricNet';
 import { launcherExitOffsets } from '@engine/robot/config';
@@ -160,7 +160,7 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
   const silver=tubeMat(0xbcc4cd),black=mat(0x15181c),clear=mat(0xdde5ec,{opacity:.25});
   const db=drivebase(k,{motorRing:0xbcc4cd});
   // Retaining walls behind the heads stay open at the shooter end.
-  hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.18,y0:bt,length:L*.55,width:W*.92,height:H-bt-.035,m:clear});
+  hopperWalls(k.visual,{intakeSide:k.groundSide,floorDepth:.12,x:-L*.18,y0:bt,length:L*.55,width:W*.92,height:H-bt-.035,m:clear,ports:{z:[-W*.24,W*.24],w:.17,h:.19}});
   const fill=fillBlock(k.visual,{x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,color:0xf7cd1c,capacity:c.hopperCapacity});
   for(const sign of [-1,1]) {
     const z=sign*W*.46;
@@ -168,33 +168,33 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
     bar(k.visual,[-L*.44,bt,z],[-L*.44,H-.035,z],.02,silver);
   }
   lattice(k.visual,[L*.34,bt,-W*.46],[0,0,W*.92],[0,.12,0],{cells:5,w:.014,m:silver,zig:true});
-  const wheels:THREE.Group[]=[],heads:THREE.Group[]=[],hoods:THREE.Group[]=[];
+  const x=L*.23,floorY=bt-.02,heads:THREE.Group[]=[],shooters:TurretShooter[]=[],lift:THREE.Object3D[]=[];
+  // Belt floor under the hopper, out through its front wall to the foot of each head's column.
+  box(k.visual,L*.72,.006,W*.88,black,-L*.09,floorY-.006,0);
   for(const sign of [-1,1]) {
-    const x=L*.23,z=sign*W*.24;
-    // Each turret ring sits on a frame-connected deck; yaw happens about this ring.
-    box(k.visual,.27,.009,W*.42,silver,x,H-.13,z);
-    for(const sx of [-1,1])bar(k.visual,[x+sx*.11,bt,z],[x+sx*.11,H-.13,z],.018,silver);
-    const head=pivot(k.visual,x,H-.11,z);heads.push(head);
-    const ring=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.025,28),black);head.add(ring);
-    sidePlates(head,[[-.14,-.005],[.13,-.005],[.15,.08],[.05,.18],[-.13,.12]],.1,black,[[-.04,.065,.026]]);
-    const fly=roller(head,.055,.19,black,.03,.08);wheels.push(fly);
-    motor(head,-.08,.04,sign*.145);belt(head,[-.08,.04],[.03,.08],sign*.12);
-    const hood=pivot(head,.03,.08);hoodShell(hood,.067,.19,black);hoods.push(hood);
-    box(head,.16,.006,.19,black,-.045,.015,0);
+    const z=sign*W*.24;
+    // Each turret ring sits on a frame-connected deck, open over the column; yaw happens about this ring.
+    for(const s of [-1,1]) {
+      box(k.visual,.27,.009,W*.21-.085,silver,x,H-.17,z+s*(W*.105+.0425));
+      bar(k.visual,[x+.11,bt,z+s*.12],[x+.11,H-.17,z+s*.12],.018,silver);bar(k.visual,[x-.11,bt,z+s*.12],[x-.11,H-.17,z+s*.12],.018,silver);
+    }
+    lift.push(...feedColumn(k.visual,{x,y:floorY,z,radius:.087,height:H-.19-floorY,facing:Math.PI,wall:mat(0x22252a,{rough:.45}),accent:silver}).rollers);
+    const head=pivot(k.visual,x,H-.03,z);heads.push(head);
+    shooters.push(turretShooter(head,{width:.16,wheelR:.045,wheel:black,plate:black,accent:black,height:.13,topY:.05}));
   }
   const intake=deployableIntake(k,{reach:c.intake.reach,rollers:2,width:W*.9,frame:silver,stow:Math.PI*.95,rollerMaterial:black});
   const slide = slidingHopper(k);
   const r=inch(5.91)/2,pile=hopperStow({x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,r});
-  let deploy=0,angle=0;
+  let deploy=0;
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
+    mech:{rollers:[],belts:[{x:[-L,x],z:[-W,W],v:[2.4,0]}]},
     flow:{intake:overBumperIntake(k,intake.tip,r),stow:pile.stow,
-      feed:(shot=0)=>{const i=shot%heads.length,z=heads[i].position.z;return [new THREE.Vector3(-L*.2,bt+.04+r,z),new THREE.Vector3(L*.1,bt+.05+r,z),flowAt(k,wheels[i],-.08,-.02,0),flowAt(k,wheels[i],.02,.04,0)];}},
+      feed:(shot=0)=>{const i=shot%heads.length,z=heads[i].position.z,y=floorY+r+.003;return [new THREE.Vector3(-.05,y,z),new THREE.Vector3(x-.06,y,z),new THREE.Vector3(x-.01,y+.02,z),new THREE.Vector3(x,y+.06,z),...shooters[i].path(k)];}},
     update(s){db.update(s);fill.set(s.fill);pile.setFill(s.fill);
       deploy=approach(deploy,s.enabled || s.deployed ? s.out ?? 1 : 0,6,s.dt);{ const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
-      angle=scoringApproach(angle,hoodLive(s)?hoodFor(s.hood):-.35,5,s.dt);
       for(const head of heads)head.rotation.y=k.turret.rotation.y;
-      for(const hood of hoods)hood.rotation.z=angle;
-      for(const wheel of wheels)spin(wheel,s.enabled?40+60*s.firing:0,s.dt);
+      for(const sh of shooters)sh.update(s);
+      for(const l of lift)spin(l,s.enabled&&s.firing>0?40:0,s.dt,'y');
     }};
 });
 

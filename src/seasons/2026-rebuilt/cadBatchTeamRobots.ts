@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { dyeRotorRate } from '@engine/robot/scoringReadiness';
-import { approach, bar, box, decal, deployableIntake, drivebase, fillBlock, flowAt, hopperStow, hopperWalls, mat, overBumperIntake, registerRobotModel, roller, spin, tubeMat, type ModelKit } from '@engine/robot/models';
+import { approach, bar, box, decal, deployableIntake, drivebase, dyeRotor, feedColumn, fillBlock, hopperStow, hopperWalls, mat, overBumperIntake, registerRobotModel, roller, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { turretShooter } from '@engine/robot/turretShooter';
 import { flatNet } from '@engine/robot/rebuiltCadKit';
 import { inch } from '@engine/units';
@@ -26,24 +26,27 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide;
   const alu = mat(0xc4c9d0, { metal: 0.7, rough: 0.35 }), aluTube = tubeMat(0xc4c9d0), black = mat(0x1a1c20, { metal: 0.2, rough: 0.6 }), blue = mat(0x2d55d8, { rough: 0.45 });
   const db = drivebase(k, { tube: aluTube, motorRing: 0x2d55d8 });
-  hopperWalls(k.visual, { intakeSide: side, floorDepth: .12, x: -L * .2, y0: bt, length: L * .6, width: W * .97, height: H - bt - .01, m: black, frame: aluTube });
+  hopperWalls(k.visual, { intakeSide: side, floorDepth: .12, x: -L * .2, y0: bt, length: L * .6, width: W * .97, height: H - bt - .01, m: black, frame: aluTube, ports: { z: [-.2, .2], w: .17, h: .19 } });
   for (const sz of [-1, 1]) decal(k.visual, 'MIRAGE', { w: .2, h: .05, color: '#f1f1f1', background: '#1a1c20', x: -L * .2, y: H - .1, z: sz * (W * .485 + .004), rotY: sz > 0 ? 0 : Math.PI });
   const fill = fillBlock(k.visual, { x: -L * .2, y0: bt + .03, length: L * .55, width: W * .9, height: H - bt - .1, color: FUEL, capacity: c.hopperCapacity });
   // Spindexer floors with blue cones, one under each turret's feed.
   const rotors = [-1, 1].map(sz => {
-    const g = new THREE.Group(); g.position.set(-.0885, bt + .02, sz * .1775); k.visual.add(g);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(.125, .125, .01, 32), mat(0x55595f, { metal: .3 })); g.add(disc);
+    const g = new THREE.Group(); g.position.set(-.0885, bt - .02, sz * .1775); k.visual.add(g);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(.165, .165, .01, 32), mat(0x55595f, { metal: .3 })); g.add(disc);
     const cone = new THREE.Mesh(new THREE.CylinderGeometry(.02, .05, .1, 16), blue); cone.position.y = .055; g.add(cone);
     return g;
   });
+  // Level floor round the plates, out through the front wall to the foot of each turret's column.
+  box(k.visual, L * .6 + .2, .006, W * .93, alu, -L * .2 + .1, bt - .03, 0);
+  const columns = [-1, 1].map(sz => feedColumn(k.visual, { x: .165, y: bt - .02, z: sz * .2225, radius: .088, height: .24, facing: Math.PI, wall: mat(0x22252a, { rough: .45 }), accent: alu }));
   let rotorRate = 0;
   const extension = new THREE.Group(); k.visual.add(extension);
   hopperWalls(extension, { intakeSide: side, floorDepth: .12, x: side * (L / 2 + .07), y0: bt + .06, length: .3, width: W * .95, height: H - bt - .07, m: black });
   const turrets = [-1, 1].map(sz => {
     const g = new THREE.Group(); g.position.set(.165, .33, sz * .2225); k.visual.add(g);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.11, .012, 8, 32), blue); ring.rotation.x = Math.PI / 2; g.add(ring);
-    for (const sx of [-1, 1]) bar(k.visual, [.165 + sx * .09, bt, sz * .2225], [.165 + sx * .09, .32, sz * .2225], .016, aluTube);
-    return { g, sh: turretShooter(g, { width: .17, wheel: black, plate: alu, accent: blue, height: .15, topY: .06 }) };
+    for (const s of [-1, 1]) bar(k.visual, [.165, bt - .02, sz * .2225 + s * .112], [.165, .32, sz * .2225 + s * .112], .014, aluTube);
+    return { g, sh: turretShooter(g, { width: .17, wheel: black, plate: alu, accent: blue, height: .15, topY: .21 }) };
   });
   box(k.visual, .05, .12, .05, alu, .25, .5, 0); // Limelight mast on the remnant telescoping tube
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: alu, rollerMaterial: black });
@@ -52,9 +55,9 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * .3, H - .01, W * .38],
-    floorRotor: rotors.map(node => ({ node, radius: .17 })),
+    floorRotor: rotors.map(node => ({ node, radius: .17, deck: .005 })),
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: (shot = 0) => { const t = turrets[shot % 2], r = rotors[shot % 2].position; return [new THREE.Vector3(r.x + .1, r.y + .08, r.z), flowAt(k, t.g, 0, -.05), flowAt(k, t.sh.flywheel, -.08, 0, 0), flowAt(k, t.sh.flywheel, .02, .04, 0)]; } },
+      feed: (shot = 0) => { const t = turrets[shot % 2], r = rotors[shot % 2].position; const y = r.y + .083, z = t.g.position.z; return [new THREE.Vector3(r.x + .1, y, r.z), new THREE.Vector3(.09, y, z), new THREE.Vector3(.155, y + .02, z), new THREE.Vector3(.165, y + .06, z), new THREE.Vector3(.165, y + .1, z), ...t.sh.path(k)]; } },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       const dv = latch(d, s.enabled, s.dt); intake.update(s, dv);
@@ -62,6 +65,7 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
       for (const t of turrets) { t.g.rotation.y = k.turret.rotation.y; t.sh.update(s); }
       rotorRate = dyeRotorRate(rotorRate, s, 9);
       for (const r of rotors) spin(r, rotorRate, s.dt, 'y');
+      for (const c of columns) for (const r of c.rollers) spin(r, rotorRate * 4, s.dt, 'y');
     },
   };
 });
@@ -82,12 +86,12 @@ registerRobotModel('cyclone-1987', (k: ModelKit) => {
   box(k.visual, .008, endH, W * .97, clear, endX, bt + endH / 2, 0);
   box(k.visual, .022, .018, W * .97, aluTube, endX, bt + endH, 0);
   const fill = fillBlock(k.visual, { x: -L * .05, y0: bt + .03, length: L * .82, width: W * .88, height: H - bt - .14, color: FUEL, capacity: c.hopperCapacity });
-  const rotor = new THREE.Group(); rotor.position.set(.038, bt + .02, 0); k.visual.add(rotor);
-  rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(.19, .19, .01, 36), mat(0x55595f, { metal: .3 })));
-  box(rotor, .2, .02, .02, black, -.1, .03, 0); // sweeper arm
+  // The rib walks FUEL in to the mouth of the column that rides on the plate, under the turret.
+  const dye = dyeRotor(k.visual, { x: .038, y0: bt - .03, R: .25, wallH: .02, towerX: .038, towerR: .087, towerTop: bt + .18, plate: mat(0x55595f, { metal: .3 }), accent: black, motors: 0, hand: -1 });
+  box(k.visual, L * .86, .006, W * .95, alu, -L * .05, bt - .038, 0);
   bar(k.visual, [.294, bt, .178], [.294, .42, .178], .019, aluTube); // fixed "cell tower" column
   const t = new THREE.Group(); t.position.set(.038, .41, 0); k.visual.add(t);
-  const sh = turretShooter(t, { width: .15, wheel: black, plate: black, accent: alu, height: .13, topY: .06 });
+  const sh = turretShooter(t, { width: .15, wheel: black, plate: black, accent: alu, height: .13, topY: .14 });
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: alu, rollerMaterial: black });
   const d = { v: 0 };
   let rotorRate = 0;
@@ -95,15 +99,15 @@ registerRobotModel('cyclone-1987', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * .3, H - .01, W * .38],
-    floorRotor: { node: rotor, radius: .27, inward: -.08 },
+    floorRotor: { ...dye.rotor, radius: .27 },
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: () => [new THREE.Vector3(rotor.position.x - .12, rotor.position.y + .08, 0), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
+      feed: () => [...dye.feed(FUEL_R), ...sh.path(k)] },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       intake.update(s, latch(d, s.enabled, s.dt));
       t.rotation.y = k.turret.rotation.y; sh.update(s);
       rotorRate = dyeRotorRate(rotorRate, s, 8, -1); // 1987's rotor turns the opposite way
-      spin(rotor, rotorRate, s.dt, 'y');
+      spin(dye.floor, rotorRate, s.dt, 'y'); for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
     },
   };
 });
@@ -147,11 +151,14 @@ registerRobotModel('aimbot-3256', (k: ModelKit) => {
   const db = drivebase(k, { tube: blackTube, motorRing: 0x2d55d8 });
   hopperWalls(k.visual, { intakeSide: side, floorDepth: .12, x: -L * .15, y0: bt, length: L * 1.2, width: W * .97, height: H - bt - .01, m: clear, frame: blackTube });
   const fill = fillBlock(k.visual, { x: -L * .15, y0: bt + .03, length: L * 1.1, width: W * .88, height: H - bt - .14, color: FUEL, capacity: c.hopperCapacity });
+  // The slapdown's ramp: over the bumper FUEL lies on it and rolls down to the plate.
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number) => bt - .03 + .07 * THREE.MathUtils.clamp((side * x - L * .36) / .12, 0, 1);
   const rotor = new THREE.Group(); rotor.position.set(-.07, bt + .02, 0); k.visual.add(rotor);
   rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .01, 36), mat(0x55595f, { metal: .3 })));
   rotor.add(new THREE.Mesh(new THREE.ConeGeometry(.1, .15, 24), mat(0x888d94, { metal: .2 }))).position.y = .08;
-  for (const sx of [0, .34]) for (const sz of [0, .34]) bar(k.visual, [sx, bt, sz], [sx, .49, sz], .02, blackTube);
-  box(k.visual, .34, .012, .34, black, .17, .495, .17);
+  const column = feedColumn(k.visual, { x: .145, y: bt + .02, z: .145, radius: .088, height: .47 - bt, facing: Math.PI * .8, wall: mat(0x22252a, { rough: .45 }), accent: black });
+  for (const sx of [.02, .29]) for (const sz of [0, .29]) if (sx + sz > .1) bar(k.visual, [sx, bt, sz], [sx, .49, sz], .02, blackTube);
+  for (const s of [-1, 1]) { box(k.visual, .3, .012, .05, black, .155, .495, .145 + s * .13); box(k.visual, .05, .012, .3, black, .145 + s * .13, .495, .145); }
   const t = new THREE.Group(); t.position.set(.145, .5, .145); k.visual.add(t);
   const sh = turretShooter(t, { width: .15, wheelR: .038, wheel: black, plate: black, accent: alu, height: .13, topY: .2 });
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 3, frame: black, rollerMaterial: black });
@@ -163,13 +170,14 @@ registerRobotModel('aimbot-3256', (k: ModelKit) => {
     lightAt: [-L * .3, H - .01, W * .38],
     floorRotor: { node: rotor, radius: .2 },
     flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow,
-      feed: () => [new THREE.Vector3(rotor.position.x + .12, rotor.position.y + .06, .1), flowAt(k, t, 0, -.1), flowAt(k, sh.flywheel, -.08, 0, 0), flowAt(k, sh.flywheel, .02, .04, 0)] },
+      feed: () => { const y = bt + .02 + .083, a = Math.PI * .8, at = (d: number, h: number) => new THREE.Vector3(.145 + Math.cos(a) * d, y + h, .145 - Math.sin(a) * d); return [at(.165, 0), at(.08, 0), at(0, .04), at(0, .42 - y), ...sh.path(k)]; } },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       intake.update(s, latch(d, s.enabled, s.dt));
       t.rotation.y = k.turret.rotation.y; sh.update(s);
       rotorRate = dyeRotorRate(rotorRate, s, 8);
       spin(rotor, rotorRate, s.dt, 'y');
+      for (const r of column.rollers) spin(r, rotorRate * 4, s.dt, 'y');
     },
   };
 });

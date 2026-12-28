@@ -91,10 +91,10 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   }
 
   // ── Two heads ──
-  const turrets: { g: THREE.Group; sh: ReturnType<typeof turretShooter>; wheels: THREE.Group[]; disc: THREE.Group }[] = [];
+  const turrets: { g: THREE.Group; sh: Omit<ReturnType<typeof turretShooter>, 'path'> & Partial<Pick<ReturnType<typeof turretShooter>, 'path'>>; wheels: THREE.Group[]; disc: THREE.Group }[] = [];
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(tx, H - 0.07, s * tz); k.visual.add(g);
-    const sh = adaptedTurretShooter(g, { width: 0.206, topY: 0.045, color: 0x24272b }) ?? turretShooter(g, { width: 0.17, wheel: black, plate: black, accent: green, height: 0.15, topY: 0.05 });
+    const sh = adaptedTurretShooter(g, { width: 0.206, topY: 0.045, color: 0x24272b }) ?? turretShooter(g, { width: 0.17, wheel: black, plate: black, accent: green, height: 0.15, topY: 0.1 });
     const F: P2 = [0.052, -0.011], hz = 0.108, arms = new THREE.Group(); arms.name = 'croquembouche-lattice-head'; g.add(arms);
     for (const q of [-1, 1]) {
       const z = q * hz;
@@ -149,7 +149,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
       intake: it.intake, stow: pile.stow,
       feed: (shot = 0) => {
         const t = turrets[shot % 2], z = t.g.position.z, y0 = CH[1] - CR, arc = [-1.2, -0.8, -0.4, 0].map(a => new THREE.Vector3(CH[0] + Math.cos(a) * CR, CH[1] + Math.sin(a) * CR, z));
-        return [new THREE.Vector3(xb(-0.105), y0, Math.sign(z) * 0.158), new THREE.Vector3(CH[0] - 0.01, y0, z), ...arc, flowAt(k, t.g, -0.018, -0.085, 0), flowAt(k, t.g, -0.05, -0.04, 0), flowAt(k, t.g, -0.062, -0.012, 0)];
+        return [new THREE.Vector3(xb(-0.105), y0, Math.sign(z) * 0.158), new THREE.Vector3(CH[0] - 0.01, y0, z), ...arc, ...t.sh.path?.(k) ?? [flowAt(k, t.g, -0.018, -0.085, 0), flowAt(k, t.g, -0.05, -0.04, 0), flowAt(k, t.g, -0.062, -0.012, 0)]];
       },
     },
     update(s) {

@@ -311,7 +311,8 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   const hopH = H - bt - 0.04;
   // White corrugated side walls with a black rear section at the shooting end.
   hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: 0, y0: bt, length: L * 0.96, width: W * 0.96, height: hopH, m: white, frame: blackTube });
-  box(k.visual, L * 0.3, hopH, W * 0.96, black, -side * L * 0.33, bt + hopH / 2, 0);
+  for (const s of [-1, 1]) box(k.visual, L * 0.3, hopH, 0.01, black, -side * L * 0.33, bt + hopH / 2, s * W * 0.483);
+  box(k.visual, 0.01, hopH, W * 0.97, black, -side * L * 0.483, bt + hopH / 2, 0);
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity });
   // Sliding hopper extension that deploys with the intake.
   const tray = new THREE.Group();
@@ -319,7 +320,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   hopperWalls(tray, { intakeSide: k.groundSide, floorDepth: .12, x: side * (L / 2 - 0.12), y0: bt + 0.02, length: 0.24, width: W * 0.9, height: hopH * 0.85, m: white, frame: blackTube });
   // Dye rotor and the inset turret, yellow ring and wire guides on top.
   const rr = Math.min(L, W) * 0.4, cx = L * 0.02;
-  const dye = dyeRotor(k.visual, { x: cx, y0: bt + 0.02, R: rr, wallH: 0.09, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2 });
+  const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2 });
   const t = k.turret;
   t.position.set(cx, H - 0.07, 0);
   const sh = turretShooter(t, { width: 0.19, wheel: mat(0x2a2d32, { rough: 0.8 }), plate: black, accent: yellow, height: 0.15, topY: 0.06 });
@@ -337,7 +338,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [-L * 0.38, H + 0.03, -W * 0.38],
     floorRotor: dye.rotor,
-    flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow, feed: () => [...dye.feed(FUEL_R), flowAt(k, sh.flywheel, -0.06, 0, 0), flowAt(k, sh.flywheel, 0.03, 0.03, 0)] },
+    flow: { intake: overBumperIntake(k, intake.tip, FUEL_R), stow: pile.stow, feed: () => [...dye.feed(FUEL_R), ...sh.path(k)] },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       const dv = latch(d, s);
