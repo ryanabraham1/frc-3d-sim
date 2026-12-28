@@ -265,6 +265,8 @@ export interface RobotConfig {
     standoff?: readonly (number | undefined)[];
     /** The end that feeds the PROCESSOR, for a mechanism that only gets that low on one end (`scoreSide` `ends`). */
     processorSide?: 'back';
+    /** The mechanism drops ALGAE into the NET over its own back (2025 190: the claw stands up and opens backward). */
+    netSide?: 'back';
     /** Seconds to hand a floor-intaken piece from the ground intake to the end effector (0 = it intakes directly). */
     handoffSeconds?: number;
   };

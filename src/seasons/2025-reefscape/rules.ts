@@ -313,7 +313,7 @@ export class ReefscapeRules implements SeasonRules {
     if (!robot.config.options?.net || !robot.config.intake.secondary) return null;
     const n = C.netCenter(robot.alliance);
     const toward = robot.pose.x <= n.x ? 0 : Math.PI;
-    const side = this.sideToward(robot, toward);
+    const side = robot.config.placement!.netSide === 'back' ? 2 : this.sideToward(robot, toward);
     const land = C.NET_HEIGHT + C.ALGAE_RADIUS + 0.02, g = 9.81, up = NET_OUTTAKE.up;
     const flight = (up + Math.sqrt(up * up + 2 * g * (NET_RELEASE_HEIGHT - land))) / g;
     const out = NET_OUTTAKE.out * flight + this.netForward(robot);
@@ -323,6 +323,7 @@ export class ReefscapeRules implements SeasonRules {
 
   /** End effector reach (from the robot center) while outtaking ALGAE: just past the bumper. */
   private netForward(robot: Robot): number {
+    if (robot.config.placement!.netSide === 'back') return 0.1; // straight off the top of the elevator
     const [fMin, fMax] = this.forwardRange(robot);
     return clamp(this.halfDepth(robot) + 0.05, fMin, fMax);
   }
@@ -840,7 +841,8 @@ export class ReefscapeRules implements SeasonRules {
   /** What the robot's model needs to pose its mechanisms. */
   private placeAnim(robot: Robot, m: MechanismState): PlaceAnim {
     return { height: m.height, forward: m.forward, level: m.level, side: m.side, handoff: m.handoff, algae: m.algae, eject: m.eject, lateral: this.toolLateral(robot, m.side),
-      reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, station: this.atStation(robot), coral: this.held(robot, false) !== undefined };
+      reach: m.reach, algaeMode: m.algaeMode, carry: m.carry, station: this.atStation(robot), coral: this.held(robot, false) !== undefined,
+      ball: this.held(robot, true) !== undefined };
   }
 
   /** Is this station-fed robot in front of one of its CORAL STATIONS, with its station side toward the chute? */

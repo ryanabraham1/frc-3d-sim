@@ -38,7 +38,9 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   /** At its own CORAL STATION with the station side toward the chute: a claw that collects from both waits up there. */
   station?: boolean;
   /** The robot holds a CORAL (in the tool, the conveyor or its buffer). */
-  coral?: boolean }
+  coral?: boolean;
+  /** The robot holds an ALGAE, whichever piece the driver's buttons are on (`algae`). */
+  ball?: boolean }
 
 /** Is the end effector stowed for driving: not scoring, collecting off the REEF, handing off or reaching low for ALGAE? */
 export const placeParked = (p: PlaceAnim): boolean => (p.height <= 0.46 || !!p.carry) && !p.handoff && !p.reach;
