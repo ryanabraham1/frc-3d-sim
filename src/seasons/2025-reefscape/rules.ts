@@ -163,6 +163,9 @@ export class ReefscapeRules implements SeasonRules {
       const algae = new THREE.Mesh(this.algaeGeo.clone(), this.algaeMat); algae.position.set(0.36, -0.24, 0);
       algae.userData.heldGamePiece = true;
       algae.userData.mirrorGeometry = true;
+      // It moves to the tool's own ALGAE seat: the page's copy must follow, or it stays on the hidden generic carriage in the
+      // middle of the robot.
+      algae.userData.mirrorParent = true;
       coral.visible = algae.visible = false;
       carriage.add(coral, algae); mast.add(carriage); robot.visual.add(mast);
       this.carriages.set(robot.id, carriage); this.heldVisuals.set(robot.id, { coral, algae });
