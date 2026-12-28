@@ -386,6 +386,8 @@ export class StowBay {
   /** Single-file feeders: the balls in each lane, the one nearest the wheels first. `off` is what is left of the gap from
    * where a ball was picked up to the lane; `s` how far along the lane it is (m). */
   private readonly lines: { i: number; s: number; off: THREE.Vector3 }[][] = [];
+  /** Each lane as it was one step ago. */
+  private readonly lastLane: THREE.Vector3[][] = [];
   /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and chases `goal`. */
   private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; goal: number; asked: number; z: number }>();
   /** Where the feeder wants each of its balls at the end of this step (robot frame). */
@@ -406,7 +408,7 @@ export class StowBay {
   }
   private clearStaging(): void {
     for (const i of [...this.staging]) this.giveBack(i);
-    this.lines.length = this.starving.length = 0;
+    this.lines.length = this.starving.length = this.lastLane.length = 0;
     this.channel.clear();
     this.fedAt.clear();
   }
@@ -439,9 +441,12 @@ export class StowBay {
     const at = new THREE.Vector3();
     for (let l = 0; l < lanes; l++) {
       const line = this.lines[l] ??= [];
-      if (!feeding && !line.length) { this.starving[l] = 0; continue; }
-      const pts = this.robot.feedPath(l);
-      if (pts.length < 2) continue;
+      if (!feeding && !line.length) { this.starving[l] = 0; delete this.lastLane[l]; continue; }
+      const now = this.robot.feedPath(l), last = this.lastLane[l];
+      if (now.length < 2) continue;
+      this.lastLane[l] = now;
+      // Lanes that ride on a rotor or a turret: the balls go where the lane will be drawn once this step is over.
+      const pts = now.map((p, k) => last?.length === now.length && last[k].distanceTo(p) < 0.08 ? p.clone().multiplyScalar(2).sub(last[k]) : p);
       const cum = lengths(pts), len = cum[cum.length - 1], slots = Math.max(1, Math.min(8, Math.floor(len / pitch) + 1)), tail = line[line.length - 1];
       if (feeding && line.length < slots && (!tail || tail.s >= pitch * 0.9)) {
         const i = this.grab(pts[0], l);
