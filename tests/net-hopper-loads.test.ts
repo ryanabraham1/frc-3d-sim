@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import {SEASONS} from '../src/seasons';
 import {HeadlessSim} from '../src/engine/testing/headless';
+import {IDLE_COMMAND} from '../src/engine/robot/robot';
 import {cloneConfig} from '../src/engine/robot/config';
 import {CAD_MODEL_IDS,decodeCadModel,setCadModelsEnabled} from '../src/engine/robot/cadModels';
 const season=SEASONS.find(s=>s.year===2026)!;
@@ -102,7 +103,7 @@ it('604 captures from the carpet even while its intake starts folded',()=>{
 });
 
 for(const team of [4414,1690])it(`${team}: a full hopper leaves the shooter envelope clear in match and preview`,()=>{
-  const sim=make(team),r=sim.robot;sim.load(r.config.hopperCapacity);
+  const sim=make(team),r=sim.robot;sim.run(1.2,{...IDLE_COMMAND,intake:true});sim.load(r.config.hopperCapacity);
   for(let i=0;i<120;i++){sim.step();r.syncVisual(1/60);}
   const envelopes=r.visual.userData.fuelKeepouts as {x:number;z:number;radius:number;bottom:number;top:number}[];
   const check=(x:number,y:number,z:number,radius:number)=>{
@@ -124,7 +125,7 @@ for(const team of [4414,1690])it(`${team}: a full hopper leaves the shooter enve
 });
 
 it('4946 retains its full load inside the curved hopper wall in match and preview',()=>{
-  const sim=make(4946),r=sim.robot;sim.load(r.config.hopperCapacity);
+  const sim=make(4946),r=sim.robot;sim.run(1.2,{...IDLE_COMMAND,intake:true});sim.load(r.config.hopperCapacity);
   const outline=r.visual.userData.fuelOutline as [number,number][];
   expect(outline.length).toBeGreaterThan(12);
   let area=0;for(let i=0;i<outline.length;i++){const a=outline[i],b=outline[(i+1)%outline.length];area+=a[0]*b[1]-b[0]*a[1];}

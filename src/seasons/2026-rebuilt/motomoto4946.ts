@@ -14,7 +14,8 @@ import { pocketPlate } from './teamShooterDetail';
 //    - Intake end: the flat edge (back). Pivoting intake with clear quarter-round wings, silver perforated front tube,
 //      silver rods and a row of green wheels under the tube (q2GHkqr).
 //    - Net: gray fine mesh from the top of the goalpost down over the FUEL in the intake to its front (bFXYefw: it leaves the
-//      post's top corner and lies on the load), so the flat side is closed. Mesh size, hem rod and how it folds [EST].
+//      post's top corner and lies on the load), so the flat side is closed
+//      and a big load stretches it outward instead of piling over the rim. Mesh size, hem rod and how it folds [EST].
 //    - Scoring: any direction; very low head that sits down inside a black ring gear with red inserts.
 //    - Shape and colours (q2GHkqr): silver perforated goalpost with triangular corner braces over the flat edge, amber RSL
 //      in one top corner, black radio with blue plugs behind it, dark triangular top plate back to the turret; black
@@ -218,7 +219,7 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
     const flat = bar0[1] + (pv[1] + nose[1] - bar0[1]) * u;
     return y + over * (d > 0.045 ? Math.max(0, wingTop(d) + 0.004 - flat) : 0);
   };
-  const net = fabricHandle(k.visual, { name: 'motomoto-intake-net', style: NET_STYLES['motomoto-4946'], x0: 0, x1: side * SPAN, y: tieY, width: netW, holds: 0.03 });
+  const net = fabricHandle(k.visual, { name: 'motomoto-intake-net', style: NET_STYLES['motomoto-4946'], x0: 0, x1: side * SPAN, y: tieY, width: netW, holds: 0.15 });
   bar(arm, [nose[0], nose[1], -iw / 2], [nose[0], nose[1], iw / 2], 0.006, steel); // hem rod across the nose of the wings [EST]
   const hang = (dv: number) => { // the net rides the intake as it folds
     const a = arm.rotation.z, c = Math.cos(a), sn = Math.sin(a); end[0] = pv[0] + nose[0] * c - nose[1] * sn; end[1] = pv[1] + nose[0] * sn + nose[1] * c; over = dv * dv * dv;

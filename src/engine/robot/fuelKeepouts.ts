@@ -37,6 +37,17 @@ export function clearHopperChamfer(p:THREE.Vector3,r:number,c?:HopperChamfer):bo
 
 
 /** Project a whole sphere inside a convex hopper outline, including curved walls sampled from CAD. */
+/** How far (m) a point lies outside a convex hopper outline (negative inside; -Infinity without one). */
+export function beyondFuelOutline(x:number,z:number,points?:readonly [number,number][]):number {
+  if(!points?.length)return -Infinity;
+  let area=0;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area+=a[0]*b[1]-b[0]*a[1];}
+  const sign=area>0?1:-1;let out=-Infinity;
+  for(let i=0;i<points.length;i++){
+    const a=points[i],b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+    if(length>1e-8)out=Math.max(out,((x-a[0])*dz-(z-a[1])*dx)/length*sign);
+  }
+  return out;
+}
 export function clearFuelOutline(p:THREE.Vector3,r:number,points?:readonly [number,number][]):boolean {
   if(!points?.length)return false;
   let area=0;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area+=a[0]*b[1]-b[0]*a[1];}

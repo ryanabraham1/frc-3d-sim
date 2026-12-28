@@ -314,7 +314,7 @@ robot's hardware so the comparison stays fair.
 | Season | Robot | What the sources showed | Stats used |
 | --- | --- | --- | --- |
 | 2026 | 6329 ROMAN | 20.75 in spindexer drum, roller floor, "upkicker", turret, long-armed four-bar intake that folds on impact | cap 47 [packed], 14 FUEL/s, intake 15/s |
-| 2026 | 1778 HAILSTORM | spindexer with grip-taped "bottle rocket" cone (from 4180), compact turret, slapdown intake | cap 47 [packed], 11/s, intake 11/s |
+| 2026 | 1778 HAILSTORM | spindexer with grip-taped "bottle rocket" cone (from 4180), compact turret, slapdown intake | cap 38 [fits under its hard lid], 11/s, intake 11/s |
 | 2026 | 5940 Croquembouche | double turret on a floor conveyor, black net roof; later rebuilt because of brownouts | cap 33 [packed; user-reported ~30], 16/s [EST], intake 13/s |
 | 2026 | 7769 CHUNK | static-hood wide shooter on 4 in stealth wheels, intake racks that slide out and shuffle | cap 37 [packed; the team quotes "almost 70" but a non-expanding trench-height hopper holds far less], 15/s [EST], intake 12/s |
 | 2026 | 9128 Triple Threat | three fixed lanes, hex-perforated hopper | cap 45 [user tuning], 16/s sustained (team; 20–25/s first volley), intake 17/s [EST] |
@@ -344,7 +344,7 @@ corrections take precedence: 2910 uses 40, 604 uses 85, 9128 uses 45, and 1678 u
 | 9470 Ctrl-Alt-Defeat | 40 [EST] | +22 (to 27.5 in) | 62 |
 | 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |
 | 2910 / 971 / 9470 / 1114 | | | 40 [user tuning] / 35 / 62 [extension + net] / 55 |
-| 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 47 / 33 / 37 / 45 [user tuning] |
+| 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 38 (lid) / 33 / 37 / 45 [user tuning] |
 | 604 / 9483 / 4946 / 3476 / 1690 | | | 85 / 80 / 100 [user tuning] / 70 / 39 |
 
 ### Flexible hopper nets and loaded clearance

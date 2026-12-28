@@ -5,7 +5,7 @@ import { GamePiecePool } from '../gamepiece/pool';
 import type { Robot } from './robot';
 import { FUEL_PACK_RADIUS } from './config';
 import { spawnClearance } from './spawnClearance';
-import { clearFuelOutline, clearFuelKeepouts, clearHopperChamfer, throatFloor, throatLip, throatWall, type HopperChamfer, type FuelKeepout, type HopperThroat } from './fuelKeepouts';
+import { beyondFuelOutline, clearFuelOutline, clearFuelKeepouts, clearHopperChamfer, throatFloor, throatLip, throatWall, type HopperChamfer, type FuelKeepout, type HopperThroat } from './fuelKeepouts';
 
 /** Box (robot frame: x forward, y up, z right) a FUEL hopper holds its balls in. */
 export interface Cavity { min: THREE.Vector3; max: THREE.Vector3; open: boolean; keepouts?: readonly FuelKeepout[]; chamfer?:HopperChamfer; outline?:readonly [number,number][]; throat?:HopperThroat }
@@ -34,6 +34,10 @@ const ROTOR_GRIP = 0.8;
 const BURIED_SEAT = 0.45;
 /** Share of a rigid hopper's bins FUEL may fill before it is squashed harder (mechanisms take part of the rest). */
 const TIGHT_PACK = 0.48;
+/** A ball leaning on an open hopper's wall stays while its centre is no more than this many radii over the rim (it is wedged between the rim and the pile). */
+const RIM_HOLD = 0.5;
+/** Balls laid in rows on the floor (a team's staged preload) before the rest of a big load is poured on top. */
+const POURED_AFTER = 12;
 /** FUEL under a stretched net keeps nearly its full size and fills the net [EST]. */
 const NET_PACK = 0.965;
 /** Feeding with an empty lane this long (s), the ball nearest the throat is taken from wherever it lies. */
@@ -190,6 +194,7 @@ export class StowBay {
   accept(i: number): void {
     const body = this.pool.bodies[i];
     this.frame();
+    if (!this.count && !body.isEnabled()) { this.robot.openBins(); this.cavity = null; }
     if (!this.cavity) this.cavity = this.liveCavity();
     const cav = this.cavity;
     if (!cav) { this.pool.setStowed(i, GROUPS.stowed, this.ballScale); this.stowed.add(i); return; }
@@ -211,6 +216,10 @@ export class StowBay {
    */
   private dropIn(i: number, cav: Cavity): void {
     const rc = this.radius * this.ballScale, d = rc * 2.01;
+    // A big load in an open hopper is poured: every ball in the lowest pocket left, as it settles in a real one (stacked layers
+    // leave the gaps round a column and along a curved wall empty and end up over the rim).
+    const domed = (cav.keepouts ?? []).map(k => cav.open && !k.flat ? { ...k, radius: Math.max(k.radius, k.radiusTop ?? 0), radiusTop: undefined, top: Infinity } : k);
+    if (cav.open && this.stowed.size >= POURED_AFTER && this.insertOnPile(i, cav, domed, 0.7)) return;
     const row = d * Math.sqrt(3) / 2, layerH = d * Math.sqrt(2 / 3);
     const w = cav.max.x - cav.min.x - 2 * rc, l = cav.max.z - cav.min.z - 2 * rc;
     const perRow = Math.max(1, Math.floor(w / d) + 1), rows = Math.max(1, Math.floor(l / row) + 1);
@@ -246,7 +255,7 @@ export class StowBay {
     if (cav.open && this.v.y + rc > cav.max.y && this.insertOnPile(i, cav, over)) return;
     const probe = this.v.clone();
     // Nor on top of it: a load is tipped in beside the turret (it may stand over a flat deck).
-    if (!clearFuelKeepouts(probe, rc, over) && !clearHopperChamfer(probe,rc,cav.chamfer) && !clearFuelOutline(probe,rc,cav.outline) && !(!cav.open && slot < perLayer * 12 && this.inDrawn(probe, rc * 0.8)) && valid++===this.stowed.size) break;
+    if (!clearFuelKeepouts(probe, rc, this.v.y + rc > cav.max.y ? over : cav.keepouts ?? []) && !clearHopperChamfer(probe,rc,cav.chamfer) && !clearFuelOutline(probe,rc,cav.outline) && !(!cav.open && slot < perLayer * 12 && this.inDrawn(probe, rc * 0.8)) && valid++===this.stowed.size) break;
     slot++;
     }
     // Layers that start on floors of different heights run into each other: such a ball goes on its lowest free spot instead.
@@ -845,9 +854,9 @@ export class StowBay {
    * it and under the roof / net there. False when nothing fits (the hopper is physically full).
    * With `heap` (the mechanisms to keep clear of) the pile may stand over the rim of an open hopper.
    */
-  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts']): boolean {
+  private insertOnPile(i: number, cav: Cavity, heap?: Cavity['keepouts'], grid = 1.6): boolean {
     this.frame();
-    const rs = this.radius * this.ballScale, step = rs * 1.6;
+    const rs = this.radius * this.ballScale, step = rs * grid;
     const cx = (cav.min.x + cav.max.x) / 2, cz = (cav.min.z + cav.max.z) / 2;
     const hx = (cav.max.x - cav.min.x) / 2 - rs, hz = (cav.max.z - cav.min.z) / 2 - rs;
     if (hx <= 0 || hz <= 0) return false;
@@ -865,11 +874,12 @@ export class StowBay {
         if (d2 < reach) y = Math.max(y, q.y + Math.sqrt(reach - d2) + SKIN);
       }
       if (!heap && y > Math.min(cav.max.y, ceilingAt(x, z)) - rs) continue;
+      if (heap && y > cav.max.y && (Math.abs(x - cx) > hx - rs * 0.6 || Math.abs(z - cz) > hz - rs * 0.6 || beyondFuelOutline(x, z, cav.outline) > -rs * 1.6)) continue; // it would roll off there
       if (cav.throat && y + rs > throatLip(cav.throat)[1] && x + rs > throatWall(cav.throat, Math.max(y, throatLip(cav.throat)[1] + 1e-3))) continue;
       const score = heap && y > cav.max.y - rs ? y + rs * Math.max(Math.abs(x - cx) / hx, Math.abs(z - cz) / hz) : y;
       if (score >= least) continue;
       probe.set(x, y, z);
-      if (clearFuelKeepouts(probe, rs, heap ?? cav.keepouts ?? [], cav) || clearHopperChamfer(probe, rs, cav.chamfer) || clearFuelOutline(probe, rs, cav.outline)) continue;
+      if (clearFuelKeepouts(probe, rs, heap && y + rs > cav.max.y ? heap : cav.keepouts ?? [], cav) || clearHopperChamfer(probe, rs, cav.chamfer) || clearFuelOutline(probe, rs, cav.outline)) continue;
       best = new THREE.Vector3(x, y, z); least = score;
     }
     if (!best) return false;
@@ -910,15 +920,17 @@ export class StowBay {
       this.toLocal(body.translation(), p);
       // Above the way out to the feeder the hopper ends at its front wall.
       const t = cav.throat, lip = t && throatLip(t), high = !!lip && p.y > lip[1], front = t && high ? throatWall(t, p.y) : cav.max.x;
-      const beyondLip = p.x < cav.min.x-r*.2 || p.x > front+r*.2 || p.z < cav.min.z-r*.2 || p.z > cav.max.z+r*.2;
+      const beyondLip = p.x < cav.min.x-r*.2 || p.x > front+r*.2 || p.z < cav.min.z-r*.2 || p.z > cav.max.z+r*.2 || beyondFuelOutline(p.x, p.z, cav.outline) > r*.2;
+      // Over an open hopper's rim there is no wall: a ball up there rolls off unless the ones under it cradle it.
+      const overRim = cav.open && p.y > cav.max.y + r * RIM_HOLD;
       // Firm faces (as rebuilt.firstroboticsim does): any ball more than a 4 mm skin into a side wall, the floor or a
       // roof is put back on the face.
-      const maxX = Math.min(hx, front - rs - cx), outX = p.x - cx < -hx - SKIN || p.x - cx > maxX + SKIN, outZ = Math.abs(p.z - cz) > hz + SKIN;
+      const maxX = Math.min(hx, front - rs - cx), outX = !overRim && (p.x - cx < -hx - SKIN || p.x - cx > maxX + SKIN), outZ = !overRim && Math.abs(p.z - cz) > hz + SKIN;
       // The bins' own roof over this spot (a net's dome tied low at the rim, a sloped or stepped roof) caps a covered hopper.
       const under = lip && !high && p.x > lip[0] ? lip[1] : Infinity;
       const roof = Math.min(under, cav.open ? Infinity : cav.max.y, ceilingAt(p.x, p.z));
       const floor = Math.max(cav.min.y + this.floorLift, floorAt(p.x, p.z)), outY = p.y < floor + rs - SKIN || p.y > (roof === Infinity ? cav.max.y + 0.6 : roof - rs + SKIN); // covered: the whole ball stays under the roof / net
-      const clipped=solids && (clearHopperChamfer(p,rs,cav.chamfer)||clearFuelOutline(p,rs,cav.outline));
+      const clipped=solids && (clearHopperChamfer(p,rs,cav.chamfer)||!overRim&&clearFuelOutline(p,rs,cav.outline));
       // A ball in a mechanism envelope leaves it by the nearest side (the smallest move). Never more than KEEPOUT_STEP
       // at once: a jump to the envelope's far side, with the pile pressing back, showed as a shake.
       const beforeKeepout = this.v.copy(p);

@@ -377,7 +377,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'hailstorm-1778', team: 1778, name: 'HAILSTORM',
       description: '1778 Chill Out. Compact turret over a spindexer with a grip-taped "bottle rocket" cone (copied from 4180) for a tight, steady stream; simple spindexer chosen over a dye rotor. A reliable, consistent mid-high build. Capacity, rate and speed are simulator estimates.',
       source: 'Chief Delphi "1778 2026 CAD & Code Release" (HAILSTORM Q&A: spindexer, bottle-rocket cone, turret encoders)',
-      config: cfg(1778, 'hailstorm-1778', { intake: 'both', aim: 'turret', hopper: 47, tall: false, rate: 11, climb: 0 }, (c) => { c.maxSpeed = 4.7; setRebuiltAccuracy(c, 86);
+      config: cfg(1778, 'hailstorm-1778', { intake: 'both', aim: 'turret', hopper: 38, tall: false, rate: 11, climb: 0 }, (c) => { c.hopperCovered = true; /* hard clear lid (rE11grt) */ c.maxSpeed = 4.7; setRebuiltAccuracy(c, 86);
         // FUEL leaves from the turret the model draws at the shooting end (tx = 0.27 L), not the generic launcher spot.
         c.launcher.mounts = [{ forward: c.frameLength * 0.27, side: 0 }]; c.launcher.height = .375; /* over the back of the drawn flywheel */ }) },
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',

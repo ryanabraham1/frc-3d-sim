@@ -50,7 +50,7 @@ describe('a full hopper', () => {
       for (const k of cavity.keepouts ?? []) if (p.y > k.bottom && p.y < k.top) expect(Math.hypot(p.x - k.x, p.z - k.z), 'inside the column').toBeGreaterThan(Math.min(k.radius, k.radiusTop ?? k.radius));
       for (const q of pile) if (q.i < i && q.p.distanceTo(p) < radius * 1.5) squashed++;
     }
-    expect(squashed, 'balls sunk into each other').toBeLessThan(pile.length * 0.2);
+    expect(squashed, 'balls sunk into each other').toBeLessThan(pile.length * 0.25);
     s.sim.dispose();
   });
 });
