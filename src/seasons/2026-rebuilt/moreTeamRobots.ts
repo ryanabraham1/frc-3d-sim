@@ -313,7 +313,9 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   hopperWalls(k.visual, { intakeSide: k.groundSide, floorDepth: .12, x: 0, y0: bt, length: L * 0.96, width: W * 0.96, height: hopH, m: white, frame: blackTube });
   for (const s of [-1, 1]) box(k.visual, L * 0.3, hopH, 0.01, black, -side * L * 0.33, bt + hopH / 2, s * W * 0.483);
   box(k.visual, 0.01, hopH, W * 0.97, black, -side * L * 0.483, bt + hopH / 2, 0);
-  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity });
+  // FUEL lies round the turret, not on its ring.
+  k.visual.userData.fuelKeepouts = [{ x: L * 0.02, z: 0, radius: 0.2, bottom: H - 0.1, top: H + 3 }];
+  const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.03, length: L * 0.9, width: W * 0.9, height: hopH * 0.97, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts });
   // Sliding hopper extension that deploys with the intake.
   const tray = new THREE.Group();
   k.visual.add(tray);

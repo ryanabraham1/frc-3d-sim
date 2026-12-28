@@ -300,6 +300,7 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [cxF - 0.03, bt + 0.06, gz],
     // The floor drives FUEL as far as the lane's belt, which takes it sideways to the tower.
+    shootIntake: { kind: 'retract', after: 2.6, time: 1.6 }, // pushes what lies on the intake onto the roller floor [EST]
     mech: { belts: [{ x: [laneX - 0.075, hx], z: [-hz, tz], v: [0, 3.2] }, { x: [-L, -0.04], z: [-hz, hz], v: [2.5, 0] }, { x: [-L, laneX - 0.075], z: [-hz, hz], v: [4, 0] }], rollers: [...floor.map(node => ({ node, axis: 'z' as const, radius: 0.0195, length: 2 * hz - 0.07, run: 'feed' as const })), { node: lane, at: [laneX + 0.05, rollerY, 0] as [number, number, number], axis: 'z' as const, radius: 0.018, length: ll, run: 'feed' as const }] },
     flow: {
       intake: it.intake,

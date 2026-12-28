@@ -158,6 +158,7 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [endX - xb(0.03), wallTop + 0.01, hz - 0.05],
+    shootIntake: { kind: 'retract', after: 2, time: 3 }, // brings in what lies in the extension [EST]
     floorRotor: { node: rotor, radius: R, inward: 0.025, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,

@@ -213,6 +213,7 @@ registerRobotModel('hailstorm-1778', (k: ModelKit) => {
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [xb(L / 2 - 0.09), bt + 0.0, -W * 0.36],
+    shootIntake: { kind: 'retract', after: .8, time: 2.6 }, // pushes what lies in the extension onto the spindexer [EST]
     floorRotor: { node: rotor, radius: R, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
