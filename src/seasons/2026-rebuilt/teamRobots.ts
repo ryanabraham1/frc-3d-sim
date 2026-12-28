@@ -208,6 +208,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       source: 'Match photos/video (2026 Champs, Einstein); Chief Delphi "How does 1323 get away with such a complicated robot?" ("turreted dye rotor with a shot blocker"); user tuning relative to 4414',
       config: teamConfig(1323, 'madtown-2026-1323', { intake: 'both', aim: 'turret', hopper: 60, tall: false, rate: 13, climb: 0 }, (c) => {
         c.hopperCovered = true; // net over the hopper
+        c.launcher.height = c.height - .106; // over the back of the drawn flywheel
         // Real-size FUEL packed into this hopper: 45 under the rigid rim, +15 under the net. In match video (2026 Daly Q87) a
         // big load stands about one ball above the rim, so the net's average stretch is 4 in. [EST]
         c.hopperExpansion = { startCount: 45, fullHeight: inch(25) };

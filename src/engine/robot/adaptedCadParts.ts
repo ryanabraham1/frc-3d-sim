@@ -85,7 +85,6 @@ export function adaptedRotorColumn(parent: THREE.Object3D, o: { x: number; y0: n
   const scale = new THREE.Vector3(o.radius/.116,o.top>o.y0 ? (o.top-o.y0)/.371475 : 1,o.radius/.116);
   const root = assembly('rotor-604-donor',['frame','rotor','infeed','upfeed'],base,scale,o.color);
   if (!root) return;
-  root.userData.fuelNoContact = true; // the model's round keepout stands for it: its rollers pass FUEL on
   root.position.set(o.x,o.y0,0); parent.add(root);
   // The donor's infeed roller stands at -45 degrees: turn the column so it meets FUEL at `entry` (radians).
   if (o.entry !== undefined) root.rotation.y = o.entry + Math.PI / 4;

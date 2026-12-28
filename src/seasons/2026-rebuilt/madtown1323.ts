@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { approach, bar, box, darkTubeMat, drivebase, dyeRotor, fillBlock, flowAt, hopperStow, jitter, mat, pivot, plate, registerRobotModel, spin, tube, wire, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { adaptedRotorColumn } from '@engine/robot/adaptedCadParts';
 import { belt, fasteners, motor } from '@engine/robot/mechanicalDetail';
-import { hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
+import { dyeRotorRate, hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
+import { rotorLane } from '@engine/robot/cadRig';
 import { hopperNetCeiling } from '@engine/robot/config';
 import { pocketPlate } from './teamShooterDetail';
 import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuiltParts';
@@ -26,6 +27,11 @@ import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuilt
 //      MADTOWN ROBOTICS on the intake end. A black diamond net sags between the bearing and the
 //      intake end (drawn by the engine: NET_STYLES 'madtown-2026-1323'); with a big load FUEL stands about one ball above
 //      the rim, no more.
+//    - FUEL path: over the bumper on the intake rollers, down the sliding end's floor [EST ramp, never visible] onto the
+//      turning plate of the dye rotor (Chief Delphi: "turreted dye rotor"), scooped by its hook against the infeed wheel,
+//      in through the open side of the column that turns with the plate, up the ramp and tube on the turret axis, and out
+//      between the back of the flywheel and the ladder of hood rollers. No photo shows 1323's own column or hook, so they
+//      are 604's published CAD at full size [EST]. The hopper is not shaken while shooting: no source shows it.
 //    - Not drawn: the split in the front bumper. Capacity and 13 FUEL/s are the existing config [EST: packing real-size FUEL].
 //    - Not confirmed: how the hood folds under the TRENCH (it lies back through the bearing here), the linkage
 //      inside the shot blocker (only its two end poses and the riser are visible in the GIF).
@@ -60,7 +66,7 @@ function ladderShooter(t: THREE.Object3D, ringY: number, blue: THREE.Material, b
   const flat = new THREE.Group(); flat.rotation.x = -Math.PI / 2; flat.position.y = ringY + .001; root.add(flat);
   fasteners(flat, Array.from({ length: 18 }, (_, i) => [Math.cos(i * Math.PI / 9) * .182, Math.sin(i * Math.PI / 9) * .182] as [number, number]), 0);
   // The flywheel hangs in the bearing on two blue plates that sweep up and back.
-  const F: [number, number] = [.055, ringY - .062], wheelR = .05, rb = wheelR + FUEL_R - .012, plateZ = .1;
+  const F: [number, number] = [.1, ringY - .062], wheelR = .05, rb = wheelR + FUEL_R - .012, plateZ = .1;
   const cheek: [number, number][] = [[F[0] - .13, ringY - .1], [F[0] + .075, ringY - .1], [F[0] + .085, ringY - .06], [F[0] + .075, ringY], [F[0] - .15, ringY], [F[0] - .155, ringY - .03]];
   for (const sz of [-1, 1]) {
     pocketPlate(root, cheek, [
@@ -69,7 +75,7 @@ function ladderShooter(t: THREE.Object3D, ringY: number, blue: THREE.Material, b
       [[F[0] + .04, ringY - .088], [F[0] + .066, ringY - .088], [F[0] + .072, ringY - .062]],
     ], blue, sz * plateZ, .006);
     // Feet spread the load of the cheeks onto the race.
-    box(root, .24, .006, .03, blue, F[0] - .037, ringY + .001, sz * (plateZ + .014));
+    box(root, .32, .006, .03, blue, 0, ringY + .001, sz * (plateZ + .014));
     fasteners(root, [[F[0] - .13, ringY - .02], [F[0] + .06, ringY - .02], [F[0] - .02, ringY - .015]], sz * (plateZ + .005));
     motor(root, F[0], F[1], sz * (plateZ + .04), 0x2d6fe0);
   }
@@ -225,9 +231,10 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
 
   // ── Dye rotor and the column that lifts FUEL into the bearing.
   // The plate lies low between the swerve modules, just over the belly pan. [EST height]
-  const tx = 0, rr = Math.min(L, W) * .41, dyeY = .105;
-  const dye = dyeRotor(k.visual, { x: 0, y0: dyeY, R: rr, wallH: .09, towerX: tx, towerR: .085, towerTop: H - .12, plate: black, accent: blue, motors: 0 });
-  const column = adaptedRotorColumn(dye.floor, { x: tx, y0: 0, top: H - .12 - dyeY, radius: .085, color: 0x1d45d8, entry: Math.PI * 1.3 });
+  const COLUMN = .974; // 604's column, a real FUEL tube, at full size
+  const tx = 0, rr = Math.min(L, W) * .41, dyeY = .085;
+  const dye = dyeRotor(k.visual, { x: 0, y0: dyeY, R: rr, wallH: .09, towerX: tx, towerR: .085, towerTop: H - .12, plate: black, accent: blue, motors: 0, guide: false });
+  const column = adaptedRotorColumn(dye.floor, { x: tx, y0: 0, top: H - .108 - dyeY, radius: COLUMN * .116, color: 0x1d45d8 });
   if (column) dye.tower.visible = false;
   k.turret.position.set(tx, H - .07, 0);
   const sh = ladderShooter(k.turret, .062, blue, black);
@@ -301,11 +308,17 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
 
   // ── FUEL.
   const net = hopperNetCeiling(c);
-  const deckRoof = (x: number, z: number) => Math.hypot(x, z) < ringR + .02 || front * x > .02 ? deckY - .006 : net(x, z);
+  const deckRoof = (x: number, z: number) => Math.hypot(x, z) < ringR + .1 || front * x > .02 ? deckY - .006 : net(x, z);
   Object.assign(deckRoof, { setStretch: net.setStretch });
-  k.visual.userData.fuelKeepouts = [{ x: 0, z: 0, radius: .085, bottom: bt - .1, top: H - .13 }, { x: 0, z: 0, radius: .13, bottom: H - .13, top: H - .036 }, { x: 0, z: 0, radius: ringR, bottom: H - .04, top: H + .2 }];
+  k.visual.userData.fuelKeepouts = [{ x: 0, z: 0, radius: .105, bottom: dyeY + .08, top: H - .13 }, { x: 0, z: 0, radius: .13, bottom: H - .13, top: H - .036 }, { x: 0, z: 0, radius: ringR + .04, bottom: H - .1, top: H + .2 }];
   const fill = fillBlock(k.visual, { x: 0, y0: bt + .03, length: L * .97, width: W * .95, height: (c.hopperExpansion?.fullHeight ?? H) - bt - .04, color: FUEL, capacity: c.hopperCapacity, keepouts: k.visual.userData.fuelKeepouts, inside: (x, z) => Math.hypot(x, z) > .13 && front * x + Math.abs(z) < hx + hz - cut, ceiling: deckRoof });
-  const slideFill = fillBlock(slide, { x: side * (hx - .14), y0: sy0, length: .27, width: 2 * ez - .02, height: (c.hopperExpansion?.fullHeight ?? H) - sy0 - .01, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
+  // A smoked ramp in the sliding end rolls FUEL off the bumper onto the plate's fence. [EST: hidden under FUEL in every photo]
+  const RAMP = .2, rampLow = dyeY + .11, rampHigh = sy0 + .055;
+  { const m = box(slide, Math.hypot(RAMP, rampHigh - rampLow), .004, 2 * ez - .03, smoke, xe - side * RAMP / 2, (rampHigh + rampLow) / 2 - .003, 0); m.name = 'madtown-ramp'; m.rotation.z = side * Math.atan2(rampHigh - rampLow, RAMP); }
+  const slideNet = hopperNetCeiling(c), slideRoof = Object.assign((x: number, z: number) => Math.hypot(x + slide.position.x, z) < ringR + .1 ? deckY - .006 : slideNet(x, z), { setStretch: slideNet.setStretch });
+  const slideFill = fillBlock(slide, { x: side * (hx - .14), y0: sy0, length: .27, width: 2 * ez - .02, height: (c.hopperExpansion?.fullHeight ?? H) - sy0 - .01, color: FUEL, capacity: c.hopperCapacity, ceiling: slideRoof });
+  const floorAt = (x: number, z: number) => { const d = side * x - .316; return d > 0 ? Math.min(rampHigh, rampLow + d * (rampHigh - rampLow) / RAMP) : Math.hypot(x, z) > rr ? dyeY + .092 : dyeY + .004; };
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = floorAt;
   // The net is tied from the bearing to the sliding end's top rail.
   const area = { cx: 0, sx: 0, sz: ez };
   const profile = { rim, area, openingRadius: ringR + .004 };
@@ -315,14 +328,19 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
 
   const deploy = { v: 0 }, pile = hopperStow({ x: 0, y0: bt + .03, length: L * .9, width: W * .9, height: H - bt - .04, r: FUEL_R });
   let rotorRate = 0, rollRate = 0;
+  // Where FUEL rides on the turning plate, measured on 604's CAD and carried to this column's size: into the pocket
+  // between hook and omni wheel, through the column's open side, up its ramp and the tube.
+  const lift604 = (H - .108 - dyeY) / .371475;
+  const RIDE = [[.202, .23, .15], [.2, .23, .06], [.173, .232, .006], [.12, .232, 0], [.05, .262, .004], [.0254, .34, 0], [.0254, .44, 0]]
+    .map(([x, y, z]): [number, number, number] => [tx + (x - .0254) * COLUMN, Math.max(dyeY + .004 + FUEL_R, dyeY + (y - .1524) * lift604), z * COLUMN]);
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [front * L * .43, H + .006, hz * .6],
-    floorRotor: dye.rotor,
+    floorRotor: { node: dye.floor, radius: rr, inward: 0, deck: .005 },
     flow: {
       intake: () => { const z = jitter(W * .6); return [flowAt(k, mainRoller, side * .02, -.06, z), flowAt(k, tip, 0, .03, z), new THREE.Vector3(side * (L / 2 - .05), bt + .09 + FUEL_R, z * .8)]; },
       stow: pile.stow,
-      feed: () => [...dye.feed(FUEL_R), ...sh.path().map(p => flowAt(k, sh.root, p.x, p.y, p.z))],
+      feed: () => rotorLane([tx, 0], dye.floor.rotation.y, k.turret.rotation.y, RIDE, [[-.008, H - .1], [-.013, H - .07]]),
     },
     update(s) {
       db.update(s);
@@ -335,8 +353,8 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
       fill.set(s.fill);
       rollRate = approach(rollRate, s.intaking && s.enabled && d > .8 ? 26 : 0, 8, s.dt);
       spin(mainRoller, -side * rollRate, s.dt); spin(lowRoller, -side * rollRate * 1.4, s.dt); spin(kick, -side * rollRate, s.dt);
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? 8 : -1.2, 6, s.dt);
-      spin(dye.floor, rotorRate, s.dt, 'y');
+      rotorRate = dyeRotorRate(rotorRate, s, 8);
+      spin(dye.floor, -rotorRate * 1.3, s.dt, 'y'); // clockwise from above: the hook's open end leads
       for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
       column?.update(s);
