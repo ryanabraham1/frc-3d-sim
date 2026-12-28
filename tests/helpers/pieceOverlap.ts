@@ -5,7 +5,7 @@ import { MeshBVH } from 'three-mesh-bvh';
  * How deep drawn robot parts reach into a drawn game piece, against the triangles themselves (not bounding boxes).
  * `depth` (m) is how far the deepest point of a part lies under the piece's skin; `gap` is how far a part is from touching it.
  */
-export type PieceShape = { kind: 'ball'; radius: number } | { kind: 'tube'; radius: number; half: number } | { kind: 'ring'; radius: number; tube: number };
+export type PieceShape = { kind: 'ball'; radius: number } | { kind: 'tube'; radius: number; half: number; /** Inner radius: parts inside the bore are fine, ones cutting the wall count by how far from the tube's end. */ bore?: number } | { kind: 'ring'; radius: number; tube: number };
 export interface Reach { mesh: THREE.Mesh; depth: number; at: THREE.Vector3 }
 
 const bvhs = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, MeshBVH>();
@@ -23,6 +23,7 @@ const shown = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p;
 /** Signed depth of a point (piece frame, tube / ring axis +Y / +Z) under the piece's skin. */
 function under(s: PieceShape, p: THREE.Vector3): number {
   if (s.kind === 'ball') return s.radius - p.length();
+  if (s.kind === 'tube' && s.bore) { const r = Math.hypot(p.x, p.z); return r < s.bore + 0.0055 ? 0 : s.half - Math.abs(p.y); }
   if (s.kind === 'tube') return Math.min(s.radius - Math.hypot(p.x, p.z), s.half - Math.abs(p.y));
   return s.tube - Math.hypot(Math.hypot(p.x, p.y) - s.radius, p.z);
 }

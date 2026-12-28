@@ -27,3 +27,27 @@ export function point(k: ModelKit, o: THREE.Object3D): THREE.Vector3 {
 export const ease = (a: number, b: number, dt: number, rate = 9) => dt > 0 ? a + (b - a) * (1 - Math.exp(-rate * dt)) : b;
 export const placeOf = (s: RobotAnimState): PlaceAnim => s.place ?? { height: .45, forward: .3, level: 1 };
 export const parked = (p: PlaceAnim) => p.height <= .46 && !p.handoff;
+
+/**
+ * Moves the triangles of a merged CAD node whose centroid (robot-local, exported pose) passes `take` into a new group, so
+ * a part the export merged with its base can turn on its own. Call it before the node is re-parented.
+ */
+export function splitPart(root: THREE.Object3D, name: string, take: (p: THREE.Vector3) => boolean): THREE.Group {
+  const out = new THREE.Group(); out.name = `${name}-moving`; root.add(out); root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = []; root.getObjectByName(name)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  const toRoot = root.matrixWorld.clone().invert(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position'), idx = m.geometry.index, n = idx ? idx.count : pos.count, at = (i: number) => idx ? idx.getX(i) : i;
+    const to = toRoot.clone().multiply(m.matrixWorld), moved: number[] = [], kept: number[] = [];
+    for (let i = 0; i < n; i += 3) {
+      a.fromBufferAttribute(pos, at(i)); b.fromBufferAttribute(pos, at(i + 1)); c.fromBufferAttribute(pos, at(i + 2));
+      (take(a.add(b).add(c).divideScalar(3).applyMatrix4(to)) ? moved : kept).push(at(i), at(i + 1), at(i + 2));
+    }
+    if (!moved.length) continue;
+    const g = m.geometry.clone(); g.setIndex(moved); g.computeBoundingBox(); g.computeBoundingSphere();
+    const part = new THREE.Mesh(g, m.material); part.name = `${m.name}-moving`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
+    part.applyMatrix4(to); out.add(part);
+    const rest = m.geometry.clone(); rest.setIndex(kept); rest.computeBoundingBox(); rest.computeBoundingSphere(); m.geometry = rest;
+  }
+  return out;
+}

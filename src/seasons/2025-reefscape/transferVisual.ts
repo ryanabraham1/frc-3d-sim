@@ -11,7 +11,7 @@ export const HANDOFF_RECEIVE = 0.7;
 export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D | undefined,
   end: THREE.Vector3, endQ: THREE.Quaternion, progress: number, path: THREE.Vector3[] | undefined,
   style: 'fold' | 'conveyor' | 'direct' | 'toss' | undefined,
-  position: THREE.Vector3, quaternion: THREE.Quaternion, axis?: [number, number, number]): void {
+  position: THREE.Vector3, quaternion: THREE.Quaternion, axis?: [number, number, number], turn: [number, number] = [0.25, 0.5]): void {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
   const smooth = (x: number) => x * x * (3 - 2 * x);
   const receive = smooth(THREE.MathUtils.clamp((t - .65) / .35, 0, 1));
@@ -27,7 +27,7 @@ export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D
     if (axis) {
       const up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(...axis);
       if (up.clone().applyQuaternion(across).dot(along) < 0) along.negate();
-      quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(up, along), smooth(THREE.MathUtils.clamp((t / HANDOFF_RECEIVE - 0.25) / 0.25, 0, 1)));
+      quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(up, along), smooth(THREE.MathUtils.clamp((t / HANDOFF_RECEIVE - turn[0]) / (turn[1] - turn[0]), 0, 1)));
     }
     blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), endQ, smooth(THREE.MathUtils.clamp((t - HANDOFF_RECEIVE) / (1 - HANDOFF_RECEIVE), 0, 1)));
     return;

@@ -162,6 +162,8 @@ export interface RobotModel {
   heldAnchor?: THREE.Object3D;
   /** Tube axis in the held anchor's local frame, measured from the actual tool. */
   coralAxis?: [number,number,number];
+  /** The tool grips the CORAL from inside its bore, so the tool's nose is drawn inside the tube. */
+  coralBore?: boolean;
   /** Actual moving cage-contact point for the seasonal climbing visual. */
   climbAnchor?: THREE.Object3D;
   /** Separate ALGAE holder when it is mounted on the opposite end of a shared arm. */
@@ -198,6 +200,8 @@ export interface RobotModel {
     handoff?(): THREE.Vector3[];
     /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */
     handoffAxis?: [number, number, number];
+    /** Handoff progress (share of the conveyor's time) between which the CORAL turns to `handoffAxis`. Default 0.25–0.5. */
+    handoffTurn?: [number, number];
     /** Handoff progress where a buffered CORAL waits (0.7 = at the end of `handoff`, in the cradle). */
     bufferAt?: number;
   };
