@@ -1,68 +1,100 @@
 import * as THREE from 'three';
 import { armJoint, liftJoint } from './scoringReadiness';
-import type { ModelKit, RobotModel } from './models';
-import { anchor, ease, mount, parked, placeOf, point, type V3 } from './reefscapeCadRig';
+import { placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
+import { anchor, ease, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
 
-// 5940 BREAD Taiyaki (2025). Source: public Onshape "5940 BREAD 2025 - Taiyaki" (A-0000-Taiyaki), team CAD release
-// https://www.chiefdelphi.com/t/501347 and its technical binder; TBA 2025 photos (refs/5940-2025/sheet.jpg).
-// Checklist (binder unless marked):
-// - Archetype: 2-stage cascade elevator (SDS blocks, 2x X60, full height in 0.5 s) on the robot's left side. The
-//   carriage carries a "pivot" (3.5 in X-contact bearing, 52:1) holding a cantilevered single-motor end effector:
-//   CORAL fingers (x≈0) and ALGAE squish-wheel claw (x≈.15) side by side, so it holds one of each.
-// - Intake end: full-width over-bumper floor intake on the back (source -Y -> robot -X), chain-deployed about the
-//   48T sprocket shaft; indexer with star wheels hands CORAL forward/up into the end effector. No station funnel.
-// - Scoring end: front (+X); the effector swings forward over the bumper. L1 bar on the intake [not animated].
-// - Climber: torsion-spring arm on the right side (+Z) unfolds outward about bushings at (x .3429, z .437 source);
-//   25:1 MAXPlanetary winch pulls it back in, 1.5 s to lift. Deep cage.
-// - Colours: CAD finishes (silver structure, black plates/wheels) match the match photos.
-// - Rates: 15 ft/s drive, elevator full travel 0.5 s (binder); cycle/harvest times [EST].
+// 5940 BREAD Taiyaki (2025). [C] measured in public Onshape "5940 BREAD 2025 - Taiyaki" (A-0000-Taiyaki), CAD release
+// https://www.chiefdelphi.com/t/501347 (#22/#23: the team on what holds what); [B] its technical binder; [CODE]
+// github.com/BREAD5940/2025-Public (Superstructure.java, ElevatorPivot.java); [P] TBA 2025 photos (refs/5940-2025/sheet.jpg).
+// - Archetype: 2-stage cascade elevator on the robot's left side (full height in 0.5 s) [B]. Its carriage carries the pivot (3.5 in
+//   X-contact bearing, 52:1) of a cantilevered end effector: CORAL fingers (z 0) beside an ALGAE squish-wheel claw (z .15) [B, C].
+// - CORAL sits over the fingers: two rows of 2 in wheels inside the tube, 95 mm across in its 102 mm bore, "held from the interior"
+//   [C, CD]. It points 90° below the line through the two wheel shafts.
+// - Setpoints [CODE] (pivot -90° = tube level; the code's inches are the first stage's, the carriage moves twice that): empty and handoff
+//   93° at 7.46 in, which puts the fingers level in the middle of the indexer lane, 0.204 m up: that fixes the zero of both.
+//   CORAL carry -90° at 10.4 in; L1 -78°; L2/L3 -59° (the code dips to -43° as it scores; here only 5°, the CORAL leaves at the BRANCH's 35°); L4 -45°; REEF ALGAE -47°; ALGAE carry -90° at
+//   10.5 in (after L2; 16 in after L3); PROCESSOR -74°; NET -140° whipped to -130°.
+// - It can't hold both in the effector: with ALGAE in the claw a CORAL waits in the "gut" (indexer) [CD]. Floor CORAL stops there, then the
+//   indexer drives it onto the fingers (INTAKING_CORAL_GUT -> INTAKING_CORAL_HANDOFF) [CODE].
+// - Intake end: full-width over-bumper floor intake on the back (source -Y -> robot -X), chain-deployed about the 48T sprocket shaft [B];
+//   it stays down while the CORAL goes through. Star wheels turn the CORAL lengthwise into the lane [B]. No station funnel.
+// - Climber: torsion-spring arm on the right side (+Z) unfolds outward about bushings at (x .3429, z .437 source); 25:1 winch,
+//   1.5 s to lift [B]. Deep cage. L1 bar on the intake [not animated].
+// - Colours: CAD finishes (silver structure, black plates/wheels) match the match photos. Cycle/harvest times [EST].
 // Axes: source (Y, Z, X) -> robot (X, Y, Z), meters. Joints measured from concentric CAD hardware (robot-local):
 const PIVOT: V3 = [.1905, .2476, -.0953];   // X-contact bearing / 60T sprocket on the carriage
-const CORAL: V3 = [.38, .625, 0];            // CORAL seated against the finger-tip 2 in flex wheels [EST]
-const ALGAE: V3 = [.59, .38, .152];          // ALGAE seat between the 3 in squish wheels (.388/.477, .242/.598)
-const INTAKE: V3 = [-.3091, .3112, 0];       // 48T deploy sprocket shaft
-const MOUTH: V3 = [-.62, .09, 0];            // between the 2 in and 3 in TPU front rollers (deployed export pose)
-const CLIMB: V3 = [.0254, .437, .3429];      // climber arm bushings, axis +X
-const CAGE: V3 = [-.16, .72, .343];          // 1 in tube / fly-swatter contact on the arm
-const STOW = -1.9, CLIMB_OUT = 1.15, RISE: [number, number] = [0, 1.62];
+const FINGERS: V2 = [.3063, .6546], LOW: V2 = [.298, .634], HIGH: V2 = [.315, .676]; // middle of the finger wheels; their two shafts
+const ALGAE: V3 = [.585, .382, .152];       // ball against the 3 in squish wheels (.388, .242) and (.477, .598)
+const INTAKE: V3 = [-.3091, .3112, 0];      // 48T deploy sprocket shaft
+const MOUTH: V3 = [-.62, .0575, 0];         // under the front roller, against the bottom one (deployed export pose)
+const CLIMB: V3 = [.0254, .437, .3429];     // climber arm bushings, axis +X
+const CAGE: V3 = [-.16, .72, .343];         // 1 in tube / fly-swatter contact on the arm
+const FLAP: V3 = [-.586, .276, 0];          // star roller shaft: the front roller hangs from it and is free to swing up [B]
+const STOW = -1.9, LIFTED = -.95, CLIMB_OUT = 1.15, TOP = 1.62, LANE = .205; // LANE: CORAL on the indexer's tray (.147)
+const deg = Math.PI / 180, inch = .0254;
+const NOSE = Math.atan2(HIGH[1] - LOW[1], HIGH[0] - LOW[0]) - Math.PI / 2; // tube axis in the export, about -22°
+/** Tube centre: pushed on until its end meets the finger plates. */
+const ON = .072, CORAL: V3 = [FINGERS[0] + ON * Math.cos(NOSE), FINGERS[1] + ON * Math.sin(NOSE), 0];
 
-export function buildTaiyakiCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
+export const TAIYAKI = { pivot: PIVOT, coral: CORAL, algae: ALGAE, nose: NOSE, lane: LANE,
+  /** Up under the front roller, over the bumper, then along the tray between the star wheels to the lane's drive wheels. */
+  route: (): THREE.Vector3[] => ([[MOUTH[0], MOUTH[1]], [-.605, .11], [-.553, .125], [-.51, .187], [-.455, .218], [-.36, .218], [-.27, LANE], [-.12, LANE]] as V2[]).map(([x, y]) => new THREE.Vector3(x, y, 0)) };
+/** Carriage height and how far the head is turned from the export, shared by the CAD rig and the simple model. */
+export function taiyakiJoints(): (p: PlaceAnim, dt: number) => { rise: number; turn: number } {
+  let rise = 0, turn = 0;
+  const lift = liftJoint(), swing = armJoint();
+  return (p, dt) => {
+    const at = (g: V3, a: number): V2 => { const x = g[0] - PIVOT[0], y = g[1] - PIVOT[1]; return [PIVOT[0] + x * Math.cos(a) - y * Math.sin(a), PIVOT[1] + x * Math.sin(a) + y * Math.cos(a)]; };
+    const code = (d: number) => -(d + 90) * deg - NOSE; // the code's pivot angle -> turn from the export
+    let to = 7.46 * 2 * inch, a = code(93);
+    if (p.handoff && !p.ball) { /* waits over the lane */ }
+    else if (placeParked(p) || (p.ball && !p.reach && p.height < 1.4)) { if (p.ball || p.coral) { a = code(-90); to = (p.ball ? 10.5 : 10.4) * 2 * inch; } }
+    else if (p.algae) {
+      const net = p.ball && p.height >= 1.4;
+      a = code(net ? -140 : p.reach === 'proc' ? -74 : -47);
+      to = p.height - at(ALGAE, a)[1];
+      if (net) a = code(-140 + 10 * (p.eject ?? 0));
+    } else {
+      const aim = [-78, -59, -59, -45][p.level - 1]!, [x, y] = at(CORAL, code(aim));
+      to = p.height - y - (p.forward - x) * Math.tan(-(aim + 90) * deg); // the wheels run the CORAL off along its own line
+      a = code(p.level === 2 || p.level === 3 ? aim + 5 * (p.eject ?? 0) : aim);
+    }
+    rise = lift(rise, THREE.MathUtils.clamp(to, 0, TOP), dt); turn = swing(turn, a, dt);
+    return { rise, turn };
+  };
+}
+
+export function buildTaiyakiCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  // The export left the spear's cross shaft in the frame node; it turns with the climber arm.
+  const spear = splitPieces(root, 'frame', (b, c) => c.y > .66 && b.max.y < .73 && b.min.x > -.04 && b.max.x < .05 && c.z > .3 ? 'spear' : undefined).spear;
+  const front = splitPieces(root, 'intake', (b) => b.min.x < -.54 && b.max.x < -.53 && b.min.y > .09 ? 'front' : undefined).front;
   const stage = root.getObjectByName('elevator-stage');
   const carriage = mount(root, 'carriage', [0, 0, 0]);
   const head = mount(root, 'effector', PIVOT, carriage);
   const held = anchor(root, head, CORAL), algae = anchor(root, head, ALGAE);
   const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH);
-  const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
-  let rise = 0, pitch = 0, deploy = 1, out = 0;
-  const riseJoint = liftJoint(), pitchJoint = armJoint();
+  const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE), joints = taiyakiJoints();
+  if (spear) climber.attach(spear);
+  const flap = mount(root, front?.name ?? 'intake-front', FLAP, intake);
+  root.traverse((o) => { if (/^mesh_(15_2|74|18|57|84|87)/.test(o.name)) o.userData.spins = true; }); // indexer stars and flex wheels, intake and claw wheels
+  let deploy = 1, out = 0, lifted = 0;
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    // CORAL runs lengthwise through the fingers, in the plane the pivot turns in (the wheel axles run across the
-    // robot and drive it along +X): the code's pitch setpoints then aim it down the BRANCH (L2/L3 -31° to -47°, L4 -45°).
-    // Drawn across the robot, as it was, no pitch could ever point it at a BRANCH.
-    heldAnchor: held, coralAxis: [1, 0, 0], algaeAnchor: algae, algaeGripScale: [.80, .96, .80],
+    heldAnchor: held, coralAxis: [Math.cos(NOSE), Math.sin(NOSE), 0], coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .98, .96],
     intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [.19, 1.06, -.18],
-    flow: { handoff: () => [point(k, tip), new THREE.Vector3(-.25, .28, 0), new THREE.Vector3(.12, .30, -.02), point(k, held)] },
+    flow: { handoff: TAIYAKI.route, handoffAxis: [1, 0, 0], handoffTurn: [.28, .7], bufferAt: .7 },
     update(s) {
       if (!animated()) return;
-      const p = placeOf(s);
-      // BREAD5940/2025-Public SuperstructureConstants, relative to the export pose (+ = nose up): idle empty and the
-      // CORAL handoff -183° (the effector swung down and back over the indexer), L4 -45°, L2/L3 -31° dipping to -47° as
-      // it scores, L1 -12°, REEF ALGAE -43°, PROCESSOR -16°, NET +50° flicking to +40°. The elevator sets the height.
-      const empty = parked(p) && s.fill <= 0, eject = p.eject ?? 0;
-      const deg = p.handoff || empty ? -183 : parked(p) ? 0 : p.algae ? (p.height > 1.7 ? 50 - 10 * s.firing : p.height < .7 ? -16 : -43)
-        : p.level === 4 ? -45 : p.level === 1 ? -12 : -31 - 16 * eject;
-      const a = deg * Math.PI / 180, g = p.algae ? ALGAE : CORAL;
-      const seatY = PIVOT[1] + (g[0] - PIVOT[0]) * Math.sin(a) + (g[1] - PIVOT[1]) * Math.cos(a);
-      // Swung back, the carriage rides up (code: 0.38 m) so the effector clears the indexer and carpet.
-      const r = p.handoff || empty ? .3 : parked(p) ? 0 : THREE.MathUtils.clamp(p.height - seatY, RISE[0], RISE[1]);
-      rise = riseJoint(rise, r, s.dt); pitch = pitchJoint(pitch, a, s.dt);
+      const p = placeOf(s), { rise, turn } = joints(p, s.dt);
       carriage.position.y = rise;
       if (stage) stage.position.y = rise / 2; // cascade: stage 1 moves half the carriage travel
-      head.rotation.z = pitch;
+      head.rotation.z = turn;
       // The indexer carries floor CORAL forward, so the intake stays down through the handoff.
       deploy = p.handoff ? deploy : ease(deploy, s.intaking ? 1 : 0, s.dt, 7);
       intake.rotation.z = (1 - deploy) * STOW;
+      // A CORAL lifts the front roller on its way in, then it drops back.
+      lifted = ease(lifted, p.handoff && p.handoff < .48 ? 1 : 0, s.dt, 40);
+      flap.rotation.z = lifted * LIFTED;
       // Torsion spring unfolds the arm in the endgame; the winch pulls it back upright while lifting.
       out = ease(out, CLIMB_OUT * THREE.MathUtils.clamp((s.climb - .25) / .75, 0, 1), s.dt, 6);
       climber.rotation.x = out;

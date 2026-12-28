@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { approach, bar, box, drivebase, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
+import { approach, bar, box, drivebase, link, mat, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, energyChain, flexWheel, frame, gear, gripRate, kraken, moduleCover, sheet, trussBar, type V3 } from './teamPartKit';
 
@@ -18,6 +18,8 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  *  - 110T 10DP arm gear, 1 in spacer tubes, 171T wrist belt, two X60 on the elevator with #35 chain. [B p8–10]
  *  - Climber: post at the front left corner, pivoting plates with wheels that latch the CAGE. [B p14–15, P1]
  *  - Frame 29 in [B p7 "29in parallel distance", taken as the frame side].
+ *  - ALGAE sits against the outer wheels of the V, over the claw; carry pose straight up like the CORAL one [EST, no photo
+ *    with ALGAE]. The clear wedge in the claw goes inside the CORAL.
  *  - [EST]: arm and claw lengths (scaled from P1 against the bumper), pivot heights, folded climber pose (the photos show
  *    it out). The floor intake added before Championship [B p16] is in no robot photo and is left out.
  */
@@ -118,8 +120,8 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
     box(claw, 0.05, 0.085, 0.012, alu, -0.02, 0, s * 0.051);
   }
   kraken(claw, [-0.01, -0.025, 0.098], 'y', 1); beltLoop(plate(0.03), [0.035, -0.09, 0], [0.035, 0.09, 0], 0.012, 0.012, 0.009);
-  sheet(claw, [[0.03, -0.022], [0.06, -0.022], [0.165, -0.004], [0.165, 0.004], [0.06, 0.022], [0.03, 0.022]], 0.006, clear); // CORAL spike
-  const SEAT = 0.2, ALG = 0.44, held = pivot(claw, SEAT, 0), algaeHeld = pivot(claw, ALG, 0), tip = pivot(claw, SEAT, 0);
+  sheet(claw, [[0.03, -0.022], [0.06, -0.022], [0.165, -0.004], [0.165, 0.004], [0.06, 0.022], [0.03, 0.022]], 0.006, clear); // CORAL spike: goes inside the tube [P1, P3]
+  const SEAT = 0.2, ALG = 0.49, /* against the outer wheels of the V */ held = pivot(claw, SEAT, 0), algaeHeld = pivot(claw, ALG, 0), tip = pivot(claw, SEAT, 0);
   curve(claw, [[-0.03, -0.05, 0.1], [-0.075, -0.045, 0.085], [-0.085, 0.0, 0.06], [-0.05, 0.03, 0.07], [-0.02, 0.02, 0.095]], 0.0055, red); curve(claw, [[-0.03, -0.045, 0.09], [-0.09, -0.03, 0.075], [-0.07, 0.03, 0.055], [-0.03, 0.02, 0.085]], 0.0055, black);
   const loom = [red, black].map((m, j) => ({ j, parts: Array.from({ length: 6 }, () => link(arm, 0.005, m)) }));
 
@@ -178,18 +180,20 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   };
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [1, 0, 0], handoffStyle: 'direct', algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], intakeAnchor: tip,
+    heldAnchor: held, coralAxis: [1, 0, 0], coralBore: true, handoffStyle: 'direct', algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], intakeAnchor: tip,
     lightAt: [-X[0], 0.7, EZ - 0.03],
     update(s) {
-      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = p.height <= 0.46;
-      const collecting = !!p.handoff || (s.enabled && s.intaking && parked);
+      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = placeParked(p);
+      const collecting = !!p.handoff || (s.enabled && s.intaking && parked && !p.ball && !p.coral);
       let g = { p: Math.PI / 2, f: Math.PI / 2, y: REST }; // arm and claw straight up, as photographed
       if (collecting) g = reach(0.632, 0.13, SEAT, -0.55);
       else if (!parked) {
         g = p.algae ? reach(p.forward, p.height, ALG, p.height > 1.9 ? 1.15 : 0) : reach(p.forward, p.height, SEAT, p.level === 4 ? -1.35 : p.level === 1 ? -0.2 : -0.61);
         if ((p.side ?? 0) === 2) { g.p = Math.PI - g.p; g.f = Math.PI - g.f; } // over the top to the back
       }
-      yc = lift(yc, g.y, s.dt); phi = shoulder(phi, g.f, s.dt); pitch = wrist(pitch, g.p, s.dt);
+      yc = lift(yc, g.y, s.dt); phi = shoulder(phi, g.f, s.dt);
+      // Down to the PROCESSOR with the ball still over the wrist, so the reach stays short of the wall; then the claw turns out.
+      pitch = wrist(pitch, p.reach === 'proc' && s.dt > 0 && Math.abs(phi - g.f) > 0.5 ? Math.PI / 2 : g.p, s.dt);
       const e = Math.max(0, yc - REST);
       stages[0].position.y = e / 3; stages[1].position.y = (2 * e) / 3; carriage.position.y = yc - (2 * e) / 3;
       arm.rotation.z = phi; claw.rotation.z = pitch - phi;
