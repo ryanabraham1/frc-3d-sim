@@ -2,21 +2,34 @@ import * as THREE from 'three';
 import { handoffPoint } from '@engine/robot/handoff';
 import { BRANCH_ANGLE } from './constants';
 
+/** Handoff progress at which a conveyor has brought the CORAL to its end and the tool starts to take it. */
+export const HANDOFF_RECEIVE = 0.7;
+
 /** The same transfer pose is used by matches and the model workshop. The
  * intake point is re-read each frame: CORAL rides the folding roller bank
  * before the receiving wheels take it, rather than flying ahead of it. */
 export function coralTransferPose(visual: THREE.Object3D, intake: THREE.Object3D | undefined,
   end: THREE.Vector3, endQ: THREE.Quaternion, progress: number, path: THREE.Vector3[] | undefined,
   style: 'fold' | 'conveyor' | 'direct' | 'toss' | undefined,
-  position: THREE.Vector3, quaternion: THREE.Quaternion): void {
+  position: THREE.Vector3, quaternion: THREE.Quaternion, axis?: [number, number, number]): void {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
   const smooth = (x: number) => x * x * (3 - 2 * x);
   const receive = smooth(THREE.MathUtils.clamp((t - .65) / .35, 0, 1));
   const across = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
   if (style === 'direct') { position.copy(end); quaternion.copy(endQ); return; }
   if ((style === 'conveyor' || style === undefined) && path && path.length > 1) {
-    handoffPoint(path, end, t, position);
-    quaternion.copy(across).slerp(endQ, receive);
+    // Along the conveyor to its end, then into the tool. The two parts are timed apart, so the CORAL stays on the conveyor
+    // wherever the tool is.
+    const last = path[path.length - 1];
+    if (t <= HANDOFF_RECEIVE) handoffPoint(path.slice(0, -1), last, t / HANDOFF_RECEIVE, position);
+    else position.copy(last).lerp(end, smooth((t - HANDOFF_RECEIVE) / (1 - HANDOFF_RECEIVE)));
+    quaternion.copy(across);
+    if (axis) {
+      const up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(...axis);
+      if (up.clone().applyQuaternion(across).dot(along) < 0) along.negate();
+      quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(up, along), smooth(THREE.MathUtils.clamp((t / HANDOFF_RECEIVE - 0.25) / 0.25, 0, 1)));
+    }
+    blendCoralPose(new THREE.Vector3(), quaternion, new THREE.Vector3(), endQ, smooth(THREE.MathUtils.clamp((t - HANDOFF_RECEIVE) / (1 - HANDOFF_RECEIVE), 0, 1)));
     return;
   }
   const start = intake ? visual.worldToLocal(intake.getWorldPosition(new THREE.Vector3())) : path?.[0] ?? end;
@@ -39,15 +52,26 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 /**
  * Robot-frame pose (mesh +Y = tube axis) where `ejectCoral` lets the CORAL go: `forward` out along the scoring
  * direction (`side` quarter turns from the front) at `height`, nose-first 35° down for L2/L3, straight down for L4
- * and lying across the scoring direction for the L1 trough.
+ * and, for the L1 trough, the way the tool holds it (`l1`, robot frame; see `troughAxis`) or lying across.
  */
 export function coralReleasePose(height: number, forward: number, side: number, level: number,
-  position: THREE.Vector3, quaternion: THREE.Quaternion, lateral = 0): void {
+  position: THREE.Vector3, quaternion: THREE.Quaternion, lateral = 0, l1?: THREE.Vector3 | null): void {
   const yaw = side * Math.PI / 2;
   const dir = level === 4 ? new THREE.Vector3(0, -1, 0) : level === 1 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(Math.cos(BRANCH_ANGLE), -Math.sin(BRANCH_ANGLE), 0);
   const turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
   position.set(forward, height, -lateral).applyQuaternion(turn);
   quaternion.setFromUnitVectors(UP, dir).premultiply(turn);
+  if (level === 1 && l1) quaternion.setFromUnitVectors(UP, l1);
+}
+
+/**
+ * How a CORAL leaves for the L1 trough, from its axis in the tool (robot frame): a gripper that holds it end-on (no roll
+ * wrist) can only let it out end-on, one that holds it across drops it across (null).
+ */
+export function troughAxis(held: THREE.Vector3 | null, side: number): THREE.Vector3 | null {
+  if (!held) return null;
+  const across = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, side * Math.PI / 2);
+  return Math.abs(held.dot(across)) > 0.5 ? null : held;
 }
 
 /**

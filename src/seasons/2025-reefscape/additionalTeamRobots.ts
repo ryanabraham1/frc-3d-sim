@@ -293,6 +293,7 @@ function config(team: number, model: string, lift: number, release: number, harv
   if (frame) { c.frameLength = inch(frame[0]); c.frameWidth = inch(frame[1]); }
   c.placement!.liftSpeed = lift; c.placement!.cycleSeconds = release; c.placement!.harvestSeconds = harvest;
   c.climber.secondsToClimb = climb;
+  if (team === 2056) c.placement!.handoffSeconds = 0.65; // intake to cradle under the elevator [EST from match video]
   if (team === 2056) c.climber.gripOffset = [-0.1, -0.56]; // climber stands on the left side (binder p17, cover)
   return normalizeReefscapeConfig(c);
 }
