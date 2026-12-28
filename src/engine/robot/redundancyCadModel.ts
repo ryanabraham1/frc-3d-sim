@@ -47,7 +47,7 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
-    intakeAnchor: funnel, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, 1.07, .2],
+    intakeAnchor: funnel, flow: { station: () => [new THREE.Vector3(-.36, .86, 0), new THREE.Vector3(-.24, .78, 0), new THREE.Vector3(0, .67, 0)] }, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, 1.07, .2],
     update(s) {
       if (!animated()) return;
       const p = placeOf(s), reach = p.reach === 'floor', stowed = placeParked(p);

@@ -14,7 +14,7 @@ import * as C from '../src/seasons/2025-reefscape/constants';
 /** The five 2025 Spectrum-collection imports after the original set: 5940, 422, 1706, 3005, 190 (EPA order). */
 const IDS = ['taiyaki-5940', 'wisp-422', 'singularity-1706', 'relay-3005', 'redundancy-190'] as const;
 const FLOOR_CORAL = new Set(['taiyaki-5940', 'wisp-422']);
-const FRONT_FLOOR_ALGAE = new Set(['singularity-1706', 'redundancy-190']);
+const FRONT_FLOOR_ALGAE = new Set(['relay-3005', 'singularity-1706', 'redundancy-190']);
 const idle: RobotAnimState = { dt: 0, time: 0, enabled: false, intaking: false, firing: 0, passing: false, aiming: false, hood: .9, fill: 0, climb: 0, blocker: 0, place: null, vx: 0, vz: 0, omega: 0 };
 const team = (id: string): RobotConfig => cloneConfig(season.teamRobots!.find(t => t.id === id)!.config);
 const sims: HeadlessSim[] = [];

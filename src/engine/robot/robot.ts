@@ -812,6 +812,9 @@ export class Robot {
     return this.model?.flow?.handoff?.();
   }
 
+  /** The robot's own chute from the station mouth to its end effector (robot frame). */
+  get modelStationPath(): THREE.Vector3[] | undefined { return this.model?.flow?.station?.(); }
+
   /** Tube axis once the model's conveyor has turned a CORAL (robot frame), and where along it a buffered one waits. */
   get modelHandoffAxis(): [number, number, number] | undefined { return this.model?.flow?.handoffAxis; }
   get modelEntryAxis(): [number, number, number] | undefined { return this.model?.flow?.entryAxis; }

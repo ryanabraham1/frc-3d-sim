@@ -1,4 +1,4 @@
-import { armJoint, followThrough, liftJoint } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 import { buildSpectreCad } from './spectreCadModel';

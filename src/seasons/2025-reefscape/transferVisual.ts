@@ -105,3 +105,14 @@ export const PICKUP_SECONDS = 0.14;
 export function pickupTravel(age: number, seconds = PICKUP_SECONDS): number {
   return smooth(THREE.MathUtils.clamp(age / seconds, 0, 1));
 }
+
+/** The point a share `t` of the way along a polyline, by length. */
+export function alongRoute(route: THREE.Vector3[], t: number, out: THREE.Vector3): THREE.Vector3 {
+  let left = route.slice(1).reduce((n, p, i) => n + p.distanceTo(route[i]!), 0) * THREE.MathUtils.clamp(t, 0, 1);
+  for (let i = 1; i < route.length; i++) {
+    const d = route[i]!.distanceTo(route[i - 1]!);
+    if (left <= d) return out.lerpVectors(route[i - 1]!, route[i]!, d > 0 ? left / d : 1);
+    left -= d;
+  }
+  return out.copy(route[route.length - 1]!);
+}

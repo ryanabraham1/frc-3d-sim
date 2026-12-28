@@ -200,6 +200,8 @@ export interface RobotModel {
     intake?(from?: THREE.Vector3 | null): THREE.Vector3[];
     stow?(): THREE.Vector3;
     feed?(shotIndex?: number): THREE.Vector3[];
+    /** CORAL from the CORAL STATION: points down the robot's own chute, between where it lands and the end effector. */
+    station?(): THREE.Vector3[];
     /** Floor CORAL transfer: intake → conveyor/cradle → end effector, re-read as mechanisms move. */
     handoff?(): THREE.Vector3[];
     /** Tube axis (robot frame) once the conveyor has turned the CORAL; unset = it lies across the robot until the tool takes it. */

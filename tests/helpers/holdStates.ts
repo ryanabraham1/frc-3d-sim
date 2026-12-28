@@ -46,8 +46,10 @@ export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, list
     // Bumper 0.3 m off the CORAL STATION wall, station side to the chute.
     const st = C.stations('blue')[0], d = cfg0.frameLength / 2 + 0.4;
     const sim = start({ x: st.x + Math.cos(st.yaw) * d, y: st.y + Math.sin(st.yaw) * d, yaw: st.yaw + (stationSideSign(cfg0) > 0 ? Math.PI : 0) }), cmd = { ...IDLE_COMMAND, intake: true }; go(sim, 1, cmd, null);
-    for (let z = 0.95; z > 0.4; z -= 0.05) { const at = mouth(sim, z, (w) => sim.robot.stationContains(w, C.CORAL_RADIUS), false); if (!at) continue; sim.pool.placeField(0, at.x, at.y, z); break; }
-    go(sim, 1, cmd, 'station', 1); log(`station held=${sim.robot.held}`); sim.dispose(); });
+    // A HUMAN PLAYER's CORAL down the real CHUTE: captured where it really arrives.
+    sim.ctx.playerRobot = sim.robot; for (let n = 0; n < 3; n++) sim.pool.reserve(n, 'station:blue');
+    (sim.rules as any).dropCoral('blue', 0, sim.robot);
+    go(sim, 2, cmd, 'station', 1); log(`station held=${sim.robot.held}`); sim.dispose(); });
   run('stow', () => { const sim = start({ x: 2.2, y: 2.2, yaw: 0 }); hold(sim, 0); go(sim, 1.2, IDLE_COMMAND, null); go(sim, 0.1, IDLE_COMMAND, 'stow'); sim.dispose(); });
   for (const level of [1, 2, 3, 4]) run(`L${level}`, () => {
     const sim = start(season.testing!.scoringSpots('blue')[0]); hold(sim, 0); go(sim, 1, { ...IDLE_COMMAND, scoringLevel: level }, null);
