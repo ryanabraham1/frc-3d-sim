@@ -1,6 +1,7 @@
 import { scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
+import { dumperFeed } from './dumperLane';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 import { flatNet } from './rebuiltCadKit';
 
@@ -45,10 +46,7 @@ export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     flow: {
       intake: () => [point(k, tip, 0, .02), point(k, rollers[0], .03, -.03), new THREE.Vector3(-.36, .24, 0), new THREE.Vector3(-.2, .22, 0)],
       stow: pile.stow,
-      feed: (shot = 0) => {
-        const z = ((shot % 3) - 1) * .19;
-        return [new THREE.Vector3(.05, .22, z), point(k, feeders[0], .07, 0, z), point(k, feeders[2], .07, 0, z), point(k, drum, .1, .02, z), point(k, drum, .1, .14, z)];
-      },
+      feed: dumperFeed(k.visual, 'matterhorn-9496'),
     },
     update(s) {
       deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);

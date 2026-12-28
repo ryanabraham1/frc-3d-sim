@@ -30,6 +30,7 @@ function soft(o: THREE.Object3D, root: THREE.Object3D): boolean {
 
 /** `zone` (robot frame) is where FUEL can be; `skip` rejects points inside space that is already solid as a whole. */
 export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THREE.Object3D>, zone: THREE.Box3, skip: (p: THREE.Vector3) => boolean): MechanismGroup[] {
+  if (visual.userData.fuelNoContact) return []; // a stand-in body: the hopper cavity holds the FUEL
   visual.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(visual.matrixWorld).invert();
   const build = new Map<THREE.Object3D | null, { frame: THREE.Matrix4; ids: Map<string, number>; v: number[]; idx: number[]; seen: Set<string> }>();

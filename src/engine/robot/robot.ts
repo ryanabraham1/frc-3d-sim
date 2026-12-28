@@ -1,3 +1,4 @@
+import { throatFloor, type HopperThroat } from './fuelKeepouts';
 import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
@@ -1020,7 +1021,7 @@ export class Robot {
     const extension = this.visual.userData.netIntakeExtension;
     if (bin) return { cx: bin.x, sx: bin.length / 2, sz: bin.width / 2 };
     if (c.hopperExpansion?.area) return { cx: area.cx + (extension?.side ?? 0) * (extension?.length ?? 0) / 2, sx: area.sx + (extension?.length ?? 0) / 2, sz: area.sz };
-    const cav = this.fuelCavity();
+    const cav = this.hopperBox();
     return cav ? { cx: (cav.min.x + cav.max.x) / 2, sx: (cav.max.x - cav.min.x) / 2, sz: (cav.max.z - cav.min.z) / 2 } : area;
   }
 
@@ -1099,6 +1100,17 @@ export class Robot {
 
   /** Box in the robot frame that the active FUEL bins (main plus deployed extensions) enclose. */
   fuelCavity(): Cavity | null {
+    const cav = this.hopperBox(), throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
+    if (cav && throat) { // it runs on under the kicker, as far as the feeder's front
+      cav.throat = throat;
+      cav.min.y = Math.min(...throat.floor.map(p => p[1]));
+      cav.max.x = throat.to;
+    }
+    return cav;
+  }
+
+  /** The hopper's own box, up to the wall in front of the feeder. */
+  private hopperBox(): Cavity | null {
     const active = this.fuelPiles.filter(p => p.userData.fuelRequestedFill > 0);
     const bins = active.length ? active : this.fuelPiles.slice(0, 1);
     const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
@@ -1278,9 +1290,10 @@ export class Robot {
     if (this.mechanismCache) return this.mechanismCache;
     const c = this.config, cav = this.fuelCavity(), hx = c.frameLength / 2 + 0.32, hz = c.frameWidth / 2 + 0.05;
     const zone = new THREE.Box3(new THREE.Vector3(-hx, (cav?.min.y ?? c.bumperTop) - 0.02, -hz), new THREE.Vector3(hx, (cav?.max.y ?? c.height) + 0.12, hz));
-    const columns = cav?.keepouts ?? [];
+    const columns = cav?.keepouts ?? [], throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
     return this.mechanismCache = mechanismGroups(this.visual, this.movingParts(), zone,
-      p => columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
+      // The driven floor is one smooth surface over its rollers (see `HopperThroat`).
+      p => (!!throat && p.y < throatFloor(throat, p.x) + 0.012) || columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
   }
   /** Is a node (and everything above it) switched on, and where is it now (robot frame)? */
   partPose(o: THREE.Object3D): THREE.Matrix4 | null {

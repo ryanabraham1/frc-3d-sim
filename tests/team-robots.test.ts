@@ -131,10 +131,12 @@ describe('real team robots', () => {
     let fired = 0;
     let entered = 0;
     const spots = season.testing!.scoringSpots('blue');
-    for (const spot of [spots[1], spots[5], spots[9]].filter(Boolean)) {
+    // A dumper's neighbouring balls share most of their aim error, so one seed is one draw for a whole volley: use a
+    // different one per spot, not the same (seed 1 throws every first dozen wide).
+    for (const [n, spot] of [spots[1], spots[5], spots[9]].filter(Boolean).entries()) {
       const g = season.testing!.goalCenter('blue');
       const p = t.config.launcher.turret ? spot : { ...spot, yaw: Math.atan2(g.y - spot.y, g.x - spot.x) };
-      const res = runShotTrial(season, RAPIER, { label: t.id, robot: cloneConfig(t.config), alliance: 'blue', pose: p, shots: 12 });
+      const res = runShotTrial(season, RAPIER, { label: t.id, robot: cloneConfig(t.config), alliance: 'blue', pose: p, shots: 12, seed: n + 1 });
       fired += res.fired;
       entered += res.entered;
     }

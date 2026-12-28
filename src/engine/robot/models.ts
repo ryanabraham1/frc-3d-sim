@@ -1,3 +1,4 @@
+import { dumperFeed, isCadDumper } from './dumperLane';
 import { clearFuelKeepouts,type FuelKeepout } from './fuelKeepouts';
 import * as THREE from 'three';
 import { FuelPile } from './fuelPile';
@@ -197,7 +198,16 @@ export function registerRobotModel(id: string, build: RobotModelBuilder): void {
 }
 
 export function robotModelBuilder(id: string | undefined): RobotModelBuilder | undefined {
-  return cadRobotModelBuilder(id) ?? (id ? REGISTRY.get(id) : undefined);
+  const cad = cadRobotModelBuilder(id), build = id ? REGISTRY.get(id) : undefined;
+  if (cad || !build || !id || !isCadDumper(id)) return cad ?? build;
+  // Until (or unless) its CAD is loaded, a rough stand-in is drawn. FUEL still takes the way measured in the CAD, and
+  // meets that hopper's walls rather than the stand-in's parts.
+  return k => {
+    const model = build(k), feed = dumperFeed(k.visual, id);
+    k.visual.userData.fuelNoContact = true;
+    if (model.flow) model.flow.feed = feed;
+    return model;
+  };
 }
 
 export function hasRobotModel(id: string): boolean {

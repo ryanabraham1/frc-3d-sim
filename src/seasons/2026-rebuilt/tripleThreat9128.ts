@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { launcherExitOffsets } from '@engine/robot/config';
+import { dumperFeed } from '@engine/robot/dumperLane';
 import { KNOTTED_NET, fabricHandle } from '@engine/robot/fabricNet';
 import { bar, battery, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { FUEL, FUEL_R, flywheelSpeed, latchDeploy } from './rebuiltParts';
@@ -10,7 +10,11 @@ import { pocketPlate } from './teamShooterDetail';
 //    Sources: TBA 2026 refs/9128-2026: qQsNBG0 (scoring end, silver version), tTk1qAo (held up, from behind and above the
 //    intake end), aQTnR2T (Championship, extension out, shooting; shooter plates painted black there), sheet.jpg (match
 //    photos); Chief Delphi reveal Q&A for lanes and rates.
-//    - Archetype: FIXED three-lane dumper with a static hood, chassis aimed. LOW trench robot.
+//    - Archetype: FIXED full-width dumper with a static hood, chassis aimed. LOW trench robot. The reveal says three
+//      lanes; no photo shows dividers in the hopper or the shooter, so none are drawn.
+//    - Ball path: intake rollers, floor rollers sloping down to the front, under the feed wheels at the foot of the
+//      black sheet (the kicker), up between sheet and wheels, over the two drums. Feed wheel height and floor slope
+//      [EST]. Nothing found on what the intake does while shooting, so it stays out.
 //    - Scoring end: front. Two big black grip-wrapped drums side by side ARE the shooter (the old model had them on the
 //      intake), FUEL rises between them and the black sheet behind and leaves over their tops (aQTnR2T).
 //    - Intake end: back. Black rollers with red bands low between silver bearing rails, under the box's lifted back panel.
@@ -62,9 +66,9 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   incline(sheetX + 0.004, top - 0.07, sheetX - 0.012, top, panel); incline(sheetX - 0.012, top, sheetX + 0.008, top + 0.022, panel);
   const lower = incline(dx - 0.055, dy - 0.055, dx - 0.075, bt - 0.005, satin); lower.name = 'triple-threat-front-sheet';
   const dots: P3[] = []; for (let j = 0; j < 8; j++) for (let i = 0; i < 26; i++) dots.push([dx - 0.053 - j * 0.0026 + 0.001, dy - 0.066 - j * 0.0125, (i - 12.5) * (2 * hz - 0.06) / 25]); rivets(back, dots, 'x', dot, 0.0028, 0.002);
-  for (const z of [-hz / 3, hz / 3]) pocketPlate(k.visual, [[sheetX + 0.012, bt + 0.02], [dx - 0.075, bt + 0.02], [dx - 0.06, dy - 0.05], [dx - 0.06, dy + 0.01], [sheetX + 0.012, dy + 0.01]], [[[sheetX + 0.03, bt + 0.04], [dx - 0.09, bt + 0.04], [dx - 0.078, dy - 0.06], [sheetX + 0.03, dy - 0.02]]], satin, z, 0.004).name = 'triple-threat-lane-divider';
-  const feeders = [wheelRow(k.visual, sheetX + 0.0, bt + 0.055, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.022, 0.022, rubber, satin, 2 * hz), wheelRow(k.visual, sheetX - 0.006, dy - 0.045, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.016, 0.022, rubber, satin, 2 * hz)];
-  battery(k.visual, fx - 0.1, bt - 0.1, 0.12); controller(k.visual, fx - 0.03, bt - 0.02, 0.0, 0x39ff6a);
+  const feeders = [wheelRow(k.visual, sheetX - 0.008, 0.298, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.022, 0.022, rubber, satin, 2 * hz), wheelRow(k.visual, sheetX - 0.006, dy + 0.003, Array.from({ length: 12 }, (_, i) => (i - 5.5) * 0.048), 0.016, 0.022, rubber, satin, 2 * hz)];
+  battery(k.visual, 0.265, bt - 0.1, 0.12, Math.PI / 2); // in front of the feed sheet, clear of the lane
+  controller(k.visual, fx - 0.03, bt - 0.02, 0.0, 0x39ff6a);
   hw.cable(k.visual, [[fx - 0.02, bt + 0.02, -0.12], [fx - 0.01, bt + 0.045, -0.06], [fx - 0.015, bt + 0.035, 0.0], [fx - 0.03, bt + 0.005, 0.05]], wires.red, 0.0065); box(k.visual, 0.018, 0.018, 0.05, red, fx - 0.012, bt + 0.045, -0.035);
   hw.cable(k.visual, [[bx, by - 0.06, -0.03], [fx - 0.012, bt + 0.08, 0.02], [fx - 0.02, bt + 0.03, 0.09]], wires.red, 0.0025); hw.cable(k.visual, [[bx - 0.01, by - 0.06, -0.07], [fx - 0.03, bt + 0.07, -0.09], [fx - 0.04, bt + 0.01, -0.1]], wires.blue, 0.0025);
 
@@ -84,7 +88,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
     cyl(k.visual, 0.024, 0.012, satin, xEnd + 0.018, bt + 0.018, s * (hz + 0.021), 'z', 24); hw.bearing(k.visual, xEnd + 0.018, bt + 0.018, s * (hz + 0.026), 0.013);
     for (const u of [0.25, 0.45, 0.65, 0.85]) hw.bearing(k.visual, x1 + (xEnd - x1) * u * 0.8, bt + 0.0, s * (hz + 0.022), 0.0085);
   }
-  const floor = Array.from({ length: 8 }, (_, i) => drum(k.visual, 0.017, 2 * hz - 0.02, rubber, x1 - 0.02 - i * 0.05, bt - 0.018, 0, { cap: satin, shaft: steel, seams: 5, seam: red }));
+  const floor = Array.from({ length: 11 }, (_, i) => drum(k.visual, 0.017, 2 * hz - 0.02, rubber, x1 + 0.13 - i * 0.05, 0.11 + Math.max(0, i - 1) * 0.0042, 0, { cap: satin, shaft: steel, seams: 5, seam: red }));
   for (const s of [-1, 1]) box(k.visual, x1 - xEnd, 0.04, 0.008, satin, (x1 + xEnd) / 2, bt - 0.02, s * (hz - 0.006));
 
   // ── Hexagon plate over the exit, net frame behind it ──
@@ -135,7 +139,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
     flow: {
       intake: it.intake, stow: pile.stow,
       // Floor rollers hand over at the first feeder row; up between the drums and the sheet, out over the drums.
-      feed: (shot = 0) => { const e = launcherExitOffsets(c), z = -e[shot % e.length], mid = (sheetX + dx - dr) / 2 + 0.006; return [new THREE.Vector3(sheetX - 0.03, bt + 0.012 + FUEL_R, z), new THREE.Vector3(mid, bt + 0.03 + FUEL_R, z), new THREE.Vector3(mid, dy, z), new THREE.Vector3(dx - 0.05, dy + 0.112, z)]; },
+      feed: dumperFeed(k.visual, 'triple-threat-9128'),
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill); { const v = latchDeploy(deploy, s); it.update(s, v); pg.position.y = it.drop * v; }
