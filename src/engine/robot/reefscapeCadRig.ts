@@ -28,6 +28,19 @@ export const ease = (a: number, b: number, dt: number, rate = 9) => dt > 0 ? a +
 export const placeOf = (s: RobotAnimState): PlaceAnim => s.place ?? { height: .45, forward: .3, level: 1 };
 export const parked = (p: PlaceAnim) => p.height <= .46 && !p.handoff;
 
+/** The triangles `index` of a geometry with only the vertices they use, so its bounds are those of what is drawn. */
+function pick(from: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry {
+  const used = new Map<number, number>(), to = index.map((i) => { let n = used.get(i); if (n === undefined) used.set(i, n = used.size); return n; });
+  const g = new THREE.BufferGeometry(); g.setIndex(to);
+  for (const [name, a] of Object.entries(from.attributes)) {
+    const size = a.itemSize, out = new Float32Array(used.size * size);
+    for (const [i, n] of used) for (let c = 0; c < size; c++) out[n * size + c] = a.getComponent(i, c); // denormalised by three
+    g.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
+
 /**
  * Moves the triangles of a merged CAD node whose centroid (robot-local, exported pose) passes `take` into a new group, so
  * a part the export merged with its base can turn on its own. Call it before the node is re-parented.
@@ -44,10 +57,9 @@ export function splitPart(root: THREE.Object3D, name: string, take: (p: THREE.Ve
       (take(a.add(b).add(c).divideScalar(3).applyMatrix4(to)) ? moved : kept).push(at(i), at(i + 1), at(i + 2));
     }
     if (!moved.length) continue;
-    const g = m.geometry.clone(); g.setIndex(moved); g.computeBoundingBox(); g.computeBoundingSphere();
-    const part = new THREE.Mesh(g, m.material); part.name = `${m.name}-moving`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
+    const part = new THREE.Mesh(pick(m.geometry, moved), m.material); part.name = `${m.name}-moving`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
     part.applyMatrix4(to); out.add(part);
-    const rest = m.geometry.clone(); rest.setIndex(kept); rest.computeBoundingBox(); rest.computeBoundingSphere(); m.geometry = rest;
+    m.geometry = pick(m.geometry, kept);
   }
   return out;
 }
