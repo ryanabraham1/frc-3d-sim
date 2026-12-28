@@ -155,6 +155,7 @@ it('a chassis-aimed dumper keeps firing once a burst is under way, but holds a f
     const bearing = Math.atan2(C.HUB_CENTER.y - pos.y, C.HUB_CENTER.x - pos.x);
     const sim = new HeadlessSim(season, RAPIER, { robot: team(254), alliance: 'blue', pose: { ...pos, yaw: bearing } }); sims.push(sim);
     const r = sim.robot;
+    sim.pool.bays.clear(); r.bay = null; // launch() is called without stepping the world: test the alignment gate, not the hopper
     sim.load(5);
     const target = sim.rules.aimTarget(r);
     r.shootWhileTracking = true; // isolate the chassis-alignment gate from the hood settling

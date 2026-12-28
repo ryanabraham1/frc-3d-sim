@@ -39,8 +39,11 @@ function sample(exits: number, unevenFeed: boolean, turret = false) {
 }
 it('wide fuel feed revisits lanes and varies gaps without changing mean feed interval', () => {
   const { lanes, intervals } = sample(4, true);
-  expect(new Set(lanes).size).toBe(4);
-  expect(lanes.some((lane, i) => i > 0 && lane === lanes[i - 1])).toBe(true);
+  // FUEL leaves from anywhere across the drum, not from four fixed spots, and returns to every stretch of it.
+  expect(new Set(lanes).size).toBeGreaterThan(100);
+  const lo = Math.min(...lanes), hi = Math.max(...lanes), stretch = lanes.map(z => Math.min(3, Math.floor((z - lo) / (hi - lo) * 4)));
+  expect(new Set(stretch).size).toBe(4);
+  expect(stretch.some((s, i) => i > 0 && s === stretch[i - 1])).toBe(true);
   expect(Math.min(...intervals)).toBeLessThan(.6);
   expect(Math.max(...intervals)).toBeGreaterThan(1.4);
   expect(intervals.reduce((a, b) => a + b, 0) / intervals.length).toBeCloseTo(1, 1);

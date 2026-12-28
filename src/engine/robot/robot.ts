@@ -2717,11 +2717,12 @@ export class Robot {
     for (let k = 0; k < (finishing ? this.rope.length : 12) && (k === 0 || eta <= StowBay.THROUGH_TIME); k++) {
       let shot = this.rope[k];
       if (!shot) {
-        const at = offsets[this.ropeLane % offsets.length] + rng.range(-half, half);
+        // Loose FUEL meets the drum anywhere along a lane's stretch, never past its outer lanes.
+        const at = clamp(offsets[this.ropeLane % offsets.length] + (c.unevenFeed ? rng.range(-half, half) : 0), Math.min(offsets[0], offsets[offsets.length - 1]), Math.max(offsets[0], offsets[offsets.length - 1]));
         const ball = c.unevenFeed ? this.dumperStream.next(rng, offsets.length, c.spread, c.speedError, c.rate, this.held.length / Math.max(1, this.config.hopperCapacity))
           : { nextLane: (this.ropeLane + 1) % offsets.length, interval: 1 / c.rate, yawError: rng.gauss(0, c.spread), pitchError: rng.gauss(0, c.spread), speedError: rng.gauss(0, c.speedError) };
         this.ropeLane = ball.nextLane;
-        shot = { ball, at: clamp(at, offsets[0], offsets[offsets.length - 1]), side: at, i: -1 };
+        shot = { ball, at, side: at, i: -1 };
         this.rope.push(shot);
       }
       if (shot.i >= 0 && !bay.inChannel(shot.i)) shot.i = -1;
