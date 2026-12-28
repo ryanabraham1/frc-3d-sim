@@ -5,6 +5,7 @@ import type { HopperMechanism, ModelKit, RobotModel } from './models';
 import { hopperNetCeiling } from './config';
 import { flatNet } from './rebuiltCadKit';
 import { articulateRollers } from './rollerArticulation';
+import { dumperFeed } from './dumperLane';
 
 // Source: user-supplied 9470 MAIN, Valor VR26A and 971 Championship assemblies.
 // Dimensions/pivots below are in meters, measured from the exported shafts/rings.
@@ -107,8 +108,7 @@ export function build9470Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.628,.014,.205,.545,.64,-.408);
   let deploy=0,angle=0;
   return {replaces,lightAt:[0,.56,.28],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.24,0)],stow:pile.stow,feed:(shot=0)=>{
-      const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.2,.24,z),new THREE.Vector3(.07,.33,z),point(k,wheel,-.05,0,z),point(k,wheel,.025,.07,z)];}},
+    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.24,0)],stow:pile.stow,feed:dumperFeed(k.visual,'ctrl-alt-defeat-9470')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return; intake.position.x=(1-deploy)*.22;
       extension.position.x=slideRoof.position.x=intake.position.x;
@@ -131,8 +131,7 @@ export function build6800Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.615,.025,.19,.515,.65,-.4095);
   let deploy=1,angle=0;
   return {replaces,lightAt:[0,.55,.3],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.35,.25,0)],stow:pile.stow,feed:(shot=0)=>{
-      const z=((shot%4)-1.5)*.14;return [new THREE.Vector3(-.3,.24,z),new THREE.Vector3(.05,.3,z),point(k,wheel,-.055,.015,z),point(k,wheel,.03,.06,z)];}},
+    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.35,.25,0)],stow:pile.stow,feed:dumperFeed(k.visual,'downpour-6800')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);if(!isAnimated())return;
       // Source is extended. 7.5 in travel matches the binder's 13.5 → 21 in hopper.
       intake.position.x=(1-deploy)*.1905;if(slide)slide.position.x=intake.position.x;
@@ -237,8 +236,7 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   return {replaces,shootIntake:{kind:'retract'}, // comes in while it shoots [user, watching the robot]
     lightAt:[0,.55,.30],intakeAnchor:tip,mech,
     flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.26,.25,0),new THREE.Vector3(-.12,.27,0)],
-      stow:pile.stow,feed:(shot=0)=>{const z=((shot%4)-1.5)*.14;
-        return [new THREE.Vector3(-.20,.27,z),new THREE.Vector3(.05,.29,z),new THREE.Vector3(.24,.36,z),point(k,hood,.037,-.028,z)];}},
+      stow:pile.stow,feed:dumperFeed(k.visual,'reblitz-2910')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return;
       // Source pickup is deployed. Fold upward and inward about its real bearing.

@@ -49,3 +49,25 @@ export function clearFuelOutline(p:THREE.Vector3,r:number,points?:readonly [numb
   }
   return changed;
 }
+
+/**
+ * How a hopper opens into its feeder, as a side profile (robot frame, [x, y] in m): FUEL lies against `wall` and leaves
+ * under its lower end, over `floor`, as far forward as `to` (where the feeder's wheels or front sheet stop it).
+ * `wall` runs from the top down, `floor` from the intake end to the front along the tops of the floor rollers.
+ */
+export interface HopperThroat { wall: readonly (readonly [number,number])[]; floor: readonly (readonly [number,number])[]; to: number }
+const profile = (pts: readonly (readonly [number,number])[], key: 0|1, v: number): number => {
+  const val = key ? 0 : 1, dir = pts[pts.length-1][key] > pts[0][key] ? 1 : -1;
+  if ((v-pts[0][key])*dir <= 0) return pts[0][val];
+  for (let i=1;i<pts.length;i++) if ((v-pts[i][key])*dir <= 0) {
+    const a=pts[i-1], b=pts[i], t=(v-a[key])/((b[key]-a[key])||1);
+    return a[val]+(b[val]-a[val])*t;
+  }
+  return pts[pts.length-1][val];
+};
+/** Height of the hopper floor at `x`. */
+export const throatFloor = (t: HopperThroat, x: number): number => profile(t.floor,0,x);
+/** The lower edge of the wall: FUEL passes under it. */
+export const throatLip = (t: HopperThroat): readonly [number,number] => t.wall[t.wall.length-1];
+/** How far forward (x) FUEL can lie at height `y`. */
+export const throatWall = (t: HopperThroat, y: number): number => y <= throatLip(t)[1] ? t.to : profile(t.wall,1,y);

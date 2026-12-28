@@ -1,3 +1,4 @@
+import { throatFloor, type HopperThroat } from './fuelKeepouts';
 import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
 import { collectScoringReadiness } from './scoringReadiness';
@@ -1278,9 +1279,10 @@ export class Robot {
     if (this.mechanismCache) return this.mechanismCache;
     const c = this.config, cav = this.fuelCavity(), hx = c.frameLength / 2 + 0.32, hz = c.frameWidth / 2 + 0.05;
     const zone = new THREE.Box3(new THREE.Vector3(-hx, (cav?.min.y ?? c.bumperTop) - 0.02, -hz), new THREE.Vector3(hx, (cav?.max.y ?? c.height) + 0.12, hz));
-    const columns = cav?.keepouts ?? [];
+    const columns = cav?.keepouts ?? [], throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
     return this.mechanismCache = mechanismGroups(this.visual, this.movingParts(), zone,
-      p => columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
+      // The driven floor is one smooth surface over its rollers (see `HopperThroat`).
+      p => (!!throat && p.y < throatFloor(throat, p.x) + 0.012) || columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
   }
   /** Is a node (and everything above it) switched on, and where is it now (robot frame)? */
   partPose(o: THREE.Object3D): THREE.Matrix4 | null {

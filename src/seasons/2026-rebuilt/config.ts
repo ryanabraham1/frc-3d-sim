@@ -2,6 +2,7 @@ import type { Alliance, FieldPose } from '@engine/coords';
 import type { MatchPeriod } from '@engine/match/clock';
 import type { RobotOption } from '@engine/core/season';
 import { DEFAULT_ROBOT, RobotConfig, cloneConfig, footprint, sanitizeConfig } from '@engine/robot/config';
+import { dumperExit } from '@engine/robot/dumperLane';
 import { inch, lb } from '@engine/units';
 import * as C from './constants';
 import { side, sideYaw } from './field';
@@ -211,6 +212,9 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
   // 1323's 2026 robot briefly shared the 2025 model id; saved picks would otherwise draw the REEFSCAPE elevator.
   if (c.model === 'madtown-1323') c.model = 'madtown-2026-1323';
   if (c.model === 'madtown-2026-1323' && c.shotBlocker) c.shotBlocker.mechanism = 'lift';
+  // Dumpers with a measured feed path let go of FUEL behind the top of their flywheel (dumperLane.ts).
+  const exit = dumperExit(c.model);
+  if (exit && c.launcher.exitForward === undefined) Object.assign(c.launcher, exit);
   // Bearing center in chassis coordinates and horizontal travel to the last feed
   // point in turret coordinates, measured from the posed models (meters).
   // Normalize saved robots too, keeping the shot solver independent of loaded CAD.

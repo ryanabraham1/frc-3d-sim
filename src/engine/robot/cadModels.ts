@@ -12,6 +12,7 @@ import { buildFireweed1540 } from './heroFireweed1540';
 import { build9408Cad } from './gadgeteerCadModel';
 import { buildMystic498Cad } from './heroMystic498Cad';
 import { cadHopper } from './cadHopper';
+import { dumperFeed } from './dumperLane';
 import { build9470Cad, build6800Cad, build971Cad, build1114Cad, build2910Cad } from './additionalCadModels';
 import { build6329Cad } from './romanCadModel';
 import { build1706Cad } from './mirageCadModel';
@@ -166,6 +167,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   const intakeTip = new THREE.Object3D();
   intakeTip.position.set(isToploader ? -.58 : isLimestone ? -.143 : -.62, isToploader ? .085 : isLimestone ? .3675 : .09, 0);
   root.add(intakeTip); intake.attach(intakeTip);
+  const dumper = isToploader ? undefined : dumperFeed(k.visual, id);
   let deploy = 0;
   let hoodAngle = 0;
   const ease = (from: number, to: number, dt: number) => dt > 0 ? from + (to - from) * (1 - Math.exp(-7 * dt)) : to;
@@ -191,9 +193,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
           const at = (a: number, d: number, y: number) => new THREE.Vector3(.0254 + Math.cos(a + turn) * d, y, -Math.sin(a + turn) * d);
           return [at(-.55, .18, .24), at(-.72, .15, .24), at(-.785, .07, .25), at(0, 0, .3), at(0, 0, .5), flowAt(k, flywheel,0,.035,.06), flowAt(k, flywheel,0,.07,-.025)];
         }
-        const z = ((shot % 4) - 1.5) * .145;
-        return [new THREE.Vector3(-.22,.3,z), new THREE.Vector3(.05,.32,z),
-          flowAt(k, flywheel,-.06,.035,z), flowAt(k, flywheel,.02,.07,z)];
+        return dumper!(shot);
       },
     },
     update(s) {
