@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { approach, bar, box, decal, drivebase, flowAt, intakeDeployTarget, ledStrip, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
+import { approach, bar, box, decal, drivebase, ledStrip, link, mat, passThroughTarget, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, sensor, sheet, starWheel, trussBar, type V3 } from './teamPartKit';
 
@@ -15,6 +15,15 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  *  - Colours: raw aluminium everywhere, blue compliant / star wheels, black printed parts and star rollers, clear
  *    polycarbonate intake, white sponsor panels on the front corners, blue-white LEDs on the knee braces. [P1–P3]
  *  - 32 × 28 in frame, 20 in intake, 3 in gripper wheels, two X60 on the elevator, X44 on arm, gripper, pivot. [B p5–15]
+ *  - ALGAE: pinched between the same four gripper wheels, half its depth past them [B p13, V 0:19]. Off the floor it is
+ *    taken over the front bumper with the arm down and forward and the CORAL intake stowed [V 0:19–0:23, 0:33]; it is
+ *    carried with the elevator low and the arm close to straight up, and tipped forward only at the NET [V 0:35–0:40].
+ *    PROCESSOR pose: arm down over the bumper like the floor pickup [EST].
+ *  - The intake is a pass-through: it stays down while a CORAL runs through it, the straightenator turns the CORAL
+ *    fore-and-aft and it stops in the cradle [B p7–11, I 1:15–3:20]. It stows once the CORAL has left it and the driver
+ *    lets go of the intake button (the real one stows itself on a beam break, B p7).
+ *  - While the claw carries ALGAE a CORAL waits in the cradle ("hybrid cycles") [I 10:50].
+ *    [V] match video youtu.be/Onfu0zSoAlg (Daly F2), [I] Behind the Bumpers interview youtu.be/qcZ93ukPebg.
  *  - Capacity: one CORAL (one more waits in the cradle while the gripper carries ALGAE).
  *  - Climber: pocketed arm with printed horns on the robot's left, rope winch. [B p17, P1]
  *  - [EST]: positions scaled from P1 against the bumper, intake linkage lengths, climber motion.
@@ -46,7 +55,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   const uTop = frame(v, [ex, top + 0.004, 0], [0, 0, 1], [1, 0, 0]);
   sheet(uTop, [[-0.232, -0.028], [0.232, -0.028], [0.232, 0.028], [0.195, 0.034], [0.15, 0.012], [-0.15, 0.012], [-0.195, 0.034], [-0.232, 0.028]], 0.0095, alu, 0, [-0.12, -0.07, -0.02, 0.03, 0.08].map((x) => [[x, -0.02], [x + 0.036, -0.02], [x + 0.018, 0.004]] as [number, number][]));
   trussBar(v, [ex - 0.03, top - 0.026, -ez], [ex - 0.03, top - 0.026, ez], [0, 1, 0], 0.045, 0.006, alu, { rail: 0.007, web: 0.007, cells: 9 });
-  boxTube(v, [ex - 0.03, deck + 0.1, -ez], [ex - 0.03, deck + 0.1, ez], [0, 1, 0], 0.03, 0.02, alu, { holes: 0.008 });
+  boxTube(v, [ex - 0.03, deck + 0.078, -ez], [ex - 0.03, deck + 0.078, ez], [0, 1, 0], 0.03, 0.02, alu, { holes: 0.008 });
   box(v, 0.09, 0.05, 0.075, black, ex + 0.0, top - 0.04, 0.06); // radio under the U plate
   // ── stage 1 and carriage ──
   const stage = new THREE.Group(); v.add(stage);
@@ -71,8 +80,8 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   kraken(carriage, [-0.05, -0.155, 0.01], 'z', 1, true); gear(carriage, [-0.04, -0.12, 0.066], 0.03, 0.008, steel); gear(carriage, [-0.056, -0.17, 0.066], 0.018, 0.008, steel);
   sheet(carriage, [[-0.09, -0.2], [-0.02, -0.2], [-0.01, -0.1], [-0.05, -0.08], [-0.09, -0.12]], 0.005, alu, 0.056, [], [[-0.04, -0.12, 0.011]]);
   beltLoop(carriage, [0, 0, 0.086], [-0.04, -0.12, 0.086], 0.066, 0.014, 0.007, black, 0.004);
-  const chain = energyChain(v, { fixed: [ex - 0.045, top - 0.06, -0.085], len: 1.42, gap: 0.062, w: 0.03, t: 0.017, along: 'z' });
-  bar(v, [ex - 0.03, top - 0.05, -0.085], [ex - 0.045, top - 0.05, -0.085], 0.025, black); bar(carriage, [dx - 0.02, -0.05, -0.023], [dx - 0.05, -0.05, -0.023], 0.02, black);
+  const chain = energyChain(v, { fixed: [ex - 0.065, top - 0.06, -0.085], len: 0.96, gap: 0.062, w: 0.03, t: 0.017, along: 'z' });
+  bar(v, [ex - 0.03, top - 0.05, -0.085], [ex - 0.065, top - 0.05, -0.085], 0.025, black); bar(carriage, [dx - 0.02, -0.05, -0.023], [dx - 0.07, -0.05, -0.023], 0.02, black);
 
   // ── gripper arm: riveted formed sheet metal, wide at the pivot, tapering to the Y [B p13, P2] ──
   const arm = pivot(carriage, 0, 0), SEAT = 0.48, ALG = 0.665, TE = 0.29;
@@ -91,7 +100,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   for (const y of [-0.028, 0.028]) {
     const f = frame(arm, [0, y, 0], [1, 0, 0], [0, 0, -1]);
     sheet(f, [[TE - 0.005, -0.03], [TE + 0.035, -0.045], [TE + 0.05, -0.03], [TE + 0.05, 0.03], [TE + 0.035, 0.045], [TE - 0.005, 0.03]], 0.004, alu, 0, [], [[TE + 0.02, 0, 0.012]]);
-    for (const s of [-1, 1]) sheet(f, ([[TE + 0.015, 0.02], [TE + 0.045, 0.016], [0.385, 0.062], [0.44, 0.088], [0.485, 0.086], [0.492, 0.1], [0.48, 0.112], [0.43, 0.112], [0.36, 0.088], [TE + 0.018, 0.045]] as [number, number][]).map(([x, z]) => [x, z * s] as [number, number]), 0.005, black, 0, [[[0.34, 0.056 * s], [0.38, 0.076 * s], [0.42, 0.092 * s], [0.375, 0.084 * s]]], [[SEAT - 0.005, 0.099 * s, 0.006]]);
+    for (const s of [-1, 1]) sheet(f, ([[TE + 0.015, 0.02], [TE + 0.045, 0.016], [0.385, 0.062], [0.44, 0.088], [0.485, 0.086], [0.492, 0.1], [0.48, 0.112], [0.43, 0.112], [0.36, 0.088], [TE + 0.018, 0.045]] as [number, number][]).map(([x, z]) => [x, z * s] as [number, number]), 0.005, black, 0, [[[0.34, 0.056 * s], [0.38, 0.076 * s], [0.42, 0.092 * s], [0.375, 0.084 * s]]], [[SEAT - 0.005, 0.094 * s, 0.006]]);
     const arc = (o: number): V3[] => [-1, -0.6, 0, 0.6, 1].map((t) => [0.43 - 0.075 * t * t * (1 + o * 4) - o * 0.6 + 0.0, 0, 0]).map(([x], i) => [x - 0.05, y * (1.35 + o * 6), [-0.115, -0.08, 0, 0.08, 0.115][i] * (1 - o * 2)] as V3);
     curve(arm, arc(0), 0.0028, poly); curve(arm, arc(0.05), 0.0028, steel);
     const guard = frame(arm, [0, y * 1.5, 0], [1, 0, 0], [0, 0, -1]);
@@ -100,9 +109,9 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   const pinch: { g: THREE.Group; s: number }[] = [];
   for (const s of [-1, 1]) {
     gear(frame(arm, [TE + 0.065, 0, 0.033 * s], [1, 0, 0], [0, 0, -1]), [0, 0, s * 0.006], 0.032, 0.009, black, { teeth: 34, pockets: 6 });
-    beltLoop(frame(arm, [0, 0.0, 0], [1, 0, 0], [0, 0, -1]), [TE + 0.065, -0.033 * s, -s * 0.01], [SEAT - 0.005, -0.099 * s, -s * 0.01], 0.014, 0.014, 0.009);
-    cyl(arm, 0.007, 0.15, steel, [SEAT - 0.005, 0, 0.099 * s], 'y', 12); cyl(arm, 0.018, 0.075, black, [SEAT - 0.005, 0, 0.099 * s], 'y', 14);
-    for (const y of [-0.058, 0.058]) { const f = frame(arm, [SEAT - 0.005, y, 0.099 * s], [1, 0, 0], [0, 0, -1]), g = pivot(f, 0, 0); flexWheel(g, [0, 0, 0], 0.0381, 0.028, blue, black, 8); pinch.push({ g, s }); }
+    beltLoop(frame(arm, [0, 0.0, 0], [1, 0, 0], [0, 0, -1]), [TE + 0.065, -0.033 * s, -s * 0.01], [SEAT - 0.005, -0.094 * s, -s * 0.01], 0.014, 0.014, 0.009);
+    cyl(arm, 0.007, 0.15, steel, [SEAT - 0.005, 0, 0.094 * s], 'y', 12); cyl(arm, 0.018, 0.075, black, [SEAT - 0.005, 0, 0.094 * s], 'y', 14);
+    for (const y of [-0.058, 0.058]) { const f = frame(arm, [SEAT - 0.005, y, 0.094 * s], [1, 0, 0], [0, 0, -1]), g = pivot(f, 0, 0); flexWheel(g, [0, 0, 0], 0.0381, 0.028, blue, black, 8); pinch.push({ g, s }); }
   }
   sensor(arm, [TE + 0.05, 0.0, 0]); curve(arm, [[-0.02, 0.03, -0.05], [0.05, 0.045, -0.04], [0.11, 0.06, -0.01]], 0.005, wire);
   const held = pivot(arm, SEAT, 0), algaeHeld = pivot(arm, ALG, 0);
@@ -113,7 +122,7 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   const trough = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.31, 20, 1, true, Math.PI * 0.05, Math.PI * 0.9), mat(0x212326, { rough: 0.8 })); (trough.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
   trough.rotation.set(0, 0, Math.PI / 2); trough.rotation.order = 'XYZ'; const tg = new THREE.Group(); tg.position.set(AX + 0.005, cy, 0); tg.add(trough); v.add(tg); trough.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)));
   for (const s of [-1, 1]) {
-    for (const x of [-0.125, 0.12]) sheet(v, [[AX + x - 0.03, cy - 0.045], [AX + x + 0.035, cy - 0.045], [AX + x + 0.035, cy + 0.045], [AX + x + 0.015, cy + 0.065], [AX + x - 0.015, cy + 0.065], [AX + x - 0.03, cy + 0.03]], 0.006, print, s * 0.068);
+    for (const x of [-0.125, 0.12]) sheet(v, [[AX + x - 0.03, cy - 0.045], [AX + x + 0.035, cy - 0.045], [AX + x + 0.035, cy + 0.045], [AX + x + 0.015, cy + 0.065], [AX + x - 0.015, cy + 0.065], [AX + x - 0.03, cy + 0.03]].map(([px, y]) => [px, x < 0 ? Math.min(y, cy + 0.012) : y] as [number, number]), 0.006, print, s * 0.068);
     trussBar(v, [AX - 0.12, deck + 0.045, s * 0.035], [AX + 0.12, deck + 0.045, s * 0.035], [0, 1, 0], 0.085, 0.006, print, { rail: 0.008, web: 0.008, cells: 4 });
     for (const x of [-0.11, 0.0, 0.11]) box(v, 0.045, 0.008, 0.055, print, AX + x, deck + 0.006, s * 0.055);
     sensor(v, [AX + 0.12, cy - 0.01, s * 0.085]);
@@ -148,8 +157,8 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
     gear(v, [-0.235, 0.24, s * (iz + 0.015)], 0.034, 0.008, steel); gear(v, [-0.275, 0.2, s * (iz + 0.015)], 0.018, 0.008, steel);
     beltLoop(v, [IX, IY, s * (iz + 0.042)], [-0.235, 0.24, s * (iz + 0.042)], 0.042, 0.014, 0.007, black, 0.004); gear(v, [IX, IY, s * (iz + 0.042)], 0.043, 0.006, steel, { teeth: 36, pockets: 6, bore: 0.012 });
   }
-  cyl(v, 0.008, 2 * iz, steel, [-0.235, 0.24, 0], 'z', 12); kraken(v, [-0.275, 0.2, iz - 0.045], 'z', 1, true); kraken(v, [-0.21, 0.31, -(iz - 0.05)], 'z', -1);
-  const intake = pivot(v, IX, IY), IL = 0.4, pz = iz - 0.016, hw = iw / 2;
+  for (const s of [-1, 1]) cyl(v, 0.008, 0.09, steel, [-0.235, 0.24, s * (iz - 0.02)], 'z', 12); kraken(v, [-0.275, 0.2, iz - 0.045], 'z', 1, true); kraken(v, [-0.21, 0.31, -(iz - 0.05)], 'z', -1);
+  const intake = pivot(v, IX, IY), pz = iz - 0.016, hw = iw / 2;
   for (const s of [-1, 1] as const) {
     const z = s * pz;
     sheet(intake, [[-0.045, -0.03], [0.05, -0.1], [0.2, -0.155], [0.3, -0.15], [0.46, -0.115], [0.475, -0.06], [0.44, -0.035], [0.35, 0.02], [0.385, 0.06], [0.38, 0.105], [0.33, 0.11], [0.2, 0.065], [0.05, 0.05], [-0.03, 0.035]], 0.0064, poly, z, [[[0.14, -0.05], [0.24, -0.07], [0.28, -0.02], [0.18, 0.02]]]);
@@ -160,9 +169,10 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   const shaft = drum(intake, [0, 0, 0], 0.014, 2 * pz, blue, black), mid = drum(intake, [0.2, -0.11, 0], 0.019, iw, blue, black), front = drum(intake, [0.43, -0.075, 0], 0.019, iw, RUBBER(), black), kicker = drum(intake, [0.35, 0.075, 0], 0.024, iw, blue, black);
   for (const z of [-0.05, 0, 0.05]) starWheel(shaft, [0, 0, z], 0.048, 0.016, blue, black, 8);
   for (let i = 0; i < 9; i++) { const z = (i - 4) * (iw - 0.04) / 8; starWheel(mid, [0, 0, z], 0.052, 0.018, blue, blue, 8).rotation.z = i * 0.39; starWheel(front, [0, 0, z], 0.052, 0.018, RUBBER(), black, 8).rotation.z = i * 0.39; cyl(kicker, 0.028, 0.034, blue, [0, 0, z], 'z', 18); }
-  tube(intake, [0.09, 0.03, -hw], [0.09, 0.03, hw], 0.0065, black); tube(intake, [0.3, -0.135, -hw], [0.3, -0.135, hw], 0.0065, steel);
-  box(intake, 0.2, 0.003, iw + 0.02, poly, 0.2, 0.052, 0).rotation.z = 0.2; sensor(intake, [0.27, -0.02, hw - 0.005]);
-  const tip = pivot(intake, IL, 0);
+  tube(intake, [0.09, -0.06, -hw], [0.09, -0.06, hw], 0.0065, black); tube(intake, [0.3, -0.135, -hw], [0.3, -0.135, hw], 0.0065, steel);
+  box(intake, 0.08, 0.003, iw + 0.02, poly, 0.208, 0.046, 0).rotation.z = -0.643; // ramp: lies over the bumper when deployed
+  sensor(intake, [0.27, -0.02, hw - 0.005]);
+  const tip = pivot(intake, 0.4995, -0.034); // where a CORAL on the carpet meets the front rollers
 
   // ── sponsor panels round the front corners [P1–P3] ──
   const logo = (g: THREE.Group, t: string, x: number, y: number, w: number, h: number, color = '#141414', o: { background?: string; round?: boolean; font?: string } = {}): void => { decal(g, t, { w, h, x, y, z: 0.0032, color, ...o }); };
@@ -191,42 +201,47 @@ registerRobotModel('lightning-2056', (k: ModelKit) => {
   for (const [y, len] of [[0.05, 0.13], [0.21, 0.09]]) { cyl(climb, 0.0155, len, y < 0.1 ? steel : print, [-0.02 - len / 2, y, 0], 'x', 14); cyl(climb, 0.021, 0.022, print, [-0.036, y, 0], 'x', 14); curve(climb, [[-0.02 - len, y, 0], [-0.06 - len, y + 0.004, 0], [-0.1 - len, y - 0.022, 0]], 0.0145, print, 8); cyl(climb, 0.0145, 0.03, print, [-0.112 - len, y - 0.032, 0], 'x', 10, 0.004); }
   const rope = link(v, 0.0018, mat(0xeef0ea)), tubing = link(v, 0.005, mat(0xc99a5b, { rough: 0.7 }));
 
-  const REST = SEAT + cy - 0.002, YMAX = 1.83;
+  const REST = SEAT + cy - 0.002, YMAX = 1.83, LOW = 0.61, DIP = 0.5, CLEAR = REST + 0.22;
   let yc = REST, phi = -Math.PI / 2, deploy = 0, swing = 0;
   const lift = liftJoint(), joint = armJoint(), a = new THREE.Vector3(), b = new THREE.Vector3(), e2 = new THREE.Vector3(), lp = [0, 1, 2, 3].map(() => new THREE.Vector3()), loomC = new THREE.CatmullRomCurve3(lp);
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [0, -1, 0], algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], handoffStyle: 'conveyor',
     intakeAnchor: tip,
-    flow: { handoff: () => [flowAt(k, tip), new THREE.Vector3(-0.27, cy + 0.02, 0), new THREE.Vector3(-0.08, cy, 0), new THREE.Vector3(AX - 0.02, cy, 0)] },
+    flow: { handoff: () => [new THREE.Vector3(-0.72, 0.0575, 0), new THREE.Vector3(-0.665, 0.0575, 0), new THREE.Vector3(-0.603, 0.112, 0), new THREE.Vector3(-0.555, 0.18, 0), new THREE.Vector3(-0.49, 0.226, 0), new THREE.Vector3(-0.42, 0.236, 0), new THREE.Vector3(-0.3, cy - 0.006, 0), new THREE.Vector3(AX, cy - 0.002, 0)], handoffAxis: [1, 0, 0], bufferAt: 0.7 },
     lightAt: [ex + 0.01, 0.8, -(ez + 0.045)],
     update(s) {
-      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = p.height <= 0.46 || !!p.handoff;
+      const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, down = -Math.PI / 2;
       let goal: number, py: number;
-      if (parked) {
-        // The arm hangs over the cradle; it lifts clear while CORAL runs in and drops on it at the end of the transfer.
-        goal = p.algae && !p.handoff ? 1.25 : -Math.PI / 2;
-        const wait = p.handoff ? 1 - Math.min(1, p.handoff / 0.6) : s.enabled && s.intaking ? 1 : 0;
-        py = p.algae && !p.handoff ? 0.74 : REST + 0.1 * wait;
+      if (p.handoff || (placeParked(p) && !p.algae)) {
+        // Home: the arm hangs over the cradle, clear of a CORAL running in, and drops on it at the end of the transfer.
+        goal = down;
+        const wait = p.handoff ? 1 - Math.min(1, p.handoff / 0.75) : s.enabled && s.intaking && !p.coral ? 1 : 0;
+        py = REST + 0.1 * wait;
+      } else if (placeParked(p)) { goal = 1.4; py = Math.max(0.74, 0.64 - ALG * Math.sin(phi)); } else if (p.reach === 'floor') {
+        goal = Math.asin((0.206 - LOW) / ALG); py = LOW; // wheels round a ball lying against the front bumper
       } else {
         // No wrist: the reach fixes the arm angle, raised for the REEF and NET, dropped for the trough and the PROCESSOR.
         const r = p.algae ? ALG : SEAT, th = Math.acos(THREE.MathUtils.clamp((p.forward - AX) / r, 0, 1));
-        goal = p.algae ? (p.height > 1.5 ? th : 0.35 - Math.min(th, 0.35)) : p.level === 1 ? -Math.max(0.15, th) : th;
+        goal = p.reach === 'proc' || (p.algae && p.height - r * Math.sin(th) < LOW) ? -th : !p.algae && p.level === 1 ? -Math.max(0.15, th) : th;
         py = p.height - r * Math.sin(goal);
-        if (py < REST - 0.1) { py = REST - 0.1; goal = Math.asin(THREE.MathUtils.clamp((p.height - py) / r, -1, 1)); }
+        const low = p.algae ? LOW : DIP; if (py < low) { py = low; goal = Math.asin(THREE.MathUtils.clamp((p.height - py) / r, -1, 1)); }
         if (py > YMAX) { py = YMAX; goal = Math.asin(THREE.MathUtils.clamp((p.height - py) / r, -1, 1)); }
       }
+      // In or out of the cradle straight up and down: the arm only swings with the gripper lifted clear of it.
+      if (goal > down + 0.05 && phi < -0.95) { py = Math.max(py, CLEAR); if (yc < CLEAR - 0.04) goal = Math.min(phi, down + 0.02); }
+      if (goal <= down + 0.05 && phi > down + 0.08) py = Math.max(py, CLEAR);
       yc = lift(yc, py, s.dt); phi = joint(phi, goal, s.dt);
       stage.position.y = THREE.MathUtils.clamp((yc - REST) * 0.62, 0, 0.7);
       carriage.position.y = yc; arm.rotation.z = phi; chain.set(yc - 0.05);
       pointIn(carriage, arm, 0.09, 0.05, -0.02, b); lp[0].set(dx - 0.03, -0.05, -0.03); lp[1].set(dx - 0.03, 0.06, -0.05); lp[2].copy(b).multiplyScalar(0.4); lp[2].y += 0.075; lp[2].z = -0.05; lp[3].copy(b);
       loom.forEach((q, i) => q.set(loomC.getPoint(i / 6, a), loomC.getPoint((i + 1) / 6, e2)));
       const g = gripRate(s); for (const w of pinch) spin(w.g, w.s * g, s.dt);
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
+      deploy = approach(deploy, passThroughTarget(s), 7, s.dt);
       intake.rotation.z = 1.25 + deploy * (Math.PI + 0.643 - 1.25);
-      const run = s.enabled && s.intaking && deploy > 0.6 ? 26 : 0;
+      const run = s.enabled && deploy > 0.6 ? 26 : 0;
       spin(front, run, s.dt); spin(mid, run, s.dt); spin(shaft, run, s.dt); spin(kicker, -run, s.dt);
-      const feed = s.enabled && (s.intaking || !!p.handoff) ? 22 : 0; for (const w of wheelsV) spin(w.g, w.s * feed, s.dt);
+      const feed = s.enabled && ((s.intaking && !p.algaeMode) || !!p.handoff) ? 22 : 0; for (const w of wheelsV) spin(w.g, w.s * feed, s.dt);
       swing = approach(swing, s.climb <= 0.02 ? 0 : s.climb > 0.6 ? -1.35 : -0.75, 4, s.dt); climb.rotation.x = swing;
       rope.set(a.set(CX - 0.04, 0.24, CZ), pointIn(v, climb, -0.02, 0.17, 0, b)); tubing.set(a.set(ex - 0.03, 0.32, CZ), pointIn(v, climb, 0.02, 0.1, 0, b));
       db.update(s);
