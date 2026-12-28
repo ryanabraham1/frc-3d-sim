@@ -107,7 +107,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
       hood.node.quaternion.setFromAxisAngle(hood.axis,hoodAngle-41*Math.PI/180);
       hood.node.userData.hoodParked=hoodAngle<.5*Math.PI/180;
       // Linear rack: latch deployed after enabling.
-      deploy=scoringEase(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);
+      {const want=s.enabled||s.deployed||s.fill>.5?s.out??1:0;deploy=s.dt>0?want+(deploy-want)*Math.exp(-10*s.dt):want;} // not an aiming axis: its shake never holds a shot back
       const retract=(1-deploy)*.31;
       fuel.userData.resizeFuelBin({x:(.35-.61+retract)/2,length:.96-retract});
       slide.node.position.set(retract,retract*Math.sin(10.8*Math.PI/180),0);

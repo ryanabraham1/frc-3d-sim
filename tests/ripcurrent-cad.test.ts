@@ -19,7 +19,8 @@ it('4414 supplied CAD replaces the procedural robot with team finishes and indep
   const head = root.getObjectByName('turret')!;
   expect(head).toBeDefined();
   const bounds = new THREE.Box3().setFromObject(root,true);
-  expect(bounds.min.y).toBeCloseTo(0,4);
+  // The lowest part is the drive wheels' tread as exported; splitting the rotor off dropped the CAD's origin-marker cubes at 0.
+  expect(bounds.min.y).toBeCloseTo(.0133,4);
   expect(bounds.max.y).toBeCloseTo(.671346,4);
   expect(bounds.max.z-bounds.min.z).toBeCloseTo(.9894,4);
   let white=false;

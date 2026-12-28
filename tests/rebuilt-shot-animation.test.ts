@@ -39,7 +39,8 @@ it('the shot map lobs close shots and flattens deep ones, keeping 60 deg at the 
 });
 
 it.each([4414, 254, 581])('team %s sweeps its hood through ~25 deg of travel across the alliance zone', (team) => {
-  const near = settledAngle(team, 1.4), mid = settledAngle(team, 3), far = settledAngle(team, 5.5);
+  const near = settledAngle(team, 1.2), // bumpers almost on the HUB; FUEL leaves behind 4414's turret axis, so it is further away than the robot
+     mid = settledAngle(team, 3), far = settledAngle(team, 5.5);
   expect(deg(near - far)).toBeGreaterThan(22);
   expect(near).toBeGreaterThan(mid);
   expect(mid).toBeGreaterThan(far + 0.05);
