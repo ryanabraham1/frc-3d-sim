@@ -699,7 +699,7 @@ export class Game {
       const hs = this.hostSync;
       if (hs) {
         const client = this.net!.client;
-        this.remote.link(client.gameLinked, hs.linkClear);
+        this.remote.link(client.gameLinked, hs.linkClear, client.allDirect);
         if (this.checkpointDue(now)) this.remote.checkpoint();
       }
       return;

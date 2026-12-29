@@ -11,6 +11,7 @@ import { Predictor } from '../../src/engine/net/prediction';
 import { LocalPieces } from '../../src/engine/net/localPieces';
 import type { ClientMsg, MatchSetup, RobotSetup } from '../../src/engine/net/protocol';
 import type { NetClient } from '../../src/engine/net/netClient';
+import { SNAPSHOT_EVERY_STEPS } from '../../src/engine/sim/hostStream';
 import { HeadlessSim } from '../../src/engine/testing/headless';
 import { cloneConfig, type RobotConfig } from '../../src/engine/robot/config';
 import { IDLE_COMMAND, type RobotCommand } from '../../src/engine/robot/robot';
@@ -19,7 +20,7 @@ import type { FieldPose } from '../../src/engine/coords';
 
 type Listener = (e: { from: string; data: unknown }) => void;
 
-function fakeNet(peerId: string) {
+function fakeNet(peerId: string, direct = false) {
   const frames: ArrayBuffer[] = [];
   const sent: unknown[] = [];
   const listeners: Listener[] = [];
@@ -31,7 +32,8 @@ function fakeNet(peerId: string) {
     relaySnapshotBacklog: 0,
     connected: true,
     get gameLinked(): boolean { return this.connected; },
-    hasDirect: () => false,
+    hasDirect: () => direct,
+    directPeerCount: direct ? 1 : 0,
     holdRelaySnapshots: (_peer: string, hold: boolean) => { held = hold; },
     nextCommandSeq: () => ++commandSeq,
     rttMs: 0,
@@ -52,6 +54,12 @@ export interface PairOptions {
   latencyMs: number;
   /** Extra downlink delay at this host time; scheduled arrivals preserve TCP order. */
   snapshotDelayMs?: (hostMs: number) => number;
+  /** A direct (WebRTC) link: snapshots and commands travel unreliably. */
+  direct?: boolean;
+  /** One packet's extra delay (ms), or null when it is lost. Unordered, like the unreliable channel; replaces `snapshotDelayMs`. */
+  link?: (nowMs: number, up: boolean) => number | null;
+  /** Physics steps per snapshot (default: what the host uses). */
+  snapshotEvery?: number;
   /** Simulate pieces near the predicted robot on the client. */
   local: boolean;
   /** Extra robots (driven by the host only, like another player's robot). */
@@ -84,8 +92,8 @@ export function netPair(opts: PairOptions) {
   const clientSim = mk();
   for (const r of clientSim.ctx.robots) if (r !== clientSim.robot) r.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
 
-  const hn = fakeNet('host');
-  const cn = fakeNet('c1');
+  const hn = fakeNet('host', opts.direct);
+  const cn = fakeNet('c1', opts.direct);
   const setup: MatchSetup = { seasonId: season.id, seed: 1, autoHumanPlayer: false, peers: [], robots: [{ id: 0, peerId: 'c1' } as RobotSetup] };
   const src = { pool: hostSim.pool, robots: hostSim.ctx.robots, clock: hostSim.ctx.clock, score: hostSim.ctx.score, rules: hostSim.rules, netState: 'running' as const, countdownLeft: 0, lastResults: null };
   const hs = new HostSync(hn.client, setup, src, { humanPlayer() {}, allReady() {}, peerLeft() {} });
@@ -108,6 +116,12 @@ export function netPair(opts: PairOptions) {
   /** Client-side CPU time (prediction, local pieces, interpolation), for the cost check. */
   const timing = { clientMs: 0, steps: 0 };
 
+  function queue<T extends { at: number }>(q: T[], item: T) {
+    let i = q.length;
+    while (i > 0 && q[i - 1].at > item.at) i--;
+    q.splice(i, 0, item);
+  }
+
   function hostStep(cmd: RobotCommand) {
     // HeadlessSim.step drives its own robot; drive the extra robots the way Game.step does.
     for (const r of hostSim.ctx.robots) {
@@ -127,8 +141,14 @@ export function netPair(opts: PairOptions) {
     // Host.
     while (toHost.length && toHost[0].at <= now) hn.deliver('c1', toHost.shift()!.msg);
     hostStep(hs.command(0) ?? IDLE_COMMAND);
-    if (n % 3 === 0) hs.sendSnapshot(n * dt);
+    if (n % (opts.snapshotEvery ?? SNAPSHOT_EVERY_STEPS) === 0) hs.sendSnapshot(n * dt);
     while (frameIdx < hn.frames.length) {
+      if (opts.link) {
+        const extra = opts.link(now, false);
+        const buf = hn.frames[frameIdx++];
+        if (extra !== null) queue(toClient, { at: now + opts.latencyMs + extra, buf });
+        continue;
+      }
       lastDeliveryAt = Math.max(lastDeliveryAt, now + opts.latencyMs + (opts.snapshotDelayMs?.(now) ?? 0));
       toClient.push({ at: lastDeliveryAt, buf: hn.frames[frameIdx++] });
     }
@@ -150,7 +170,12 @@ export function netPair(opts: PairOptions) {
     const seq = cs.sendCommand(cmd, now);
     if (seq !== null) predictor.onSent(seq, now);
     cs.reportProgress(now);
-    while (sentIdx < cn.sent.length) toHost.push({ at: now + opts.latencyMs, msg: cn.sent[sentIdx++] as ClientMsg });
+    while (sentIdx < cn.sent.length) {
+      const msg = cn.sent[sentIdx++] as ClientMsg;
+      const extra = opts.link ? opts.link(now, true) : 0;
+      // Everything but commands goes reliably: a loss costs a resend, not the message.
+      if (extra !== null || msg.t !== 'cmd') queue(toHost, { at: now + opts.latencyMs + (extra ?? 2 * opts.latencyMs), msg });
+    }
     if (predictor.snaps !== snaps) lp.releaseAll();
     snaps = predictor.snaps;
     lp.update(now, predictor.active, predictor.rtt, (t) => predictor.localTimeOf(t));
@@ -197,7 +222,7 @@ export function netPair(opts: PairOptions) {
     clientSim.dispose();
   }
 
-  return { timing, season, pose, hostSim, clientSim, hs, cs, predictor, lp, samples, otherCmds, step, run, pile, drawnPiece, dispose, latencySteps: Math.round((opts.latencyMs / 1000) * 90) };
+  return { hostFrames: hn.frames, timing, season, pose, hostSim, clientSim, hs, cs, predictor, lp, samples, otherCmds, step, run, pile, drawnPiece, dispose, latencySteps: Math.round((opts.latencyMs / 1000) * 90) };
 }
 
 export const drive = (vx: number, vy = 0, extra: Partial<RobotCommand> = {}): RobotCommand => ({ ...IDLE_COMMAND, vx, vy, ...extra });

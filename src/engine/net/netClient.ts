@@ -149,6 +149,8 @@ export class NetClient extends Emitter<NetClientEvents> {
 
   /** Number of direct host/client links; zero means game traffic uses the relay. */
   get directPeerCount(): number { return this.direct.peers.length; }
+  /** Host: every guest has an open direct link, so nothing in the match goes over the relay. */
+  get allDirect(): boolean { return this.peers.size > 0 && [...this.peers].every((p) => this.direct.isOpen(p)); }
   get directSupported(): boolean { return this.direct.available; }
   /** Is there an open direct link to this peer (for a guest: the host)? */
   hasDirect(peerId: string): boolean { return this.direct.isOpen(peerId); }

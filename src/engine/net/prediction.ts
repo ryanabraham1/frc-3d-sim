@@ -19,6 +19,18 @@ const MAX_RTT_SAMPLE = 1.0;
 const BLEND = 0.3;
 const DEADZONE = 0.012;
 const DEADZONE_YAW = 0.012;
+/**
+ * A contact that went differently here and on the host (a cage, a wall, another robot) leaves the two robots at different
+ * speeds, and acceleration-limited wheels keep that difference for as long as the driver keeps changing direction: correcting
+ * only the position dragged the robot back with every snapshot, for seconds. Velocity differences above these (m/s, rad/s;
+ * below is timing noise) are removed too, this fraction per snapshot.
+ */
+const DEADZONE_VEL = 0.12;
+const DEADZONE_SPIN = 0.25;
+const BLEND_VEL = 0.4;
+/** Velocities are measured between host poses this far apart (s). */
+const MIN_VEL_SPAN = 0.03;
+const MAX_VEL_SPAN = 0.12;
 /** Time constant of the drawn correction easing (s). */
 const OFFSET_TAU = 0.09;
 /** Input delay samples are compared over this long (s): long enough to span a stall, short enough to follow a route change. */
@@ -40,6 +52,7 @@ export class Predictor {
   rtt = 0;
   corrections = 0;
   snaps = 0;
+  velocityCorrections = 0;
   /** Visual-only offsets (m / rad): each correction moves the body at once but is drawn eased out, so the
    * robot glides to the host's pose instead of stepping 30 times a second. */
   offX = 0;
@@ -48,6 +61,8 @@ export class Predictor {
   private readonly hist: PoseSample[] = [];
   private readonly sendTimes = new Map<number, number>();
   private lastAck = 0;
+  /** The host pose velocities are measured from. */
+  private velFrom: { t: number; x: number; z: number; yaw: number } | null = null;
   private pending: { state: RobotNetState; localMs: number; running: boolean; hostTime?: number } | null = null;
   /** Host simulation time mapped to the local prediction timeline using acknowledged inputs. */
   private hostToLocal: number | null = null;
@@ -125,6 +140,7 @@ export class Predictor {
       this.active = false;
       this.hostToLocal = null;
       this.delaySamples.length = 0;
+      this.velFrom = null;
       return;
     }
     if (!this.active) {
@@ -144,6 +160,7 @@ export class Predictor {
       this.snap(ss);
       return;
     }
+    if (hostTime !== undefined && this.hostToLocal !== null) this.matchVelocity(ss, hostTime, h, at);
     // Tiny errors are noise (RTT estimate wobble): correcting them every snapshot is visible jitter.
     const dist = Math.hypot(ex, ez);
     if (dist < DEADZONE && Math.abs(ey) < DEADZONE_YAW) return;
@@ -174,6 +191,37 @@ export class Predictor {
     this.corrections++;
   }
 
+  /** Compare how far the host and our own history moved between two host poses, and take out part of the difference. */
+  private matchVelocity(ss: RobotNetState, hostTime: number, h: PoseSample, at: number): void {
+    const from = this.velFrom;
+    const span = from ? hostTime - from.t : 0;
+    if (from && span > 0 && span < MIN_VEL_SPAN) return; // too close together to tell: measure from the same pose next time
+    this.velFrom = { t: hostTime, x: ss.x, z: ss.z, yaw: ss.yaw };
+    const start = from && at - span;
+    if (!from || start === null || span <= 0 || span > MAX_VEL_SPAN || !this.hist.length || start < this.hist[0].t) return;
+    const h0 = this.sampleAt(start);
+    if (!h0) return;
+    const ex = (ss.x - from.x - (h.x - h0.x)) / span;
+    const ez = (ss.z - from.z - (h.z - h0.z)) / span;
+    const ew = (wrapAngle(ss.yaw - from.yaw) - wrapAngle(h.yaw - h0.yaw)) / span;
+    const dvx = Math.hypot(ex, ez) > DEADZONE_VEL ? ex * BLEND_VEL : 0;
+    const dvz = dvx || Math.hypot(ex, ez) > DEADZONE_VEL ? ez * BLEND_VEL : 0;
+    const dw = Math.abs(ew) > DEADZONE_SPIN ? ew * BLEND_VEL : 0;
+    if (!dvx && !dvz && !dw) return;
+    this.robot.nudgeVelocity(dvx, dvz, dw);
+    // As if we had moved this way since then, so the same difference isn't measured again a round trip long. The pose itself
+    // is left to the position correction.
+    const now = this.hist[this.hist.length - 1].t;
+    for (const p of this.hist) {
+      if (p.t >= now) break;
+      const back = now - Math.max(p.t, at);
+      p.x -= dvx * back;
+      p.z -= dvz * back;
+      p.yaw -= dw * back;
+    }
+    this.velocityCorrections++;
+  }
+
   private baseOffset(offset: number, now: number): number {
     const s = this.delaySamples;
     s.push({ at: now, offset });
@@ -192,6 +240,7 @@ export class Predictor {
     b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.robot.resetDriveState();
     this.hist.length = 0;
+    this.velFrom = null;
     this.offX = this.offZ = this.offYaw = 0;
     this.snaps++;
   }
