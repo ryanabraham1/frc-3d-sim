@@ -21,7 +21,7 @@ import { webPlate } from './teamShooterDetail';
 //      hopper; no sheet in between, SWq1lkY), under the hood and over the drum. No lane dividers: the team says early
 //      versions with them jammed (Chief Delphi 516875). Floor slope and roller heights are [EST] from SWq1lkY.
 //    - While shooting the intake squeezes the load toward the rollers (see shootIntake).
-//    - Rate 20 FUEL/s from the reveal (24 in the sim); capacity 70 is [EST].
+//    - Rate 18 FUEL/s counted from match video (2026 Archimedes Q46; the reveal says 20); capacity ~70 from the team slides (CD t/526692).
 //    - The hood and drum are Rubble's CAD, recoloured black and set at the photo's height: the hood shape is [EST],
 //      hidden behind the legs in both photos.
 registerRobotModel('sandspit-3476', (k: ModelKit) => {

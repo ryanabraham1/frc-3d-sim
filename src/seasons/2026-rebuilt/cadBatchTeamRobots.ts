@@ -189,14 +189,14 @@ const cfg = (team: number, model: string, o: Parameters<typeof build>[0], tweak:
   return normalizeRebuiltConfig(c);
 };
 
-export const MIRAGE_CAPACITY = 40, CYCLONE_CAPACITY = 45, MATTERHORN_CAPACITY = 40;
+export const MIRAGE_CAPACITY = 40, CYCLONE_CAPACITY = 50, MATTERHORN_CAPACITY = 40;
 /** 3256's own figures (told to us by the team): 100 FUEL, 8-10 per second. */
 export const AIMBOT_CAPACITY = 100;
 
 export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
   return [
     { id: 'mirage-1706', team: 1706, name: 'Mirage',
-      description: '1706 Ratchet Rockers, Championship configuration. Two turrets side by side ("seeing double") with 3 in shooter wheels, rear accelerator wheels and 5 in inertia flywheels, each fed by its own spindexer floor; the intake and a black-walled hopper extension box slide out the back together. Both turrets share one simulated aim and alternate shots. Climber removed for Champs. Capacity, rate and speed are simulator estimates.',
+      description: '1706 Ratchet Rockers, Championship configuration. Two turrets side by side ("seeing double") with 3 in shooter wheels, rear accelerator wheels and 5 in inertia flywheels, each fed by its own spindexer floor; the intake and a black-walled hopper extension box slide out the back together. Both turrets share one simulated aim and alternate shots. Climber removed for Champs. 13 FUEL/s (team: 12–13). 40 FUEL is what fits in the modelled box [EST]; the real robot adds an expandable net roof whose extra capacity the team has not published. Speed is a simulator estimate.',
       source: 'Onshape public release "RB-MIRAGE" / "Mirage Public Release" https://cad.onshape.com/documents/23ba2ed5b3893ab97929c8b6; Chief Delphi "1706 Ratchet Rockers 2026 CAD Release - Mirage (Champs Version)"',
       config: cfg(1706, 'mirage-1706', { intake: 'both', aim: 'turret', hopper: MIRAGE_CAPACITY, tall: false, rate: 13, climb: 0 }, c => {
         // Chassis plates: 25.2 in long x 29.5 in wide; CAD top 0.548 m.
@@ -208,9 +208,9 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
         c.maxSpeed = 4.6; setRebuiltAccuracy(c, 86);
       }) },
     { id: 'cyclone-1987', team: 1987, name: 'Cyclone',
-      description: '1987 Broncobots. One turret sitting on the axis of a "dye rotor" floor that sweeps FUEL to a flex-wheel kicker up the centre column; the turret top is braced by a fixed "cell tower" post. 4 in urethane flywheel under a floating hood on a cycloidal drive. Clear clock-face hopper walls; the intake and the hopper end wall run out the back on racks. Loads the public CAD. Capacity, rate and speed are simulator estimates.',
-      source: 'Onshape public release "2026_1987_Main" https://cad.onshape.com/documents/7f7a0e7897e017a2df0e247c; Chief Delphi 1987 Broncobots 2026 reveal and CAD threads',
-      config: cfg(1987, 'cyclone-1987', { intake: 'both', aim: 'turret', hopper: CYCLONE_CAPACITY, tall: false, rate: 14, climb: 0 }, c => {
+      description: '1987 Broncobots. One turret sitting on the axis of a "dye rotor" floor that sweeps FUEL to a flex-wheel kicker up the centre column; the turret top is braced by a fixed "cell tower" post. 4 in urethane flywheel under a floating hood on a cycloidal drive. Clear clock-face hopper walls; the intake and the hopper end wall run out the back on racks. Loads the public CAD. Holds 50 FUEL (technical book). 16 FUEL/s: the book quotes an 18/s feed rate, early matches ran at 8–13. Speed is a simulator estimate.',
+      source: '2026 Technical Book (teambroncobots.com); Onshape public release "2026_1987_Main" https://cad.onshape.com/documents/7f7a0e7897e017a2df0e247c; Chief Delphi 1987 Broncobots 2026 reveal and CAD threads',
+      config: cfg(1987, 'cyclone-1987', { intake: 'both', aim: 'turret', hopper: CYCLONE_CAPACITY, tall: false, rate: 16, climb: 0 }, c => {
         // Drive Train billet rails: 25 in long x 30 in wide; CAD top 0.553 m.
         c.frameLength = inch(25); c.frameWidth = inch(30); c.height = .55;
         c.launcher.height = .50;
@@ -220,9 +220,9 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
         c.maxSpeed = 4.6; setRebuiltAccuracy(c, 85);
       }) },
     { id: 'matterhorn-9496', team: 9496, name: 'Matterhorn',
-      description: '9496 LYNK. Fixed full-width drum shooter with brass inertia flywheels and three printed shot guides, fed by a three-roller vertical feeder from a sloped roller floor; black hopper under a net. The intake pivots out the back on a sector gear and pulls the slotted hopper end out with it. Aimed by turning the chassis so the intake faces the HUB: the drum throws FUEL out toward the intake end. The net roof stretches (40 FUEL in the rigid box, 62 with the net). Loads the public CAD. Capacity, rate and speed are simulator estimates.',
+      description: '9496 LYNK. Fixed full-width drum shooter with brass inertia flywheels and three printed shot guides, fed by a three-roller vertical feeder from a sloped roller floor; black hopper under a net. The intake pivots out the back on a sector gear and pulls the slotted hopper end out with it. Aimed by turning the chassis so the intake faces the HUB: the drum throws FUEL out toward the intake end. The net roof stretches (40 FUEL in the rigid box, 62 with the net). Loads the public CAD. About 16 FUEL/s, counted from match video; capacity and speed are simulator estimates.',
       source: 'Onshape public release "9496_2026_LYNK_Matterhorn_Public" https://cad.onshape.com/documents/768d7890bafac55a2a891aae; Chief Delphi 9496 build log',
-      config: cfg(9496, 'matterhorn-9496', { intake: 'both', aim: 'align', dumper: true, hopper: MATTERHORN_CAPACITY, tall: false, rate: 19, climb: 0 }, c => {
+      config: cfg(9496, 'matterhorn-9496', { intake: 'both', aim: 'align', dumper: true, hopper: MATTERHORN_CAPACITY, tall: false, rate: 16, climb: 0 }, c => {
         // Chassis 27 x 27 in; CAD top 0.556 m.
         c.frameLength = inch(27); c.frameWidth = inch(27); c.height = .55;
         c.launcher.height = .50; c.launcher.exitSpan = .57;

@@ -183,9 +183,9 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     ...cadBatchRebuiltTeamRobots(),
     {
       id: 'ripcurrent-4414', team: 4414, name: 'RIPCURRENT',
-      description: '4414 HighTide (2026 World Champions, captain). Pancake turret with a 3 in quad-Kraken flywheel and adjustable hood (shoots on the move), "dolphin fin" dye rotor feeding a single high-BPS stream, structural-bumper hopper that extends with the intake, under a very stretchy net roof: 57 FUEL fit the rigid box, about 85 (the binder’s figure) still pass under the TRENCH with the net slack over them, and stretched to about 29.5 in (just under the 30 in limit) it holds 105 (the user’s figure, above the binder’s 85). No climber.',
+      description: '4414 HighTide (2026 World Champions, captain). Pancake turret with a 3 in quad-Kraken flywheel and adjustable hood (shoots on the move), "dolphin fin" dye rotor feeding a single gap-free stream (12–14 FUEL/s, team), structural-bumper hopper that extends with the intake, under a very stretchy net roof: 57 FUEL fit the rigid box, about 85 (the binder’s figure) still pass under the TRENCH with the net slack over them, and stretched to about 29.5 in (just under the 30 in limit) it holds 105 (the user’s figure, above the binder’s 85). No climber.',
       source: '4414 2026 Technical Binder (2026.team4414.com); Chief Delphi "Team 4414 HighTide 2026 Tech Binder - RIPCURRENT"',
-      config: teamConfig(4414, 'ripcurrent-4414', { intake: 'both', aim: 'turret', hopper: 105, tall: false, rate: 15, climb: 0 }, (c) => {
+      config: teamConfig(4414, 'ripcurrent-4414', { intake: 'both', aim: 'turret', hopper: 105, tall: false, rate: 14, climb: 0 }, (c) => { // "a gap free 12-14bps" (team, CD t/519602 #103; ~20 is the rotor's theoretical rate)
         // 25 × 32 in frame with chamfered back corners, inside the 110 in perimeter: modeled as an equal-perimeter box.
         c.frameLength = inch(24);
         c.frameWidth = inch(31);
@@ -202,7 +202,7 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     },
     {
       id: 'madtown-2026-1323', team: 1323, name: 'MadTown',
-      description: '1323 MadTown Robotics (2026 World Champions). A trench-height turret robot in the RIPCURRENT mould: dye rotor feeding a turret that shoots on the move, a net-roofed hopper (45 FUEL in the rigid box, about 15 more as the net stretches: 60) and a lower fire rate (13 FUEL/s) than 4414; past 45 the net bulges above TRENCH height. Its signature SHOT BLOCKER, the X-braced end panel of its hopper, rides up and tips out flat, reaching 12 in over a neighbouring trench robot\'s shooter (F / gamepad L3). Raised, it hits the TRENCH arm, so the robot cannot drive under, and it cannot be raised under the arm. The intake is off while it is up. No climber [EST].',
+      description: '1323 MadTown Robotics (2026 World Champions). A trench-height turret robot in the RIPCURRENT mould: dye rotor feeding a turret that shoots on the move, a net-roofed hopper (45 FUEL in the rigid box, about 15 more as the net stretches: 60) and a slightly lower fire rate (13 FUEL/s, counted from match video) than 4414; past 45 the net bulges above TRENCH height. Its signature SHOT BLOCKER, the X-braced end panel of its hopper, rides up and tips out flat, reaching 12 in over a neighbouring trench robot\'s shooter (F / gamepad L3). Raised, it hits the TRENCH arm, so the robot cannot drive under, and it cannot be raised under the arm. The intake is off while it is up. No climber [EST].',
       source: 'Match photos/video (2026 Champs, Einstein); Chief Delphi "How does 1323 get away with such a complicated robot?" ("turreted dye rotor with a shot blocker"); user tuning relative to 4414',
       config: teamConfig(1323, 'madtown-2026-1323', { intake: 'both', aim: 'turret', hopper: 60, tall: false, rate: 13, climb: 0 }, (c) => {
         c.hopperCovered = true; // net over the hopper
@@ -221,22 +221,25 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     },
     {
       id: 'overload-254', team: 254, name: 'Overload',
-      description: '254 Cheesy Poofs. Fixed multi-wheel shooter aimed by rotating the chassis, net hopper (about 50 FUEL under the TRENCH, about 80 with the net stretched), 29 FUEL/s in the sim, with a belt floor agitator and a top feeder roller; the intake retracts while shooting to push FUEL into the shooter.',
+      description: '254 Cheesy Poofs. Fixed multi-wheel shooter aimed by rotating the chassis, net hopper (about 50 FUEL under the TRENCH, about 80 with the net stretched), 23 FUEL/s (the team measured about 22–24), with a belt floor agitator and a top feeder roller; the intake retracts while shooting to push FUEL into the shooter.',
       source: 'Chief Delphi "Team 254 Presents: Overload"; team254.com/first/2026',
-      config: teamConfig(254, 'overload-254', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: false, rate: 29, climb: 0 }, (c) => {
+      config: teamConfig(254, 'overload-254', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: false, rate: 23, climb: 0 }, (c) => {
         c.intake.reach = .2; // side photo (BQxxojQ) shows it near the 12 in extension limit
         c.hopperCovered = true; // net hopper
         // "A net on top stretches to increase capacity from ~50 to ~80" (254 technical binder p14)
         c.hopperExpansion = { startCount: 40, fullHeight: inch(29.5), slack: { count: 50, height: inch(21.7) } }; // [EST] heights; slack net: drives under the TRENCH (21.75 in safe) up to 50 FUEL
+        // Rate: "30+ BPS [2910] to our ~22-24" (team, CD t/516252 #113).
+        setRebuiltAccuracy(c, 86); // [EST] between 1678's observed 75-80% and 2910's 90%
         c.launcher.exits = 3; // [EST] wide multi-wheel shooter
         c.launcher.exitSpan = 0.7;
       }),
     },
     {
       id: 'kepler-1690', team: 1690, name: 'Kepler',
-      description: '1690 Orbit. Turret on an 8 in bearing, gear-driven (beltless) shooter with an adjustable hood, intake deployed by surgical tubing, spiked tread for pushing.',
-      source: 'Chief Delphi "FRC Orbit 1690 2026 Robot CAD Release"',
-      config: teamConfig(1690, 'kepler-1690', { intake: 'both', aim: 'turret', hopper: 39, tall: false, rate: 12, climb: 0 }, (c) => {
+      description: '1690 Orbit. Turret on an 8 in bearing, gear-driven (beltless) shooter with an adjustable hood, intake deployed by surgical tubing, spiked tread for pushing. Holds 48 FUEL, the most that settles in this model without spilling (the team says around 60 under its stretching net) and fires about 13 a second (counted from the reveal).',
+      source: 'Behind the Bumpers https://youtu.be/n5HWLSWU4eg; Chief Delphi "Orbit 1690 2026 Robot Reveal" and "FRC Orbit 1690 2026 Robot CAD Release"',
+      config: teamConfig(1690, 'kepler-1690', { intake: 'both', aim: 'turret', hopper: 48 /* heaped over the 39 in the box; team: "around 60" with the net */, tall: false, rate: 13, climb: 0 }, (c) => {
+        setRebuiltAccuracy(c, 88); // [EST] turret, shoots on the move
         c.wheelCOF = 1.3; // [EST] spiked tread
         c.maxSpeed = 5.0; // [EST]
         c.launcher.height = .33; // over the back of the drawn flywheel
@@ -244,19 +247,20 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     },
     {
       id: 'enigma-9483', team: 9483, name: 'Enigma',
-      description: '9483 Overcharge — an over-the-BUMP robot (too tall for the TRENCH). A giant hopper over a grip-taped spindexer bowl, turret shooter on three Kraken X60s, intake on silver arms; went 12-0 as the #1 seed at Istanbul.',
+      description: '9483 Overcharge — an over-the-BUMP robot (too tall for the TRENCH). A giant hopper over a grip-taped spindexer bowl, turret shooter on three Kraken X60s (about 12 FUEL/s, counted from match video), intake on silver arms; went 12-0 as the #1 seed at Istanbul.',
       source: 'Chief Delphi "Team 9483 Presents: Enigma"; "What 1678\'s Robot Reveal Reveals About REBUILT"; The Blue Alliance 2026 media',
-      config: teamConfig(9483, 'enigma-9483', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
+      config: teamConfig(9483, 'enigma-9483', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 12, climb: 0 }, (c) => {
         c.hopperCapacity = 80; // user: about 80, with the intake end run out
+        setRebuiltAccuracy(c, 90); // [EST] "far more accurate" than 1678's 75-80% (CD t/515707 #8)
         c.launcher.height = .534; // over the back of the drawn flywheel
       }),
     },
     {
       id: 'motomoto-4946', team: 4946, name: 'Moto Moto',
-      description: '4946 The Alpha Dogs — an over-the-BUMP "roomba": a half-circle robot about 30 in tall with a 35 in round hopper, a dye rotor feeding an 11 in turret on a center column (~14 FUEL/s single stream, shoots on the fly), and an intake whose bottom piece rides up over the BUMP on omni wheels.',
+      description: '4946 The Alpha Dogs — an over-the-BUMP "roomba": a half-circle robot about 30 in tall with a 35 in round hopper, a dye rotor feeding an 11 in turret on a center column (~14 FUEL/s single stream, shoots on the fly; 96 FUEL is the most the team has intaken in a match), and an intake whose bottom piece rides up over the BUMP on omni wheels.',
       source: '4946 2026 Engineering Report; Chief Delphi "4946 The Alpha Dogs 2026 Robot: Moto Moto" and CAD/documentation release',
       config: teamConfig(4946, 'motomoto-4946', { intake: 'both', aim: 'turret', hopper: 80, tall: true, rate: 14, climb: 0 }, (c) => {
-        c.hopperCapacity = 100; // user: holds 100, with the intake wings out
+        c.hopperCapacity = 96; // "on the field, we have been able to intake 96"; 110 perfectly packed (team, CD t/516237 #23)
         c.launcher.height = .579; // over the back of the drawn flywheel
         // Half circle of 16.375 in radius with a 30 in flat edge: modeled as a 30 × 25 in box (110 in perimeter).
         c.frameWidth = inch(30);
@@ -269,11 +273,12 @@ export function rebuiltTeamRobots(): TeamRobot[] {
     },
     {
       id: 'sandspit-3476', team: 3476, name: 'Sandspit',
-      description: '3476 Code Orange — a tall closed-hopper BUMP bot: a wide multi-lane shooter (20 FUEL/s published, 24 in the sim) fed by a top roller, the intake retracts while shooting to compact FUEL into it, chassis-aimed.',
+      description: '3476 Code Orange — a tall closed-hopper BUMP bot: a wide multi-lane shooter (about 18 FUEL/s, counted from match video; the team said about 15 before its Champs upgrades) fed by a top roller, the intake retracts while shooting to compact FUEL into it, chassis-aimed.',
       source: 'Chief Delphi "Team 3476: Code Orange 2026 Sandspit Robot Reveal"; The Blue Alliance 2026 media',
-      config: teamConfig(3476, 'sandspit-3476', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: true, rate: 24, climb: 0 }, (c) => {
+      config: teamConfig(3476, 'sandspit-3476', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: true, rate: 18, climb: 0 }, (c) => {
+        setRebuiltAccuracy(c, 84); // [EST]
         c.launcher.exits = 3; c.launcher.exitSpan = .6; // [EST] "2/3 lane shooter"
-        c.hopperCapacity = 70; // [EST]
+        c.hopperCapacity = 70; // "~70 fuel capacity" (team's 2026 engineering slides, CD t/526692)
       }),
     },
   ]);

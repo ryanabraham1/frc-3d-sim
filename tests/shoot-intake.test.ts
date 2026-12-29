@@ -103,7 +103,7 @@ it('254: the kicker bar hangs just off the carpet between the bumper and the mai
     expect(bar.x).toBeLessThan(bumper - 0.02);
     expect(bar.x).toBeGreaterThan(roll.x + 0.04);
     expect(bar.y).toBeGreaterThan(0.015); expect(bar.y).toBeLessThan(0.06);
-    sim.run(2.6, { ...IDLE_COMMAND, shoot: true });
+    sim.run(3.2, { ...IDLE_COMMAND, shoot: true });
     expect(sim.robot.held.length).toBeLessThan(4);
   } finally { sim.dispose(); }
 });

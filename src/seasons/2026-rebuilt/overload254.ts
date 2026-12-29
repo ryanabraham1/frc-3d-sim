@@ -27,7 +27,7 @@ import { FUEL, FUEL_R, flywheelSpeed, knurled, print, type Print } from './rebui
 //      between the idlers and the lower feed rollers (cd0), past the flywheel, over the front drum (72hb2vC). The
 //      intake comes in while it shoots, to 3 in from stowed (CD 516252 #113). Feed kicker height, the floor's
 //      slope and how far it tilts are [EST]; which end hinges is read from the binder render (motors and bracket).
-//    - Capacity: "A net on top stretches to increase capacity from ~50 to ~80" (binder p14). 29 FUEL/s is [EST].
+//    - Capacity: "A net on top stretches to increase capacity from ~50 to ~80" (binder p14). 23 FUEL/s: the team says ~22-24 (CD t/516252 #113).
 //    - Not confirmed: how the shot angle changes. Here the long roller behind the lane swings over the drum [EST], which
 //      puts it exactly where the photos show it when parked.
 

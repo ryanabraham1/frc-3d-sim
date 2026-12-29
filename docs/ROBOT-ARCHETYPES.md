@@ -302,7 +302,7 @@ not measured team rankings. 2025 profiles vary the actual lift/release/harvest/c
 | --- | --- | --- |
 | 2024 | 1323 MadTown, 118 Twister, 4414 TIDEPOD | Mid-frame shooter with a folding AMP roller box, turret with diverter, and tipping shooter that hands over to a leaning elevator; drive acceleration and climb timing differ. |
 | 2025 | 1690 WHISPER, 2056 LIGHTNING, 118 Firefly | Vacuum end effector, continuous-belt elevator/gripper, and separate roller channels. Lift speeds 2.2/2.5/1.9 m/s; release delays 0.30/0.40/0.25 s; harvest delays 0.35/0.45/0.30 s. All support full scoring; differences are throughput and mechanism design. |
-| 2026 | 2910 Re•Blitz, 1678 Limestone, 971 Mixtape | Champs hard-roof drum/roller-floor rebuild, expanding net hopper, and twin turret model. Rates 33/24/16 FUEL/s are estimates. Re•Blitz uses 40 capacity [user tuning] and 33 FUEL/s following user guidance (~40 balls, 30–35 FUEL/s). Mixtape holds 35 FUEL [packed; previous user tuning 33]. Its heads share the engine's one aim and launch point; independent turret streams are not simulated. |
+| 2026 | 2910 Re•Blitz, 1678 Limestone, 971 Mixtape | Champs hard-roof drum/roller-floor rebuild, expanding net hopper, and twin turret model. Rates, capacities and their sources are in the table below. Mixtape holds 35 FUEL [packed; previous user tuning 33]. Its heads share the engine's one aim and launch point; independent turret streams are not simulated. |
 
 ### Robots added from CAD / reveal research (3 per past season, 6 for 2026)
 
@@ -313,10 +313,10 @@ robot's hardware so the comparison stays fair.
 
 | Season | Robot | What the sources showed | Stats used |
 | --- | --- | --- | --- |
-| 2026 | 6329 ROMAN | 20.75 in spindexer drum, roller floor, "upkicker", turret, long-armed four-bar intake that folds on impact | cap 47 [packed], 14 FUEL/s, intake 15/s |
+| 2026 | 6329 ROMAN | 20.75 in spindexer drum, roller floor, "upkicker", turret, long-armed four-bar intake that folds on impact | now ROMAN II, a drum robot: see the numbers table below |
 | 2026 | 1778 HAILSTORM | spindexer with grip-taped "bottle rocket" cone (from 4180), compact turret, slapdown intake | cap 38 [fits under its hard lid], 11/s, intake 11/s |
-| 2026 | 5940 Croquembouche | double turret on a floor conveyor, black net roof; later rebuilt because of brownouts | cap 33 [packed; user-reported ~30], 16/s [EST], intake 13/s |
-| 2026 | 7769 CHUNK | static-hood wide shooter on 4 in stealth wheels, intake racks that slide out and shuffle | cap 37 [packed; the team quotes "almost 70" but a non-expanding trench-height hopper holds far less], 15/s [EST], intake 12/s |
+| 2026 | 5940 Croquembouche | double turret on a floor conveyor, black net roof; later rebuilt because of brownouts | cap 33 [packed; user-reported ~30], 13/s [EST], intake 13/s |
+| 2026 | 7769 CHUNK | static-hood wide shooter on 4 in stealth wheels, intake racks that slide out and shuffle | cap 65 with the net, 19/s [EST], intake 12/s |
 | 2026 | 9128 Retrial (first version: Triple Threat) | three fixed lanes, fixed hood, flip-down intake whose pin pulls the hopper in, folding "hopper flopper" top | cap 80 (team: "full hopper (~80 fuel)"), about half of it fits under the TRENCH (team: "<~50% full"), 25/s (team interview: 25–30), intake 17/s [EST] |
 | 2026 | 604 Toploader | tall 27 in BUMP robot, single-stream turret over a dye rotor (team prototype ~15 BPS), white corrugated walls, hopper slides out with the intake, no climber | cap 85 [user-reported 80-90], 14/s [team prototype ~15], intake 16/s [EST] |
 | 2025 | 1678 SubLime, 971 Fiddler, 341 Miss Daisy | tall-tower tipping arm / truss elevator with maroon claw / continuous elevator + lantern shoulder | lift, cycle and speed [EST] |
@@ -327,25 +327,39 @@ robot's hardware so the comparison stays fair.
 intake's width and how uninterrupted the ball path is (4414 fastest, small slapdown intakes slowest). Together with
 hopper capacity and fire rate it is shown on each robot's picker card.
 
-### 2026 hopper capacity: packed real-size FUEL
+### 2026 capacity, fire rate and accuracy: where each number comes from
 
-The earlier session estimated capacity by packing real-size FUEL (5.91 in) into simplified hopper cavities,
-including slide-out bins. Those estimates are simulator tuning, not measurements of the real robots. User
-corrections take precedence: 2910 uses 40, 604 uses 85, and 1678 uses 50 lowered / 65 raised.
-4414 retains its documented 85. The modeled dimensions, net travel and remaining packing estimates are [EST].
+Researched 2026-12-28 from tech binders, Chief Delphi threads (CD t/...), FUN's Behind the Bumpers interviews (BTB) and
+balls counted frame by frame in match video. These replace the earlier packing estimates and user tuning, except where
+marked. "Counted" is one second or so of one match, so read it as ±2 FUEL/s. Accuracy is the hit rate from 3 m;
+only 2910, 1114 and 1678 have a published or observed figure, the rest are [EST] relative to those.
 
-| Robot | Rigid box | Net stretch | Capacity |
+| Robot | Capacity | FUEL/s | Accuracy % |
 |---|---|---|---|
-| 581 Rubble | 42 | +23 (to 27 in) | 65 |
-| 6800 Downpour | 31 | +20 (to 27.5 in) | 51 |
-| 254 Overload | 40 (50 under the TRENCH, slack net) | +40 (to 29.5 in [EST]) | 80 (binder p14: net stretches "from ~50 to ~80") |
-| 1323 MadTown | 45 | +15 (to 25 in; match video shows about one ball above the rim) | 60 |
-| 4414 RIPCURRENT | 57 | +28 (to 29.5 in) | 85 (binder) |
-| 9470 Ctrl-Alt-Defeat | 40 [EST] | +22 (to 27.5 in) | 62 |
-| 1678 Limestone | 50 lowered [user tuning] | telescoping, raised | 65 |
-| 2910 / 971 / 9470 / 1114 | | | 40 [user tuning] / 35 / 62 [extension + net] / 55 |
-| 6329 / 1778 / 5940 / 7769 / 9128 | | | 47 / 38 (lid) / 33 / 37 / 80 (folding top, about 40 under the TRENCH) |
-| 604 / 9483 / 4946 / 3476 / 1690 | | | 85 / 80 / 100 [user tuning] / 70 / 39 |
+| 4414 RIPCURRENT | 105 (binder: 85+ under the TRENCH, 100+ with the net) | 14 (team: gap-free 12-14, CD t/519602 #103) | 90 [EST] |
+| 1323 MadTown | 60 [EST] | 13 (counted, Daly Q87) | 88 [EST] |
+| 254 Overload | 80 (binder p14: ~50 to ~80) | 23 (team: ~22-24, CD t/516252 #113) | 86 [EST] |
+| 1690 Kepler | 48 (most this model holds without spilling; team: "around 60", BTB) | 13 (viewer's count, CD t/515277) | 88 [EST] |
+| 9483 Enigma | 80 [user] | 12 (counted, Johnson Q35) | 90 [EST: "far more accurate" than 1678, CD t/515707] |
+| 4946 Moto Moto | 96 (team, most intaken on the field; 110 packed, CD t/516237) | 14 (counted by a viewer; team says ~15) | 88 [EST] |
+| 3476 Sandspit | 70 (team slides, CD t/526692) | 18 (counted, Archimedes Q46; team said ~15 before Champs) | 84 [EST] |
+| 2910 Re•Blitz | 55 (team average, CD t/521705 #201) | 32 (binder: over 30, sustained max 34) | 90 (same post) |
+| 1678 Limestone | 78 raised (team: 75-80, BTB), 50 lowered [user] | 24 [EST: like 254] | 80 (viewer: 20-25% missed in the reveal, CD t/515707 #8) |
+| 971 Mixtape | 35 [EST: packed] | 14 both turrets (counted, reveal) | 90 [EST] |
+| 1114 Simbot Tim | 80 (team, BTB) | 20 (counted, Archimedes Q48) | 96 (team: 95-98, CD t/522887 #9) |
+| 581 Rubble | 65 [EST] | 22 [EST: like 254] | 86 [EST] |
+| 6329 ROMAN II | 65 (team: 60-70, BTB) | 23 (team, BTB) | 86 [EST] |
+| 1778 HAILSTORM | 38 [EST: fits under its lid] | 11 [EST: like the 9483 and 1706 spindexers] | 86 [EST] |
+| 5940 Croquembouche | 40 [EST] | 13 [EST: like 971 and 1706] | 87 [EST: team calls accuracy its strength] |
+| 7769 CHUNK | 65 (team: 65-70 full, mostly 50-60 in matches) | 19 [EST: 2.75 FUEL wide] | 87 [EST] |
+| 9128 Retrial | 80 (team, CD t/515730) | 25 (team: 25-30, BTB) | 82 [EST] |
+| 604 Toploader | 85 [user] | 14 (team prototype ~15, CD t/524289) | 88 [EST] |
+| 9470 Ctrl-Alt-Defeat | 62 [EST] | 22 [EST: like 254] | 86 [EST] |
+| 6800 Downpour | 75 (team, 15 of them from the net, BTB) | 22 [EST: 4 FUEL wide] | 86 [EST] |
+| 1706 Mirage | 40 [EST: rigid box; the real net roof adds an unpublished amount] | 13 (team: 12-13, CD t/522276 #25) | 86 [EST] |
+| 1987 Cyclone | 50 (technical book) | 16 (book: 18 feed rate; 8-13 effective early on, CD t/517100) | 85 [EST] |
+| 9496 Matterhorn | 62 [EST] | 16 (counted, Galileo Q9) | 84 [EST] |
+| 3256 Aimbot | 100 (team) | 9 (team: 8-10) | 84 [EST] |
 
 ### Folding hopper top (`hopperFolds`)
 
@@ -355,10 +369,10 @@ and a load too tall for the arm makes the raised top solid, so the robot stops a
 
 ### Flexible hopper nets and loaded clearance
 
-254 Overload is configured at 25 FUEL/s, 3476 Sandspit at 20 FUEL/s (requested tuning). The net robots (581, 6800,
+The net robots (581, 6800,
 254, 1323, 4414, 9470) carry their rigid-box load under TRENCH height; past it the net stretches over more FUEL, a
 taut dome ((1 − u⁴)(1 − v⁴), `hopperNetCeiling`) about 6 in above the rim. 4414's very elastic net stretches to
-about 29.5 in for the binder's 85, compared with the 20–24 additional FUEL estimated for the other nets. The loose FUEL pile's ceiling follows the drawn net (`setStretch`), so a FUEL
+about 29.5 in for the binder's 100+, compared with the 20–24 additional FUEL estimated for the other nets. The loose FUEL pile's ceiling follows the drawn net (`setStretch`), so a FUEL
 entering a slack net lands on the pile rather than up in the dome. Above the threshold, `hopperExpansion`
 interpolates the allowed envelope and adds a massless
 upper collider. Actual ball surfaces lift the crossed strands locally, with sag between contacts and fixed rim anchors;
@@ -374,7 +388,7 @@ Use the gallery's “Full hopper (100%)” pose to inspect the bulge and “Stow
 
 Limestone’s `hopperExpansion.mechanism = 'telescoping'` uses a rigid raised rectangular rim,
 exposed nested lift tubes and slider collars. A crossed net bridges the roof to the intake lip;
-it is separate from the elastic domes on 254/4414. F raises this mechanism from 50 to 70 FUEL capacity; lowering waits until the load is at most 50 FUEL, so its visual roof, collision height
+it is separate from the elastic domes on 254/4414. F raises this mechanism from 50 to 78 FUEL capacity; lowering waits until the load is at most 50 FUEL, so its visual roof, collision height
 and routing agree. Real Citrus uses hybrid driver/automatic controls; this implementation
 uses the hopper toggle to approximate that control sequence. The 50-FUEL
 threshold is simulator tuning, not a published Citrus measurement. Source:

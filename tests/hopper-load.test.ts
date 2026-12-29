@@ -24,7 +24,8 @@ function loaded(n: number) {
   const config = cloneConfig(team(n).config);
   const sim = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: { x: 2, y: 4.02, yaw: 0 } });
   // Capacities count the space the intake adds when it is out, so run it out before loading.
-  sim.run(1.2, { ...IDLE_COMMAND, intake: true });
+  // 1678's full capacity needs its telescoping roof up (block); it stays up while the load is over the lowered capacity.
+  sim.run(1.2, { ...IDLE_COMMAND, intake: true, block: sim.robot.manualHopper });
   sim.load(config.hopperCapacity);
   sim.robot.enablePieceFlow(() => new THREE.Group(), true);
   for (let i = 0; i < 180; i++) { sim.step(); sim.robot.syncVisual(1 / 60); }

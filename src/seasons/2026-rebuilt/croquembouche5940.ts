@@ -22,7 +22,7 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //      just behind the pedestal) keeps the outer FUEL moving in; a curved chute inside each pedestal turns it upward
 //      through the turret ring, where it rides up the back of the flywheel under the hood arm and leaves past the green
 //      lip wheel. The chute is [EST]: the lattice hides it, but FUEL shows inside the far pedestal in F1Axead.
-//    - [EST]: capacity 33 + 10 under the net, 16 FUEL/s, turret spacing, everything under the hopper and any lettering on
+//    - [EST]: capacity 33 + 7 under the net, 13 FUEL/s, turret spacing, everything under the hopper and any lettering on
 //      the end panel (hidden in the photo, so left blank).
 registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, f = -side, xb = (x: number) => f * x;

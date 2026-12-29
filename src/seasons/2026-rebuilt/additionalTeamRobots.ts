@@ -201,17 +201,17 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
 export function additionalRebuiltTeamRobots(): TeamRobot[] {
   return [
     { id: 'reblitz-2910', team: 2910, name: 'Re•Blitz',
-      description: '2910 Jack in the Bot (Einstein finalists). Champs rebuild: hard-roof hopper, roller floor, wide drum shooter with an overspeed flywheel and pivoting intake that compresses the hopper. No climber. Simulator tuning: 35 FUEL/s (user setting), 5.3 m/s drive; 50 FUEL capacity following user guidance.',
-      source: 'https://www.chiefdelphi.com/t/2910-robot-reveal-2026-blitz/516325?page=5 — Champs rebuild team Q&A; frcteam2910.org 2026 recap',
-      config: config(2910,'reblitz-2910',false,50,35,5.3,90) },
+      description: '2910 Jack in the Bot (Einstein finalists). Champs rebuild: hard-roof hopper, roller floor, wide drum shooter with an overspeed flywheel and pivoting intake that compresses the hopper. No climber. 32 FUEL/s (technical binder: consistently over 30, sustained maximum 34), 55 FUEL and 90% accuracy (team’s own averages). 5.3 m/s drive is a simulator estimate.',
+      source: '2026 technical binder and match numbers https://www.chiefdelphi.com/t/521705; https://www.chiefdelphi.com/t/2910-robot-reveal-2026-blitz/516325?page=5 — Champs rebuild team Q&A; frcteam2910.org 2026 recap',
+      config: config(2910,'reblitz-2910',false,55,32,5.3,90) },
     { id: 'limestone-1678', team: 1678, name: 'Limestone',
-      description: '1678 Citrus Circuits. Wide chassis-aimed drum shooter, slapdown intake and vertically expanding net hopper. 27 × 27 in frame. 50 FUEL with the hopper down, 70 with it raised (user tuning). Simulator estimates: 28 FUEL/s, 4.7 m/s drive; F toggles hopper capacity between 50 and 70 FUEL.',
-      source: 'https://www.chiefdelphi.com/t/1678-2026-robot-limestone/515709 — reveal and team hopper/CAD discussion',
-      config: config(1678,'limestone-1678',false,70,28,4.7,88) },
+      description: '1678 Citrus Circuits. Wide chassis-aimed drum shooter, slapdown intake and vertically expanding net hopper. 27 × 27 in frame. 50 FUEL with the hopper down (user tuning), 78 with it raised (team: 75 to 80). About 80% accuracy (a Chief Delphi count of its reveal had 20–25% missing). Simulator estimates: 24 FUEL/s, in line with 254’s 22–24 for robots of this type, and 4.7 m/s drive; F toggles hopper capacity between 50 and 78 FUEL.',
+      source: 'Behind the Bumpers https://youtu.be/wsAJGi3yxSk; https://www.chiefdelphi.com/t/515707; https://www.chiefdelphi.com/t/1678-2026-robot-limestone/515709 — reveal and team hopper/CAD discussion',
+      config: config(1678,'limestone-1678',false,78,24,4.7,80) },
     { id: 'mixtape-971', team: 971, name: 'Mixtape',
-      description: '971 Spartan Robotics. Twin turret flywheel shooter; compact precision-cycling alternative to wide drum dumpers. 35 FUEL capacity (packed into the modeled hopper; user tuning was 33). Simulator estimates: 16 FUEL/s combined, 5.0 m/s drive. Both heads share simulated aim and alternate shots from their own turret throats.',
+      description: '971 Spartan Robotics. Twin turret flywheel shooter; compact precision-cycling alternative to wide drum dumpers. 35 FUEL capacity (packed into the modeled hopper; user tuning was 33). 14 FUEL/s combined (counted from the reveal video). Simulator estimate: 5.0 m/s drive. Both heads share simulated aim and alternate shots from their own turret throats.',
       source: 'https://www.chiefdelphi.com/t/frc-971-spartan-robotics-2026-robot-reveal-mixtape/515582; https://github.com/frc971/971-second-robot-2026',
-      config: config(971,'mixtape-971',true,35,16,5.0,92) },
+      config: config(971,'mixtape-971',true,35,14,5.0,90) },
   ];
 }
 

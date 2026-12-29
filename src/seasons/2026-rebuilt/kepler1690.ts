@@ -29,7 +29,7 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 //    - Front: split bumper; silver centre column with stacked Limelights, amber RSL, and the climber's big black oval ring
 //      on a pocketed arm (cd0, #50). Climbing is off in the config, as on every stock 2026 robot, so the ring is static.
 //    - Dimensions of racks, gearbox, tower and arm are scaled from #42 (1 in post = 57 px).
-//    - [EST]: capacity 39 (config), how the carpet arm stows, width of the bumper gap, wiring runs. 12 FUEL/s is the peak
+//    - [EST]: how the carpet arm stows, width of the bumper gap, wiring runs. 13 FUEL/s is the peak
 //      a viewer counted (reveal #63), not a team figure.
 registerRobotModel('kepler-1690', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide;
