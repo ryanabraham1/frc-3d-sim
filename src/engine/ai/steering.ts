@@ -26,6 +26,55 @@ export function arrive(from: FieldPoint, to: FieldPoint, maxSpeed: number, slowR
   return { vx: (dx / dist) * speed, vy: (dy / dist) * speed, dist };
 }
 
+/** A robot that may be in the way: where it is, how it is moving, and how close our centres can get. */
+export interface Mover extends FieldPoint {
+  vx: number;
+  vy: number;
+  r: number;
+  /** It dodges too (same code): each takes part of the swerve. */
+  shares?: boolean;
+}
+
+/** How far ahead (s) a driver sees a collision coming. */
+const LOOKAHEAD_S = 1;
+
+/**
+ * Swerve round robots we are on course to hit, the way a driver does: look at where both will be, move aside to the side
+ * we are already passing on, and shed speed when it is too late to clear them. Repulsion alone (`avoid`) only starts at
+ * the bumper, which at full speed is a crash. Returns a new velocity.
+ */
+export function dodge(from: FieldPoint, want: { vx: number; vy: number }, movers: Mover[], maxSpeed: number, sidestep = 1): { vx: number; vy: number } {
+  let { vx, vy } = want;
+  for (const o of movers) {
+    const dx = o.x - from.x, dy = o.y - from.y, d = Math.hypot(dx, dy);
+    if (d < 0.01 || d > 6) continue;
+    const rx = want.vx - o.vx, ry = want.vy - o.vy, rr = rx * rx + ry * ry;
+    const closing = dx * rx + dy * ry;
+    if (rr < 0.25 || closing <= 0) continue;
+    // Offset between us at the closest approach if neither turns.
+    const t = closing / rr, mx = dx - rx * t, my = dy - ry * t, miss = Math.hypot(mx, my);
+    if (miss >= o.r) continue;
+    const contact = Math.max(0, t - Math.sqrt(o.r * o.r - miss * miss) / Math.sqrt(rr));
+    if (contact > LOOKAHEAD_S) continue;
+    const nx = dx / d, ny = dy / d;
+    // Left of the line to them; dead ahead, everyone goes left (the same convention both ways round clears a head-on).
+    const passing = mx * -ny + my * nx;
+    const side = passing > 0.12 ? -1 : 1;
+    const urgency = 1 - contact / LOOKAHEAD_S;
+    const lateral = Math.min(maxSpeed * 0.75, (o.r - miss) / Math.max(contact, 0.3) * (o.shares ? 0.65 : 1)) * (0.4 + 0.6 * urgency) * sidestep;
+    vx += -ny * side * lateral;
+    vy += nx * side * lateral;
+    // Too late to clear them by steering: brake the part of our speed that goes into them.
+    const into = vx * nx + vy * ny;
+    if (contact < 0.4 && into > 0.8) {
+      const shed = (into - 0.8) * (1 - contact / 0.4) * 0.7;
+      vx -= nx * shed;
+      vy -= ny * shed;
+    }
+  }
+  return { vx, vy };
+}
+
 /** Repulsion from circles within `range` of their edge. */
 export function avoid(from: FieldPoint, obstacles: Circle[], range = 0.6, strength = 2.5): { vx: number; vy: number } {
   let vx = 0;

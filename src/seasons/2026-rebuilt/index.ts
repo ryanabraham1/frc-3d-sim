@@ -121,8 +121,8 @@ export const rebuilt2026: SeasonDefinition = {
     return new RebuiltRules(ctx, fieldRefs);
   },
   createAutoPilot(ctx, rules, robot, routine) {
-    // Every skill level runs the scripted routine in AUTO: it fills two hoppers from the NEUTRAL ZONE, where the TELEOP
-    // brain (tried for Einstein) cycled less in the same 20 s.
+    // AI robots run the scripted routine in AUTO too: it fills two hoppers from the NEUTRAL ZONE, where the TELEOP
+    // brain cycled less in the same 20 s.
     return new RebuiltAutoPilot(ctx, rules as RebuiltRules, robot, routine);
   },
   botAutoRoutine(station, config, team) {
@@ -136,17 +136,15 @@ export const rebuilt2026: SeasonDefinition = {
     // robot goes there for two full hoppers.
     return 'shoot-collect';
   },
-  botArchetype(difficulty, station, role) {
+  botArchetype(station, role) {
     const byRole: Record<string, string> = { scorer: 'ripcurrent-4414', feeder: 'limestone-1678', defender: 'kepler-1690' };
     if (role && byRole[role]) return byRole[role];
-    // Real 2026 robots; station 3 (the Hard defender) gets 1690's spiked-tread pusher. Einstein fields three high-volume
-    // scorers instead (benchmarked vs Hard, docs/AI-STRATEGY.md): its hunting doesn't need a dedicated pusher.
-    // Benchmarked (seeds 5-7): Hard averaged 1040 points, Normal 515.
-    const lineups: Record<string, string[]> = { normal: ['overload-254', 'limestone-1678', 'sandspit-3476'], hard: ['ripcurrent-4414', 'mixtape-971', 'kepler-1690'], einstein: ['ripcurrent-4414', 'overload-254', 'reblitz-2910'] };
-    return lineups[difficulty][(station - 1) % 3];
+    // Real 2026 robots: three high-volume scorers (benchmarked, docs/AI-STRATEGY.md). Hunting the driver doesn't need a
+    // dedicated pusher.
+    return ['ripcurrent-4414', 'overload-254', 'reblitz-2910'][(station - 1) % 3];
   },
-  botRobotConfig(difficulty) {
-    return rebuiltRobotPresets().find((p) => p.id === (difficulty === 'normal' ? 'fixed' : 'turret'))!.config;
+  botRobotConfig() {
+    return rebuiltRobotPresets().find((p) => p.id === 'turret')!.config;
   },
   createBotPilot(ctx, rules, robot) { return createRebuiltBot(ctx, rules as RebuiltRules, robot); },
   aiStrategies: REBUILT_AI_STRATEGIES,

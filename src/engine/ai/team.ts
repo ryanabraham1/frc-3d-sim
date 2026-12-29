@@ -1,31 +1,24 @@
 import type { Alliance, FieldPoint } from '../coords';
-import { normalizeSkill, type AiSkill, type GameSettings, type SeasonContext } from '../core/season';
+import type { GameSettings, SeasonContext } from '../core/season';
 import type { Robot } from '../robot/robot';
 import { dist } from './steering';
 
 /** Orders for one AI alliance after defaults are applied. */
 export interface ResolvedOrders {
-  skill: AiSkill;
   strategy: string;
   /** Role per driver station; 'auto' (or missing) lets the alliance plan it. */
   roles: Record<number, string>;
   archetypes: Record<number, string>;
 }
 
-/** Your alliance follows `aiAlly` (teammates default to Normal); the other follows `aiOpponent` and the difficulty. */
+/** Your alliance follows `aiAlly` ; the other follows `aiOpponent`. */
 export function aiOrders(s: GameSettings, a: Alliance): ResolvedOrders {
-  const mine = a === s.alliance;
-  const o = (mine ? s.aiAlly : s.aiOpponent) ?? {};
-  return { skill: normalizeSkill(o.skill) ?? (mine ? 'normal' : normalizeSkill(s.aiDifficulty) ?? 'normal'), strategy: o.strategy || 'auto', roles: { ...(o.roles ?? {}) }, archetypes: { ...(o.archetypes ?? {}) } };
+  const o = (a === s.alliance ? s.aiAlly : s.aiOpponent) ?? {};
+  return { strategy: o.strategy || 'auto', roles: { ...(o.roles ?? {}) }, archetypes: { ...(o.archetypes ?? {}) } };
 }
 
-/** How well an AI skill level drives: share of top speed, re-planning interval, and whether it runs the full plan. */
-export const SKILL: Record<AiSkill, { pace: number; retarget: number; smart: boolean; aggressive: boolean; hunter?: boolean }> = {
-  normal: { pace: 0.85, retarget: 0.35, smart: true, aggressive: false },
-  hard: { pace: 1, retarget: 0.12, smart: true, aggressive: true },
-  /** Championship level: Hard plus a robot that hunts the human driver whenever that driver is about to score. */
-  einstein: { pace: 1, retarget: 0.1, smart: true, aggressive: true, hunter: true },
-};
+/** Seconds between a bot's looks for a better piece to chase. */
+export const RETARGET_S = 0.1;
 
 export interface RadioMessage {
   seq: number;
@@ -175,7 +168,6 @@ export class TeamBrain {
     this.radio = radioFor(ctx);
   }
 
-  get skill(): AiSkill { return this.orders.skill; }
   /**
    * The plan the alliance is running now: the player's pick, or — on 'auto' — whatever the season's adapter last
    * chose from how the match is going (score, clock, what the opponents are doing).
@@ -239,7 +231,7 @@ export class TeamBrain {
     this.lastTick = t;
     this.trackHealth(dt);
     this.scout.update(dt);
-    if (this.adapter && this.orders.strategy === 'auto' && t >= this.adaptAt && SKILL[this.skill].smart) {
+    if (this.adapter && this.orders.strategy === 'auto' && t >= this.adaptAt) {
       this.adaptAt = t + 2;
       const pick = this.adapter(this);
       if (pick && pick.id !== this.current) {
@@ -284,7 +276,6 @@ export class TeamBrain {
 
   /** Send the nearest free AI teammate to anyone stuck for a while; give up after a few seconds without progress. */
   private assignHelpers(dt: number): void {
-    if (!SKILL[this.skill].smart) return;
     for (const r of this.members) {
       const h = this.health.get(r.id)!;
       // Beached (wheels off the carpet) or pinned: a push helps. Plain stalls against something get a while to sort

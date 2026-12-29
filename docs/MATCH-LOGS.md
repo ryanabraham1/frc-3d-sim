@@ -19,7 +19,8 @@ Console: `await matchLogs.list()`, `matchLogs.downloadAll()`.
 `python3 tools/analyze_match_logs.py --supabase` (with `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` set) or
 `python3 tools/analyze_match_logs.py data/demos/*.jsonl` summarises player-vs-bot matches by season and bot difficulty:
 win rate and margin, foul points the bots gave away (by rule), how much players defended bots and how long bots sat
-blocked by a player. The header's `extra.aiSkill` (`{ blue, red }`) records the bot difficulty of each alliance.
+blocked by a player. The header's `extra.aiSkill` (`{ blue, red }`) records the bot difficulty of each alliance
+(always `einstein` since 2026-12-28, when the other levels were removed; older logs have `normal` / `hard`).
 
 ## Archetype
 Each robot's header entry has `archetype`: `label` (the season's preset / team-robot id when its config matches

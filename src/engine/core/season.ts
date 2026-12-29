@@ -46,9 +46,7 @@ export interface GameSettings {
   brightness?: number;
   /** Fill the remaining single-player stations with AI (default true). */
   aiOpponents?: boolean;
-  /** Opponent AI skill. */
-  aiDifficulty?: AiSkill;
-  /** Your AI teammates: skill, alliance strategy and per-station roles (see SeasonDefinition.aiStrategies / aiRoles). */
+  /** Your AI teammates: alliance strategy and per-station roles (see SeasonDefinition.aiStrategies / aiRoles). */
   aiAlly?: AiTeamOrders;
   /** Opponent alliance orders (benchmarks/tests; the menu leaves them on the season's own plan). */
   aiOpponent?: AiTeamOrders;
@@ -56,16 +54,8 @@ export interface GameSettings {
   aiRadio?: 'all' | 'team' | 'off';
 }
 
-export type AiSkill = 'normal' | 'hard' | 'einstein';
-/** Saved settings and lobbies from before Easy and Elite were removed: Easy plays as Normal, Elite as Hard. */
-export function normalizeSkill(s: string | undefined | null): AiSkill | undefined {
-  if (s === undefined || s === null) return undefined;
-  return s === 'easy' ? 'normal' : s === 'elite' ? 'hard' : s === 'normal' || s === 'hard' || s === 'einstein' ? s : 'normal';
-}
-
 /** What a player tells an AI alliance. Unset fields fall back to the season's own plan ('auto'). */
 export interface AiTeamOrders {
-  skill?: AiSkill;
   /** SeasonDefinition.aiStrategies id, or 'auto'. */
   strategy?: string;
   /** Role per driver station (1-3), SeasonDefinition.aiRoles id or 'auto'. On your alliance, your own station's entry
@@ -336,13 +326,13 @@ export interface SeasonDefinition {
    * split by capability (e.g. only robots with a climber take the AUTO climb).
    */
   botAutoRoutine?(station: number, config?: RobotConfig, team?: { station: number; config: RobotConfig }[]): string;
-  botRobotConfig?(difficulty: AiSkill, role?: string): RobotConfig;
+  botRobotConfig?(role?: string): RobotConfig;
   /**
-   * The robot an AI plays at this difficulty and driver station: a `teamRobots` id (a real team's robot, with its
+   * The robot an AI plays at this driver station: a `teamRobots` id (a real team's robot, with its
    * model) or a `robotPresets` archetype id. `role` is the role the player ordered for that station, if any, so a
    * fitting build can be chosen.
    */
-  botArchetype?(difficulty: AiSkill, station: number, role: string | undefined, playerAlliance: boolean): string;
+  botArchetype?(station: number, role: string | undefined, playerAlliance: boolean): string;
   /** Which builds (`teamRobots` and `robotPresets`) AI drivers may play (default: all). */
   aiCanPlay?(config: RobotConfig): boolean;
   /** Alliance strategies the AI can run (first = the season's default plan). */

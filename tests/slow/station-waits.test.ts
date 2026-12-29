@@ -17,7 +17,7 @@ describe.each([['2025-reefscape'], ['2024-crescendo']])('%s station waits', (sid
     const s = season(sid);
     let worst = 0;
     const idle = new Map<number, number>();
-    runMatch(s, R, { ...defaultSettings(s), seed: 1, aiDifficulty: 'normal' }, { playerBot: true, onStep: (sim) => {
+    runMatch(s, R, { ...defaultSettings(s), seed: 1 }, { playerBot: true, onStep: (sim) => {
       if (sim.ctx.clock.mode !== 'teleop') return;
       for (const r of sim.ctx.robots) {
         const pts = sid === '2025-reefscape' ? C25.stations(r.alliance) : [C24.sourcePoint(r.alliance, 0.5, 0)];

@@ -89,7 +89,7 @@ export const heroHeist: SeasonDefinition = {
   },
   createAutoPilot(ctx, rules, robot, routine) { return new HeroAutoPilot(ctx, rules as HeroHeistRules, robot, routine); },
   botAutoRoutine() { return 'score'; },
-  botArchetype(_difficulty, station, role) {
+  botArchetype(station, role) {
     if (role === 'claimer') return 'commander-roller';
     if (role === 'farmer') return 'mystic-turret';
     return ['gadgeteer-hybrid', 'commander-roller', 'mystic-turret'][(station - 1) % 3];

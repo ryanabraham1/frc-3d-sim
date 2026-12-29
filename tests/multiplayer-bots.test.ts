@@ -17,7 +17,7 @@ describe.each(SEASONS)('$name multiplayer bots', season => {
     lobby.client.peerId = 'host';
     lobby.status = 'lobby';
     lobby.settings = defaultSettings(season);
-    lobby.lobby = { room: 'TEST', hostId: 'host', seasonId: season.id, autoHumanPlayer: false, fillBots: true, botDifficulty: 'hard', inMatch: false, players: [
+    lobby.lobby = { room: 'TEST', hostId: 'host', seasonId: season.id, autoHumanPlayer: false, fillBots: true, inMatch: false, players: [
       { peerId: 'host', name: 'Host', host: true, team: 1, slot: 'blue1' },
       { peerId: 'friend', name: 'Friend', host: false, team: 2, slot: 'blue2' },
       { peerId: 'viewer', name: 'Viewer', host: false, team: 0, slot: null },
@@ -41,7 +41,7 @@ describe.each(SEASONS)('$name multiplayer bots', season => {
     expect(setup.robots.filter(r => r.bot && r.alliance === 'red')).toHaveLength(3);
     expect(setup.robots.filter(r => r.bot).every(r => r.peerId === '' && !r.manualAuto)).toBe(true);
     expect(setup.peers).toEqual(['host', 'friend', 'viewer']);
-    expect(setup.botDifficulty).toBe('hard');
+    expect(setup.lobbyBots).toBe(true);
     for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
       const a = footprint(setup.robots[i].config), b = footprint(setup.robots[j].config);
       expect(polysOverlap(footprintPoly(setup.robots[i].start!, a.length, a.width), footprintPoly(setup.robots[j].start!, b.length, b.width))).toBe(false);
@@ -54,10 +54,10 @@ describe.each(SEASONS)('$name multiplayer bots', season => {
     lobby.onStart = s => { setup = s; };
     lobby.startMatch();
     expect(setup.robots).toHaveLength(2);
-    expect(setup.botDifficulty).toBeUndefined();
+    expect(setup.lobbyBots).toBeUndefined();
     lobby.backToLobby();
     vi.spyOn(lobby, 'isHost', 'get').mockReturnValue(false);
-    lobby.setBots(true, 'einstein');
+    lobby.setBots(true);
     expect(lobby.lobby!.fillBots).toBe(false);
   });
   it('has humans drive in AUTO while bots run their routines, with no AUTO-mode choice in the lobby', () => {

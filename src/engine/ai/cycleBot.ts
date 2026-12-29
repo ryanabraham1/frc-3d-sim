@@ -2,9 +2,8 @@ import type { FieldPoint, FieldPose } from '../coords';
 import type { AutoPilot, SeasonContext } from '../core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
 import { clamp, wrapAngle } from '../units';
-import { arrive, avoid, dist, turnToward, type Circle } from './steering';
-import { SKILL, TeamBrain } from './team';
-import type { AiSkill } from '../core/season';
+import { arrive, avoid, dist, dodge, turnToward, type Circle } from './steering';
+import { RETARGET_S, TeamBrain } from './team';
 
 /** How far ahead along a moving driver's line teammates keep clear (m). */
 const DRIVER_LOOKAHEAD_M = 4;
@@ -41,6 +40,8 @@ export interface BotStrategy {
   tactics?(dt: number): RobotCommand | null;
   /** Touching this opponent now would draw a foul (it or we are in a protected zone): keep well clear. */
   cautious?(opponent: Robot): boolean;
+  /** In a single-file lane (a BUMP, a TRENCH): brake for a robot ahead, there is no room to swerve round it. */
+  confined?(): boolean;
   /** The bot keeps getting stuck where it is going: forget the current goal. */
   onStuck?(): void;
   /**
@@ -66,29 +67,16 @@ export class CycleBot implements AutoPilot {
   private stalled = 0;
   private distanceToGoal = 0;
   private previous: FieldPoint;
-  pace: number;
   /** What the bot is doing right now, for tests and match traces. */
   note = '';
   /** Shared alliance brain: roles, plan blackboard, rescues and radio. */
   readonly team: TeamBrain;
-  readonly skill: AiSkill;
-  /** Hard or Einstein: competitive builds and the most aggressive plan. */
-  readonly hard: boolean;
-  /** Normal and above: runs the alliance plan (Easy just cycles). */
-  readonly smart: boolean;
-  /** Einstein: defends the human driver when they're about to score (see the season bots). */
-  readonly hunter: boolean;
 
   constructor(readonly ctx: SeasonContext, readonly robot: Robot, private readonly strategy: BotStrategy) {
     this.scoring = robot.held.length > 0;
     if (!CycleBot.claims.has(ctx)) CycleBot.claims.set(ctx, new Map());
     this.previous = robot.pose;
     this.team = TeamBrain.for(ctx, robot.alliance);
-    this.skill = this.team.skill;
-    this.hard = this.skill !== 'normal';
-    this.hunter = !!SKILL[this.skill].hunter;
-    this.smart = SKILL[this.skill].smart;
-    this.pace = SKILL[this.skill].pace;
   }
 
   /** This robot's current alliance role (season role id). */
@@ -108,7 +96,7 @@ export class CycleBot implements AutoPilot {
     const rescue = this.rescue();
     if (rescue) { this.note = 'rescue'; return this.antiPin(rescue, dt); }
     this.note = '';
-    const endgame = this.smart ? this.strategy.endgame?.() : null;
+    const endgame = this.strategy.endgame?.();
     if (endgame) return this.recover(endgame, dt);
     const tactic = this.strategy.tactics?.(dt);
     if (tactic) return this.recover(tactic, dt);
@@ -137,13 +125,35 @@ export class CycleBot implements AutoPilot {
       // Drive through the piece at speed instead of braking on top of each one: the intake reaches past the bumper.
       const travel = dist(r.pose, piece);
       const yaw = travel > 0.4 ? Math.atan2(piece.y - r.pose.y, piece.x - r.pose.x) + r.intakeYawOffset : r.pose.yaw;
-      cmd = this.driveTo(piece, yaw, undefined, 0.3);
+      const off = this.besideIntake(piece);
+      // A piece beside or behind the intake (or half under the bumper) can't be taken by sitting on it: back away from it
+      // while swinging the intake round, then drive in.
+      if (off) cmd = this.driveTo(off, Math.atan2(piece.y - r.pose.y, piece.x - r.pose.x) + r.intakeYawOffset);
+      else cmd = this.driveTo(piece, yaw, undefined, 0.3);
     } else {
       const supply = this.strategy.supply();
       cmd = this.driveTo(supply, supply.yaw);
     }
     cmd.intake = true;
     return this.recover(cmd, dt);
+  }
+
+  /** Where to back off to when `piece` is right at the robot but not in front of its intake; null = just drive at it. */
+  private besideIntake(piece: FieldPoint): FieldPoint | null {
+    const r = this.robot, p = r.pose, half = Math.max(r.footprint.length, r.footprint.width) / 2;
+    const d = dist(p, piece), bearing = Math.atan2(piece.y - p.y, piece.x - p.x);
+    const clear = Math.hypot(r.footprint.length, r.footprint.width) / 2 + 0.15;
+    if (d > clear || d >= half * 0.8 && Math.abs(wrapAngle(bearing - (p.yaw - r.intakeYawOffset))) < 0.45) return null;
+    const { length, width } = this.ctx.frame, room = half + 0.05;
+    // Away from the piece, or along the wall when there is no room straight back.
+    let best: FieldPoint | null = null, score = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      const a = bearing + Math.PI + k * Math.PI / 4;
+      const q = { x: clamp(piece.x + Math.cos(a) * (clear + 0.25), room, length - room), y: clamp(piece.y + Math.sin(a) * (clear + 0.25), room, width - room) };
+      const s = Math.min(dist(q, piece), clear + 0.2) * 3 - dist(p, q);
+      if (s > score) { score = s; best = q; }
+    }
+    return best;
   }
 
   /** Push a stuck teammate free (or shove the robot pinning it) when the alliance brain sends this robot. */
@@ -165,7 +175,7 @@ export class CycleBot implements AutoPilot {
     this.team.pushing(r);
     const speed = Math.min(2, r.config.maxSpeed * 0.5);
     return { ...IDLE_COMMAND, vx: job.dir.x * speed, vy: job.dir.y * speed,
-      omega: turnToward(p.yaw, yaw, r.config.maxOmega * this.pace) };
+      omega: turnToward(p.yaw, yaw, r.config.maxOmega) };
   }
 
   private oppContact = 0;
@@ -233,7 +243,7 @@ export class CycleBot implements AutoPilot {
       const nx = speed > 0.4 ? -v.vy / speed * side : dx / (d || 1);
       const ny = speed > 0.4 ? v.vx / speed * side : dy / (d || 1);
       const urgency = (1 - miss / clearance) * (1 - t * 0.5);
-      const push = r.config.maxSpeed * this.pace * 0.75 * urgency;
+      const push = r.config.maxSpeed * 0.75 * urgency;
       const towardLane = Math.min(0, cmd.vx * nx + cmd.vy * ny);
       const half = Math.max(r.footprint.width, r.footprint.length) / 2 + 0.04;
       const roomX = nx >= 0 ? this.ctx.frame.length - p.x : p.x;
@@ -242,7 +252,7 @@ export class CycleBot implements AutoPilot {
       const maxY = Math.abs(ny) > 0.01 ? (roomY - half) * 4 / Math.abs(ny) : Infinity;
       const sidestep = Math.max(0, Math.min(push, maxX, maxY));
       cmd = { ...cmd, vx: cmd.vx + nx * (sidestep - towardLane), vy: cmd.vy + ny * (sidestep - towardLane) };
-      const s = Math.hypot(cmd.vx, cmd.vy), limit = r.config.maxSpeed * this.pace;
+      const s = Math.hypot(cmd.vx, cmd.vy), limit = r.config.maxSpeed;
       if (s > limit) cmd = { ...cmd, vx: cmd.vx * limit / s, vy: cmd.vy * limit / s };
     }
     return cmd;
@@ -260,7 +270,7 @@ export class CycleBot implements AutoPilot {
     // (back off, either side, diagonally) with a twist of the chassis, which un-beaches a robot hung up on an edge.
     const moving = dist(r.pose, this.previous) > 0.003;
     // Count what the bot WANTS to do, not only what it commands: forces that cancel out are a stall too.
-    if (!moving && this.distanceToGoal > 0.1 && Math.max(Math.hypot(cmd.vx, cmd.vy), this.intent) > 0.2) this.stalled += dt;
+    if (!moving && this.distanceToGoal > 0.2 && Math.max(Math.hypot(cmd.vx, cmd.vy), this.intent) > 0.2) this.stalled += dt;
     else this.stalled = Math.max(0, this.stalled - dt * 2);
     if (moving && dist(r.pose, this.previous) > 0.01) this.escapes = Math.max(0, this.escapes - dt * 0.2);
     this.previous = r.pose;
@@ -326,7 +336,16 @@ export class CycleBot implements AutoPilot {
     }
     this.distanceToGoal = dist(p, goal);
     // Lane entries and detours are pass-through points: brake only for the real goal.
-    const v = arrive(p, waypoint, r.config.maxSpeed * this.pace, waypoint === goal ? slowRadius : 0.45);
+    const v = arrive(p, waypoint, r.config.maxSpeed, waypoint === goal ? slowRadius : 0.45);
+    // Read the traffic: steer clear of robots whose path crosses ours before we get there. The repulsion below only
+    // starts at the bumper, too late at 4-5 m/s.
+    const mean = (o: Robot) => (o.footprint.length + o.footprint.width) / 4 * 1.12;
+    const movers = this.ctx.robots.filter((o) => o !== r && o !== engage && !(o.isClimbing && o.elevation > 0.3)).map((o) => {
+      const q = o.pose, m = o.controller === 'player' ? driverMotion(o) : o.fieldVelocity;
+      return { x: q.x, y: q.y, vx: m.vx, vy: m.vy, r: mean(o) + mean(r) + (o.controller === 'player' ? 0.2 : 0.06), shares: o.controller === 'bot' };
+    });
+    const clear = dodge(p, v, movers, r.config.maxSpeed, this.strategy.confined?.() ? 0 : 1);
+    v.vx = clear.vx; v.vy = clear.vy;
     const near = dist(p, goal) < 0.35 && waypoint === goal;
     // Opponents it would be a foul to touch right now (protected zones) get a much wider berth.
     const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage).map((o) => ({ ...o.pose,
@@ -349,7 +368,7 @@ export class CycleBot implements AutoPilot {
       const q = other.pose, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
       const clearance = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
       if (d < 0.01 || d > clearance + 0.65 || v.vx * dx + v.vy * dy <= 0) continue;
-      const yieldSpeed = r.config.maxSpeed * this.pace * (r.id > other.id ? 0.85 : 0.4);
+      const yieldSpeed = r.config.maxSpeed * (r.id > other.id ? 0.85 : 0.4);
       const urgency = clamp((clearance + 0.65 - d) / 0.65, 0, 1);
       vx -= dy / d * yieldSpeed * urgency;
       vy += dx / d * yieldSpeed * urgency;
@@ -365,13 +384,13 @@ export class CycleBot implements AutoPilot {
       vx += tx * want * 0.8;
       vy += ty * want * 0.8;
     }
-    const speed = Math.hypot(vx, vy), limit = r.config.maxSpeed * this.pace;
+    const speed = Math.hypot(vx, vy), limit = r.config.maxSpeed;
     if (speed > limit) { vx *= limit / speed; vy *= limit / speed; }
     const half = Math.max(r.footprint.width, r.footprint.length) / 2 + 0.04;
     if (p.x < half && vx < 0 || p.x > this.ctx.frame.length - half && vx > 0) vx = 0;
     if (p.y < half && vy < 0 || p.y > this.ctx.frame.width - half && vy > 0) vy = 0;
     return { ...IDLE_COMMAND, vx: near && v.dist < 0.035 ? 0 : vx, vy: near && v.dist < 0.035 ? 0 : vy,
-      omega: turnToward(p.yaw, yaw ?? Math.atan2(v.vy, v.vx), r.config.maxOmega * this.pace) };
+      omega: turnToward(p.yaw, yaw ?? Math.atan2(v.vy, v.vx), r.config.maxOmega) };
   }
 
   /** Which way round the driver we are passing (+1 counter-clockwise, -1 clockwise, 0 = not passing). */
@@ -454,7 +473,7 @@ export class CycleBot implements AutoPilot {
       return p.z < 0.3 && this.strategy.accepts(i, p) ? p : null;
     };
     if (this.retarget > 0) { const p = eligible(this.target); if (p) { CycleBot.claims.get(this.ctx)!.set(this.target, { robot: this.robot.id, until: this.ctx.clock.elapsed + 1 }); return p; } }
-    this.retarget = SKILL[this.skill].retarget;
+    this.retarget = RETARGET_S;
     this.releaseTarget();
     const candidates: { i: number; p: FieldPoint }[] = [];
     for (let i = 0; i < pool.count; i++) {

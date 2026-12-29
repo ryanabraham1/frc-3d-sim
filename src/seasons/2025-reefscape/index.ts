@@ -93,17 +93,16 @@ export const reefscape2025: SeasonDefinition = {
     };
   },
   botAutoRoutine(_station, config) { return config && !config.placement?.enabled ? 'leave' : 'reef-cycle'; },
-  botArchetype(difficulty, station, role) {
+  botArchetype(station, role) {
     const byRole: Record<string, string> = { algae: 'firefly-118', coral: 'lightning-2056', defender: 'mid-elevator' };
     if (role && byRole[role]) return byRole[role];
-    // Real 2025 robots (generic archetypes on Easy). As full alliances (seeds 5-7, 2026-10-04) the real robots score
-    // 256-267 once floor-pickup robots take CORAL off the carpet; 1778 200. Hard's lineup also wins AUTO (56 vs 42-49).
-    const lineups: Record<string, string[]> = { normal: ['subzero-1778', 'lightning-2056', 'whisper-1690'], hard: ['spectre-2910', 'undertow-254', 'firefly-118'], einstein: ['spectre-2910', 'undertow-254', 'firefly-118'] };
-    return lineups[difficulty][(station - 1) % 3];
+    // Real 2025 robots. As full alliances (seeds 5-7, 2026-10-04) the real robots score
+    // 256-267 once floor-pickup robots take CORAL off the carpet; 1778 200. This lineup also wins AUTO (56 vs 42-49).
+    return ['spectre-2910', 'undertow-254', 'firefly-118'][(station - 1) % 3];
   },
   aiStrategies: REEFSCAPE_AI_STRATEGIES,
   aiRoles: REEFSCAPE_AI_ROLES,
-  botRobotConfig(difficulty) { return difficulty !== 'normal' ? reefscapeRobotPresets().find((p) => p.id === 'all-rounder')!.config : this.robotDefaults; },
+  botRobotConfig() { return reefscapeRobotPresets().find((p) => p.id === 'all-rounder')!.config; },
   createBotPilot(ctx, rules, robot) { return createReefscapeBot(ctx, rules as ReefscapeRules, robot); },
   createHud(ctx, rules, slots) { return new ReefscapeHud(ctx, rules as ReefscapeRules, slots); },
   touchLabels: { shoot: 'CORAL', pass: 'ALGAE' },

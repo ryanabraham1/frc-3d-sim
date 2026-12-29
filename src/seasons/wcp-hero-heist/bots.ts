@@ -1,6 +1,6 @@
 import { CycleBot } from '@engine/ai/cycleBot';
 import { TeamBrain } from '@engine/ai/team';
-import { dist, turnToward } from '@engine/ai/steering';
+import { dist, routeThroughBands, turnToward, type BarrierBand } from '@engine/ai/steering';
 import { convexOverlap, pointInPolygon } from '@engine/zones';
 import type { FieldPoint, FieldPose } from '@engine/coords';
 import type { AiChoice, AutoRoutine, SeasonContext } from '@engine/core/season';
@@ -8,9 +8,15 @@ import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot
 import { clamp, wrapAngle } from '@engine/units';
 import { FIELD_LENGTH, FIELD_WIDTH, pieceIdentity } from './constants';
 import { heroClass, storage } from './config';
-import { CHUTE, CX, DISTRICTS, LAUNCH_ZONES, PAD_Y, collectorZone, homeZone, mirrorX, panelSlotX, towerZone, trussX, type District } from './geometry';
+import { CHUTE, COLLECTOR_Y, CX, DISTRICTS, LAUNCH_ZONES, PAD_Y, PROTECTIVE_BARRIER_X, collectorZone, homeZone, mirrorX, panelSlotX, towerZone, trussX, type District } from './geometry';
 import { levelOf } from './ownership';
 import { mailboxTier, type HeroHeistRules } from './rules';
+
+/** The low barrier along each COLLECTOR ZONE's inner edge: solid from the DOWNTOWN wall to its end, open above it. */
+const BARRIERS: BarrierBand[] = (['blue', 'red'] as const).map((a) => {
+  const x = mirrorX(a, PROTECTIVE_BARRIER_X);
+  return { xMin: x - 0.02, xMax: x + 0.02, gaps: [{ yMin: COLLECTOR_Y, yMax: FIELD_WIDTH }] };
+});
 
 export const HERO_AI_STRATEGIES: AiChoice[] = [
   { id: 'auto', label: 'Adaptive', description: 'Claims and farms; when behind late it switches to stripping the opponent\'s districts.' },
@@ -74,7 +80,7 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
   const stripping = () => team.strategy === 'strip';
   const cap = storage(r.config);
   const panels = () => rules.panelCount(r);
-  const half = r.footprint.length / 2;
+  const half = Math.max(r.footprint.length, r.footprint.width) / 2;
   const ownSide = (x: number) => (a === 'blue' ? Math.min(x, CX - half - 0.15) : Math.max(x, CX + half + 0.15));
   let climbPad: number | null = null;
   let shootAt: District | null = null;
@@ -194,9 +200,9 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
     cautious: (o: Robot) => ['collector', 'home'].some(z => convexOverlap(o.corners(), z === 'collector' ? collectorZone(o.alliance) : homeZone(o.alliance)))
       || (ctx.clock.current.id === 'endgame' && convexOverlap(o.corners(), towerZone(o.alliance))),
     route: (goal: FieldPoint): FieldPoint => {
-      // AUTO: stay on our side of the CENTER LINE (G04). Detour around the DOWNTOWN / UPTOWN ends rather than into them.
+      // AUTO: stay on our side of the CENTER LINE (G04). Go round the end of the low barriers beside each COLLECTOR ZONE.
       const g = auto ? { x: ownSide(goal.x), y: goal.y } : goal;
-      return g;
+      return routeThroughBands(r.pose, g, BARRIERS, half, r.clearanceHeight);
     },
     onStuck: () => { mailbox = null; shootAt = null; },
   };

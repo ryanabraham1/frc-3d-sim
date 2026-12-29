@@ -1,5 +1,4 @@
 import type { FieldPoint } from '@engine/coords';
-import { aiOrders } from '@engine/ai/team';
 import type { AutoPilot, SeasonContext } from '@engine/core/season';
 import { arrive, avoid, BarrierBand, dist, routeThroughBands, turnToward } from '@engine/ai/steering';
 import { clusterCounts } from '@engine/ai/cycleBot';
@@ -72,10 +71,9 @@ export class RebuiltAutoPilot implements AutoPilot {
     private readonly robot: Robot,
     routine: string,
   ) {
-    // Einstein scorers take the large neutral supply rather than spending AUTO parked at a depleted depot.
+    // AI scorers take the large neutral supply rather than spending AUTO parked at a depleted depot.
     // The player's explicitly selected routine remains unchanged.
-    this.routine = routine === 'shoot-depot' && robot.controller === 'bot' && aiOrders(ctx.settings, robot.alliance).skill === 'einstein'
-      ? 'shoot-collect' : routine;
+    this.routine = routine === 'shoot-depot' && robot.controller === 'bot'  ? 'shoot-collect' : routine;
     const p = robot.pose;
     this.previous = { x: p.x, y: p.y };
     // Starting stations at the sidelines are poor shooting stances and can sit beside a trench arm.

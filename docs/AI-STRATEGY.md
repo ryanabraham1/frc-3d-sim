@@ -188,7 +188,7 @@ lineup (it can't pick up passed or loose NOTES), so it is only used on Easy. 202
 trade-offs (the all-rounder is heaviest and slowest to drive and place; the short elevator and trough bot are light
 and quick) without a separate benchmark.
 
-AI lineups (station 1, 2, 3) per opponent difficulty:
+AI lineups (station 1, 2, 3) per opponent difficulty (history: only the Einstein lineups remain, in each season's `index.ts`):
 
 | Season | Easy | Normal | Hard | Elite |
 |---|---|---|---|---|
@@ -319,3 +319,33 @@ kept unchanged. This is still an all-AI measurement, not evidence against a huma
 Tried and dropped: holding the chassis heading until inside the zone (−43), removing the turret's in-zone scrap pickup
 (−44), a wider 1.2 m intake cut-off near HUB FUEL (−29, more fouls). Bot thinking costs ~2 s of a 165 s match per
 alliance (old policy ~1 s) after the strip count was restricted to FUEL inside the strip.
+
+### One level, better drivers (2026-12-28)
+
+Normal and Hard are gone: every bot plays Einstein. Sections above that mention them are history.
+
+Four seeds unless noted, same lineup on both sides, all six robots driven by bots (blue / red average). "Hits on the
+player" counts collisions above 1 m/s where a bot drove into robot 0 (the player's slot).
+
+| Season | Before | After | Hits on the player, before → after |
+|---|---|---|---|
+| 2024 | 156 / 147 | 162 / 158 (8 seeds, no feeder) | 3.0 → 0.4 |
+| 2025 | 212 / 251 | 220 / 254 | 1.2 → 0.2 |
+| 2026 | 1208 / 1160 | 1265 / 1219 | 2.2 → 0.0 |
+| HERO HEIST | 332 / 375 | 436 / 372 | 4.2 → 0.5 |
+
+With 4 seeds a season's average moves by 10-40 points on luck alone, so read the scores as "no worse", not as a ranking.
+
+- **Reading traffic** (`dodge` in `steering.ts`): each bot looks 1 s ahead, moves to the side it is already passing on and
+  sheds speed when it is too late to swerve. Two bots meeting head-on both go left. Seasons switch the sidestep off in
+  single-file lanes with `confined()` (2026 HUB rows).
+- **Pieces beside the intake** (`besideIntake`): back off and swing the intake round instead of sitting on the piece.
+- **HERO HEIST** bots route round the low COLLECTOR barrier; they used to push against it.
+- **CRESCENDO, no SOURCE camper.** The default plan kept one robot at the SOURCE lobbing NOTES to midfield (G414 stops it
+  passing further), where opponents took them. Now all three robots cycle. Removing the feeder alone was much worse
+  (115 / 138): empty robots ignored NOTES next to the SOURCE because the 2.5 m search limit was compared with a cost
+  that included the distance to the SPEAKER, while those same NOTES stopped the human player's next drop. With that fixed
+  (and a square approach to NOTES along the guardrail) it is 162 / 158 over 8 seeds. A feeder that shuttles to
+  midfield instead of camping scored the same (165 / 160), and worse when only one side used it (144 vs 160). It
+  remains as *Feed & shoot* for drivers who ask for it.
+- Tried and dropped: braking from the robot's real deceleration instead of a fixed slow radius (no clear gain).

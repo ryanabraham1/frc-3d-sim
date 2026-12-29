@@ -9,7 +9,6 @@ import { fieldToSpot, footprintPoly, polysOverlap } from '../src/engine/startPos
 import { footprint } from '../src/engine/robot/config';
 import { defaultSettings } from '../src/app/menu';
 import { SEASONS } from '../src/seasons';
-import type { RebuiltRules } from '../src/seasons/2026-rebuilt/rules';
 
 import { radioFor, TeamBrain } from '../src/engine/ai/team';
 
@@ -39,19 +38,17 @@ describe.each(SEASONS)('$name AI', (season) => {
     }
   });
 
-  it('difficulty changes opponents (lineup and skill) while preserving teammates and player', () => {
-    const settings = defaultSettings(season);
-    const same = Object.fromEntries([1, 2, 3].map((k) => [k, season.robotPresets![0].id]));
-    const easy = localSetup({ ...settings, aiDifficulty: 'normal', aiOpponent: { archetypes: same } }, season);
-    const hard = localSetup({ ...settings, aiDifficulty: 'hard', aiOpponent: { archetypes: same } }, season);
-    const enemy = easy.robots.findIndex((r) => r.alliance !== settings.alliance);
-    // Difficulty is how the AI plays, never better hardware: the same robot has the same stats at every skill.
-    expect(hard.robots[enemy].config.maxSpeed).toBe(easy.robots[enemy].config.maxSpeed);
-    expect(hard.robots[enemy].config.launcher.spread).toBe(easy.robots[enemy].config.launcher.spread);
-    expect(hard.robots[1].config).toEqual(easy.robots[1].config);
-    expect(settings.robot).toEqual(easy.robots[0].config);
+  it('bots play real robots with stock hardware: no edge over the same robot in a player\'s hands', () => {
+    const settings = defaultSettings(season), preset = season.robotPresets![0];
+    const same = Object.fromEntries([1, 2, 3].map((k) => [k, preset.id]));
+    const setup = localSetup({ ...settings, aiOpponent: { archetypes: same } }, season);
+    for (const r of setup.robots.filter((r) => r.alliance !== settings.alliance)) {
+      expect(r.config.maxSpeed).toBe(preset.config.maxSpeed);
+      expect(r.config.launcher.spread).toBe(preset.config.launcher.spread);
+    }
+    expect(settings.robot).toEqual(setup.robots[0].config);
     // Without orders the opponents play real team robots (their own models) from the season's lineup.
-    const lineup = localSetup({ ...settings, aiDifficulty: 'hard' }, season).robots.filter((r) => r.alliance !== settings.alliance);
+    const lineup = localSetup({ ...settings }, season).robots.filter((r) => r.alliance !== settings.alliance);
     // A standalone game with no real robots yet (WCP CADathon) plays its derived archetype presets instead.
     const builds = season.id === 'wcp-hero-heist' ? [...(season.teamRobots ?? []), ...(season.robotPresets ?? [])] : season.teamRobots?.length ? season.teamRobots : season.robotPresets ?? [];
     for (const r of lineup) expect(builds.some((t) => t.config.model === r.config.model)).toBe(true);
@@ -104,45 +101,12 @@ it('routes to fuel inside a barrier lane instead of stopping at its exit', () =>
   expect(routeThroughBands({ x: 0.6, y: 1.5 }, goal, [{ xMin: 1, xMax: 3, gaps: [{ yMin: 0, yMax: 3 }] }], 0.4, 0.5)).toBe(goal);
 });
 
-it('REBUILT Hard steals opposing fuel and physically feeds it home during its inactive shift', () => {
-  const season = SEASONS[0], config = season.botRobotConfig!('hard');
-  const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 1,
-    pose: { x: 13.6, y: 0.75, yaw: Math.PI }, extraRobots: [
-      { config, alliance: 'blue', station: 2, pose: season.startPose('blue', 2), id: 1 },
-    ] });
-  try {
-    sim.ctx.settings.alliance = 'red'; sim.ctx.settings.aiDifficulty = 'hard';
-    sim.rules.stage();
-    for (const piece of sim.robot.held.splice(0)) sim.pool.reserve(piece);
-    for (const piece of sim.pool.indices('field')) sim.pool.reserve(piece);
-    sim.scatter(Array.from({ length: 35 }, (_, i) => ({ x: 14.3 + (i % 5) * 0.13, y: 0.55 + Math.floor(i / 5) * 0.13 })));
-    sim.rules.onPeriodChange(sim.ctx.clock.start());
-    for (const change of sim.ctx.clock.advance(35)) sim.rules.onPeriodChange(change);
-    (sim.rules as RebuiltRules).firstInactive = 'blue';
-    const bot = season.createBotPilot!(sim.ctx, sim.rules, sim.robot);
-    let stolen = 0, passed = 0;
-    const dt = sim.physics.dt;
-    for (let step = 0; step < 22 / dt; step++) {
-      for (const change of sim.ctx.clock.advance(dt)) sim.rules.onPeriodChange(change);
-      const before = sim.robot.held.length, fired = sim.fired;
-      sim.step(bot.update(dt));
-      if (sim.robot.pose.x > 12.5) stolen += Math.max(0, sim.robot.held.length - before);
-      if (sim.robot.lastCommand.pass) passed += sim.fired - fired;
-    }
-    expect(stolen).toBeGreaterThan(10);
-    expect(passed).toBeGreaterThan(10);
-    const homeFuel = sim.pool.indices('field').filter((i) => sim.frame.toField(sim.pool.position(i)).x < 4);
-    expect(homeFuel.length + (sim.robot.pose.x < 4 ? sim.robot.held.length : 0)).toBeGreaterThan(5);
-  } finally { sim.dispose(); }
-});
-
 it('a beached robot calls for help, a teammate pushes, then backs off if it will not come free', () => {
   const season = SEASONS.find((s) => s.id === '2026-rebuilt')!;
-  const config = season.botRobotConfig!('hard');
+  const config = season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2, pose: { x: 2.5, y: 4.5, yaw: 0 },
     extraRobots: [{ config, alliance: 'blue', station: 1, pose: { x: 2.5, y: 6.8, yaw: 0 }, id: 1 }] });
   try {
-    sim.ctx.settings.aiAlly = { skill: 'hard' };
     sim.rules.stage();
     sim.rules.onPeriodChange(sim.ctx.clock.start());
     while (sim.ctx.clock.mode !== 'teleop') for (const change of sim.ctx.clock.advance(0.1)) sim.rules.onPeriodChange(change);
@@ -178,69 +142,18 @@ it('teammates follow the player’s orders and every season offers strategies an
     expect(season.aiStrategies!.length).toBeGreaterThan(2);
     expect(season.aiRoles!.length).toBeGreaterThan(1);
     const preset = season.robotPresets!.at(-1)!;
-    const settings = { ...defaultSettings(season), aiAlly: { skill: 'einstein' as const, archetypes: { 1: preset.id, 3: preset.id } } };
-    const elite = localSetup(settings, season), normal = localSetup({ ...settings, aiAlly: { archetypes: { 1: preset.id, 3: preset.id } } }, season);
-    // AI robots get the same hardware players do: skill changes how they play, not the robot.
-    expect(elite.robots[1].config.maxSpeed).toBe(normal.robots[1].config.maxSpeed);
-    expect(elite.robots[1].config.launcher.spread).toBe(normal.robots[1].config.launcher.spread);
+    const settings = { ...defaultSettings(season), aiAlly: { archetypes: { 1: preset.id, 3: preset.id } } };
+    const normal = localSetup(settings, season);
     expect(normal.robots[1].config.hopperCapacity).toBe(preset.config.hopperCapacity);
     const sim = new HeadlessSim(season, R, { robot: season.robotDefaults, alliance: 'blue', station: 2, pose: season.startPose('blue', 2),
       extraRobots: [{ config: season.robotDefaults, alliance: 'blue', station: 1, pose: season.startPose('blue', 1), id: 1 }] });
     try {
       const role = season.aiRoles!.at(-1)!.id, strategy = season.aiStrategies![2].id;
-      sim.ctx.settings.aiAlly = { skill: 'hard', strategy, roles: { 1: role } };
+      sim.ctx.settings.aiAlly = { strategy, roles: { 1: role } };
       season.createBotPilot!(sim.ctx, sim.rules, sim.ctx.robots[1]);
       const team = TeamBrain.for(sim.ctx, 'blue');
       expect(team.role(sim.ctx.robots[1])).toBe(role);
       expect(team.strategy).toBe(strategy);
     } finally { sim.dispose(); }
   }
-});
-
-describe('REBUILT Hard plays tighter than Normal', () => {
-  /** A blue bot in TELEOP at `pose` with FUEL ahead of it in the NEUTRAL ZONE; blue's HUB stays live through SHIFT 1. */
-  function rebuiltBot(skill: 'normal' | 'hard', held: number) {
-    const season = SEASONS.find((s) => s.id === '2026-rebuilt')!;
-    const sim = new HeadlessSim(season, R, { robot: season.botRobotConfig!('hard'), alliance: 'blue', station: 2, pose: { x: 6.3, y: 2, yaw: 0 } });
-    sim.ctx.settings.alliance = 'red';
-    sim.ctx.settings.aiDifficulty = skill;
-    sim.rules.stage();
-    for (const piece of sim.robot.held.splice(0)) sim.pool.reserve(piece);
-    for (const piece of sim.pool.indices('field')) sim.pool.reserve(piece);
-    sim.scatter(Array.from({ length: 6 }, (_, i) => ({ x: 7.6 + (i % 3) * 0.15, y: 2 + Math.floor(i / 3) * 0.15 })));
-    sim.load(held);
-    sim.rules.onPeriodChange(sim.ctx.clock.start());
-    while (sim.ctx.clock.mode !== 'teleop') for (const change of sim.ctx.clock.advance(0.1)) sim.rules.onPeriodChange(change);
-    (sim.rules as RebuiltRules).firstInactive = 'red';
-    return { sim, bot: SEASONS[0].createBotPilot!(sim.ctx, sim.rules, sim.robot) };
-  }
-
-  it('Hard keeps its intake off near FUEL the HUB just released (G408); Normal still catches it', () => {
-    const intake: Record<string, boolean> = {};
-    for (const skill of ['normal', 'hard'] as const) {
-      const { sim, bot } = rebuiltBot(skill, 0);
-      try {
-        // A FUEL the HUB just let go of, falling 0.6 m beside the robot.
-        const ball = sim.pool.indices('reserve')[0];
-        sim.pool.placeWorld(ball, sim.frame.toWorld(6.3, 2.6, 0.5), sim.frame.toWorld(0, 0, -1));
-        (sim.rules as unknown as { hubDrops: Map<number, { t: number; grounded: boolean }> }).hubDrops.set(ball, { t: sim.ctx.clock.elapsed, grounded: false });
-        expect((sim.rules as RebuiltRules).freshHubFuel()).toContain(ball);
-        intake[skill] = bot.update(sim.physics.dt).intake;
-      } finally { sim.dispose(); }
-    }
-    expect(intake).toEqual({ normal: true, hard: false });
-  });
-
-  it('Hard heads home to dump half a hopper while its HUB is live; Normal tops up first', () => {
-    const vx: Record<string, number> = {};
-    for (const skill of ['normal', 'hard'] as const) {
-      const { sim, bot } = rebuiltBot(skill, 30);
-      try {
-        expect((sim.rules as RebuiltRules).hubActive('blue')).toBe(true);
-        vx[skill] = bot.update(sim.physics.dt).vx;
-      } finally { sim.dispose(); }
-    }
-    expect(vx.normal).toBeGreaterThan(0.3); // toward the FUEL in the NEUTRAL ZONE
-    expect(vx.hard).toBeLessThan(-0.3); // toward its ALLIANCE ZONE
-  });
 });

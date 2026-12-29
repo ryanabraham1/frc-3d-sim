@@ -10,7 +10,7 @@ let R: RapierModule;
 beforeAll(async () => { R = await loadRapier(); });
 
 it.each(['blue', 'red'] as const)('AUTO switches to unloading immediately when the return budget runs out (%s)', alliance => {
-  const config = season.botRobotConfig!('hard');
+  const config = season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: config, alliance, station: 2,
     pose: { ...side(alliance, 6.5, 1.3), yaw: alliance === 'blue' ? 0 : Math.PI } });
   try {
@@ -35,7 +35,7 @@ it.each(['blue', 'red'] as const)('AUTO switches to unloading immediately when t
 it('in AUTO every FUEL bot picks up a full load and brings one home', async () => {
   const { runMatch } = await import('../src/engine/testing/match');
   const { defaultSettings } = await import('../src/app/menu');
-  const settings = { ...defaultSettings(season), seed: 3, alliance: 'blue' as const, aiDifficulty: 'normal' as const, aiAlly: { skill: 'normal' as const } };
+  const settings = { ...defaultSettings(season), seed: 3, alliance: 'blue' as const };
   const collected = new Map<number, { cap: number; n: number; prev: number; trips: number; loaded: boolean }>();
   let auto = { blue: 0, red: 0 };
   runMatch(season, R, settings, { playerBot: true, seconds: 23, onStep: (sim) => {

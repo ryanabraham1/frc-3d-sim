@@ -62,7 +62,6 @@ it('4414 AUTO crosses an alternate lane rather than wasting 15 seconds on a stat
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 1,
     pose: { ...from, yaw: 0 }, extraRobots: [{ config: season.robotDefaults, alliance: 'blue', id: 1, station: 2, pose: { x: blocker.x, y: blocker.y, yaw: 0 } }] });
   try {
-    sim.ctx.settings.aiAlly = { skill: 'einstein' };
     sim.robot.controller = 'bot';
     sim.robot.shootWhileTracking = true;
     sim.ctx.robots[1].controller = 'player';

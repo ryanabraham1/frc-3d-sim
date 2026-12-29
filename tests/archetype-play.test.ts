@@ -61,7 +61,7 @@ describe('AI plays each robot archetype the way it is built', () => {
     // Whether a given match gets a TRAP in is chaotic (traffic on the chain); across seeds it happens most of the time.
     let trap = 0;
     for (const seed of [1, 2, 3]) {
-      const res = runMatch(s, R, { ...defaultSettings(s), seed, aiDifficulty: 'hard', aiOpponent: { archetypes: { 1: 'amp-trap', 2: 'amp-trap', 3: 'amp-trap' } } });
+      const res = runMatch(s, R, { ...defaultSettings(s), seed, aiOpponent: { archetypes: { 1: 'amp-trap', 2: 'amp-trap', 3: 'amp-trap' } } });
       trap += res.categories.red.trap ?? 0;
       if (trap > 0) break; // one TRAP is the pass condition; the later seeds only matter when this one missed
     }

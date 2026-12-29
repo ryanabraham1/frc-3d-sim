@@ -128,7 +128,7 @@ describe('lobby host recovery', () => {
     const guest = player(); await guest.join(host.client.room, 'Guest');
     const code = host.client.room;
     await until(() => host.lobby!.players.length === 2 && host.lobby!.players.some(p => p.name === 'Guest' && p.slot));
-    host.setBots(true, 'hard');
+    host.setBots(true);
     await until(() => guest.lobby?.fillBots === true);
     host.leave();
     await until(() => guest.canStart()); // host, with the lobby and robot choices restored
@@ -149,7 +149,7 @@ describe('lobby host recovery', () => {
       const host = player(); await host.create('Host');
       const guest = player(); await guest.join(host.client.room, 'Guest');
       await until(() => host.lobby!.players.some(p => p.name === 'Guest' && p.slot));
-      host.setBots(true, 'hard');
+      host.setBots(true);
       host.leave();
       await until(() => guest.canStart());
       expect(guest.lobby!.fillBots).toBe(true);

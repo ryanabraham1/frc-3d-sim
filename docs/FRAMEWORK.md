@@ -172,8 +172,8 @@ Target: playable field in ~1 day, full rules in ~2–3 days.
 
 ### Single-player AI
 
-`GameSettings.aiOpponents` fills the five other stations by default; false keeps solo practice. `aiDifficulty`
-(`easy`/`normal`/`hard`/`elite`) sets the opponents; `aiAlly` (`skill`, `strategy`, `roles` per station) sets your
+`GameSettings.aiOpponents` fills the five other stations by default; false keeps solo practice. There is one AI
+level (Einstein), so no difficulty setting; `aiAlly` (`strategy`, `roles`, `archetypes` per station) sets your
 teammates, and `aiOpponent` does the same for the other alliance (benchmarks). Seasons supply `botRobotConfig`,
 `botAutoRoutine`, `createBotPilot(ctx, rules, robot)` for TELEOP, and `aiStrategies` / `aiRoles` for the menu.
 

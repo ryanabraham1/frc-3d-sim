@@ -83,7 +83,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const opp = r.alliance === 'blue' ? 'red' : 'blue';
   const fromWall = (x: number) => (r.alliance === 'blue' ? x : C.FIELD_LENGTH - x);
   const oppCages = [1, 2, 3].map((s) => ({ ...C.cage(opp, s), r: 0.35 + half }));
-  const speed = () => Math.max(1, r.config.maxSpeed * bot.pace * 0.7);
+  const speed = () => Math.max(1, r.config.maxSpeed * 0.7);
 
   /** Heading that points the robot's station funnel at a STATION whose opening faces `openingYaw` (field-out): back-funnel robots face away, front-funnel robots (2910's claw) face it. */
   const stationYaw = (openingYaw: number) => (!r.config.intake.station ? openingYaw + Math.PI + r.intakeYawOffset : openingYaw + Math.PI - stationFace(r.config).yaw);
@@ -119,7 +119,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
         if ((badSpot.get(`${f}:${level}`) ?? 0) > now()) continue;
         let value: number, clear = false;
         if (openAt(level, f)) value = pts(level);
-        else if (level > 1 && rules.blocked(r.alliance, level, f) && [0, 1].some((b) => !rules.occupied(r.alliance, level, f, b)) && bot.smart) {
+        else if (level > 1 && rules.blocked(r.alliance, level, f) && [0, 1].some((b) => !rules.occupied(r.alliance, level, f, b))) {
           // Knock the ALGAE off first (a couple of seconds) to open two BRANCHES at this level.
           value = pts(level) - 1.2; clear = true;
         } else continue;
@@ -146,7 +146,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const placeCoral = (): RobotCommand => {
     if (!target || now() >= retargetAt || !openAt(target.level, target.face) && !target.clear) {
       target = chooseTarget();
-      retargetAt = now() + (bot.hard ? 0.4 : 0.8);
+      retargetAt = now() + 0.4;
     }
     if (!target) return bot.driveTo(supplyPose());
     plan.faces.set(r.id, { face: target.face, until: now() + 1.5 });
@@ -300,9 +300,9 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
 
   const think = (): RobotCommand => {
     if (r.isClimbing) return { ...IDLE_COMMAND };
-    if (bot.smart) announce();
+    announce();
     const role = bot.role;
-    if (bot.smart && ctx.clock.mode === 'teleop' && (role === 'defender' || (team.strategy === 'press' && reefSaturated(rules, r.alliance) && presser() === r))) {
+    if (ctx.clock.mode === 'teleop' && (role === 'defender' || (team.strategy === 'press' && reefSaturated(rules, r.alliance) && presser() === r))) {
       const d = defend();
       if (d) { if (!coralHeld()) d.intake = false; return d; }
     }

@@ -2,7 +2,7 @@ import { normalizeLighting, normalizeBrightness } from '@engine/render/lighting'
 import type { CameraMode } from '@engine/camera/cameras';
 import { setSoundMuted, soundMuted } from '@engine/audio/sfx';
 import { detectTier, qualityPref, setQualityPref, type QualityPref } from '@engine/core/quality';
-import { normalizeSkill, seasonLabel, type GameSettings, type SeasonDefinition } from '@engine/core/season';
+import { seasonLabel, type GameSettings, type SeasonDefinition } from '@engine/core/season';
 import { DEFAULT_CONTROLS_HELP } from '@engine/input/input';
 import { ACTIONS, codeLabel, keybinds, SLOTS, type ActionId } from '@engine/input/keybinds';
 import { cloneConfig, DEFAULT_WHEEL_COF, footprint, RobotConfig } from '@engine/robot/config';
@@ -38,10 +38,6 @@ function load(): Partial<GameSettings> | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Partial<GameSettings>;
-    // Easy and Elite no longer exist: Easy plays as Normal, Elite as Hard.
-    if (saved.aiDifficulty) saved.aiDifficulty = normalizeSkill(saved.aiDifficulty);
-    if (saved.aiAlly?.skill) saved.aiAlly.skill = normalizeSkill(saved.aiAlly.skill);
-    if (saved.aiOpponent?.skill) saved.aiOpponent.skill = normalizeSkill(saved.aiOpponent.skill);
     saved.lighting = normalizeLighting(saved.lighting);
     saved.brightness = normalizeBrightness(saved.brightness);
     return saved;
@@ -88,7 +84,6 @@ export function defaultSettings(season: SeasonDefinition): GameSettings {
     lighting: 'arena',
     brightness: 1,
     aiOpponents: true,
-    aiDifficulty: 'normal',
   };
 }
 
@@ -243,8 +238,8 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
       shadows: s.shadows, lighting: s.lighting, brightness: s.brightness,
       autoIntake: s.autoIntake, manualAuto: s.manualAuto,
       alliance: s.alliance, station: s.station, camera: s.camera,
-      aiOpponents: s.aiOpponents, aiDifficulty: s.aiDifficulty,
-      aiAlly: { skill: s.aiAlly?.skill }, aiRadio: s.aiRadio,
+      aiOpponents: s.aiOpponents,
+      aiRadio: s.aiRadio,
     };
     const remembered = seasonRobots[season.id];
     if (remembered) s.robot = cloneConfig(remembered);
@@ -349,14 +344,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     s.startSpot = checkStartSpot(area, fit, fp.length, fp.width).ok ? fit : null;
   };
 
-  const SKILLS = ['normal', 'hard', 'einstein'] as const;
-  const skillLabel = (d: string) => d[0].toUpperCase() + d.slice(1);
-  const skillHint: Record<string, string> = {
-    normal: 'Runs the alliance plan and strategy switching at a moderate pace.',
-    hard: 'Competitive real-team robots driven at full speed with the full alliance plan, fast re-planning and endgame climbs.',
-    einstein: 'Championship level: turrets shoot while collecting FUEL, bots sweep the HUB exits and feed during inactive shifts, and a defender can cut off a loaded shooter.',
-  };
-  /** Opponent difficulty, then your teammates: skill, alliance strategy, and a role per driver station (yours included). */
+  /** Your teammates: alliance strategy, and a role per driver station (yours included). */
   const aiGroups = () => {
     const strategies = season.aiStrategies ?? [];
     const roles = season.aiRoles ?? [];
@@ -367,13 +355,13 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     const opp = (s.aiOpponent ??= {});
     for (const [k, v] of Object.entries(opp.archetypes ?? {})) if (v !== 'auto' && !aiRobotChoices(season).some((p) => p.id === v)) delete opp.archetypes![Number(k)];
     const strat = strategies.find((x) => x.id === (ally.strategy ?? 'auto'));
-    // Opponent robots: pick a real team's robot or an archetype per opposing driver station (Auto = the difficulty's lineup).
+    // Opponent robots: pick a real team's robot or an archetype per opposing driver station (Auto = the season's lineup).
     const oppRow = (station: number) => {
       const presets = aiRobotChoices(season);
       const arch = opp.archetypes?.[station] ?? 'auto';
       const archDesc = presets.find((p) => p.id === arch)?.description;
       const seg = `<div class="seg robot-seg">${opt(`data-opp-arch="${station}" data-choice="auto"`, 'Auto robot', arch === 'auto')}${presets.map((p) => opt(`data-opp-arch="${station}" data-choice="${p.id}" title="${esc(p.description)}"`, p.label, arch === p.id)).join('')}</div>`;
-      return group(`Opponent · station ${station}`, seg, archDesc ? `Robot: ${archDesc}` : 'Auto: the robot this difficulty fields at this station.');
+      return group(`Opponent · station ${station}`, seg, archDesc ? `Robot: ${archDesc}` : 'Auto: the season\u2019s lineup picks the robot for this station.');
     };
     const roleRow = (station: number) => {
       const cur = ally.roles?.[station] ?? 'auto';
@@ -381,7 +369,7 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
       const desc = roles.find((x) => x.id === cur)?.description;
       const roleSeg = `<div class="seg">${opt(`data-ally-role="${station}" data-choice="auto"`, 'Auto', cur === 'auto')}${roles.map((x) => opt(`data-ally-role="${station}" data-choice="${x.id}" title="${esc(x.description)}"`, x.label, cur === x.id)).join('')}</div>`;
       if (station === s.station) return group(who, roleSeg, cur === 'auto' ? 'Tell your teammates what you will do so they cover the rest.' : `Teammates plan around you: ${desc}`);
-      // Teammates also get a robot: a real team's robot, a generic archetype, or the lineup the difficulty would pick.
+      // Teammates also get a robot: a real team's robot, a generic archetype, or the season's lineup.
       const presets = aiRobotChoices(season);
       const arch = ally.archetypes?.[station] ?? 'auto';
       const archDesc = presets.find((p) => p.id === arch)?.description;
@@ -389,8 +377,6 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
       return group(who, roleSeg + archSeg, [desc ?? 'The alliance assigns this robot a role from the plan.', archDesc ? `Robot: ${archDesc}` : ''].filter(Boolean).join(' '));
     };
     return `
-      ${group('AI difficulty', `<div class="seg">${SKILLS.map((d) => opt(`data-difficulty="${d}"`, skillLabel(d), (s.aiDifficulty ?? 'normal') === d)).join('')}</div>`, `Opponents: ${skillHint[s.aiDifficulty ?? 'normal']}`)}
-      ${group('Teammate skill', `<div class="seg">${SKILLS.map((d) => opt(`data-ally-skill="${d}"`, skillLabel(d), (ally.skill ?? 'normal') === d)).join('')}</div>`, `Your two AI teammates: ${skillHint[ally.skill ?? 'normal']}`)}
       ${group('AI radio', `<div class="seg">${(['all', 'team', 'off'] as const).map((v) => opt(`data-radio="${v}"`, v === 'all' ? 'Both alliances' : v === 'team' ? 'My alliance' : 'Off', (s.aiRadio ?? 'all') === v)).join('')}</div>`, 'Callouts the AI robots use to coordinate (AMPLIFY calls, rescues, plan switches).')}
       ${strategies.length ? group('Alliance strategy', `<div class="seg">${strategies.map((x) => opt(`data-ally-strategy="${x.id}" title="${esc(x.description)}"`, x.label, (ally.strategy ?? 'auto') === x.id)).join('')}</div>`, strat?.description ?? '', 'wide') : ''}
       ${roles.length ? [1, 2, 3].map(roleRow).join('') : ''}
@@ -931,8 +917,6 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
       season.robotOptions?.find((o) => o.id === b.dataset.opt)?.set(s.robot, b.dataset.choice!);
       render();
     }));
-    all('[data-difficulty]').forEach((b) => (b.onclick = () => ((s.aiDifficulty = b.dataset.difficulty as GameSettings['aiDifficulty']), render())));
-    all('[data-ally-skill]').forEach((b) => (b.onclick = () => (((s.aiAlly ??= {}).skill = b.dataset.allySkill as GameSettings['aiDifficulty']), render())));
     all('[data-ally-strategy]').forEach((b) => (b.onclick = () => (((s.aiAlly ??= {}).strategy = b.dataset.allyStrategy), render())));
     all('[data-ally-role]').forEach((b) => (b.onclick = () => {
       const ally = (s.aiAlly ??= {});

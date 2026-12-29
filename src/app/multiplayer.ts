@@ -1,4 +1,4 @@
-import { seasonLabel, type AiSkill, type GameSettings, type SeasonDefinition } from '@engine/core/season';
+import { seasonLabel, type GameSettings, type SeasonDefinition } from '@engine/core/season';
 import { SLOTS, slotAlliance, slotLabel, slotStation, type SlotId } from '@engine/net/protocol';
 import { footprint } from '@engine/robot/config';
 import { footprintPoly } from '@engine/startPose';
@@ -250,7 +250,6 @@ export function multiplayerPage(lobby: LobbyController, ctx: MpPageCtx): { body:
               </div>
               <div class="mp-hint">For duos against bots, choose two stations on the same alliance. Bots fill the other stations when the match starts.</div>
             </div>
-            ${L.fillBots ? `<div class="group"><div class="label">Bot difficulty</div><div class="seg">${(['normal', 'hard', 'einstein'] as const).map(skill => `<button class="opt ${(L.botDifficulty ?? 'normal') === skill ? 'on' : ''}" data-bot-skill="${skill}" ${lobby.isHost ? '' : 'disabled'}>${skill[0].toUpperCase() + skill.slice(1)}</button>`).join('')}</div></div>` : ''}
             <div class="group"><div class="label">Human players</div>
               <div class="seg">
                 <button class="opt ${L.autoHumanPlayer ? 'on' : ''}" data-hp="1" ${lobby.isHost ? '' : 'disabled'}>Automatic</button>
@@ -479,7 +478,6 @@ export function bindMultiplayer(el: HTMLElement, lobby: LobbyController, ctx: Mp
   el.querySelectorAll<HTMLElement>('[data-slot]').forEach((b) => (b.onclick = () => lobby.pickSlot((b.dataset.slot || null) as SlotId | null)));
   el.querySelectorAll<HTMLElement>('[data-hp]').forEach((b) => (b.onclick = () => lobby.setAutoHumanPlayer(b.dataset.hp === '1')));
   el.querySelectorAll<HTMLElement>('[data-bots]').forEach(b => b.onclick = () => lobby.setBots(b.dataset.bots === '1'));
-  el.querySelectorAll<HTMLElement>('[data-bot-skill]').forEach(b => b.onclick = () => lobby.setBots(true, b.dataset.botSkill as AiSkill));
   const copyTo = (btn: HTMLElement | null, text: () => string) => {
     if (btn)
       btn.onclick = () => {

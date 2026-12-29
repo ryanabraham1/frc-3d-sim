@@ -1,5 +1,5 @@
 import type { Alliance, FieldPose } from '../coords';
-import type { AiSkill, MatchResults, ToastKind } from '../core/season';
+import type { MatchResults, ToastKind } from '../core/season';
 import type { ClockState } from '../match/clock';
 import type { ScoreState } from '../match/scoreboard';
 import type { RobotConfig } from '../robot/config';
@@ -80,7 +80,6 @@ export interface LobbyState {
   /** Host selects whether all human drivers control their robots during AUTO. */
   manualAuto?: boolean;
   fillBots?: boolean;
-  botDifficulty?: AiSkill;
   inMatch: boolean;
   /** Starting-position phase: drivers place their robots, then lock in; the match starts when everyone is ready. */
   placing?: boolean;
@@ -107,7 +106,8 @@ export interface RobotSetup {
 export interface MatchSetup {
   seasonId: string;
   seed: number;
-  botDifficulty?: AiSkill;
+  /** Bots filled a lobby's open stations: both alliances run the season's own plan, not the host's singleplayer orders. */
+  lobbyBots?: boolean;
   autoHumanPlayer: boolean;
   robots: RobotSetup[];
   /** Every peer taking part (drivers + spectators, incl. host). The host waits for each one's `ready`. */

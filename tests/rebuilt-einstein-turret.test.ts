@@ -12,7 +12,6 @@ function turret(x: number, y: number, yaw: number, blueActive: boolean, blocked 
   const config = season.teamRobots!.find(({ id }) => id === 'ripcurrent-4414')!.config;
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x, y, yaw },
     extraRobots: blocked ? [{ config, alliance: 'red', station: 2, id: 1, pose: { x: 2.4, y: C.HUB_CENTER.y, yaw: Math.PI } }] : [] });
-  sim.ctx.settings.aiAlly = { skill: 'einstein' };
   sim.robot.controller = 'bot';
   sim.robot.shootWhileTracking = true;
   sim.rules.stage();
