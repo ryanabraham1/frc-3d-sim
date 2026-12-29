@@ -11,9 +11,9 @@ const STATES: PieceState[] = ['field', 'held', 'reserve'];
 /** Starting render delay behind the newest host time, so there are usually two snapshots to blend. */
 export const INTERP_DELAY = 0.075;
 /** The render delay adapts to measured arrival jitter within these bounds (s). */
-export const MIN_INTERP_DELAY = 0.05;
+export const MIN_INTERP_DELAY = 0.03;
 export const MAX_INTERP_DELAY = 0.35;
-/** Nominal snapshot spacing (host sends at ~30 Hz). */
+/** Snapshot spacing until it has been measured, and the widest a host uses (30 Hz; 45 Hz when every guest is direct). */
 const SNAP_DT = 1 / 30;
 /** When snapshots run late, keep robots moving on their last velocity for at most this long (s). */
 const MAX_EXTRAPOLATE = 0.1;
@@ -90,6 +90,9 @@ export class ClientSync {
   /** Recent worst late arrival (s), decaying with SPIKE_HALF_LIFE. */
   spike = 0;
 
+  /** Host time between snapshots as sent (s): the host changes its rate with the links and its own load. */
+  spacing = SNAP_DT;
+
   private lastRt = -Infinity;
   private lastRtAt = 0;
   private offset: number | null = null;
@@ -156,7 +159,12 @@ export class ClientSync {
     const s = decodeSnapshot(buf);
     if (!s) return null;
     // Relay and direct packets can overlap during a transport switch. Never roll state backward.
-    if (s.seq <= this.lastSeq) return null;
+    if (s.seq <= this.lastSeq) {
+      // Overtaken by a newer one, but how late it came still says how long this link holds packets back. A stall lets go of
+      // its packets in any order; with the newest first, none of the others counted and the delay never covered the stall.
+      if (this.offset !== null && s.time <= this.latestTime && s.time > this.latestTime - MAX_INTERP_DELAY) this.noteLate(this.hostNow(localMs) - s.time);
+      return null;
+    }
     if (!this.gotKeyframe && !s.meta.key) {
       this.needsKeyframe = true;
       this.requestResync(localMs);
@@ -178,10 +186,13 @@ export class ClientSync {
     }
     if (s.meta.key) this.needsKeyframe = false;
     this.requestResync(localMs);
+    const step = this.lastSeq >= 0 ? (s.time - this.latestTime) / (s.seq - this.lastSeq) : 0;
+    // (While nothing moves, snapshots come rarely and the time stands still.)
+    if (step > 0.005 && step < 2 * SNAP_DT) this.spacing += (Math.min(step, SNAP_DT) - this.spacing) * 0.1;
     this.lastSeq = s.seq;
     this.updateClock(s.time, localMs);
     // Enough delay for two snapshots plus the arrival jitter and the recent stalls; eased so the view never jumps.
-    const want = Math.min(MAX_INTERP_DELAY, Math.max(MIN_INTERP_DELAY, SNAP_DT * 1.5 + this.jitter * 2.5, SNAP_DT + this.spike));
+    const want = Math.min(MAX_INTERP_DELAY, Math.max(MIN_INTERP_DELAY, this.spacing * 1.5 + this.jitter * 2.5, this.spacing + this.spike));
     this.delay += (want - this.delay) * 0.05;
 
     const { pool, clock, score, rules } = this.target;
@@ -241,7 +252,7 @@ export class ClientSync {
         continue;
       }
       const stale = s.time - this.pt1[i] > 3 * SNAP_DT;
-      this.pt0[i] = stale ? s.time - SNAP_DT : this.pt1[i];
+      this.pt0[i] = stale ? s.time - this.spacing : this.pt1[i];
       this.pt1[i] = s.time;
       for (let d = 0; d < 3; d++) {
         this.pp0[j + d] = this.pp1[j + d];
@@ -261,7 +272,7 @@ export class ClientSync {
     }
     this.latestTime = s.time;
     this.robotSnaps.push({ t: s.time, robots: map });
-    if (this.robotSnaps.length > 16) this.robotSnaps.shift();
+    if (this.robotSnaps.length > 24) this.robotSnaps.shift();
     return s;
   }
 
@@ -283,9 +294,13 @@ export class ClientSync {
       return;
     }
     this.spike *= Math.pow(0.5, Math.max(0, hostTime - this.latestTime) / SPIKE_HALF_LIFE);
-    this.spike = Math.max(this.spike, Math.min(-err, MAX_INTERP_DELAY));
+    this.noteLate(-err);
     this.offset += Math.max(-MAX_OFFSET_STEP, Math.min(MAX_OFFSET_STEP, err)) * 0.05;
     this.jitter += (Math.min(Math.abs(err), MAX_INTERP_DELAY) - this.jitter) * 0.05;
+  }
+
+  private noteLate(by: number): void {
+    this.spike = Math.max(this.spike, Math.min(by, MAX_INTERP_DELAY));
   }
 
   /**

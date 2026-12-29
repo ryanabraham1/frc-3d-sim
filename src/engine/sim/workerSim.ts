@@ -131,11 +131,11 @@ export class WorkerSim implements HostSimLink {
   restore(state: SimRecovery): void { this.send({ t: 'restore', state }); }
   private linkKey = '';
   /** Tell the worker what the socket can take (it decides when to encode a snapshot; a skip keeps its deltas). */
-  link(connected: boolean, clear: boolean): void {
-    const key = `${connected}:${clear}`;
+  link(connected: boolean, clear: boolean, direct: boolean): void {
+    const key = `${connected}:${clear}:${direct}`;
     if (key === this.linkKey) return;
     this.linkKey = key;
-    this.send({ t: 'link', connected, clear });
+    this.send({ t: 'link', connected, clear, direct });
   }
 
   /** Finish the worker's match log and fetch it. */

@@ -15,7 +15,9 @@ function fakeRobot() {
     setLinvel: () => {},
     setAngvel: () => {},
   };
-  return { robot: { body, resetDriveState() {}, shiftPreviousPose() {} } as unknown as Robot, pos };
+  const vel = { x: 0, z: 0, w: 0 };
+  const nudgeVelocity = (x: number, z: number, w: number) => { vel.x += x; vel.z += z; vel.w += w; };
+  return { robot: { body, resetDriveState() {}, shiftPreviousPose() {}, nudgeVelocity } as unknown as Robot, pos, vel };
 }
 
 const net = (x: number, z: number, seq = 0): RobotNetState => ({
@@ -87,6 +89,33 @@ describe('Predictor', () => {
     // Repeating the report removes part of the remaining error, not the original error again.
     p.onSnapshot(net(0.5, 0), 1000, true);
     expect(pos.x).toBeCloseTo(0.41, 5);
+  });
+
+  it('takes over the host speed after a contact went differently here, instead of being dragged back with every snapshot', () => {
+    // The host's robot keeps doing 2 m/s; ours came out of a collision at 1 m/s and (wheels at their limit) stays there.
+    const run = (matchSpeed: boolean) => {
+      const { robot, pos, vel } = fakeRobot();
+      if (!matchSpeed) robot.nudgeVelocity = () => {};
+      const p = new Predictor(robot);
+      vel.x = 1;
+      p.onSent(1, 0);
+      p.record(0);
+      p.onSnapshot(net(0, 0, 1), 0, true, 0);
+      let worst = 0;
+      for (let k = 1; k <= 180; k++) {
+        pos.x += vel.x / 90;
+        p.record((k * 1000) / 90);
+        if (k % 3 === 0) p.onSnapshot(net((2 * k) / 90, 0, 1 + k), (k * 1000) / 90, true, k / 90);
+        p.onSent(2 + k, (k * 1000) / 90);
+        if (k > 90) worst = Math.max(worst, Math.abs(pos.x - (2 * k) / 90));
+      }
+      return { worst, speed: vel.x, snaps: p.snaps };
+    };
+    const fixed = run(true), before = run(false);
+    expect(before.worst).toBeGreaterThan(0.05);
+    expect(fixed.worst).toBeLessThan(0.03);
+    expect(Math.abs(fixed.speed - 2)).toBeLessThan(0.15);
+    expect(fixed.snaps).toBe(1);
   });
 
   it('uses simulation timestamps instead of packet arrival time after a network delay', () => {

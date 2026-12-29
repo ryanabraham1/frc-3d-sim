@@ -195,8 +195,10 @@ responsive:
 |---|---|---|
 | Client | Input, commands and prediction run on the worker `Ticker` (120 Hz), not rAF. | A slow rendered frame used to delay commands and key releases by whole frames ("can't move"). |
 | Client | Prediction RTT: samples capped at 1 s; the estimate falls fast, rises slowly. | The first ack arrives while the host is still loading (seconds). The old EMA kept a multi-second RTT for a long time, so prediction compared the host pose with where you were seconds ago and dragged the robot back. |
-| Client | Interpolation delay adapts to arrival jitter (50–350 ms, eased). Robots extrapolate ≤ 100 ms past the newest snapshot. | Low delay on good links; no freeze-then-jump on a late packet. |
-| Host | Every change is repeated in the next 2 snapshots (`REPEATS`). A guest that loses up to 2 in a row needs nothing more. | One lost packet used to cost everybody a 12 KB keyframe, itself a dozen packets that could get lost. |
+| Client | Interpolation delay adapts to the measured snapshot spacing and arrival jitter (30–350 ms, eased). Packets overtaken in a burst still count as late. Robots extrapolate ≤ 100 ms past the newest snapshot. | Low delay on good links; no freeze-then-jump on a late packet. |
+| Host | Snapshots go out at 45 Hz while every guest has a direct link and the worker is under 80% busy (back up below 65%), else 30 Hz (`FAST_SNAPSHOT_EVERY_STEPS`). | Guests draw other robots about 17 ms closer behind the match. The relay stays at 30 Hz: TCP, and Cloudflare meters messages. |
+| Client | Prediction also reconciles **velocity** (`Predictor.matchVelocity`): how far the host's robot moved between two poses against our own history, 40% of the difference per snapshot. | A bump that went differently here and on the host left the robots up to 0.7 m/s apart, and only the position was corrected: the guest's robot was dragged back with every snapshot for seconds. |
+| Host | Every change is repeated in the next 4 snapshots (`REPEATS`). A guest that loses up to 4 in a row needs nothing more. | One lost packet used to cost everybody a 12 KB keyframe, itself a dozen packets that could get lost. |
 | Client | A longer gap requests a keyframe and retries ≤ 1/s until recovery; piece/rules deltas wait for that keyframe. | A dropped recovery frame no longer leaves replica state incomplete indefinitely. |
 | Client | A sharp change of the drive command (≥ 1 m/s or ≥ 2 rad/s) goes out at once instead of on the 33 ms schedule. | Stops and reversals reach the host up to a frame's worth of commands sooner. |
 | Host | A relay guest more than 30 snapshots behind in two reports running (`seen`, sent twice a second on the clock) gets none until its queue has drained, then a keyframe. | The relay can't see that queue on Cloudflare: a slow guest stayed further and further behind. |
@@ -340,6 +342,9 @@ but this deployment uses Cloudflare to preserve room coordination in a single lo
   input RTT also includes host scheduling and snapshot acknowledgement.
 - `SeasonRules.recoveryState/restoreRecovery` is separate from visual `netState/applyNetState`: visual
   replication alone does not contain processing queues, violation timers, or exact inventory identities.
+- `tests/slow/net-feel.test.ts` measures what a guest sees over LAN, home, Wi-Fi and long-distance links on a simulated clock (a busy
+  computer can't skew it): how late and how evenly other robots move, and how far the guest's own robot is from the host's. Run it
+  before and after any netcode change: `npx vitest run --project slow tests/slow/net-feel.test.ts`; `EVERY=3` forces 30 Hz.
 - Focused regression coverage: `host-recovery`, `net-client-recovery`, `relay`, `lobby-churn`, and `netsync`.
 
 

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { HostSync, COMMAND_TIMEOUT_MS } from '../src/engine/net/hostSync';
 import { ClientSync, MAX_INTERP_DELAY, MIN_INTERP_DELAY } from '../src/engine/net/clientSync';
 import { decodeSnapshot, type ClientMsg, type Snapshot } from '../src/engine/net/protocol';
+import { REPEATS } from '../src/engine/net/snapshotEncoder';
 import type { NetClient } from '../src/engine/net/netClient';
 import { HeadlessSim } from '../src/engine/testing/headless';
 import { cloneConfig } from '../src/engine/robot/config';
@@ -317,11 +318,12 @@ describe('ClientSync', () => {
     expect(c.sent).toEqual([]);
     expect(cs.missed).toBe(2);
     cs.onBinary(h.frames[5], 167);
-    for (let k = 8; k < 14; k++) h.hs.sendSnapshot(k / 30);
-    cs.onBinary(h.frames[9], 300); // three lost
+    for (let k = 8; k < 24; k++) h.hs.sendSnapshot(k / 30);
+    const next = 5 + REPEATS + 2; // one more lost than the repeats reach back over
+    cs.onBinary(h.frames[next], 300);
     expect(c.sent).toEqual([{ t: 'resync' }]);
-    expect(cs.missed).toBe(5);
-    cs.onBinary(h.frames[13], 433); // another gap, too soon for a second request
+    expect(cs.missed).toBe(2 + REPEATS + 1);
+    cs.onBinary(h.frames[next + REPEATS + 2], 433); // another gap, too soon for a second request
     expect(c.sent.length).toBe(1);
     p.dispose();
   });
@@ -350,15 +352,16 @@ describe('ClientSync', () => {
     cs.onBinary(h.frames[0], 0);
     const i = hostSim.pool.indices('field')[0];
     hostSim.pool.reserve(i, 'missed');
-    for (let k = 1; k < 5; k++) h.hs.sendSnapshot(k / 30); // lose this state transition and its repeats
-    cs.onBinary(h.frames[4], 133);
+    const n = REPEATS + 2;
+    for (let k = 1; k <= n; k++) h.hs.sendSnapshot(k / 30); // lose this state transition and its repeats
+    cs.onBinary(h.frames[n], 133);
     expect(c.sent).toEqual([{ t: 'resync' }]);
     cs.interpolate(1134); // the requested keyframe never arrives
     expect(c.sent).toHaveLength(2);
     expect(clientSim.pool.state[i]).toBe('field');
     h.deliver({ t: 'resync' });
     h.hs.sendSnapshot(1.1);
-    cs.onBinary(h.frames[5], 1100);
+    cs.onBinary(h.frames[n + 1], 1100);
     expect(clientSim.pool.state[i]).toBe('reserve');
     expect(clientSim.pool.tag[i]).toBe('missed');
     cs.interpolate(3000);
@@ -384,7 +387,7 @@ describe('ClientSync', () => {
       }
       hostSim.run(1 / 30);
       h.hs.sendSnapshot((k + 1) / 30);
-      if (k && k < N - 1 && lostInRow < 2 && random() < 0.3) { lostInRow++; lost++; continue; }
+      if (k && k < N - 1 && lostInRow < REPEATS && random() < 0.45) { lostInRow++; lost++; continue; }
       lostInRow = 0;
       cs.onBinary(h.frames[k], (k * 1000) / 30);
     }
@@ -507,6 +510,28 @@ describe('ClientSync', () => {
     for (let k = 60; k < 120; k++) cs.onBinary(h.frames[k], (k * 1000) / 30 + (k % 2 ? 60 : -60));
     expect(cs.delay).toBeGreaterThan(smooth + 0.05);
     expect(cs.delay).toBeLessThanOrEqual(MAX_INTERP_DELAY);
+    p.dispose();
+  });
+
+  it('draws other robots closer behind the host when snapshots come faster', () => {
+    const p = pair('2026-rebuilt');
+    const { h, cs } = p;
+    for (let k = 0; k < 200; k++) h.hs.sendSnapshot(k / 45);
+    for (let k = 0; k < 200; k++) cs.onBinary(h.frames[k], (k * 1000) / 45);
+    expect(cs.spacing).toBeCloseTo(1 / 45, 3);
+    expect(cs.delay).toBeLessThan(0.04);
+    expect(cs.delay).toBeGreaterThanOrEqual(MIN_INTERP_DELAY);
+    p.dispose();
+  });
+
+  it('a stall that lets its packets go newest first still counts as a stall', () => {
+    const p = pair('2026-rebuilt');
+    const { h, cs } = p;
+    for (let k = 0; k < 64; k++) h.hs.sendSnapshot(k / 30);
+    for (let k = 0; k < 60; k++) cs.onBinary(h.frames[k], (k * 1000) / 30);
+    const now = (63 * 1000) / 30;
+    for (const k of [63, 62, 61, 60]) cs.onBinary(h.frames[k], now);
+    expect(cs.spike).toBeGreaterThan(0.08);
     p.dispose();
   });
 

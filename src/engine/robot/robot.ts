@@ -1788,6 +1788,18 @@ export class Robot {
     this.accelX = this.accelZ = 0;
   }
 
+  /**
+   * Change the chassis velocity as if it had been driving that way already: the drive loop must not lean against the change
+   * (it would take it for a push), nor read it as acceleration.
+   */
+  nudgeVelocity(dvx: number, dvz: number, dw: number): void {
+    const v = this.body.linvel(), w = this.body.angvel();
+    this.body.setLinvel({ x: v.x + dvx, y: v.y, z: v.z + dvz }, true);
+    this.body.setAngvel({ x: w.x, y: w.y + dw, z: w.z }, true);
+    if (this.driven) this.driven = { x: this.driven.x + dvx, z: this.driven.z + dvz, w: this.driven.w + dw };
+    if (this.lastVel) this.lastVel = { x: this.lastVel.x + dvx, z: this.lastVel.z + dvz };
+  }
+
   /** Velocity at the previous drive() call and the smoothed world acceleration (x, z) derived from it, for weight transfer. */
   private lastVel: { x: number; z: number } | null = null;
   private accelX = 0;
