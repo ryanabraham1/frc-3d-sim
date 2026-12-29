@@ -383,3 +383,26 @@ Head to head, the new code on one alliance against the old on the other, each se
   wheels are off the carpet or who is pinned.
 - Tried and dropped: holding speed through route waypoints (no gain), REEFSCAPE late defense once our REEF is full (-23, with
   G418/G427 fouls), choosing TELEOP BRANCHES by the room beside partners (no gain over the AUTO part alone).
+
+### REBUILT (2026) tuning that did not help (2026-12-28)
+
+No code changed. Whole matches, one alliance on the variant and the other on the shipped bots, each seed played with the
+sides both ways (points for the variant, ± one standard error). A robot makes ~14 trips a match with ~22 FUEL each
+and hits ~85%; about 240 FUEL lie within reach when a HUB opens, so FUEL supply is not the limit, trip time is.
+
+| Variant | Gain | Seeds won |
+|---|---:|---:|
+| Hood up sooner after a TRENCH (0.2 m) | −46 ± 23 | 0/4 |
+| Chassis-aimed robots stop up to 2 m from their stance | −8 ± 8 | 1/4 |
+| Shooting ring out to 4 m | +13 ± 29 | 2/4 |
+| Strips count the FUEL on the way to them | +18 ± 38 | 2/4 |
+| Go home with 40 FUEL (chassis-aimed) | −13 ± 11 | 1/4 |
+| Go home with 25 FUEL (turret) | −9 ± 9 | 1/4 |
+| Faster square-up before a volley | +88 ± 36, then +8 ± 24 on new seeds | 4/4, 3/6 |
+| Even faster square-up (on top of the row above) | −4 ± 27 | 3/6 |
+| Go home with 15 FUEL (on top of faster square-up) | −5 ± 13 | 1/6 |
+| Raid the opponents' zone while our HUB is off (on top of faster square-up) | +44 ± 28 | 3/6 |
+| Always press their shooters (on top of faster square-up) | −9 ± 25 | 4/6 |
+| Faster square-up + raid, eight new seeds | −14 ± 8 | 2/8 |
+
+Four seeds are not enough here: +88 on four was gone on the next six. Confirm a gain on fresh seeds before shipping it.
