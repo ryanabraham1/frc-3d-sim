@@ -1,4 +1,4 @@
-import { FieldPoint } from '../coords';
+import type { FieldPoint, FieldPose } from '../coords';
 import { clamp, wrapAngle } from '../units';
 
 /**
@@ -90,6 +90,14 @@ export function avoid(from: FieldPoint, obstacles: Circle[], range = 0.6, streng
     vy += (dy / d) * w;
   }
   return { vx, vy };
+}
+
+/** Do the bumpers of two robots at these poses come within `gap` of each other? (Rectangles, separating-axis test.) */
+export function bumpersTouch(a: FieldPose, fa: { length: number; width: number }, b: FieldPose, fb: { length: number; width: number }, gap = 0): boolean {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const reach = (yaw: number, f: { length: number; width: number }, axis: number) => Math.abs(Math.cos(yaw - axis)) * f.length / 2 + Math.abs(Math.sin(yaw - axis)) * f.width / 2;
+  return [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2].every((axis) =>
+    Math.abs(dx * Math.cos(axis) + dy * Math.sin(axis)) < reach(a.yaw, fa, axis) + reach(b.yaw, fb, axis) + gap);
 }
 
 /** Proportional yaw-rate command to face `targetYaw`. */

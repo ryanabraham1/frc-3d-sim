@@ -78,9 +78,9 @@ export const reefscape2025: SeasonDefinition = {
   buildField(ctx) { fields.set(ctx, buildReefscapeField(ctx)); },
   createRules(ctx) { const refs = fields.get(ctx); if (!refs) throw new Error('Build REEFSCAPE field first'); return new ReefscapeRules(ctx, refs); },
   createAutoPilot(ctx, rules, robot, routine) {
-    if (routine !== 'reef-cycle') return new ReefscapeAutoPilot(rules as ReefscapeRules, robot, routine);
+    if (routine !== 'reef-cycle') return new ReefscapeAutoPilot(ctx, rules as ReefscapeRules, robot, routine);
     // Scripted L4 preload, then the TELEOP brain keeps cycling CORAL for the rest of AUTO.
-    const preload = new ReefscapeAutoPilot(rules as ReefscapeRules, robot, 'reef-l4');
+    const preload = new ReefscapeAutoPilot(ctx, rules as ReefscapeRules, robot, 'reef-l4');
     let cycle: ReturnType<typeof createReefscapeBot> | null = null;
     let started = false;
     return {

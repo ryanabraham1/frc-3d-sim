@@ -1,7 +1,8 @@
 import { arrive, turnToward } from '@engine/ai/steering';
-import type { AutoPilot, AutoRoutine } from '@engine/core/season';
+import type { AutoPilot, AutoRoutine, SeasonContext } from '@engine/core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
 import { wrapAngle } from '@engine/units';
+import { autoSpot } from './branches';
 import * as C from './constants';
 import type { ReefscapeRules } from './rules';
 
@@ -19,7 +20,17 @@ export const AUTO_ROUTINES: AutoRoutine[] = [
  */
 export class ReefscapeAutoPilot implements AutoPilot {
   done = false;
-  constructor(private readonly rules: ReefscapeRules, private readonly robot: Robot, private readonly routine: string) {}
+  private spotAt = 0;
+  constructor(private readonly ctx: SeasonContext, private readonly rules: ReefscapeRules, private readonly robot: Robot, private readonly routine: string) {}
+  /** Our BRANCH, chosen once with room beside our partners' (who choose theirs the same way); again if it is taken or we are stuck. */
+  private claim(level: number): void {
+    const r = this.robot, now = this.ctx.clock.elapsed, mine = this.rules.plannedTargets.get(r.id);
+    if (level < 2 || mine && !this.rules.occupied(r.alliance, level, mine.face, mine.branch) && now - this.spotAt < 4) return;
+    this.rules.plannedTargets.delete(r.id);
+    const spot = autoSpot(this.rules, r, level, this.ctx.robots.filter((o) => o.alliance === r.alliance));
+    if (spot) this.rules.plannedTargets.set(r.id, spot);
+    this.spotAt = now;
+  }
   update(_dt: number): RobotCommand {
     const r = this.robot;
     const level = Math.min(this.routine === 'reef-l1' ? 1 : 4, r.config.placement!.maxLevel);
@@ -31,6 +42,7 @@ export class ReefscapeAutoPilot implements AutoPilot {
       if (d.dist < 0.06) { this.done = true; return cmd; }
       return { ...cmd, vx: d.vx, vy: d.vy };
     }
+    this.claim(level);
     const pose = this.rules.alignPose(r, level);
     if (!pose) return cmd;
     const dist = Math.hypot(pose.x - r.pose.x, pose.y - r.pose.y);

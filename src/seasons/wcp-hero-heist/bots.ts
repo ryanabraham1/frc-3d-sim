@@ -154,9 +154,15 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
     return cmd;
   };
 
+  const chute = { x: mirrorX(a, half + 0.3), y: clamp((CHUTE.y0 + CHUTE.y1) / 2, half + 0.1, 2) };
+  const stock = () => ctx.pool.countIn('reserve', `dc:${a}:bubble`);
+  /** At the bubble chute with room and stock left: the next one is half a second away, a trip back is seven. */
+  const loading = () => !auto && cap.bubbles > 1 && rules.canTake(r, 'bubble') && r.held.length < cap.bubbles && stock() > 0 && dist(r.pose, chute) < 2;
+
   const strategy = {
     batch: Math.max(1, cap.bubbles),
     wantsScore: () => {
+      if (panels() === 0 && loading()) return false;
       if (panels() > 0 && (panels() >= cap.panels || !nearbyOwn('panel', 3))) return true;
       if (r.held.length > 0 && (r.held.length >= cap.bubbles || !rules.canTake(r, 'bubble') || !nearbyOwn('bubble', 2.5))) return true;
       return panels() > 0 || r.held.length > 0 ? undefined : false;
@@ -166,6 +172,8 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
       const id = pieceIdentity(i);
       if (id.color !== a || !rules.canTake(r, id.kind)) return false;
       if (auto && (a === 'blue' ? p.x > CX - half - 0.2 : p.x < CX + half + 0.2)) return false;
+      // The chute has plenty: don't cross the field for one stray bubble.
+      if (!auto && id.kind === 'bubble' && stock() > 0 && dist(r.pose, p) > (loading() ? 1.2 : dist(r.pose, chute) + 0.5)) return false;
       return !convexOverlap([p, { x: p.x + 0.01, y: p.y }, { x: p.x, y: p.y + 0.01 }], homeZone(a === 'blue' ? 'red' : 'blue'));
     },
     supply: (): FieldPose => {
@@ -176,7 +184,7 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
       return { x: mirrorX(a, half + 0.3), y: clamp((CHUTE.y0 + CHUTE.y1) / 2, half + 0.1, 2), yaw };
     },
     endgame: (): RobotCommand | null => {
-      if (auto || r.config.climber.maxLevel === 0 || ctx.clock.mode !== 'teleop' || ctx.clock.driveRemaining > 15) return null;
+      if (auto || r.config.climber.maxLevel === 0 || ctx.clock.mode !== 'teleop' || ctx.clock.driveRemaining > (climbLead())) return null;
       if (climbPad === null || ctx.robots.some(o => o !== r && o.alliance === a && o.climbSlot === climbPad)) {
         const free = PAD_Y.map((_, k) => k).filter(k => !ctx.robots.some(o => o !== r && o.alliance === a && (o.climbSlot === k || (o.climbPhase === 'none' && Math.abs(o.pose.x - trussX(a)) < 0.3 && Math.abs(o.pose.y - PAD_Y[k]) < 0.4))));
         climbPad = free.sort((p, q) => Math.abs(PAD_Y[p] - r.pose.y) - Math.abs(PAD_Y[q] - r.pose.y))[0] ?? null;
@@ -206,6 +214,8 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
     },
     onStuck: () => { mailbox = null; shootAt = null; },
   };
+  /** Seconds before the end to head for the TOWER: the drive there, the climb, and a margin for traffic. */
+  const climbLead = () => Math.min(15, dist(r.pose, { x: trussX(a), y: PAD_Y[1] ?? PAD_Y[0] }) / Math.max(1, r.config.maxSpeed * 0.5) + r.config.climber.maxLevel * r.config.climber.secondsPerLevel + 4);
   const nearbyOwn = (kind: 'bubble' | 'panel', radius: number) => {
     const { pool, frame } = ctx;
     for (let i = 0; i < pool.count; i++) {
