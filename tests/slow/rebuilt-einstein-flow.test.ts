@@ -20,8 +20,8 @@ it('Einstein sustains productive AUTO and repeated scoring cycles across three s
     Math.random = () => { random = (Math.imul(random, 1664525) + 1013904223) >>> 0; return random / 4294967296; };
     const archetypes = { 1: 'ripcurrent-4414', 2: 'madtown-2026-1323', 3: 'reblitz-2910' };
     const robot = season.teamRobots!.find(r => r.config.model === archetypes[1])!.config;
-    const settings = { ...defaultSettings(season), robot, seed, aiDifficulty: 'einstein' as const,
-      aiAlly: { skill: 'einstein' as const, archetypes }, aiOpponent: { skill: 'einstein' as const, archetypes } };
+    const settings = { ...defaultSettings(season), robot, seed,
+      aiAlly: { archetypes }, aiOpponent: { archetypes } };
     const setup = localSetup(settings, season);
     Object.assign(setup.robots[0], { bot: true, manualAuto: false, autoRoutine: 'shoot-depot' });
     const world = new MatchWorld(R, season, setup, { scene: new THREE.Scene(), playerId: 0,

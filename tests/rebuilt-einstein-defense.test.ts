@@ -12,14 +12,13 @@ it.each([
   ['player', true], ['player', false], ['bot', true],
 ] as const)('hunts only a human scoring threat during Shift Control (%s, loaded=%s)', (controller, loaded) => {
   const season = SEASONS.find(s => s.id === '2026-rebuilt')!;
-  const config = season.botRobotConfig!('hard');
+  const config = season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2, pose: { x: 2.7, y: C.HUB_CENTER.y, yaw: 0 },
     extraRobots: [
       { config, alliance: 'red', id: 1, station: 2, pose: { x: C.FIELD_LENGTH - 1.9, y: C.HUB_CENTER.y, yaw: Math.PI } },
       { config, alliance: 'red', id: 2, station: 1, pose: { x: 4, y: C.HUB_CENTER.y, yaw: Math.PI } },
     ] });
   try {
-    sim.ctx.settings.aiOpponent = { skill: 'einstein' };
     sim.robot.controller = controller;
     sim.rules.stage();
     sim.rules.onPeriodChange(sim.ctx.clock.start());
@@ -41,12 +40,11 @@ it.each([
 
 it('a loaded 1323 hunting the driver raises its shot blocker between them and their HUB', () => {
   const season = SEASONS.find(s => s.id === '2026-rebuilt')!;
-  const config = season.botRobotConfig!('hard');
+  const config = season.botRobotConfig!();
   const madtown = season.teamRobots!.find(r => r.config.model === 'madtown-2026-1323')!.config;
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2, pose: { x: 2.7, y: C.HUB_CENTER.y, yaw: 0 },
     extraRobots: [{ config: madtown, alliance: 'red', id: 1, station: 2, pose: { x: 3.4, y: C.HUB_CENTER.y + 0.9, yaw: Math.PI } }] });
   try {
-    sim.ctx.settings.aiOpponent = { skill: 'einstein' };
     sim.robot.controller = 'player';
     sim.rules.stage();
     sim.rules.onPeriodChange(sim.ctx.clock.start());

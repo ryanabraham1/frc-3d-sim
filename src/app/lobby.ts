@@ -1,7 +1,7 @@
 import { compressCheckpoint, decompressCheckpoint, type CompressedCheckpoint } from '@engine/net/recovery';
 import type { GameRecovery } from '@engine/core/game';
 import { fillBotStations } from '@engine/ai/matchSetup';
-import { seasonLabel, type AiSkill, type GameSettings } from '@engine/core/season';
+import { seasonLabel, type GameSettings } from '@engine/core/season';
 import { NetClient, type SavedSeat } from '@engine/net/netClient';
 import {
   CHAT_HISTORY,
@@ -344,7 +344,6 @@ export class LobbyController {
       autoHumanPlayer: true,
       manualAuto: true,
       fillBots: true,
-      botDifficulty: 'normal',
       inMatch: false,
     };
     if (s) this.applyChoice(this.client.peerId, { seasonId: s.seasonId, slot: slotId(s.alliance, s.station), robot: s.robot, autoRoutine: s.autoRoutine, manualAuto: s.manualAuto });
@@ -754,11 +753,9 @@ export class LobbyController {
     this.broadcastLobby();
   }
 
-  setBots(fill: boolean, difficulty: AiSkill = this.lobby?.botDifficulty ?? 'normal'): void {
+  setBots(fill: boolean): void {
     if (!this.isHost || !this.lobby || this.lobby.inMatch || this.lobby.placing) return;
-    if (!['normal', 'hard', 'einstein'].includes(difficulty)) return;
     this.lobby.fillBots = fill;
-    this.lobby.botDifficulty = difficulty;
     this.broadcastLobby();
   }
 
@@ -917,9 +914,8 @@ export class LobbyController {
       peers: lobby.players.map((p) => p.peerId),
     };
     if (lobby.fillBots && this.settings) {
-      const skill = lobby.botDifficulty ?? 'normal';
-      setup.botDifficulty = skill;
-      fillBotStations(setup, { ...this.settings, aiOpponents: true, aiDifficulty: skill, aiAlly: { skill }, aiOpponent: { skill } }, season);
+      setup.lobbyBots = true;
+      fillBotStations(setup, { ...this.settings, aiOpponents: true, aiAlly: {}, aiOpponent: {} }, season);
     }
     lobby.inMatch = true;
     lobby.placing = false;

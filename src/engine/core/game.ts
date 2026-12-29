@@ -87,7 +87,6 @@ export interface SoloRun {
   onRun(run: GhostRun, slot: HTMLElement, penalties: number): void;
 }
 
-export { AI_SPEED } from '../ai/matchSetup';
 /** Minimum ms between rendered frames (~60 fps; the 2 ms slack keeps a 60 Hz display drawing every refresh). */
 const MIN_FRAME_MS = 1000 / 60 - 2;
 /** Host recovery checkpoints share the socket with snapshots, so each is a burst every guest can feel: keep them rare. */

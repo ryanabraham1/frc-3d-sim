@@ -56,7 +56,7 @@ describe('drivetrain hardware', () => {
   });
   it('AI fallback robots get real drivetrains too', () => {
     for (const s of SEASONS) {
-      const c = s.botRobotConfig?.('normal');
+      const c = s.botRobotConfig?.();
       if (c) expect(c.drivetrain, s.id).toBeDefined();
     }
   });

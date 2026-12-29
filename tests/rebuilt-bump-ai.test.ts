@@ -26,11 +26,10 @@ type P = { x: number; y: number; yaw?: number };
  * the wall). Returns when it first crossed home past the HUB row and when it first fired.
  */
 function run(bot: P, driver: P | null, secs = 8, opts: { chassis?: boolean } = {}) {
-  const config = opts.chassis ? season.teamRobots!.find(t => !t.config.launcher.turret)!.config : season.botRobotConfig!('einstein');
-  const sim = new HeadlessSim(season, R, { robot: season.botRobotConfig!('einstein'), alliance: 'blue', station: 1,
+  const config = opts.chassis ? season.teamRobots!.find(t => !t.config.launcher.turret)!.config : season.botRobotConfig!();
+  const sim = new HeadlessSim(season, R, { robot: season.botRobotConfig!(), alliance: 'blue', station: 1,
     pose: { yaw: 0, ...(driver ?? { x: 1, y: 7.5 }) }, extraRobots: [{ config, alliance: 'blue', station: 2, id: 1, pose: { yaw: Math.PI, ...bot } }] });
   try {
-    sim.ctx.settings.aiAlly = { skill: 'einstein' };
     sim.robot.controller = 'player';
     const rules = sim.rules as RebuiltRules;
     rules.stage();
@@ -84,7 +83,7 @@ it('a robot already on a BUMP leaves by its own lane, never across the HUB to an
 });
 
 it('a teammate keeps driving at a BUMP the stationary driver waits behind (no phantom collision 4 m out)', () => {
-  const config = season.botRobotConfig!('hard');
+  const config = season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', pose: { x: 3.0, y: UPPER, yaw: 0 },
     extraRobots: [{ config, alliance: 'blue', station: 1, id: 1, pose: { x: 7.4, y: UPPER, yaw: Math.PI } }] });
   try {

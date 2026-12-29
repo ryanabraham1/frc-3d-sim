@@ -12,8 +12,8 @@ import * as C from './constants';
 
 export const CRESCENDO_AI_STRATEGIES: AiChoice[] = [
   { id: 'auto', label: 'Adaptive', description: 'Reads the match every few seconds and switches between the plans below (see docs/AI-STRATEGY.md for the benchmarks behind each switch).' },
-  { id: 'amplify', label: 'Amplify cycles', description: 'The AMP robot banks 2 NOTES while the shooters load up and hold; on the call the human player AMPLIFIES and everyone fires into the SPEAKER for 5 points a NOTE. A feeder at the SOURCE keeps NOTES flowing downfield.' },
-  { id: 'feed', label: 'Feed & shoot', description: 'One robot camps the SOURCE and lobs every NOTE downfield; everyone else shoots the SPEAKER. No AMP cycles.' },
+  { id: 'amplify', label: 'Amplify cycles', description: 'The AMP robot banks 2 NOTES while the shooters load up and hold; on the call the human player AMPLIFIES and everyone fires into the SPEAKER for 5 points a NOTE. Every robot drives its own cycles; nobody camps at the SOURCE.' },
+  { id: 'feed', label: 'Feed & shoot', description: 'One robot shuttles NOTES from the SOURCE to midfield and lobs them to your SPEAKER; everyone else shoots. No AMP cycles.' },
   { id: 'speaker', label: 'Speaker cycles', description: 'Everyone cycles SOURCE → SPEAKER; the AMP is only used when a robot is already next to it.' },
   { id: 'defend', label: 'Amplify + defense', description: 'Amplify cycles with one robot shadowing the opponents’ best shooter in the NEUTRAL ZONE instead of shooting (clear of their protected zones).' },
 ];
@@ -21,7 +21,7 @@ export const CRESCENDO_AI_STRATEGIES: AiChoice[] = [
 export const CRESCENDO_AI_ROLES: AiChoice[] = [
   { id: 'shooter', label: 'Shooter', description: 'Takes the closest NOTE and shoots the SPEAKER; holds fire for AMPLIFICATION when called.' },
   { id: 'amp', label: 'Amp', description: 'Banks 2 NOTES in the AMP, calls AMPLIFY, then shoots during the window.' },
-  { id: 'feeder', label: 'Feeder', description: 'Waits at the SOURCE and passes each NOTE downfield to the shooters.' },
+  { id: 'feeder', label: 'Feeder', description: 'Takes NOTES at the SOURCE, drives clear of the opponents’ WING (G414) and lobs them into yours, in front of the SPEAKER.' },
   { id: 'defender', label: 'Defender', description: 'Shadows the opponents’ best shooter between their SOURCE and SPEAKER, staying out of their protected zones.' },
 ];
 
@@ -51,10 +51,9 @@ function planRoles(team: TeamBrain): Map<number, string> {
   const amping = strategy === 'amplify' || strategy === 'defend';
   if (strategy === 'defend' && !taken('defender') && free.length >= 3) pick('defender', () => true, (a, b) => a.config.launcher.rate - b.config.launcher.rate || b.station - a.station);
   if (amping && !taken('amp') && free.length >= 2) pick('amp', canAmp, (a, b) => b.station - a.station);
-  // Feeding needs a robot that catches from the SOURCE; a source-only robot is the natural feeder. Benchmarks: one
-  // feeder beats three robots queueing at the SOURCE (and crossing the field through traffic) every cycle.
-  if (strategy !== 'speaker' && strategy !== 'defend' && !taken('feeder') && free.length >= 1 && team.members.length >= 2) pick('feeder', (r) => r.config.intake.station !== false, (a, b) => Number(sourceOnly(b)) - Number(sourceOnly(a)) || a.station - b.station);
-  if (amping && !taken('amp') && free.length >= 2) pick('amp', canAmp, (a, b) => b.station - a.station);
+  // Only the plan that is about feeding gets a feeder. A robot camped at the SOURCE could only lob to midfield (G414),
+  // where the opponents took most of its NOTES, and drivers hated having a partner that never left the wall.
+  if (strategy === 'feed' && !taken('feeder') && free.length >= 1 && team.members.length >= 2) pick('feeder', (r) => r.config.intake.station !== false, (a, b) => Number(sourceOnly(b)) - Number(sourceOnly(a)) || a.station - b.station);
   for (const r of free) roles.set(r.id, 'shooter');
   return roles;
 }
@@ -66,7 +65,7 @@ function planRoles(team: TeamBrain): Map<number, string> {
  */
 function adaptCrescendo(team: TeamBrain, rules: CrescendoRules): { id: string; reason: string } | null {
   const left = team.ctx.clock.driveRemaining;
-  if (team.ctx.clock.mode === 'teleop' && left < 28 && rules.bank[team.alliance] === 0 && !rules.amplified(team.alliance)) return { id: 'feed', reason: 'no time to AMPLIFY again — everyone on the SPEAKER' };
+  if (team.ctx.clock.mode === 'teleop' && left < 28 && rules.bank[team.alliance] === 0 && !rules.amplified(team.alliance)) return { id: 'speaker', reason: 'no time to AMPLIFY again — everyone on the SPEAKER' };
   return { id: 'amplify', reason: 'bank 2, AMPLIFY, volley' };
 }
 
@@ -89,6 +88,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
   const sourceYaw = C.sideYaw(C.sourceEnd(r.alliance), Math.atan2(C.SOURCE_NORMAL.y, C.SOURCE_NORMAL.x));
   const sourceMid = C.sourcePoint(r.alliance,.5,0);
   const supply = { ...C.sourcePoint(r.alliance,.5,r.footprint.length/2+(r.config.intake.station ? .02 : .75)),yaw:sourceYaw };
+  /** Where a feeder lobs from: just out of the opponents' WING, so the NOTE may go all the way into ours [G414]. */
+  const passSpot = C.side(r.alliance, C.L - C.WING_DEPTH - Math.hypot(r.footprint.length, r.footprint.width) / 2 - 0.35, 2.3);
   const protectedZones = [C.sourceZone(opp), C.ampZone(opp)];
   const fixedShooter = r.config.options?.shooter === 'fixed';
   // Shooting range: a fixed hood scores from against the SUBWOOFER only.
@@ -135,7 +136,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
   };
   const nearestNote = (maxD = Infinity): { i: number; p: FieldPoint } | null => {
     if (r.config.intake.ground === false) return null;
-    let best: { i: number; p: FieldPoint } | null = null, cost = maxD;
+    let best: { i: number; p: FieldPoint } | null = null, cost = Infinity;
     for (let i = 0; i < C.NOTE_COUNT; i++) {
       if (ctx.pool.state[i] !== 'field') continue;
       if ((skip.get(i) ?? 0) > now()) continue;
@@ -144,6 +145,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       const p = ctx.frame.toField(ctx.pool.position(i));
       if (!noteOk(i, p)) continue;
       let c = dist(r.pose, p);
+      // The limit is on the real distance: the preferences below only rank what is inside it.
+      if (c > maxD) continue;
       // Leave a NOTE to a much closer empty-handed teammate (claims keep two robots off the same NOTE).
       if (team.members.some((o) => o !== r && o.controller === 'bot' && rules.heldNote(o) === undefined && !o.isClimbing && team.role(o) !== 'feeder' && dist(o.pose, p) + 1.5 < c)) c += 2;
       // NOTES hugging a wall take a careful approach.
@@ -169,6 +172,14 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       const cmd=bot.driveTo({x:p.x+nrm.x*off,y:p.y+nrm.y*off},sourceYaw);
       cmd.intake=true; return cmd;
     }
+    // A NOTE lying along a guardrail: square up to the wall and drive straight in, instead of scraping a corner on it.
+    const rail = p.y < 0.5 ? 1 : C.W - p.y < 0.5 ? -1 : 0;
+    if (rail && d < 2.5) {
+      const off = r.footprint.length / 2 + (Math.abs(p.x - r.pose.x) > 0.25 ? 0.5 : 0.05);
+      const cmd = bot.driveTo({ x: p.x, y: p.y + rail * off }, -rail * Math.PI / 2 + r.intakeYawOffset);
+      cmd.intake = true;
+      return cmd;
+    }
     // Line the intake mouth up with the NOTE (14 in across): the robot center belongs a bumper-length behind it, on
     // the far side from the intake; then push through it.
     const back = r.footprint.length / 2 + 0.1;
@@ -188,8 +199,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
   const queueSpot = { x: supply.x + Math.cos(normal) * 2.6, y: supply.y + Math.sin(normal) * 2.6 };
   /** The teammate feeding from the SOURCE, if one is working it right now. */
   const activeFeeder = () => team.members.find((o) => o !== r && team.role(o) === 'feeder' && !o.isClimbing && !o.tippedOver && o.controller === 'bot');
-  // Where the feeder's lobs land (just outside our WING, on the SOURCE side): wait there for the next one.
-  const landing = C.side(r.alliance, C.WING_DEPTH + 0.9, 1.9);
+  // Where the feeder's lobs land (rules.passTarget): wait beside it for the next one.
+  const landing = C.side(r.alliance, 3.8, C.W / 2 + 1.75);
   const goToSource = (): RobotCommand => {
     // A NOTE lying next to the SOURCE (dropped short, bounced off a bumper) is quicker to take off the carpet.
     if (r.config.intake.ground !== false) {
@@ -292,7 +303,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     }
     const g = C.chainGeometry(r.alliance, slot.chain);
     const goal = { x: g.mid.x + Math.cos(g.dir) * slot.along + Math.cos(g.normal) * 0.2, y: g.mid.y + Math.sin(g.dir) * slot.along + Math.sin(g.normal) * 0.2 };
-    const travel = dist(r.pose, goal) / Math.max(1, r.config.maxSpeed * bot.pace * 0.45) + r.config.climber.secondsPerLevel + 4;
+    const travel = dist(r.pose, goal) / Math.max(1, r.config.maxSpeed * 0.45) + r.config.climber.secondsPerLevel + 4;
     if (remaining > travel + 1) return null;
     team.say(r, `Climbing ${C.chainLabel(r.alliance, slot.chain)}`, `climb:${r.id}`, 30);
     // Approach from the chain's outward side, clear of the core and the legs.
@@ -325,21 +336,19 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
 
   const think = (): RobotCommand => {
     if (r.isClimbing) return { ...IDLE_COMMAND, shoot: held() && r.config.climber.maxLevel >= 2 };
-    const { bank, soon } = bot.smart ? ampPlan() : { bank: rules.bank[r.alliance], soon: false };
+    const { bank, soon } = ampPlan();
     const role = bot.role;
     const amped = amplified();
 
-    if (role === 'defender' && ctx.clock.mode === 'teleop' && bot.smart) {
+    if (role === 'defender' && ctx.clock.mode === 'teleop') {
       const d = defend();
       if (d) return d;
     }
 
     if (role === 'feeder' && ctx.clock.mode === 'teleop') {
       if (!held()) return goToSource();
-      // Lob it downfield (into our WING, or short of it from the opponent's WING [G414]).
-      const cmd = bot.driveTo(supply, supply.yaw);
-      cmd.pass = true;
-      cmd.intake = true;
+      const cmd = bot.driveTo(passSpot);
+      cmd.pass = !rules.inWing(r, opp);
       team.say(r, 'Feeding from the SOURCE', `feed:${r.id}`, 40);
       return cmd;
     }
@@ -359,7 +368,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
 
     if (!held()) return getNote();
     // Hold fire briefly while the alliance sets up AMPLIFICATION (never hold in the last seconds).
-    const hold = bot.smart && soon && ctx.clock.driveRemaining > 8;
+    const hold = soon && ctx.clock.driveRemaining > 8;
     return shooting(hold);
   };
 

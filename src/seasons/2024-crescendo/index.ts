@@ -103,15 +103,14 @@ export const crescendo2024: SeasonDefinition = {
     if (config && !config.launcher.enabled) return 'amp-2';
     return station === 2 ? 'wing-4' : 'center-2';
   },
-  botArchetype(difficulty, station, role) {
+  botArchetype(station, role) {
     // Real team robots with ground intakes and chassis-aimed shooters. Turrets and SOURCE-only builds are left to
     // the player: SOURCE-camping bots made the AI trivial to read.
     const byRole: Record<string, string> = { amp: 'amp-trap', feeder: 'axl-4522', shooter: 'madtown-2024-1323', defender: 'pivot' };
     if (role && byRole[role]) return byRole[role];
-    // Benchmarked as full alliances (seeds 5-7, 2026-10-04): 2056 192, 1323 175, 4522 175, 4414 169, 1690 134. Hard fields
-    // the two best; Normal the rest. Seeds 5-6: Hard 191/203, Normal 163/169.
-    const lineups: Record<string, string[]> = { normal: ['tidepod-4414', 'axl-4522', 'doppler-1690'], hard: ['lowkey-2056', 'madtown-2024-1323', 'lowkey-2056'], einstein: ['lowkey-2056', 'madtown-2024-1323', 'lowkey-2056'] };
-    return lineups[difficulty][(station - 1) % 3];
+    // Benchmarked as full alliances (seeds 5-7, 2026-10-04): 2056 192, 1323 175, 4522 175, 4414 169, 1690 134. The AI fields
+    // the two best.
+    return ['lowkey-2056', 'madtown-2024-1323', 'lowkey-2056'][(station - 1) % 3];
   },
   aiCanPlay: (c) => !c.launcher.turret && c.intake.ground !== false,
   aiStrategies: CRESCENDO_AI_STRATEGIES,

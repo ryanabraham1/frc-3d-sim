@@ -13,7 +13,7 @@ const season = SEASONS.find((s) => s.id === '2025-reefscape')!;
 // out of CORAL, parked there instead of picking the loose CORAL off the carpet.
 it('front-intake 2910 docks facing the station and keeps working after the station runs dry', () => {
   const model = 'spectre-2910', archetypes = { 1: model, 2: model, 3: model };
-  const settings = { ...defaultSettings(season), seed: 2, aiDifficulty: 'normal' as const, aiAlly: { skill: 'normal' as const, archetypes }, aiOpponent: { archetypes } };
+  const settings = { ...defaultSettings(season), seed: 2, aiAlly: { archetypes }, aiOpponent: { archetypes } };
   const idle = new Map<number, number>();
   let facing = 0, docked = 0;
   const res = runMatch(season, R, settings, { playerBot: true, onStep: (sim) => {

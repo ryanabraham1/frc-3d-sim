@@ -13,7 +13,6 @@ it('turns a planted fixed shooter back toward the HUB after displacement', () =>
     // Einstein's centre stance: 2.4 m off the alliance wall, in front of the HUB (bots.ts STANCE_X).
     pose: { x: 2.4, y: C.HUB_CENTER.y, yaw: 1.2 } });
   try {
-    sim.ctx.settings.aiAlly = { skill: 'einstein' };
     sim.rules.stage();
     sim.rules.onPeriodChange(sim.ctx.clock.start());
     for (const change of sim.ctx.clock.advance(33.5)) sim.rules.onPeriodChange(change);

@@ -4,7 +4,6 @@ import { buildPlayerResults } from '../match/playerResults';
 import type { MatchSetup, NetGameState } from '../net/protocol';
 import { bodyState, restoreBody, captureFields, restoreFields, capturePilot, restorePilot } from '../net/recovery';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
-import { aiOrders } from '../ai/team';
 import { describeArchetype } from '../telemetry/archetype';
 import { MatchLogger, SRC } from '../telemetry/matchLogger';
 import type { GhostRun } from '../ghost/format';
@@ -31,10 +30,9 @@ export interface SimStepInput {
   humanPlayer: [Alliance, number][];
 }
 
-/** Settings the AI reads: a multiplayer lobby's bot difficulty applies to both alliances. */
+/** Settings the AI reads: in a multiplayer lobby neither alliance follows the host's singleplayer AI orders. */
 export function botSettings(setup: MatchSetup, settings: GameSettings): GameSettings {
-  const skill = setup.botDifficulty;
-  return skill ? { ...settings, aiDifficulty: skill, aiAlly: { skill }, aiOpponent: { skill } } : settings;
+  return setup.lobbyBots ? { ...settings, aiAlly: {}, aiOpponent: {} } : settings;
 }
 
 /**
@@ -76,13 +74,12 @@ export class MatchSim {
     const { ctx, rules, robots, robotSetups } = world;
     if (opts.ghost && world.player) this.ghost = new GhostRecorder(world.player.alliance);
     if (opts.log) {
-      const aiSettings = botSettings(world.setup, settings);
       this.matchLog = new MatchLogger(
         world,
         (r) => r.controller === 'bot' ? SRC.bot : this.manual(r) ? SRC.human : SRC.autopilot,
         { describe: (r) => describeArchetype(season, r.config), seasonId: season.id, seed: world.setup.seed, fieldLength: season.fieldLength, fieldWidth: season.fieldWidth, mode: opts.log.mode,
-          // Bot difficulty per alliance, so logs show how players do against each level (tools/analyze_match_logs.py).
-          extra: { aiSkill: { blue: aiOrders(aiSettings, 'blue').skill, red: aiOrders(aiSettings, 'red').skill } } },
+          // Bots have one level now; logs keep the field older ones recorded their difficulty in (tools/analyze_match_logs.py).
+          extra: { aiSkill: { blue: 'einstein', red: 'einstein' } } },
       );
     }
     rules.stage();
