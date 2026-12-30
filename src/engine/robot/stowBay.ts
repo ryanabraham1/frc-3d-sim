@@ -42,8 +42,8 @@ const LANDING_TIME = 0.5, LANDING_SPEED = 1.6;
 const POURED_AFTER = 12;
 /** FUEL under a stretched net keeps nearly its full size and fills the net [EST]. */
 const NET_PACK = 0.965;
-/** Feeding with an empty lane this long (s), the ball nearest the throat is taken from wherever it lies. */
-const STARVED = 0.4;
+/** A feeder this far behind (s) takes the ball nearest the throat from wherever it lies. */
+const STARVED = 0.2;
 /** How fast a taken ball closes the last gap onto the feed lane (m/s), and how fast one backs out of a stopped shooter. */
 const CATCH_SPEED = 3, BACK_SPEED = 1.5;
 /** How near the throat (in ball radii) a ball counts as brought there. */
@@ -435,7 +435,7 @@ export class StowBay {
   private readonly channel = new Map<number, { pts: THREE.Vector3[]; cum: number[]; u: number; eta: number; asked: number; z: number }>();
   /** Where the feeder wants each of its balls at the end of this step (robot frame). */
   private readonly fedAt = new Map<number, THREE.Vector3>();
-  /** How long each lane (or the wide kicker, lane 0) has wanted a ball and had none (s). */
+  /** How far each lane (or the wide kicker, lane 0) is behind its rated pace (s). */
   private readonly starving: number[] = [];
   /** From the kicker out past the wheels of a wide drum (s). */
   static readonly THROUGH_TIME = 0.14;
@@ -461,7 +461,7 @@ export class StowBay {
     if (this.stowed.size <= this.staging.size && this.buried.size) this.wakeLayer();
     const r = this.radius, p = new THREE.Vector3(), wait = this.starving[lane] ?? 0, desperate = wait > STARVED;
     // While nothing comes by itself it reaches further: the throat's wheels pull on whatever is nearest.
-    const grip = r * (1.7 + 5 * Math.max(0, wait - 0.08));
+    const grip = r * (1.7 + 10 * Math.max(0, wait - 0.08));
     const t = this.cavity?.throat, lip = t && throatLip(t);
     let best = -1, near = Infinity;
     for (const i of this.stowed) {
@@ -494,13 +494,16 @@ export class StowBay {
       // Lanes that ride on a rotor or a turret: the balls go where the lane will be drawn once this step is over.
       const pts = now.map((p, k) => last?.length === now.length && last[k].distanceTo(p) < 0.08 ? p.clone().multiplyScalar(2).sub(last[k]) : p);
       const cum = lengths(pts), len = cum[cum.length - 1], slots = Math.max(1, Math.min(8, Math.floor(len / pitch) + 1)), tail = line[line.length - 1];
+      // How far this lane is behind its rated pace: feeding time, less what each ball it took was due. Falling behind, it
+      // reaches further for the next one (see grab), so the scattered last FUEL still comes at the robot's rate.
+      if (feeding && line.length < slots) this.starving[l] = Math.min(STARVED + 0.1, (this.starving[l] ?? 0) + dt);
       if (feeding && line.length < slots && (!tail || tail.s >= pitch * 0.9)) {
         const i = this.grab(pts[0], l);
         if (i >= 0) {
           this.take(i);
           line.push({ i, s: 0, off: this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3()).sub(pts[0]) });
-          this.starving[l] = 0;
-        } else this.starving[l] = (this.starving[l] ?? 0) + dt;
+          this.starving[l] = Math.max(0, this.starving[l] - lanes / c.rate);
+        }
       }
       line.forEach((b, k) => {
         const goal = Math.min(len - k * pitch, k ? line[k - 1].s - pitch * 0.96 : Infinity);
@@ -518,7 +521,7 @@ export class StowBay {
     this.frame();
     const lane = this.robot.feedPath(0), i = this.grab(lane[0], 0, z);
     if (i < 0) return null;
-    this.starving[0] = 0;
+    this.starving[0] = Math.max(0, (this.starving[0] ?? 0) - 1 / this.robot.config.launcher.rate);
     const from = this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3());
     // It goes straight through from where it met the kicker, nudged only if it lies far from this shot's stretch of drum.
     const end = THREE.MathUtils.clamp(THREE.MathUtils.clamp(from.z, z - slack, z + slack), -span, span), exit = this.robot.launcherExit(-end);
@@ -544,7 +547,7 @@ export class StowBay {
   isThrough(i: number): boolean { return (this.channel.get(i)?.u ?? 0) > 0.93; }
 
   private runChannel(dt: number): void {
-    if (this.feedingIndexer && !this.channel.size) this.starving[0] = (this.starving[0] ?? 0) + dt;
+    this.starving[0] = this.feedingIndexer ? Math.min(STARVED + 0.1, (this.starving[0] ?? 0) + dt) : 0;
     const at = new THREE.Vector3();
     for (const [i, c] of [...this.channel]) {
       const len = c.cum[c.cum.length - 1];

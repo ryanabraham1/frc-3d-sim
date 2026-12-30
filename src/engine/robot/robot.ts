@@ -121,6 +121,8 @@ const G = 9.81;
 const BURST_HOLD_S = 0.6;
 /** Feed time a dumper can make up after waiting on a ball (s). */
 const ROPE_CATCH_UP_S = 0.05;
+/** The same for a single-file feeder (s). Its lane keeps the balls a full ball apart however far behind it is. */
+const LANE_CATCH_UP_S = 0.25;
 
 /** A fixed beam robots drive under: plan rectangle (field coordinates, m) and the height of its underside. */
 export interface OverheadBeam { x0: number; x1: number; y0: number; y1: number; z: number }
@@ -2932,8 +2934,9 @@ export class Robot {
     const launcher = this.config.launcher;
     const uneven = launcher.unevenFeed;
     // A clump held up waiting for a ball makes the time back, so a dumper keeps its rated BPS.
-    const catchUp = uneven && !launcher.turret && (launcher.exits ?? 1) > 1 ? ROPE_CATCH_UP_S : dt;
-    this.fireCooldown = Math.max(uneven ? -catchUp : 0, this.fireCooldown - dt);
+    const catchUp = !uneven ? 0 : !launcher.turret && (launcher.exits ?? 1) > 1 ? ROPE_CATCH_UP_S
+      : this.bay?.feedingIndexer && this.burstTime > 0 ? LANE_CATCH_UP_S : dt;
+    this.fireCooldown = Math.max(-catchUp, this.fireCooldown - dt);
     this.burstTime = Math.max(0, this.burstTime - dt);
     for (const [i, t] of this.launchedRecently) {
       if (t <= dt) this.launchedRecently.delete(i);
