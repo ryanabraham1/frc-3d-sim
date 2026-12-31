@@ -72,6 +72,33 @@ export const TIP_CONTINUOUS = 2;
 /** Seconds after contact that it still counts as the cause of a tip. */
 export const TIP_CAUSE_WINDOW = 0.5;
 
+/** How long (s) an attacker gets to react to an opponent starting to tip before still driving into it is a call [EST]. */
+export const TIP_REACTION = 0.35;
+
+/**
+ * Seconds two robots (or a robot and a protected element) have to stay apart before touching again is a new contact.
+ * Bumpers bounce and rub for a few physics steps at a time: a referee sees one scuffle and calls it once [EST].
+ */
+export const CONTACT_RELEASE = 2;
+
+/** Contacts already called: key → seconds since last seen. A plain Map so seasons can checkpoint it. */
+export type ContactEpisodes = Map<string, number>;
+
+/** Call once per step, before `newContact`: forgets contacts that ended `CONTACT_RELEASE` ago. */
+export function ageContacts(episodes: ContactEpisodes, dt: number): void {
+  for (const [k, age] of episodes) {
+    if (age + dt > CONTACT_RELEASE) episodes.delete(k);
+    else episodes.set(k, age + dt);
+  }
+}
+
+/** Report contact `key` this step; true only when it starts a new episode, i.e. when it should be called. */
+export function newContact(episodes: ContactEpisodes, key: string): boolean {
+  const fresh = !episodes.has(key);
+  episodes.set(key, 0);
+  return fresh;
+}
+
 /** Seconds a blockade has to last before the first call, and between further calls. */
 export const BLOCKADE_COUNT = 3;
 
@@ -300,7 +327,9 @@ export class Referee {
     this.tips.set(k, before + 1);
     // "Contacting the ROBOT after it starts to tip, if that contact could have been avoided": the attacker was still
     // driving into it (it was touching it a moment ago) while it was leaning over. A single bumper-to-bumper hit that tips a robot is not a call.
-    const kept = tiltSince !== null && now - tiltSince >= 0.1 && best > 0.3;
+    // Nor is one that goes over before the driver could react, or after they let off (coasting doesn't count).
+    const p = cause.pose, q = v.pose, d = Math.hypot(q.x - p.x, q.y - p.y) || 1, c = cause.lastCommand;
+    const kept = tiltSince !== null && now - tiltSince >= TIP_REACTION && (c.vx * (q.x - p.x) + c.vy * (q.y - p.y)) / d > 0.3;
     if (kept) this.call({ rule: this.rules.tip, kind: 'major', card: 'yellow', robot: cause, note: `kept driving into ${v.config.teamNumber} after it started to tip` });
     else if (before >= 1) this.call({ rule: this.rules.tip, kind: 'major', card: 'yellow', robot: cause, note: `tipped ${v.config.teamNumber} over again` });
   }

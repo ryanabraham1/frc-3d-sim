@@ -4,7 +4,7 @@ import { ALLIANCES, opponent, type Alliance, type FieldPoint } from '@engine/coo
 import type { MatchResults, SeasonContext, SeasonRules } from '@engine/core/season';
 import type { PeriodChange } from '@engine/match/clock';
 import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
-import { Referee } from '@engine/match/referee';
+import { ageContacts, newContact, Referee, type ContactEpisodes } from '@engine/match/referee';
 import { bodiesTouching } from '@engine/physics/contacts';
 import type { AimTarget, Robot, RobotCommand } from '@engine/robot/robot';
 import { handoffPoint } from '@engine/robot/handoff';
@@ -112,7 +112,7 @@ export class CrescendoRules implements SeasonRules {
   private readonly left = new Set<number>();
   private readonly launches = new Map<number, Launch>();
   private readonly g414: Record<Alliance, number> = { blue: 0, red: 0 };
-  private readonly contacts = new Set<string>();
+  private readonly contacts: ContactEpisodes = new Map();
   /** G420: 5-count on PINS. */
   private readonly pins = new PinTracker({ rule: 'G420', countSeconds: 5, separation: PIN_SEPARATION });
   private readonly notices = new Map<number, number>();
@@ -978,7 +978,7 @@ export class CrescendoRules implements SeasonRules {
     }
     if (this.ctx.clock.started && this.ctx.clock.mode !== 'disabled') {
       this.ref.update(dt);
-      this.checkContacts();
+      this.checkContacts(dt);
       if (this.isEndgame()) for (const a of ALLIANCES) this.ref.blockAccess(dt, `stage:${opponent(a)}`, a, C.stageCenter(opponent(a)), `blocked ${opponent(a).toUpperCase()}'s STAGE`, { wall: 3.2, want: 4.5, min: 1.2 });
       reportPins(this.pins.updateRobots(dt, this.ctx.robots, this.ctx.physics), this.ctx, this.now);
     }
@@ -1004,14 +1004,13 @@ export class CrescendoRules implements SeasonRules {
     }
   }
 
-  /** Protected-contact fouls G405, G422, G423, G424 (edge-triggered per robot pair and rule). */
-  private checkContacts(): void {
+  /** Protected-contact fouls G405, G422, G423, G424 (once per contact episode, robot pair and rule). */
+  private checkContacts(dt: number): void {
     const { robots, physics, pool, clock } = this.ctx;
-    const live = new Set<string>();
+    ageContacts(this.contacts, dt);
     const touching = (r: Robot, o: Robot) => this.ref.touching(r, o); // direct, or through a NOTE both are touching
     const call = (key: string, fire: () => void) => {
-      live.add(key);
-      if (!this.contacts.has(key)) fire();
+      if (newContact(this.contacts, key)) fire();
     };
     const auto = clock.mode === 'auto';
     for (const r of robots) {
@@ -1046,8 +1045,6 @@ export class CrescendoRules implements SeasonRules {
         }
       }
     }
-    this.contacts.clear();
-    for (const k of live) this.contacts.add(k);
   }
 
   private touchingPodium(robot: Robot): boolean {

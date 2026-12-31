@@ -7,7 +7,7 @@ import { ALLIANCES, opponent, type Alliance } from '@engine/coords';
 import type { MatchResults, SeasonContext, SeasonRules } from '@engine/core/season';
 import type { PeriodChange } from '@engine/match/clock';
 import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
-import { Referee } from '@engine/match/referee';
+import { ageContacts, newContact, Referee, type ContactEpisodes } from '@engine/match/referee';
 import { throwVelocity } from '@engine/gamepiece/pool';
 import { groundSideSign, stationFace, toolLateral } from '@engine/robot/config';
 import { animateAlgaeGrip, pressAlgae } from './algaeVisual';
@@ -137,8 +137,8 @@ export class ReefscapeRules implements SeasonRules {
   private simTime = 0;
   private defenderTime: Record<Alliance, number> = { blue: 0, red: 0 };
   private forcedBarge: Record<Alliance, boolean> = { blue: false, red: false };
-  private readonly cageContacts = new Set<string>();
-  private readonly protectedContacts = new Set<string>();
+  private readonly cageContacts: ContactEpisodes = new Map();
+  private readonly protectedContacts: ContactEpisodes = new Map();
   /** G425: 3-count on PINS. */
   private readonly pins = new PinTracker({ rule: 'G425', countSeconds: 3, separation: PIN_SEPARATION });
   private readonly notices = new Map<number, number>();
@@ -1003,7 +1003,7 @@ export class ReefscapeRules implements SeasonRules {
       }
     }
     this.enforceDefenders(dt);
-    this.enforceCageContact();
+    this.enforceCageContact(dt);
   }
 
   afterStep(dt: number): void {
@@ -1012,7 +1012,7 @@ export class ReefscapeRules implements SeasonRules {
     for (const a of ALLIANCES) this.refs.algaeColliders[a].forEach((c, f) => c.setEnabled(this.reefAlgae(a, f)));
     if (!this.activeScoring()) return;
     this.ref.update(dt);
-    this.enforceProtectedContact();
+    this.enforceProtectedContact(dt);
     this.enforceBlockade(dt);
     if (this.ctx.clock.mode !== 'disabled') reportPins(this.pins.updateRobots(dt, this.ctx.robots, this.ctx.physics), this.ctx, this.ctx.clock.elapsed);
     const { pool, frame, score } = this.ctx;
@@ -1312,22 +1312,22 @@ export class ReefscapeRules implements SeasonRules {
     return false;
   }
 
-  private enforceCageContact(): void {
+  private enforceCageContact(dt: number): void {
+    ageContacts(this.cageContacts, dt);
     for (const r of this.ctx.robots) for (let s = 1; s <= 3; s++) {
       const contact = this.touchesCage(r, opponent(r.alliance), s - 1);
       const key = `${r.id}:${s}`;
-      if (contact && !this.cageContacts.has(key) && this.ctx.clock.mode !== 'disabled') {
+      if (contact && newContact(this.cageContacts, key) && this.ctx.clock.mode !== 'disabled') {
         const auto = this.ctx.clock.mode === 'auto';
         this.ref.call({ rule: auto ? 'G405' : 'G418', kind: 'major', robot: r, note: `contacted ${opponent(r.alliance).toUpperCase()}'s CAGE` });
         if (!auto) this.forcedBarge[opponent(r.alliance)] = true;
       }
-      if (contact) this.cageContacts.add(key); else this.cageContacts.delete(key);
     }
   }
 
-  private enforceProtectedContact(): void {
+  private enforceProtectedContact(dt: number): void {
     if (this.ctx.clock.mode === 'disabled') return;
-    const live = new Set<string>();
+    ageContacts(this.protectedContacts, dt);
     for (const r of this.ctx.robots) for (const other of this.ctx.robots) {
       if (r.alliance === other.alliance) continue;
       const contact = this.ref.touching(r, other); // direct, or through a game piece both are touching
@@ -1337,14 +1337,13 @@ export class ReefscapeRules implements SeasonRules {
       else if (this.ctx.clock.current.id === 'endgame' && ['rise', 'hanging'].includes(other.climbPhase)) { rule = 'G428'; this.forcedBarge[other.alliance] = true; }
       else if (this.inBargeZone(other) || C.inReefZone(other.alliance, other.pose, other.footprint.length, other.footprint.width)) rule = 'G427';
       if (!rule) continue;
-      const key = `${r.id}:${other.id}:${rule}`; live.add(key);
-      if (!this.protectedContacts.has(key)) {
+      const key = `${r.id}:${other.id}:${rule}`;
+      if (newContact(this.protectedContacts, key)) {
         // G403: MAJOR FOUL and VERBAL WARNING, YELLOW CARD for any subsequent violation during the event.
         const again = rule === 'G403' && this.ctx.score.fouls.some((f) => f.robotId === r.id && f.rule === 'G403');
         this.ref.call({ rule, kind: 'major', robot: r, ...(again ? { card: 'yellow' as const } : {}), note: `contacted ${other.config.teamNumber}${rule === 'G403' ? ' across the BARGE ZONE in AUTO' : rule === 'G428' ? ' at its CAGE' : ' in its protected ZONE'}` });
       }
     }
-    this.protectedContacts.clear(); for (const key of live) this.protectedContacts.add(key);
   }
 
   updateVisuals(dt: number, time: number, robotVisualsMirrored = false): void {

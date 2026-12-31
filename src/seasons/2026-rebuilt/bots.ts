@@ -805,7 +805,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
     return cmd;
   };
 
-  // G418: once a pin count has started against us it only clears 6 ft apart. Drop everything and open that gap, in the
+  // G418: once a pin count has started against us, drop everything and open a 6 ft gap (that always ends it), in the
   // direction (of eight) that gets furthest from the robots we are counted against while staying on the carpet.
   const clearPin = (): RobotCommand | null => {
     const ids = rules.pinnedBy(r.id);
@@ -846,7 +846,7 @@ export function createRebuiltBot(ctx: SeasonContext, rules: RebuiltRules, r: Rob
       driverLane = human && motion ? { pose: human.pose, vx: motion.vx, vy: motion.vy, reach: Math.hypot(human.footprint.length, human.footprint.width) / 2 + 1.2 } : null;
       return stowNearTrench(clearPin() ?? think(dt));
     },
-    // Touching an opponent inside its own ALLIANCE ZONE draws a strict G418 pin count: give it room.
+    // Touching an opponent inside its own ALLIANCE ZONE risks a G418 pin count: give it room.
     cautious: (o) => rules.inAllianceZone(o),
     accepts: (_i, p) => fromWall(p.x) < C.CENTER_X && !onBump(p),
     // Beached on a BUMP: the ridge runs along the field, so sliding along it or spinning (the generic way out) never
