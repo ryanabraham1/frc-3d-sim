@@ -245,9 +245,10 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
     floorRotor: serializer ? { node: serializer, radius: .12, inward: 0, deck: -.075 } : undefined,
     flow: {
       intake: () => isLimestone
-        ? [new THREE.Vector3(-.65,.17,0),new THREE.Vector3(-.52,.30,0),new THREE.Vector3(-.40,.46,0),new THREE.Vector3(-.26,.59,0),new THREE.Vector3(-.13,.49,0)]
-        : isToploader ? [new THREE.Vector3(-.58,.12,0),new THREE.Vector3(-.40,.22,0),new THREE.Vector3(-.28,.3,0)]
-        : [point(intakeTip,0,.075), new THREE.Vector3(-.28,.3,0)],
+        // Under the extended hopper's front panel, over the bumper and onto the roller floor.
+        ? [new THREE.Vector3(-.65,.15,0),new THREE.Vector3(-.56,.18,0),new THREE.Vector3(-.43,.25,0),new THREE.Vector3(-.32,.3,0),new THREE.Vector3(-.2,.29,0)]
+        : isToploader ? [new THREE.Vector3(-.58,.12,0),new THREE.Vector3(-.42,.24,0),new THREE.Vector3(-.3,.33,0),new THREE.Vector3(-.27,.32,0)]
+        : [point(intakeTip,0,.075), new THREE.Vector3(-.3,.315,0)],
       stow: hopper.stow,
       feed: (shot = 0) => {
         // 604: the hook and the omni wheel ride on the serializer. FUEL is scooped into the pocket between them, slides in

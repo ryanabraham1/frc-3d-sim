@@ -174,3 +174,23 @@ it('two shots in one lane still advance it when simultaneous pickups hide the in
   expect(flow.inTransit).toBe(2);
   expect([count(0), count(.2)]).toEqual([left, right - 2]);
 });
+
+describe('a ball shot before it reaches the wheels', () => {
+  it('runs out along the rest of its lane, not straight through the mechanism', () => {
+    const visual = new THREE.Group();
+    // An L-shaped lane: along the floor, then up a column. The straight line from its start to the exit cuts the corner.
+    const lane = [new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(0.6, 0.2, 0), new THREE.Vector3(0.6, 0.8, 0)];
+    const real = new THREE.Vector3(0.6, 0.9, 0);
+    const flow = new PieceFlow(visual, () => new THREE.Object3D(), { intake: () => [], feed: () => lane, launched: () => real.clone() }, true);
+    flow.update(0, 2, 0.1, false, true);
+    const staged = visual.children.find((o) => o.visible)!;
+    flow.noteShot(0); flow.noteLaunched(0, null);
+    flow.update(0, 1, 0.1, false, true);
+    let off = 0;
+    for (let i = 0; i < 20; i++) {
+      flow.update(0.005, 1, 0.1, false, true);
+      for (const o of visual.children) if (o.visible && o !== staged) off = Math.max(off, Math.min(Math.abs(o.position.y - 0.2), Math.abs(o.position.x - 0.6)));
+    }
+    expect(off).toBeLessThan(1e-6);
+  });
+});

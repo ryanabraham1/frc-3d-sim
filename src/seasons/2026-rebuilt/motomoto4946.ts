@@ -228,12 +228,14 @@ registerRobotModel('motomoto-4946', (k: ModelKit) => {
   const deploy = { v: 0 }; let rate = 0, load = 0, inSpeed = 0;
   // Handed over at the column's mouth (which turns with the plate) by the guide, up the middle of the column, into the head.
   const lane = (r: number, a: number, y: number) => new THREE.Vector3(centerX + Math.cos(a + floor.rotation.y) * r, y, -Math.sin(a + floor.rotation.y) * r), ly = rotorY + 0.01 + FUEL_R;
+  const fromIntake = overBumperIntake(k, tip, FUEL_R);
   return {
     replaces: ['bumpers', 'chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [gx + side * 0.03, gt - 0.04, side * (pz - 0.035)],
     floorRotor: { node: floor, radius: fenceR, inward: -0.06, deck: 0.005 },
     flow: {
-      intake: overBumperIntake(k, tip, FUEL_R),
+      // Dropped short of the feed column, which stands close behind the intake.
+      intake: () => { const p = fromIntake(); p[p.length - 1].x = side * L * 0.4; return p; },
       stow: () => { const a = Math.random() * Math.PI * 2, q = 0.19 + Math.random() * (R - 0.08 - 0.19); return new THREE.Vector3(centerX + Math.cos(a) * q, bt + 0.03 + FUEL_R + (wallTop - bt) * Math.min(0.92, load) * 0.9, Math.sin(a) * q); },
       feed: () => [lane(0.2, sa - 0.52, ly), lane(0.145, sa - 0.3, ly), lane(0.108, sa + 0.05, ly), lane(0.055, sa + 0.3, ly + 0.01), new THREE.Vector3(centerX, ly + 0.03, 0), new THREE.Vector3(centerX, y2 + 0.045, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
     },

@@ -67,7 +67,7 @@ export function build6329Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   return {
     replaces, lightAt: [-.05, .56, .30], intakeAnchor: tip,
     flow: {
-      intake: () => [point(k, tip, 0, .02), point(k, rollers[1], .03, -.03), new THREE.Vector3(-.36, .24, 0), new THREE.Vector3(-.22, .22, 0)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.42, .235, 0), new THREE.Vector3(-.27, .315, 0), new THREE.Vector3(-.2, .27, 0)],
       stow: pile.stow,
       feed: dumperFeed(k.visual, 'roman-6329'),
     },

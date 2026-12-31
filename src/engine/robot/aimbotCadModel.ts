@@ -77,7 +77,7 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
     replaces, lightAt: [.17, .5, .36], intakeAnchor: tip,
     floorRotor: { node: rotor, radius: .2 },
     flow: {
-      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.46, .2, 0), new THREE.Vector3(-.3, .19, 0), new THREE.Vector3(-.15, .18, .05)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.45, .25, 0), new THREE.Vector3(-.36, .315, 0), new THREE.Vector3(-.22, .3, 0), new THREE.Vector3(-.17, .24, 0), new THREE.Vector3(-.15, .18, .05)],
       stow: pile.stow,
       feed: () => {
         const T = AIMBOT_TURRET, yaw = k.turret.rotation.y, up = (x: number, y: number) => new THREE.Vector3(T.x + x * Math.cos(yaw), y, T.z - x * Math.sin(yaw));

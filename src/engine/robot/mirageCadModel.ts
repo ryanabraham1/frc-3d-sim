@@ -62,7 +62,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     floorRotor: sides.map((h, i) => ({ node: h.rotor, radius: .17, inward: i ? -.012 : .012 })),
     shootIntake: { kind: 'retract', after: 0.6, time: 1.5 }, // "when pulling the intake in" the loose FUEL behind it runs onto the discs (team, CD post 9)
     flow: {
-      intake: () => [point(k, tip, 0, .02), point(k, rollers[1], .04, -.02), new THREE.Vector3(-.33, .26, 0), new THREE.Vector3(-.2, .24, 0)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.43, .24, 0), new THREE.Vector3(-.29, .335, 0), new THREE.Vector3(-.2, .32, 0)],
       stow: pile.stow,
       feed: (shot = 0) => {
         const s = shot % 2 ? 1 : -1, yaw = k.turret.rotation.y;

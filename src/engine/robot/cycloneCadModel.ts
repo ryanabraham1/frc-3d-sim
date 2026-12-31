@@ -55,7 +55,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     replaces, lightAt: [-.23, .242, .27], intakeAnchor: tip,
     floorRotor: { node: rotor, radius: .27, inward: 0 },
     flow: {
-      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.50, .22, 0), new THREE.Vector3(-.36, .2, 0), new THREE.Vector3(-.2, .18, 0)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.44, .235, 0), new THREE.Vector3(-.27, .27, 0), new THREE.Vector3(-.18, .26, 0)],
       stow: pile.stow,
       feed: () => rotorLane([AXIS_X, 0], rotor.rotation.y, k.turret.rotation.y,
         [[-.145, .18, -.13], [-.137, .18, -.04], [-.09, .18, .02], [-.035, .183, .008], [.015, .205, 0], [AXIS_X, .28, 0], [AXIS_X, .37, 0]], [[.0, .41], [.005, .445]]),
