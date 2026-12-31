@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 3467 Windham Windup "Nocturne" (public Onshape "Nocturne - 2024").
  *
@@ -39,7 +39,7 @@ export function buildNocturneCad(root: THREE.Group, k: ModelKit, animated: () =>
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[.052,.248,.257],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.36,.2,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.427,.099],[-.377,.18],[-.355,.329],[-.342,.351]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit:amp},
     update(s) {
       const active = animated(), climbing = s.climb > 0, aim = s.aiming || s.firing > 0;

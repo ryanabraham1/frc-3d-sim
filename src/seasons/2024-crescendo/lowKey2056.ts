@@ -1,6 +1,7 @@
+import { cadLane } from '@engine/robot/crescendoCadJoints';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { bar, box, drivebase, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch, lb } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
@@ -156,7 +157,7 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
     amp: { exit },
     lightAt: [f * px, py + 0.035, f * 0.21],
     // Under the bumper, between the intake tubes and straight into the hanging box over its lower sushi rollers.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, feed, 0.028)] },
+    flow: { intake: () => [...cadLane([[-.415,.076],[-.31,.119],[-.174,.166],[-.067,.223],[.021,.277]]),flowAt(k, held)], feed: () => [flowAt(k, held), flowAt(k, held, 0.3, 0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing);

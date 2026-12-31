@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { scoringActuator } from './scoringReadiness';
 import { splitPart } from './reefscapeCadRig';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 118 Robonauts "Twister" (public CAD, exported with the AMP arm, chain hooks and stage masts deployed).
  *
@@ -48,7 +48,7 @@ export function buildTwisterCad(root: THREE.Group, k: ModelKit, animated: () => 
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,k.config.frameWidth*.35],
     amp:{exit,turret:true,feedSeconds:.35,path:()=>[cadPoint(k,shot),cadPoint(k,entry)]},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.03,.1,0),new THREE.Vector3(0,.2,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.332,.047],[-.174,.105],[-.11,.133],[-.057,.174]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       if (!animated()) { pitch = swing = hook = mast = 0; turret.rotation.y = 0; }
       else {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bar, box, drivebase, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, type ModelKit, type RobotAnimState } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { deg, inch } from '@engine/units';
 import { beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cutPlate, disc, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, STEEL, trussPlate, type P2 } from './crescendoParts';
@@ -97,6 +97,12 @@ function groundFeed(c: Ctx, tail: P2 | null, belly = true): { path(): THREE.Vect
     if (belly) rollers.push(...conveyor(c, [hx - 0.11, deck], [end, deck])); // (a turret robot's deck is the floor instead)
     pts.push(v3(0, deck + 0.004), v3(Math.max(-hx + 0.13, to[0] - 0.03), deck + 0.008));
   } else if (to[0] > start[0] + 0.2 || to[1] > deck + 0.2) pts.push(v3((start[0] + to[0]) / 2, (Math.max(start[1], deck) + to[1]) / 2));
+  if (k.groundSide < 0) {
+    // The way through this intake's rollers, as [distance in front of the back frame rail, height] (measured against the model).
+    const way: P2[] = !cfg.launcher.enabled ? [[-.087, .08], [0, .127], [.108, .198], [.246, .274]]
+      : cfg.launcher.turret ? [[-.045, .092], [.005, .117], [.132, .201], [.179, .244]] : [[-.11, .071], [.081, .064], [.124, .127], [.15, .26]];
+    pts.length = 0; pts.push(...way.map(([x, y]) => v3(x - hx, y)));
+  }
   let speed = 0;
   return { path: () => pts.map(p => p.clone()), update(s) {
     intake.update(s); speed += ((s.enabled && s.intaking ? 28 : 0) - speed) * (1 - Math.exp(-8 * s.dt));
@@ -384,7 +390,9 @@ registerRobotModel('archetype-2024', (k: ModelKit) => {
     heldAnchor: mech.held, amp: c.amp ? { exit: mech.held, feedSeconds: 0.01, turret: cfg.launcher.enabled && !!cfg.launcher.turret } : undefined, climbAnchor: climb?.anchor, lightAt: mech.light,
     // (AMP: the NOTE has already rolled out to the exit rollers with the rails, so there is nothing left to feed.)
     // Robots with both intakes: a NOTE caught high up takes the SOURCE path when the engine says where it was caught.
-    flow: { intake: (from?: THREE.Vector3 | null) => !ground || (cfg.intake.station && from && from.y > 0.3) ? mech.source() : mech.ground() },
+    flow: { intake: (from?: THREE.Vector3 | null) => !ground || (cfg.intake.station && from && from.y > 0.3) ? mech.source() : mech.ground(),
+      // Into the flywheels along the shooter's own axis, at whatever pitch it has.
+      feed: cfg.launcher.enabled ? () => [flowAt(k, mech.held), flowAt(k, mech.held, 0.3)] : undefined },
     update(s) { base.update(s); mech.update(s); climb?.update(s); },
   };
 });

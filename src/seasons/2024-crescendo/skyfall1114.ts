@@ -1,5 +1,6 @@
+import { cadLane } from '@engine/robot/crescendoCadJoints';
 import * as THREE from 'three';
-import { box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, tubeMat, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
@@ -121,8 +122,7 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
     amp: { exit: ampExit, yaw: Math.PI, trapYaw: 0, path: () => [flowAt(k, arm, -0.26, path, 0), flowAt(k, arm, -0.4, 0.065, 0)] },
     lightAt: [f * (fx - 0.028), bt + 0.135, f * -0.13],
     // Under the bumper, up round the black end rollers and along the arm; the AMP goes back out of that end.
-    flow: {
-      intake: () => [...underBumperEntry(k, 0.025), flowAt(k, arm, -0.385, 0.075, 0), flowAt(k, arm, -0.31, path, 0)],
+    flow: { intake: () => [...cadLane([[-.414,.061],[-.294,.1],[-.275,.127],[-.265,.362],[-.259,.379]]),flowAt(k, held)],
       feed: () => [flowAt(k, held), flowAt(k, muzzle)],
     },
     update(s) {

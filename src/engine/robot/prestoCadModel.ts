@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** Official Presto AdvantageScope CAD plus the supplied intake. Arm goals and
  * 400 mm climber travel come from RobotCode2024Public. Backpack stroke is fitted.
@@ -25,7 +25,7 @@ export function buildPrestoCad(root: THREE.Group, k: ModelKit, animated: () => b
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[-.2,.3,.27],
     amp:{exit,yaw:Math.PI,trapYaw:Math.PI,standoff:.3,feedSeconds:.45,path:()=>[cadPoint(k,back),cadPoint(k,gate),cadPoint(k,channel)]},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.22,.15,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.425,.096],[-.245,.175],[-.199,.211],[-.099,.264]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;
       // Align raises arm/hooks; hanging retracts the carriage along the arm.

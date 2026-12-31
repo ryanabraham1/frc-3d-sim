@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 3847 Spectrum "Ultraviolet" (public Onshape "2024 Ultraviolet").
  *
@@ -42,7 +42,7 @@ export function buildUltravioletCad(root: THREE.Group, k: ModelKit, animated: ()
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.04,.285,0),new THREE.Vector3(-.12,.215,0),new THREE.Vector3(-.165,.27,0)]},lightAt:[0,.3,.3],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.381,.045],[-.289,.091],[-.034,.303],[-.023,.306],[.068,.297]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), climbing = s.climb > 0, aim = s.aiming || s.firing > 0;
       const percent = s.amp ? 78 : climbing ? 3 : 1;

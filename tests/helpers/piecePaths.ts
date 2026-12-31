@@ -19,7 +19,8 @@ import type { HeadlessSim } from '../../src/engine/testing/headless';
  */
 export type PathKind = 'intake' | 'take' | 'feed' | 'exit' | 'pile';
 /** `depth`: how far the part reaches under the piece's skin (m). `length`: travel over which it does (m). */
-export interface PathHit { path: PathKind; part: string; depth: number; length: number; at: number[]; pose: string }
+/** `grip`: the part is a powered roller, wheel or belt that is meant to squeeze the piece (listed only for NOTES). */
+export interface PathHit { path: PathKind; part: string; depth: number; length: number; at: number[]; pose: string; grip?: boolean; /** NOTE: only the flank of the ring (over 100 mm off the robot's centre line of travel) touches. */ flank?: boolean }
 
 export async function loadPathModels(): Promise<void> {
   await RAPIER.init(); setCadModelsEnabled(true);
@@ -42,22 +43,64 @@ function bvhOf(g: THREE.BufferGeometry): MeshBVH {
   return b;
 }
 
-export interface Part { name: string; bvh: MeshBVH; to: THREE.Matrix4; inv: THREE.Matrix4; scale: number; box: THREE.Box3 }
+export interface Part { grip?: boolean; name: string; bvh: MeshBVH; to: THREE.Matrix4; inv: THREE.Matrix4; scale: number; box: THREE.Box3 }
+
+const shapes = new WeakMap<THREE.BufferGeometry, [THREE.BufferGeometry | null, THREE.BufferGeometry | null]>();
+/**
+ * A mesh split into [rollers and wheels, everything else]: a connected piece that is round about the robot's z axis, 25 to
+ * 130 mm across, is something the NOTE is squeezed by.
+ */
+function byShape(g: THREE.BufferGeometry, to: THREE.Matrix4): [THREE.BufferGeometry | null, THREE.BufferGeometry | null] {
+  let out = shapes.get(g);
+  if (out) return out;
+  const pos = g.getAttribute('position'), ix = g.index, count = ix ? ix.count : pos.count, v = new THREE.Vector3();
+  const points: THREE.Vector3[] = [], ids: number[] = [], seen = new Map<string, number>(), parent: number[] = [];
+  const find = (i: number): number => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (let i = 0; i < count; i++) {
+    v.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(to);
+    const key = `${Math.round(v.x * 2000)},${Math.round(v.y * 2000)},${Math.round(v.z * 2000)}`;
+    let id = seen.get(key);
+    if (id === undefined) { seen.set(key, id = points.length); points.push(v.clone()); parent.push(id); }
+    ids.push(id);
+    if (i % 3 === 2) for (const a of [ids[i - 1], ids[i - 2]]) parent[find(a)] = find(id);
+  }
+  const groups = new Map<number, number[]>();
+  points.forEach((_, i) => { const r = find(i); let list = groups.get(r); if (!list) groups.set(r, list = []); list.push(i); });
+  const round = new Set<number>();
+  for (const [r, list] of groups) {
+    const box = new THREE.Box3().setFromPoints(list.map((i) => points[i])), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    if (size.x < 0.025 || size.x > 0.13 || Math.abs(size.x - size.y) > 0.12 * size.x) continue;
+    // A square tube seen end on is as wide as it is tall: a round part has nothing out in the corners.
+    if (list.every((i) => Math.hypot(points[i].x - c.x, points[i].y - c.y) < size.x * 0.56)) round.add(r);
+  }
+  const inverse = to.clone().invert(), tris: [number[], number[]] = [[], []];
+  for (let i = 0; i < count; i += 3) {
+    const list = tris[round.has(find(ids[i])) ? 0 : 1];
+    for (let k = 0; k < 3; k++) list.push(...v.copy(points[ids[i + k]]).applyMatrix4(inverse).toArray());
+  }
+  out = tris.map((t) => t.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(t, 3)) : null) as [THREE.BufferGeometry | null, THREE.BufferGeometry | null];
+  shapes.set(g, out);
+  return out;
+}
 
 /** Drawn parts a piece must not pass into, in the robot frame, as posed now. */
-export function solids(robot: Robot): Part[] {
+export function solids(robot: Robot, grips = false): Part[] {
   const out: Part[] = [], root = robot.visual, back = root.matrixWorld.clone().invert(), each = new THREE.Matrix4();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.geometry.getAttribute('position')?.count) return;
     const names: string[] = [];
+    let grip = false;
     for (let p: THREE.Object3D | null = m; p && p !== root; p = p.parent) {
       const u = p.userData;
-      if (!p.visible || u.spins || u.heldGamePiece || u.flowToken || u.fuelDrivenSurface || /fuel-pile|belt|\bnet\b|fabric|rotor|spindexer|index-wheel/i.test(p.name)) return;
+      if (!p.visible || u.heldGamePiece || u.flowToken || /fuel-pile|\bnet\b|fabric/i.test(p.name)) return;
+      if (u.spins || u.fuelDrivenSurface || /belt|rotor|spindexer|index-wheel|roller|wheel/i.test(p.name) && grips) grip = true;
+      else if (/belt|rotor|spindexer|index-wheel/i.test(p.name)) grip = true;
+      if (grip && !grips) return;
       if (p.name) names.push(p.name);
     }
     const material = m.material as THREE.Material;
-    if (material.visible === false || (material.transparent && material.opacity < 0.03)) return;
+    if (names.includes('contact-shadow') || material.visible === false || (material.transparent && material.opacity < 0.03)) return;
     const inst = (m as THREE.InstancedMesh).isInstancedMesh ? m as THREE.InstancedMesh : null;
     for (let n = 0; n < (inst ? inst.count : 1); n++) {
       const to = back.clone().multiply(m.matrixWorld);
@@ -65,18 +108,28 @@ export function solids(robot: Robot): Part[] {
       if (Math.abs(to.determinant()) < 1e-15) continue;
       const bvh = bvhOf(m.geometry), box = new THREE.Box3(); bvh.getBoundingBox(box);
       const e = to.elements, scale = Math.min(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
-      out.push({ name: names.slice(0, 3).join(' < ') || `${m.geometry.type} ${(material as THREE.MeshStandardMaterial).color?.getHexString?.() ?? ''}`, bvh, to, inv: to.clone().invert(), scale, box: box.applyMatrix4(to) });
+      // CAD meshes merge every part of one colour: the rollers in them are told apart by their shape.
+      if (grips && !grip && !inst && !(m.geometry as { parameters?: unknown }).parameters) {
+        const [round, flat] = byShape(m.geometry, to);
+        for (const [g, isGrip] of [[round, true], [flat, false]] as const) if (g) {
+          const tree = bvhOf(g), bb = new THREE.Box3(); tree.getBoundingBox(bb);
+          out.push({ grip: isGrip, name: names.slice(0, 3).join(' < '), bvh: tree, to, inv: to.clone().invert(), scale, box: bb.applyMatrix4(to) });
+        }
+        continue;
+      }
+      out.push({ grip, name: names.slice(0, 3).join(' < ') || `${m.geometry.type} ${(material as THREE.MeshStandardMaterial).color?.getHexString?.() ?? ''}`, bvh, to, inv: to.clone().invert(), scale, box: box.applyMatrix4(to) });
     }
   });
   return out;
 }
 
 /** A piece sample: the sphere(s) standing for the drawn piece at one point of a path. */
-interface Ball { p: THREE.Vector3; path: PathKind; s: number; r: number }
+interface Ball { p: THREE.Vector3; path: PathKind; s: number; r: number; flank?: boolean }
 
 const STEP = 0.01;
 /** Share of the piece's radius that must stay clear: FUEL gives this much against a hood or a roller. */
 export const CLEAR = 0.75;
+const FLANK = 0.1;
 const NOTE_R = 0.1524, NOTE_TUBE = 0.0254, UP = new THREE.Vector3(0, 1, 0);
 
 /** Points every cm along a polyline. */
@@ -94,7 +147,10 @@ function walk(pts: THREE.Vector3[]): { p: THREE.Vector3; s: number; tangent: THR
 /** The ring of a NOTE at `p`: flat as it rides, its axis turned as little from `normal` as the path allows. */
 function ring(p: THREE.Vector3, normal: THREE.Vector3, path: PathKind, s: number): Ball[] {
   const q = new THREE.Quaternion().setFromUnitVectors(UP, normal);
-  return Array.from({ length: 24 }, (_, i) => ({ p: new THREE.Vector3(Math.cos(i * Math.PI / 12) * NOTE_R, 0, Math.sin(i * Math.PI / 12) * NOTE_R).applyQuaternion(q).add(p), path, s, r: NOTE_TUBE }));
+  return Array.from({ length: 24 }, (_, i) => {
+    const off = new THREE.Vector3(Math.cos(i * Math.PI / 12) * NOTE_R, 0, Math.sin(i * Math.PI / 12) * NOTE_R).applyQuaternion(q);
+    return { p: off.clone().add(p), path, s, r: NOTE_TUBE, flank: Math.abs(off.z) > FLANK };
+  });
 }
 
 function hitsOf(parts: Part[], balls: Ball[], pose: string, found: Map<string, PathHit & { ss: Set<number> }>): void {
@@ -105,9 +161,9 @@ function hitsOf(parts: Part[], balls: Ball[], pose: string, found: Map<string, P
     if (!part.bvh.closestPointToPoint(local.copy(b.p).applyMatrix4(part.inv), hit, 0, limit / part.scale)) continue;
     const d = hit.point.applyMatrix4(part.to).distanceTo(b.p);
     if (d >= limit) continue;
-    const key = `${b.path} ${part.name}`, depth = b.r - d;
+    const key = `${b.path} ${b.flank ? 'flank ' : ''}${part.grip ? 'grip ' : ''}${part.name}`, depth = b.r - d;
     let o = found.get(key);
-    if (!o) found.set(key, o = { path: b.path, part: part.name, depth: 0, length: 0, at: [], pose, ss: new Set() });
+    if (!o) found.set(key, o = { flank: b.flank, grip: part.grip, path: b.path, part: part.name, depth: 0, length: 0, at: [], pose, ss: new Set() });
     o.ss.add(Math.round(b.s / STEP));
     if (depth > o.depth) { o.depth = depth; o.at = b.p.toArray().map((v) => +v.toFixed(3)); o.pose = pose; }
   }
@@ -120,9 +176,11 @@ export const PATH_POSES: PathPose[] = [{ yaw: 0, hood: 0.9, intaking: true },
 
 export interface Posed { robot: Robot; hits: PathHit[]; paths: Record<string, number[][]>; dispose(): void }
 
+/** `id`: a team robot, or `preset:<id>` for an archetype preset. */
 export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] = PATH_POSES): Posed {
   const season = SEASONS.find((s) => s.id.startsWith(year))!;
-  const config = cloneConfig(season.teamRobots!.find((t) => t.id === id)!.config);
+  const entry = id.startsWith('preset:') ? season.robotPresets!.find((t) => t.id === id.slice(7))! : season.teamRobots!.find((t) => t.id === id)!;
+  const config = cloneConfig(entry.config);
   // Seeded from the start: the built pile (and so the `take`) is the same alone or in a full run.
   const random = Math.random;
   let built = 11; Math.random = () => (built = (built * 16807) % 2147483647) / 2147483647;
@@ -138,7 +196,7 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
     seat.position.set(0, c.bumperTop + 0.0508, 0);
     if (robot.modelHeldAnchor) seat.position.set(0, 0, 0);
     (robot.modelHeldAnchor ?? robot.visual).add(seat);
-    robot.stowedPiece = { mesh: seat, axis: UP };
+    robot.stowedPiece = { mesh: seat, axis: new THREE.Vector3(0, 0, 1) }; // the torus' own axis
   }
   const tokens: THREE.Object3D[] = [];
   robot.enablePieceFlow(() => { const o = new THREE.Object3D(); tokens.push(o); return o; }, !note);
@@ -148,14 +206,15 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
     let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same jitter every run
     const tag = `${pose.intaking ? 'intake' : 'fire'} yaw ${pose.yaw} hood ${pose.hood}`;
     const held = Math.max(1, Math.round(c.hopperCapacity * 0.5));
+    const hood = note ? THREE.MathUtils.clamp(pose.hood, c.launcher.minAngle, c.launcher.maxAngle) : pose.hood;
     robot.enabled = true; robot.held.length = 0; robot.held.push(...Array(held).fill(-1));
     robot.lastCommand = { ...robot.lastCommand, intake: pose.intaking, shoot: !pose.intaking };
-    robot.turretYaw = c.launcher.turret ? pose.yaw : 0; robot.lastShotAngle = pose.hood;
-    (robot as unknown as { shooterPitch: number }).shooterPitch = pose.hood;
+    robot.turretYaw = c.launcher.turret ? pose.yaw : 0; robot.lastShotAngle = hood;
+    (robot as unknown as { shooterPitch: number }).shooterPitch = hood;
     flow.clear(held);
     for (let i = 0; i < 80; i++) { robot.syncVisual(0.05); flow.clear(held); }
     robot.visual.updateMatrixWorld(true);
-    const parts = solids(robot), balls: Ball[] = [], v = robot.visual;
+    const parts = solids(robot, note), balls: Ball[] = [], v = robot.visual;
     const add = (path: PathKind, pts: THREE.Vector3[]) => {
       paths[`${path} ${tag} ${Object.keys(paths).length}`] = pts.map((p) => p.toArray().map((x) => +x.toFixed(3)));
       let normal = UP.clone();
@@ -201,8 +260,20 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
         add('feed', feed);
         add('exit', [feed[feed.length - 1], end]);
       });
-      // A NOTE is pushed straight from where it is held into the wheels.
-      if (note && seat) { const ex = robot.launcherExit(); add('exit', [v.worldToLocal(seat.getWorldPosition(new THREE.Vector3())), new THREE.Vector3(ex.forward, ex.up, -ex.side)]); }
+      // A NOTE: the drawn feed stroke, exactly as the season poses it (stroke 0 = held in its seat).
+      if (note) {
+        let s = 0, last: THREE.Vector3 | null = null;
+        const trail: number[][] = [];
+        for (let i = 0; i <= 60; i++) {
+          const at = robot.feedPose(i / 60);
+          if (!at) break;
+          if (last) s += at.position.distanceTo(last);
+          last = at.position;
+          trail.push(at.position.toArray().map((x) => +x.toFixed(3)));
+          balls.push(...ring(at.position, at.normal, 'feed', s));
+        }
+        paths[`feed ${tag}`] = trail;
+      }
     }
     hitsOf(parts, balls, tag, found);
   }

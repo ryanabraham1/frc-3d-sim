@@ -16,6 +16,8 @@ export function cadAnchor(root: THREE.Group, parent: THREE.Object3D, at: [number
 export function cadPoint(k: ModelKit, o: THREE.Object3D) {
   k.visual.updateMatrixWorld(true); return k.visual.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
 }
+/** A way through the fixed rollers, read off the CAD section: [x, y] points in the robot frame, on its centre line. */
+export function cadLane(pts: [number,number][]) { return pts.map(([x,y]) => new THREE.Vector3(x,y,0)); }
 /** Bounded actuator motion; dt=0 is an exact workshop/test pose. */
 export function actuator(from: number, to: number, rate: number, dt: number) {
   return dt > 0 ? from + THREE.MathUtils.clamp(to-from, -rate*dt, rate*dt) : to;

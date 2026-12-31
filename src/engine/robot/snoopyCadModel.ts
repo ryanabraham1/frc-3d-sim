@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** Snoopy: complete turret-mounted A-frame and shooter-mounted chain hooks.
  * AMP (team6036/FRC-2024-Public): `Turret.snapToAmp` points the turret at field -90 deg, i.e. AWAY from the AMP, and the arm goes
@@ -27,7 +27,8 @@ export function buildSnoopyCad(root: THREE.Group, k: ModelKit, animated: () => b
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,amp:{exit:shot,turret:true,yaw:Math.PI,trapYaw:Math.PI},lightAt:[0,.25,.3],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    // Over the bumper: the NOTE is lifted outside it before it comes in.
+    flow:{intake:()=>[new THREE.Vector3((k.config.frameLength/2+0.12),0.23,0),cadPoint(k,intake).add(new THREE.Vector3(.077,.081,0)),...cadLane([[.431,.212],[.232,.237],[.038,.349],[.025,.474]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;
       const goal = s.climb > .5 ? .31*Math.PI*2 : s.climb > 0 ? ((s.aiming || s.firing > 0) ? .14 : .001)*Math.PI*2

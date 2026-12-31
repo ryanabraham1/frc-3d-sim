@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** Final FRC-2024 public constants: tilted 16-inch elevator, -50/80 degree
  * intake, 55 degree source launcher pose, reverse-feed AMP (-105) / TRAP (-128).
@@ -26,7 +26,8 @@ export function buildDomotronCad(root: THREE.Group, k: ModelKit, animated: () =>
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[.1,.3,.3],
     amp:{exit,feedSeconds:.3,path:()=>[cadPoint(k,back),cadPoint(k,tail)]},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.24,.15,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    // Over the bumper: the NOTE is lifted outside it before it comes in.
+    flow:{intake:()=>[new THREE.Vector3(-(k.config.frameLength/2+0.12),0.2,0),cadPoint(k,intake).add(new THREE.Vector3(-.03,.085,0)),...cadLane([[-.436,.175],[-.309,.213],[-.124,.279],[-.089,.297]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing, climbing = s.climb > 0;
       const aim = s.aiming || s.firing > 0;

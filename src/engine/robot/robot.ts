@@ -2952,6 +2952,36 @@ export class Robot {
     return { position: new THREE.Vector3().setFromMatrixPosition(m), normal: s.axis.clone().transformDirection(m) };
   }
 
+  /**
+   * Flat pieces: the drawn piece on its way from its seat into the shooter wheels as the feed rollers push it (`stroke`
+   * 0..1), in the robot frame.
+   */
+  feedPose(stroke: number): { position: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const seat = this.stowedPose();
+    if (!seat) return null;
+    // A model's feed lane (seat → between the wheels, along the barrel) is the way the piece really goes.
+    const lane = this.model?.flow?.feed?.(0);
+    if (lane && lane.length > 1) {
+      const pts = [seat.position, ...lane.slice(1)];
+      let left = 0;
+      for (let i = 1; i < pts.length; i++) left += pts[i].distanceTo(pts[i - 1]);
+      left *= stroke * stroke * (2 - stroke); // from rest, still moving when the wheels take it
+      let i = 1;
+      while (i < pts.length - 1 && left > pts[i].distanceTo(pts[i - 1])) { left -= pts[i].distanceTo(pts[i - 1]); i++; }
+      const along = pts[i].clone().sub(pts[i - 1]), length = along.length();
+      along.normalize();
+      const flat = seat.normal.clone().addScaledVector(along, -seat.normal.dot(along)).normalize();
+      const position = pts[i - 1].clone().addScaledVector(along, Math.min(left, length));
+      return { position, normal: seat.normal.lerp(flat, Math.min(1, stroke * 4)).normalize() };
+    }
+    const to = new THREE.Vector3(), normal = new THREE.Vector3();
+    this.shotPose(to, normal);
+    if (seat.normal.dot(normal) < 0) normal.negate();
+    const k = stroke * stroke * (2 - stroke); // from rest, still moving when the wheels take it
+    const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(seat.normal, normal), k);
+    return { position: seat.position.lerp(to, k), normal: seat.normal.applyQuaternion(turn) };
+  }
+
   /** World pose of the stowed piece from the physics body (the drawn robot can lag a frame), or null when none is drawn. */
   stowedWorldPose(): { position: THREE.Vector3; normal: THREE.Vector3 } | null {
     const s = this.stowedPose();

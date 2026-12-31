@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 1706 Ratchet Rockers "Riot" (public Onshape "CR-000-00" full robot).
  *
@@ -41,7 +41,7 @@ export function buildRiotCad(root: THREE.Group, k: ModelKit, animated: () => boo
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.09,.305,0),new THREE.Vector3(-.2,.275,0),new THREE.Vector3(-.24,.34,0),new THREE.Vector3(-.28,.45,0)]},lightAt:[0,.3,.3],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.12,.1,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.26,.032],[-.255,.036],[-.235,.178],[-.166,.252]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), climbing = s.climb > 0, aim = s.aiming || s.firing > 0;
       const loaded = (s.ampLoad ?? 1) >= 1;

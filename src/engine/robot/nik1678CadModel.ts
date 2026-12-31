@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 1678 Citrus Circuits "Nik" (2024 CAD assembly "Epsilon", the practice/second robot).
  *
@@ -52,7 +52,8 @@ export function buildNikCad(root: THREE.Group, k: ModelKit, animated: () => bool
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.09,.215,0),new THREE.Vector3(-.112,.3,0),new THREE.Vector3(-.125,.4,0)]},lightAt:[-.1,.35,.25],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.3,.17,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    // Over the bumper: the NOTE is lifted outside it before it comes in.
+    flow:{intake:()=>[new THREE.Vector3(-(k.config.frameLength/2+0.12),0.2,0),cadPoint(k,intake).add(new THREE.Vector3(.094,.034,0)),...cadLane([[-.402,.173],[-.326,.21],[-.113,.237]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amping = s.amp ?? false, climbing = s.climb > 0;
       const aim = s.aiming || s.firing > 0;

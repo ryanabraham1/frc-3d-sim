@@ -50,7 +50,7 @@ let lookTarget: THREE.Vector3 | null = null;
 (window as unknown as { galleryRobots(): Robot[] }).galleryRobots = () => items.map(i => i.robot);
 (window as unknown as { THREE: typeof THREE }).THREE = THREE; // for tools/ measurement scripts
 addEventListener('wheel', e => { if (focus < 0) return; zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), 0.25, 2); }, { passive: true });
-let items: { scene: THREE.Scene; robot: Robot; physics: PhysicsWorld; el: HTMLElement; camera: THREE.PerspectiveCamera; t: number; next: number; coral?: THREE.Mesh; algae?: THREE.Mesh }[] = [];
+let items: { scene: THREE.Scene; robot: Robot; physics: PhysicsWorld; el: HTMLElement; camera: THREE.PerspectiveCamera; t: number; next: number; coral?: THREE.Mesh; algae?: THREE.Mesh; ring?: THREE.Object3D }[] = [];
 /** One game piece as it rests on the carpet (the token the robot's piece flow animates). */
 function pieceToken(s: typeof SEASONS[number]): (() => THREE.Object3D) | null {
   const gp = s.gamePiece;
@@ -102,13 +102,22 @@ function build() {
     s.configureRobot?.(robot);
     const token = pieceToken(s);
     if (token && s.pieceFlow !== false) robot.enablePieceFlow(token, s.gamePiece.shape !== 'ring');
+    // A NOTE stays drawn while held: in its seat in the shooter, then on the feed stroke into the wheels.
+    let ring: THREE.Object3D | undefined;
+    if (token && s.gamePiece.shape === 'ring') {
+      const seat = new THREE.Object3D();
+      if (!robot.modelHeldAnchor) seat.position.set(0, robot.config.bumperTop + 0.0508, 0);
+      (robot.modelHeldAnchor ?? robot.visual).add(seat);
+      robot.stowedPiece = { mesh: seat, axis: new THREE.Vector3(0, 1, 0) };
+      ring = token(); ring.userData.heldGamePiece = true; ring.visible = false; robot.visual.add(ring);
+    }
     const camera = new THREE.PerspectiveCamera(35,1,0.01,40);
     const coral = s.gamePiece.shape === 'tube' ? new THREE.Mesh(coralGeometry(),new THREE.MeshStandardMaterial({ color:s.gamePiece.color,roughness:.6 })) : undefined;
     if (coral) { coral.visible=false; robot.visual.add(coral); }
     if(coral)coral.userData.heldGamePiece=true;
     const algae = coral ? new THREE.Mesh(new THREE.SphereGeometry(.206,32,22),new THREE.MeshStandardMaterial({color:0x54cbbb,roughness:.7})) : undefined;
     if (algae) { algae.visible=false; robot.visual.add(algae); }
-    items.push({scene,robot,physics,el,camera,t:0,next:0,coral,algae});
+    items.push({scene,robot,physics,el,camera,t:0,next:0,coral,algae,ring});
   }
 }
 seasonSelect.onchange = build;
@@ -190,6 +199,11 @@ function frame(now: number) {
       if (ov.intake !== undefined) r.lastCommand = { ...r.lastCommand, intake: ov.intake };
     }
     r.syncVisual(dt);
+    if (i.ring) {
+      i.ring.visible = r.held.length > r.piecesInTransit;
+      const firing = pose.value === 'flow' && i.t > 2.7, at = r.feedPose(firing ? THREE.MathUtils.clamp(1 - (i.next - i.t) / 0.25, 0, 1) : 0);
+      if (at) { i.ring.position.copy(at.position); i.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at.normal); }
+    }
     if (seasonSelect.value === '2026-rebuilt') {
       const audit=r.fuelTransportAudit;
       i.el.dataset.fuelHeld=String(r.held.length);

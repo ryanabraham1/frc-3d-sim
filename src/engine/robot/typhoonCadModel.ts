@@ -2,7 +2,7 @@ import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { splitPieces } from './reefscapeCadRig';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 2910 Typhoon V2. The paired 64T pivot sprockets and fixed feeder bearings
  * share source Y=.19163045,Z=.28691241. The previous hinge was a flywheel axle.
@@ -37,7 +37,7 @@ export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boole
   const climb=cadJoint(root,['climber'],[-.364,.204,0],'cad-climber-pivot');
   let pitch=0,yaw=Math.PI,climbAngle=0,barAngle=0;
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,lightAt:[0,.189,.25],
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.465,.069],[-.143,.186],[-.109,.207],[.003,.298]])],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit,turret:true},
     update(s){
       if(!animated()){pitch=0;yaw=Math.PI;climbAngle=0;barAngle=0;}else{

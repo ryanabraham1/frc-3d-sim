@@ -1,6 +1,6 @@
-import { bar, box, drivebase, flowAt, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { cadLane } from '@engine/robot/crescendoCadJoints';
+import { bar, box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, tubeMat, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
-import { inch } from '@engine/units';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, dragChain, flexShaft, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
 /**
@@ -137,7 +137,7 @@ registerRobotModel('titan-581', (k: ModelKit) => {
     climbAnchor: claws[1],
     lightAt: [f * (tx - 0.09), bt + 0.05, f * 0.17],
     // Under the bumper, over the queuer rollers and through the tower's base into the shooter.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, queue.slice(0, 1), 0.035), flowAt(k, gun, -0.02, 0, 0)], feed: () => [flowAt(k, held, 0, 0, 0), flowAt(k, gun, 0, 0, 0), flowAt(k, gun, 0.28, 0, 0)] },
+    flow: { intake: () => [...cadLane([[-.403,.075],[-.327,.154],[-.228,.254],[-.205,.264]]),flowAt(k, held)], feed: () => [flowAt(k, held, 0, 0, 0), flowAt(k, gun, 0, 0, 0), flowAt(k, gun, 0.28, 0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), hang = s.climb > 0.05;

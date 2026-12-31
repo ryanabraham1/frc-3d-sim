@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { scoringSlew } from './scoringReadiness';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 1690 Orbit "Doppler" (public 2024 CAD release).
  *
@@ -41,7 +41,7 @@ export function buildDopplerCad(root: THREE.Group, k: ModelKit, animated: () => 
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[.02,.116,.24],
     amp:{exit:shot,yaw:Math.PI,feedSeconds:.3},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.23,.115,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
+    flow:{intake:()=>[...cadLane([[-.391,.033],[-.34,.079],[-.262,.11],[-.192,.125]])],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       if (!animated()) { pitch = fold = hook = 0; }
       else {

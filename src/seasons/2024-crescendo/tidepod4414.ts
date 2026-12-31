@@ -1,7 +1,7 @@
+import { cadLane } from '@engine/robot/crescendoCadJoints';
 import type * as THREE from 'three';
-import { bar, box, drivebase, flowAt, mat, overRollers, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, mat, pivot, registerRobotModel, spin, tubeMat, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
-import { inch } from '@engine/units';
 import { beam, bearing, bellyElectronics, beltRun, BLACK, cutPlate, disc, dragChain, floorIntake, flywheels, gear, gripTube, kraken, limelight, moduleCovers, NYLON, prepareParts, RUBBER, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
 /**
@@ -157,7 +157,7 @@ registerRobotModel('tidepod-4414', (k: ModelKit) => {
     amp: { exit, yaw: Math.PI, hold, trap: true, path: () => [at(shooter, 0.12, 0), at(shooter, 0.22, 0)], out: () => [at(cab, -0.072 - Math.cos(down) * 0.09, 0.023 - Math.sin(down) * 0.09)] },
     lightAt: [f * (-L / 2 + 0.07), bt + 0.03, f * (-uz + 0.02)],
     // Under the bumper and straight into the shooter's feeder.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, path, 0.036)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
+    flow: { intake: () => [...cadLane([[-.362,.112],[-.333,.127],[-.259,.19],[-.174,.204]]),flowAt(k, held)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), trap = s.climb > 0.05 && s.climb <= 0.5, load = s.ampLoad ?? 1, handing = load < 1 && (load > 0 || amped);

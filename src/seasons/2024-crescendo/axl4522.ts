@@ -133,7 +133,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
     amp: { exit, yaw: Math.PI, trapYaw: Math.PI, path: () => [flowAt(k, head, -0.12, 0.0, 0), flowAt(k, head, -0.27, 0.002, 0)] },
     lightAt: [f * (L / 2 - 0.05), bt + 0.05, f * 0.02],
     // Under the bumper, up the belted rollers at the back and into the head's rear wing.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, lift.slice(1), 0.035), flowAt(k, head, -0.09, 0.0, 0)] },
+    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, lift.slice(1), 0.035), flowAt(k, head, -0.09, 0.0, 0)], feed: () => [flowAt(k, held), flowAt(k, held, 0.3, 0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), trap = !amped && s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0; // hanging with a NOTE: up to the TRAP

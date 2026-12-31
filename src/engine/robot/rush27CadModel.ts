@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { scoringActuator } from './scoringReadiness';
 import { splitPart, splitPieces } from './reefscapeCadRig';
-import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { actuator, cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** 27 Team RUSH "Gold RUSH" (supplied CAD).
  *
@@ -51,7 +51,8 @@ export function buildRushCad(root: THREE.Group, k: ModelKit, animated: () => boo
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,k.config.frameWidth*.35],
     amp:{exit:shot,feedSeconds:.35,path:()=>[new THREE.Vector3(.02,.372,0),cadPoint(k,mouth)]},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.36,.15,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),new THREE.Vector3(.02,.372,0),cadPoint(k,mouth),cadPoint(k,shot)]},
+    // Over the bumper: the NOTE is lifted outside it before it comes in.
+    flow:{intake:()=>[new THREE.Vector3(-(k.config.frameLength/2+0.12),0.2,0),cadPoint(k,intake).add(new THREE.Vector3(.096,.064,0)),...cadLane([[-.497,.148],[-.351,.2],[-.302,.219]])],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),new THREE.Vector3(.02,.372,0),cadPoint(k,mouth),cadPoint(k,shot)]},
     update(s) {
       if (!animated()) { pitch = swing = lift = 0; }
       else {

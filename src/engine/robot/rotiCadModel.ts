@@ -1,7 +1,7 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
-import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
+import { cadAnchor, cadJoint, cadLane, cadPoint } from './crescendoCadJoints';
 
 /** Roti: continuous two-stage elevator and pitching pod. Published BETA goals:
  * idle/intake 15 mm, AMP 430.4 mm / -24 degree outlet, preclimb 620 mm,
@@ -27,7 +27,7 @@ export function buildRotiCad(root: THREE.Group, k: ModelKit, animated: () => boo
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     intakeAnchor:intake,heldAnchor:held,lightAt:[0,.35,.3],
     amp:{exit:shot,trapYaw:Math.PI,feedSeconds:.25},
-    flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,reverse?reverseFeed:shot)]},
+    flow:{intake:()=>[...cadLane([[-.435,.091],[-.434,.092],[-.411,.224]]),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,reverse?reverseFeed:shot)]},
     update(s) {
       const active=animated(),amp=s.amp??s.passing;
       reverse=s.climb>0;

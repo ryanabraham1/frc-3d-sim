@@ -1,7 +1,7 @@
+import { cadLane } from '@engine/robot/crescendoCadJoints';
 import * as THREE from 'three';
-import { bar, box, drivebase, flowAt, mat, overRollers, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
-import { inch } from '@engine/units';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, cogBadge, cutPlate, disc, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, moduleCovers, NYLON, pocketBeam, prepareParts, RUBBER, sideLines, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
 /**
@@ -196,7 +196,7 @@ registerRobotModel('madtown-2024-1323', (k: ModelKit) => {
     amp: { exit, feedSeconds: 0.5, path: () => [at(shooter, 0.12, 0), at(shooter, 0.24, 0), at(shooter, 0.35, 0)] },
     lightAt: [px + side * 0.02, py + 0.045, W * 0.28],
     // Under the bumper, up the belly rollers and into the shooter's feeder from behind.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, ramp, 0.0385)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
+    flow: { intake: () => [...cadLane([[-.397,.085],[-.316,.127],[-.252,.157],[-.136,.256]]),flowAt(k, held)], feed: () => [at(shooter, held.position.x, 0), at(shooter, 0.3, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing) || (s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0); // hanging with a NOTE: the same way up to the TRAP [EST]

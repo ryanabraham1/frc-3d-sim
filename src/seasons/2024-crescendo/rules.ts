@@ -1101,14 +1101,12 @@ export class CrescendoRules implements SeasonRules {
     const parent = mesh.parent!, inv = new THREE.Matrix4();
     robot.visual.updateMatrixWorld(true);
     inv.copy(parent.matrixWorld).invert().multiply(robot.visual.matrixWorld); // robot frame → the tool's frame
-    const to = new THREE.Vector3(), normal = new THREE.Vector3();
-    robot.shotPose(to, normal);
-    to.applyMatrix4(inv); normal.transformDirection(inv);
-    const axis = RING_AXIS.clone().applyQuaternion(mesh.quaternion);
-    if (axis.dot(normal) < 0) normal.negate();
-    const k = stroke * stroke * (2 - stroke); // from rest, still moving when the wheels take it
-    mesh.position.lerp(to, k);
-    mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(axis, normal).multiply(mesh.quaternion), k);
+    const pose = robot.feedPose(stroke);
+    if (!pose) return;
+    mesh.position.copy(pose.position).applyMatrix4(inv);
+    const axis = RING_AXIS.clone().applyQuaternion(mesh.quaternion), want = pose.normal.transformDirection(inv);
+    if (axis.dot(want) < 0) want.negate();
+    mesh.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, want));
   }
 
   results(): MatchResults {

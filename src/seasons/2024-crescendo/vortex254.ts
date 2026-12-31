@@ -1,7 +1,7 @@
+import { cadLane } from '@engine/robot/crescendoCadJoints';
 import * as THREE from 'three';
-import { bar, box, drivebase, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { bar, box, drivebase, flowAt, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, wire, type ModelKit } from '@engine/robot/models';
 import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
-import { inch } from '@engine/units';
 import { arcRib, beam, bearing, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, moduleCovers, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
 /**
@@ -220,7 +220,7 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
     },
     lightAt: [fx(0.05), topY - 0.1, -(uz - 0.06)],
     // Under the bumper, over the kicker onto the feeder deck, round to the turret centre and up the feed rollers.
-    flow: { intake: () => [...underBumperEntry(k, inch(1)), new THREE.Vector3(fx(0.2), floorY + 0.03, 0), ...inlet()] },
+    flow: { intake: () => [...cadLane([[-.42,.086],[-.315,.127],[-.16,.181],[-.12,.224],[-.079,.362]])], feed: () => [flowAt(k, seat), flowAt(k, seat, 0.3, 0, 0)] },
     update(s) {
       base.update(s); intake.update(s);
       const amp = !!(s.amp ?? s.passing), trap = s.climb > 0.05 && s.climb <= 0.5, load = s.ampLoad ?? 1;
