@@ -6,6 +6,7 @@ import { simplifyPrimitive } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { compactCad } from './compact-cad.mjs';
 import { repairCadNormals } from './repair-cad-normals.mjs';
+import { repairCreaseNormals } from './repair-crease-normals.mjs';
 
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
@@ -31,6 +32,8 @@ for (const year of ['2024', '2025', '2026', 'wcp-hero-heist']) {
       after += (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3;
     }
     if (year === '2025') await repairCadNormals(doc);
+    // Simplifying across face seams leaves normals from unrelated faces: rebuild those, keeping rollers smooth.
+    else if (!lossless) await repairCreaseNormals(doc);
     // Preserve position precision: quantization of complete CAD assemblies can distort tiny parts.
     doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
     const { bytes } = await compactCad(Buffer.from(await io.writeBinary(doc)));

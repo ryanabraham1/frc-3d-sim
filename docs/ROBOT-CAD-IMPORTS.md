@@ -392,3 +392,24 @@ There is one asset per robot, used by matches, menu previews and the workshop. `
 `reefscapeCadFinishes.ts` preserves the previous aluminum finish and fits Citrus's dark arm and clear polycarbonate tool and Robonauts' intentionally white coatings to the local competition-photo references. Colored wheels, black parts and already-transparent sheets retain their source colors. SubLime's Poof arm folds inward; Spectre's parked shoulder uses a 10 degree clearance pose so the wrist housing stays above the carpet.
 
 Worker CORAL release uses the hierarchy and visibility from the same interpolated snapshot as its local pose. This prevents a robot-relative eject pose from being interpreted inside a newer raised-gripper parent. Field-piece visibility switches on that same render boundary. Worker views also skip redundant 2025 robot/piece visual calculations while continuing to update field lights and hanging cages.
+
+## Broken shading and photo finishes (2026-12-30)
+
+Simplification left 20-40% of the surface of every 2024, 2026 and Hero Heist robot with normals from unrelated faces: flat panels looked crumpled or torn and rollers had black wedges. The 2025 robots were repaired at import. `tools/repair-crease-normals.mjs` rebuilds the damaged normals in the shipped files (faces within 40 degrees stay smooth; triangles are unchanged) and now runs inside `npm run cad:match`. Files grow about 40% because creases need split vertices.
+
+`tools/finish-robot-panels.mjs` then sets finishes the export got wrong, by part and bounding box, from TBA 2026 photos. Run it after `cad:match` for these robots:
+
+- **1678 Limestone**: the front side panels are clear; the CAD release has only one, so it is mirrored. The net spans from the clear roof sheet's back edge to the sliding wall, not under the roof.
+- **581 Rubble**: clear side and slide-out panels (one mirrored), smoked intake wall, black-wrapped drum, hood and intake rollers, bare aluminium hood plates, smoked sponsor panels beside the shooter (size [EST]). The FUEL pile bulges only where the net is.
+- Known difference: the real 581 has a hard clear roof over the front half of the hopper and net only behind it. The simulator keeps one net over the whole hopper, because its 65 FUEL capacity and TRENCH height depend on that net.
+
+### Parts filed under the wrong mechanism
+
+`tools/regroup-cad-parts.mjs` moves connected parts between mechanism nodes, by bounding box. It fixed 1923 (floor-roller
+plates left on the frame, arm gearbox left behind by the arm), 1318 (climb tubes swapped, cups' bracket left on the frame),
+and 5940 in 2025 (strips on the intake). It deleted parts nothing holds up: a motor under 3256 and a third camera beside
+1987's turret that isn't in the photos. A robot is regrouped once; to change its boxes, start again from the file before.
+
+A joint made with `pivot(name, at, parts, parent)` takes `at` **relative to `parent`**. 6731's rollers and flywheel had
+robot-frame positions there and orbited the robot. `tests/slow/floating-parts.test.ts` now covers Hero Heist, and also fails
+when a robot's signal light (`lightAt`) touches nothing.

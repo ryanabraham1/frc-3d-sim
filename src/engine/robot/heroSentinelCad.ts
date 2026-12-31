@@ -51,7 +51,7 @@ export function buildSentinel1923Cad(root: THREE.Group, k: ModelKit, animated: (
   let deploy = 0, hoodPitch = 0, rot = 0, ext = 0, grip = 0;
   return {
     replaces: ['chassis', 'hopper', 'launcher', 'climber', 'intakeRollers', 'funnel'],
-    intakeAnchor: tip, heldAnchor: held, lightAt: [-.2, .45, .30],
+    intakeAnchor: tip, heldAnchor: held, lightAt: [-.122, .394, .25],
     flow: {
       stow: () => new THREE.Vector3(...SENTINEL_BUBBLES[1]),
       intake: () => [new THREE.Vector3(-.60, .16, 0), new THREE.Vector3(-.42, .24, 0), new THREE.Vector3(-.2, .26, 0)],

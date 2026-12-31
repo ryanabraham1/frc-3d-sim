@@ -82,7 +82,7 @@ export function buildPoofs254Cad(root: THREE.Group, k: ModelKit, animated: () =>
   intake.rotation.z = 0;
   return {
     replaces: ['chassis', 'hopper', 'launcher', 'climber', 'intakeRollers', 'funnel'],
-    intakeAnchor: intakeTip, climbAnchor: contact, heldAnchor: held, lightAt: [-.28, .45, .28],
+    intakeAnchor: intakeTip, climbAnchor: contact, heldAnchor: held, lightAt: [-.268, .352, .227],
     update(s) {
       const shown = Math.round(s.fill * COUNT); balls.forEach((b, n) => b.visible = n < shown);
       if (!animated()) { setElevator(1); claw.rotation.z = 0; return; }

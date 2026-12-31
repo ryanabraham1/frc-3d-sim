@@ -9,7 +9,7 @@ Source: [Onshape MAIN ROBOT ASSEMBLY](https://cad.onshape.com/documents/13077706
 | Mechanism | CAD evidence | Sim behaviour |
 | --- | --- | --- |
 | Floor intake (back, `-x`) | Double-jointed arm: joint 1 (bubble intake, Kraken X44, 7.5:1) pivots on the elevator carriage, joint 2 is the panel end effector with a split roller | Both joints fold over the frame when stowed and swing to the floor, 0.17 m past the bumper, while intaking. Orange roller bars mark both mouths |
-| Elevator | One fixed stage and a pass-through carriage that carries the intake pivot; two hard-stop positions, just under 10 in | Carriage jumps between down and up (0.254 m) while a panel is being placed; a fork from the carriage carries the held STORY PANEL |
+| Elevator | One fixed stage and a pass-through carriage that carries the intake pivot; two hard-stop positions, just under 10 in | Carriage jumps between down and up (0.254 m) while a panel is being placed; a fork hinged on the carriage reaches up to the held STORY PANEL [EST] |
 | Indexer | Single-file ramp between two plates 0.185 m apart (one bubble wide), sushi-roller bed, J-path to the shooter | Four bubbles drawn single file in the indexer, alliance colored, one per held piece. Plates are clear so they show from both sides |
 | Shooter (front, `+x`) | 2 in and 3 in Stealth wheels (two Kraken X44), rack-and-pinion hood, servo arm that ejects opposite-alliance bubbles, no turret | Fixed shooter aimed by turning the chassis; wheels spin, hood tilts with the requested elevation |
 | Climber | Bi-stable reeled composite tube ("boat hook") with a vacuum cup, plus a pneumatic vacuum arm | Tube lengthens and the cup rises 0.62 m [EST] to the TOWER; the cup is the climb contact point |

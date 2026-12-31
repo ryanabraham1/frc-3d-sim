@@ -38,7 +38,7 @@ export function buildNocturneCad(root: THREE.Group, k: ModelKit, animated: () =>
   let angle = EXPORT_ARM;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,.3],
+    intakeAnchor:intake,heldAnchor:held,lightAt:[.052,.248,.257],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.36,.2,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit:amp},
     update(s) {

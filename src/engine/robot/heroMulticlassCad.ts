@@ -6,6 +6,8 @@ import { scoringEase } from './scoringReadiness';
 /** Alliance tint for the held SPEECH BUBBLEs (matches the season's piece colours). */
 const BUBBLE_COLOR = { red: 0xe83d4f, blue: 0x337fe8 } as const;
 const INTAKE_ORANGE = 0xff7a1a;
+/** A shaft's robot-frame (x, y) measured from the joint it hangs on. */
+const on = (joint: readonly [number, number], x: number, y: number): [number, number, number] => [x - joint[0], y - joint[1], 0];
 
 /**
  * 6731 Multiclass (WCP CADathon 2025). Source axes (-Y,Z,-X), meters, floor at y = 0 (CAD offset 0.048 m).
@@ -15,14 +17,15 @@ const INTAKE_ORANGE = 0xff7a1a;
  */
 export function buildMulticlassCad(_id: string, root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
   const { get, pivot } = cadRig(root);
-  const arm = pivot('intake',[-.0955,.194,0],['intake']);
+  const ARM = [-.0955,.194] as const, HOOD = [.0795,.513] as const;
+  const arm = pivot('intake',[...ARM,0],['intake']);
   const rollers = [
-    pivot('roller-main',[-.561,.064,0],['roller-main'],arm),
-    pivot('roller-stub1',[-.501,.182,0],['roller-stub1'],arm),
-    pivot('roller-stub2',[-.447,.234,0],['roller-stub2'],arm),
+    pivot('roller-main',on(ARM,-.561,.064),['roller-main'],arm),
+    pivot('roller-stub1',on(ARM,-.501,.182),['roller-stub1'],arm),
+    pivot('roller-stub2',on(ARM,-.447,.234),['roller-stub2'],arm),
   ];
-  const hood = pivot('hood',[.0795,.513,0],['hood','flywheel']);
-  const flywheel = pivot('flywheel',[.272,.378,0],['flywheel'],hood);
+  const hood = pivot('hood',[...HOOD,0],['hood','flywheel']);
+  const flywheel = pivot('flywheel',on(HOOD,.272,.378),['flywheel'],hood);
   const feeder = pivot('feeder',[.032,.402,0],['feeder']);
   // Every intake side is marked: the compliant roller reads as the orange intake bar.
   get('roller-main')?.traverse(o => {
@@ -42,11 +45,11 @@ export function buildMulticlassCad(_id: string, root: THREE.Group, k: ModelKit, 
     });
     bubbles.push(b);
   }
-  const tip = new THREE.Object3D(); tip.position.set(-.56,.07,0); arm.add(tip);
+  const tip = new THREE.Object3D(); tip.position.set(...on(ARM,-.56,.07)); arm.add(tip);
   let deploy = 0, pitch = 0, spin = 0;
   return {
     replaces: ['chassis','hopper','launcher','climber','intakeRollers','funnel'],
-    intakeAnchor: tip, lightAt: [-.1,.54,.2],
+    intakeAnchor: tip, lightAt: [.129,.285,-.26],
     update(s) {
       const held = Math.round(THREE.MathUtils.clamp(s.fill,0,1) * bubbles.length);
       bubbles.forEach((b,i) => { b.visible = i < held; });
