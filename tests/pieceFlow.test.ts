@@ -1,3 +1,4 @@
+import { approachRoute } from '../src/engine/robot/approachRoute';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PieceFlow } from '../src/engine/robot/pieceFlow';
@@ -192,5 +193,19 @@ describe('a ball shot before it reaches the wheels', () => {
       for (const o of visual.children) if (o.visible && o !== staged) off = Math.max(off, Math.min(Math.abs(o.position.y - 0.2), Math.abs(o.position.x - 0.6)));
     }
     expect(off).toBeLessThan(1e-6);
+  });
+});
+
+describe('the way from a stored ball to its lane', () => {
+  it('is straight when clear and goes round a part in the way', () => {
+    const visual = new THREE.Group(), from = new THREE.Vector3(-0.25, 0.2, 0), to = new THREE.Vector3(0.25, 0.2, 0);
+    expect(approachRoute(visual, from, to, 0.056)).toHaveLength(2);
+    const walled = new THREE.Group(), wall = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.2, 0.2));
+    wall.position.set(0, 0.2, 0); walled.add(wall);
+    const way = approachRoute(walled, from, to, 0.056), box = new THREE.Box3().setFromObject(wall), p = new THREE.Vector3();
+    expect(way.length).toBeGreaterThan(2);
+    expect(way[0].distanceTo(from)).toBe(0);
+    expect(way[way.length - 1].distanceTo(to)).toBe(0);
+    for (let k = 1; k < way.length; k++) for (let t = 0; t <= 1; t += 0.02) expect(box.distanceToPoint(p.lerpVectors(way[k - 1], way[k], t))).toBeGreaterThan(0.04);
   });
 });

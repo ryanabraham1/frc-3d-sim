@@ -8,14 +8,13 @@ const LIMIT = 0.026;
 const SKIP = ['simbot-tim-1114', 'enigma-9483'];
 /** Known deeper contacts (mm). `exit` ones are the launch point lying under the hood at that angle: shot physics, not the path. */
 const KNOWN: Record<string, Partial<Record<PathKind, number>>> = {
-  'aimbot-3256': { feed: 29, exit: 27 }, // hood at its steepest
+  'aimbot-3256': { feed: 29 }, // hood at its steepest
   'ctrl-alt-defeat-9470': { exit: 42 },
   'cyclone-1987': { exit: 33 },
   'hailstorm-1778': { feed: 36, intake: 33 }, // hood at its steepest; bumper number at the mouth
   'limestone-1678': { exit: 49 },
-  'mixtape-971': { exit: 55, feed: 34 }, // left hood
-  'reblitz-2910': { intake: 33, take: 27 }, // hopper panel at the mouth; frame where the pile meets the lane
-  'overload-254': { take: 67 }, // UNFIXED: the straight run from the pile into the lane dips into the belt roller bed
+  'mixtape-971': { exit: 55, feed: 34 }, // left and right hoods
+  'reblitz-2910': { intake: 33 }, // hopper panel at the mouth
   'ripcurrent-4414': { take: 52 }, // motor rivets under the resting pile
   'rubble-581': { exit: 40 },
   'sandspit-3476': { exit: 29 },

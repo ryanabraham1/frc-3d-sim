@@ -7,6 +7,7 @@ import { PhysicsWorld } from '../../src/engine/physics/world';
 import { cloneConfig, groundSideSign, launcherExitOffsets, stationSideSign } from '../../src/engine/robot/config';
 import { IDLE_COMMAND, Robot } from '../../src/engine/robot/robot';
 import { decodeCadModel, setCadModelsEnabled } from '../../src/engine/robot/cadModels';
+import { approachRoute } from '../../src/engine/robot/approachRoute';
 import { projectileOf } from '../../src/engine/gamepiece/pool';
 import { SEASONS } from '../../src/seasons';
 import type { HeadlessSim } from '../../src/engine/testing/headless';
@@ -16,7 +17,7 @@ import type { HeadlessSim } from '../../src/engine/testing/headless';
  * launch exit; 2024 also stowed NOTE → shooter) and reports the robot parts it goes into. Powered rollers, wheels and
  * belts (`userData.spins`) are meant to squeeze the piece and are left out.
  */
-export type PathKind = 'intake' | 'take' | 'feed' | 'exit';
+export type PathKind = 'intake' | 'take' | 'feed' | 'exit' | 'pile';
 /** `depth`: how far the part reaches under the piece's skin (m). `length`: travel over which it does (m). */
 export interface PathHit { path: PathKind; part: string; depth: number; length: number; at: number[]; pose: string }
 
@@ -27,15 +28,16 @@ export async function loadPathModels(): Promise<void> {
   }
 }
 
-const bvhs = new Map<string, MeshBVH>();
+// By object, not uuid: the seeded Math.random below repeats uuids.
+const bvhs = new WeakMap<THREE.BufferGeometry, MeshBVH>();
 function bvhOf(g: THREE.BufferGeometry): MeshBVH {
-  let b = bvhs.get(g.uuid);
+  let b = bvhs.get(g);
   if (!b) {
     const p = g.getAttribute('position'), flat = new Float32Array(p.count * 3), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).toArray(flat, i * 3); // CAD meshes are quantized
     const copy = new THREE.BufferGeometry(); copy.setAttribute('position', new THREE.BufferAttribute(flat, 3));
     if (g.index) copy.setIndex(g.index.clone());
-    bvhs.set(g.uuid, b = new MeshBVH(copy));
+    bvhs.set(g, b = new MeshBVH(copy));
   }
   return b;
 }
@@ -121,6 +123,9 @@ export interface Posed { robot: Robot; hits: PathHit[]; paths: Record<string, nu
 export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] = PATH_POSES): Posed {
   const season = SEASONS.find((s) => s.id.startsWith(year))!;
   const config = cloneConfig(season.teamRobots!.find((t) => t.id === id)!.config);
+  // Seeded from the start: the built pile (and so the `take`) is the same alone or in a full run.
+  const random = Math.random;
+  let built = 11; Math.random = () => (built = (built * 16807) % 2147483647) / 2147483647;
   const physics = new PhysicsWorld(RAPIER), robot = new Robot(physics, new THREE.Scene(), new FieldFrame(0, 0), season.normalizeRobotConfig?.(config) ?? config, 'blue', 0, 1, { x: 0, y: 0, yaw: 0 });
   robot.projectile = projectileOf(season.gamePiece);
   season.configureRobot?.(robot);
@@ -139,7 +144,6 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
   robot.enablePieceFlow(() => { const o = new THREE.Object3D(); tokens.push(o); return o; }, !note);
   const flow = (robot as unknown as { flow: { clear(n: number): void; update(dt: number, held: number, interval: number): void } }).flow;
   const hasGround = c.intake.enabled && c.intake.ground !== false, side = hasGround ? groundSideSign(c) : stationSideSign(c);
-  const random = Math.random;
   for (const pose of poses) {
     let seed = 7; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same jitter every run
     const tag = `${pose.intaking ? 'intake' : 'fire'} yaw ${pose.yaw} hood ${pose.hood}`;
@@ -185,7 +189,7 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
       const offsets = launcherExitOffsets(c);
       if (c.hopperCapacity > 1 && !note) offsets.forEach((o, lane) => {
         const feed = robot.feedPath(lane), ex = robot.launcherExit(o), end = new THREE.Vector3(ex.forward, ex.up, -ex.side);
-        // The indexer takes the pile's nearest ball and runs it straight to the lane.
+        // The indexer takes the pile's nearest ball and runs it to the lane, round whatever is between.
         let best: THREE.Vector3 | null = null;
         v.traverse((m) => {
           const bin = m as THREE.InstancedMesh;
@@ -193,7 +197,7 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
           const surface = bin.userData.fuelSurface(), to = v.matrixWorld.clone().invert().multiply(bin.matrixWorld);
           for (let i = 0; i < surface.count; i++) { const p = new THREE.Vector3().fromArray(surface.positions, i * 3).applyMatrix4(to); if (!best || p.distanceTo(feed[0]) < best.distanceTo(feed[0])) best = p; }
         });
-        if (best) add('take', [best, feed[0]]);
+        if (best) add('take', approachRoute(v, best, feed[0], radius * CLEAR));
         add('feed', feed);
         add('exit', [feed[feed.length - 1], end]);
       });
@@ -209,22 +213,22 @@ export function checkRobot(year: '2024' | '2026', id: string, poses: PathPose[] 
 
 /**
  * A real-body hopper (the driver's own robot) emptying itself: every held FUEL against the drawn parts, each sim frame.
- * `path` is `pile` (resting in the hopper) or `lane` (being run to the shooter).
+ * `pile`: resting in the hopper. `take`: the feeder has it and is still pulling it into its lane. `feed`: on the lane.
  */
 export function liveHits(sim: HeadlessSim, loaded: number, seconds = 8) {
   const r = sim.robot, bay = r.bay!, found = new Map<string, PathHit & { ss: Set<number> }>(), radius = sim.pool.spec.radius;
-  const staging = () => (bay as unknown as { staging: Set<number> }).staging;
+  const inner = bay as unknown as { staging: Set<number>; lines: ({ i: number; off: THREE.Vector3 }[] | undefined)[] };
   let n = 0;
   for (let step = 0; step < seconds * 90 && r.held.length; step++) {
     sim.step({ ...IDLE_COMMAND, shoot: true }); r.syncVisual(1 / 90);
     if (step % 2) continue;
     r.visual.updateMatrixWorld(true);
     const parts = solids(r), lane: Ball[] = [], pile: Ball[] = [];
+    const pulled = new Set(inner.lines.flatMap((l) => l?.filter((b) => b.off.length() > 0.02).map((b) => b.i) ?? []));
     for (const i of r.held) {
       if (!sim.pool.bodies[i].isEnabled()) continue;
-      const p = bay.localOf(i);
-      const run = staging().has(i), to = run && process.env.TARGET ? (bay as unknown as { fedAt: Map<number, THREE.Vector3> }).fedAt.get(i) : undefined;
-      if (p) (run ? lane : pile).push({ p: (to ?? p).clone(), path: run ? 'feed' : 'take', s: n++ * STEP, r: radius });
+      const p = bay.localOf(i), run = inner.staging.has(i);
+      if (p) (run ? lane : pile).push({ p: p.clone(), path: !run ? 'pile' : pulled.has(i) ? 'take' : 'feed', s: n++ * STEP, r: radius });
     }
     hitsOf(parts, lane, 'lane', found);
     // Resting FUEL is only checked now and then: it hardly moves.

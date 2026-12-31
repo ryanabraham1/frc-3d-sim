@@ -5,6 +5,7 @@ import { GamePiecePool } from '../gamepiece/pool';
 import type { Robot } from './robot';
 import { FUEL_PACK_RADIUS } from './config';
 import { spawnClearance } from './spawnClearance';
+import { approachRoute } from './approachRoute';
 import { beyondFuelOutline, clearFuelOutline, clearFuelKeepouts, clearHopperChamfer, throatFloor, throatLip, throatWall, type HopperChamfer, type FuelKeepout, type HopperThroat } from './fuelKeepouts';
 
 /** Box (robot frame: x forward, y up, z right) a FUEL hopper holds its balls in. */
@@ -45,7 +46,7 @@ const NET_PACK = 0.965;
 /** A feeder this far behind (s) takes the ball nearest the throat from wherever it lies. */
 const STARVED = 0.2;
 /** How fast a taken ball closes the last gap onto the feed lane (m/s), and how fast one backs out of a stopped shooter. */
-const CATCH_SPEED = 3, BACK_SPEED = 1.5;
+const CATCH_SPEED = 6, BACK_SPEED = 1.5;
 /** How near the throat (in ball radii) a ball counts as brought there. */
 const THROAT_REACH = 2.6;
 /** How fast the feeder draws those balls in (m/s) [EST]. */
@@ -427,8 +428,9 @@ export class StowBay {
   /** Balls the feeder has hold of: still their own bodies, but moved along the feed lane instead of by the pile. */
   private readonly staging = new Set<number>();
   /** Single-file feeders: the balls in each lane, the one nearest the wheels first. `off` is what is left of the gap from
-   * where a ball was picked up to the lane; `s` how far along the lane it is (m). */
-  private readonly lines: { i: number; s: number; off: THREE.Vector3 }[][] = [];
+   * where a ball was picked up to the lane, along its `way` round whatever is between (`u` m travelled); `s` how far along
+   * the lane it is (m). */
+  private readonly lines: { i: number; s: number; off: THREE.Vector3; way: THREE.Vector3[]; cum: number[]; u: number }[][] = [];
   /** Each lane as it was one step ago. */
   private readonly lastLane: THREE.Vector3[][] = [];
   /** Wide drums: balls on their way from the kicker out through the wheels. `u` runs 0 to 1 and gets there in `eta` seconds. */
@@ -479,6 +481,11 @@ export class StowBay {
     return best;
   }
 
+  /** From where a ball lies to the lane, round the robot's parts. */
+  private wayIn(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
+    return approachRoute(this.robot.visual, from, to, this.radius * 0.75);
+  }
+
   /** Single-file feeders: balls ride the drawn lane nose to tail up to the wheels and wait there. */
   private runLines(dt: number): void {
     const r = this.radius, pitch = r * 2.04, feeding = this.feedingIndexer, c = this.robot.config.launcher;
@@ -501,16 +508,20 @@ export class StowBay {
         const i = this.grab(pts[0], l);
         if (i >= 0) {
           this.take(i);
-          line.push({ i, s: 0, off: this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3()).sub(pts[0]) });
+          const way = this.wayIn(this.toLocal(this.pool.bodies[i].translation(), new THREE.Vector3()), pts[0]);
+          line.push({ i, s: 0, off: way[0].clone().sub(pts[0]), way, cum: lengths(way), u: 0 });
           this.starving[l] = Math.max(0, this.starving[l] - lanes / c.rate);
         }
       }
       line.forEach((b, k) => {
         const goal = Math.min(len - k * pitch, k ? line[k - 1].s - pitch * 0.96 : Infinity);
         // Once it runs dry or the trigger is let go the feeder stops where it is.
-        if (feeding && b.s < goal) b.s = Math.min(goal, b.s + speed);
-        const gap = b.off.length();
-        if (gap > 1e-4) b.off.multiplyScalar(Math.max(0, 1 - CATCH_SPEED * dt / gap));
+        // It reaches the lane before riding it, so it stays on the way in.
+        const length = b.cum[b.cum.length - 1];
+        if (feeding && b.s < goal && b.u >= length - this.radius) b.s = Math.min(goal, b.s + speed);
+        // Going the long way round takes no longer than the straight run would.
+        b.u += CATCH_SPEED * dt * Math.min(2.5, length / Math.max(0.05, b.way[0].distanceTo(b.way[b.way.length - 1])));
+        along(b.way, b.cum, Math.min(b.u, length), b.off).sub(b.way[b.way.length - 1]);
         this.moveFed(b.i, along(pts, cum, Math.max(0, b.s), at).add(b.off), dt);
       });
     }
@@ -532,8 +543,8 @@ export class StowBay {
       const x = Math.min(from.x, throatLip(t)[0] - this.radius);
       rest.unshift(new THREE.Vector3(x, throatFloor(t, x) + this.radius * 1.15, end));
     }
-    rest.forEach((p, k) => { p.z = THREE.MathUtils.lerp(from.z, end, Math.min(1, (k + 1) / 3)); }); // lined up before the column's side plates
-    const pts = [from, ...rest];
+    rest.forEach((p, k) => { p.z = THREE.MathUtils.clamp(THREE.MathUtils.lerp(from.z, end, Math.min(1, (k + 1) / 3)), -span, span); }); // lined up before, and never outside, the column's side plates
+    const pts = [...this.wayIn(from, rest[0]), ...rest.slice(1)];
     this.take(i);
     this.channel.set(i, { pts, cum: lengths(pts), u: 0, eta: StowBay.THROUGH_TIME, asked: this.time, z: from.z });
     return { i, z: end };
@@ -548,7 +559,7 @@ export class StowBay {
 
   private runChannel(dt: number): void {
     this.starving[0] = this.feedingIndexer ? Math.min(STARVED + 0.1, (this.starving[0] ?? 0) + dt) : 0;
-    const at = new THREE.Vector3();
+    const at = new THREE.Vector3(), floor = this.channel.size ? this.robot.hopperFloorFn() : null;
     for (const [i, c] of [...this.channel]) {
       const len = c.cum[c.cum.length - 1];
       if (this.time - c.asked > 0.12) {
@@ -557,7 +568,10 @@ export class StowBay {
         if (c.u <= 0) { this.channel.delete(i); this.giveBack(i); continue; }
       } else c.u = Math.min(1, c.u + Math.min(1.6 / StowBay.THROUGH_TIME, (1 - c.u) / Math.max(c.eta, dt)) * dt); // always moving, never early
       // Picked up by the kicker, then flung by the wheels: most of the speed comes at the end.
-      this.moveFed(i, along(c.pts, c.cum, len * c.u * (0.3 + 0.7 * c.u), at), dt);
+      along(c.pts, c.cum, len * c.u * (0.3 + 0.7 * c.u), at);
+      // It rides over the floor the model draws there, which can rise above where it lay (254's hinged belt bed).
+      at.y = Math.max(at.y, floor!(at.x, at.z) + this.radius * 0.8);
+      this.moveFed(i, at, dt);
     }
   }
 
