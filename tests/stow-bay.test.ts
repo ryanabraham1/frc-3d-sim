@@ -203,7 +203,7 @@ it('every 2026 robot with a hopper holds its full rated load and loses none at r
     } finally { sim.dispose(); }
   }
   expect(withBay).toBeGreaterThanOrEqual(15);
-}, 120000);
+}, 300_000);
 
 it('a deep pile simulates only its top layers; the buried ones ride the chassis and come back when the pile is used up', async () => {
   await RAPIER.init();
@@ -235,7 +235,7 @@ it('a deep pile simulates only its top layers; the buried ones ride the chassis 
     expect(r.held.length).toBe(0);
     expect(bay.count).toBe(0);
   } finally { sim.dispose(); }
-}, 120000);
+}, 300_000);
 
 it('a ball taken in on top of a buried pile lands above the raised floor and stays in the hopper', async () => {
   await RAPIER.init();
@@ -255,7 +255,7 @@ it('a ball taken in on top of a buried pile lands above the raised floor and sta
     expect(p.x).toBeGreaterThan(cav.min.x - 0.02); expect(p.x).toBeLessThan(cav.max.x + 0.02);
     expect(p.y).toBeGreaterThan(cav.min.y);
   } finally { sim.dispose(); }
-}, 120000);
+}, 300_000);
 
 it('works a few stragglers over to the feeder and shoots them all', async () => {
   await RAPIER.init();

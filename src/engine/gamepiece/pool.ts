@@ -300,13 +300,31 @@ export class GamePiecePool {
       this.specs.push(piece);
       this.dragK.push(quadraticDrag(piece));
       this.meshIndex.push(type);
-      this.bodies.push(parkedBody({ x: 0, y: -10 - i * 0.2, z: 0 }, piece.groundDamping ?? 0.5, (at) => this.bodies[i] = this.buildBody(i, at)));
+      this.bodies.push(this.buildBody(i, { t: { x: 0, y: -10 - i * 0.2, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, damping: piece.groundDamping ?? 0.5 }));
       this.state.push('reserve');
       this.stowed.push(false);
       this.owner.push(-1);
       this.tag.push(null);
       this.airborne.push(false);
       this.mesh.setMatrixAt(i, HIDDEN);
+    }
+  }
+
+  private parkedUnused = false;
+  /**
+   * Swap the bodies nothing has used yet for stand-ins (see parkedBody), once the field and robots are in place. They are
+   * made first and removed only then, last piece first, so each one that comes into play gets a slot of the physics world
+   * ahead of the field's: Rapier orders a contact by its colliders' slots, and pieces made after the field bounced
+   * differently (2025 robots missed half the CORAL dropped off-centre into their funnels).
+   */
+  private parkUnused(): void {
+    this.parkedUnused = true;
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i];
+      if (this.state[i] !== 'reserve' || b.isEnabled()) continue;
+      const damping = b.linearDamping(), t = b.translation();
+      this.physics.world.removeRigidBody(b);
+      this.bodies[i] = parkedBody({ x: t.x, y: t.y, z: t.z }, damping, (at) => this.bodies[i] = this.buildBody(i, at));
     }
   }
 
@@ -751,6 +769,7 @@ export class GamePiecePool {
 
   /** Switch damping between air/ground values. Call once per physics step. */
   updateDamping(): void {
+    if (!this.parkedUnused) this.parkUnused();
     if (this.ghost.size) {
       const dt = this.physics.dt;
       for (const [i, g] of this.ghost) {

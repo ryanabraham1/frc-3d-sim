@@ -18,6 +18,8 @@ import { IDLE_COMMAND, type RobotCommand } from '../../src/engine/robot/robot';
 import { getSeason } from '../../src/seasons/index';
 import type { FieldPose } from '../../src/engine/coords';
 
+const realNow = performance.now.bind(performance);
+
 type Listener = (e: { from: string; data: unknown }) => void;
 
 function fakeNet(peerId: string, direct = false) {
@@ -138,6 +140,13 @@ export function netPair(opts: PairOptions) {
   /** Advance both worlds one 90 Hz step with the client driver holding `cmd`. */
   function step(cmd: RobotCommand) {
     const now = (n * 1000) / 90;
+    // The engine reads the wall clock (command timeouts, model animation): give it the simulated one, or a busy machine
+    // changes the result.
+    performance.now = () => now;
+    try { advance(cmd, now); } finally { performance.now = realNow; }
+  }
+
+  function advance(cmd: RobotCommand, now: number) {
     // Host.
     while (toHost.length && toHost[0].at <= now) hn.deliver('c1', toHost.shift()!.msg);
     hostStep(hs.command(0) ?? IDLE_COMMAND);
@@ -154,7 +163,7 @@ export function netPair(opts: PairOptions) {
     }
 
     // Client (Game.clientTick + Game.draw).
-    const clientStart = performance.now();
+    const clientStart = realNow();
     while (toClient.length && toClient[0].at <= now) {
       const snap = cs.onBinary(toClient.shift()!.buf, now);
       const mine = snap?.robots.find((r) => r.id === 0);
@@ -188,7 +197,7 @@ export function netPair(opts: PairOptions) {
       predictor.record(now);
     }
     clientSim.pool.advanceHandBacks(dt);
-    timing.clientMs += performance.now() - clientStart;
+    timing.clientMs += realNow() - clientStart;
     timing.steps++;
     const ct = r.body.translation();
     const ht = hostSim.robot.body.translation();

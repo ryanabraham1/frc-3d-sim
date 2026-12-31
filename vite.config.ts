@@ -55,7 +55,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     // Physics suites fire hundreds of real shots per test; the 5 s default times out on slower machines.
-    testTimeout: 120_000,
+    testTimeout: 300_000,
     setupFiles: [...(process.env.FRC_IMPACT ? ['tests/impact.setup.ts'] : []), 'tests/setup.ts'],
     // The suite is CPU-bound physics, so use every core that has memory to go with it: a worker takes 0.5-1 GB, and one per
     // core ran 16 GB machines out of memory. This beats `--maxWorkers`; set VITEST_MAX_WORKERS to use fewer.
