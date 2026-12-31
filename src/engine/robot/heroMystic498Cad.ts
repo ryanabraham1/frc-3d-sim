@@ -63,7 +63,7 @@ export function buildMystic498Cad(_id: string, root: THREE.Group, k: ModelKit, a
   pose();
   return {
     replaces: ['chassis', 'hopper', 'launcher', 'climber', 'intakeRollers', 'funnel'],
-    intakeAnchor: tip, climbAnchor: contact, lightAt: [-.1, .55, .28],
+    intakeAnchor: tip, climbAnchor: contact, lightAt: [-.022, .54, .279],
     flow: {
       intake: () => [new THREE.Vector3(-.42, .12, 0), new THREE.Vector3(-.28, .24, 0), new THREE.Vector3(-.15, .253, 0)],
       stow: () => new THREE.Vector3(.178, .30, 0),

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { staticInstances } from '../render/mergeStatic';
+import { poseKey, staticInstances } from '../render/mergeStatic';
 
 /**
  * The robot's drawn geometry as collision shapes for the FUEL in its hopper: one triangle mesh per rigid group (the
@@ -28,12 +28,34 @@ function soft(o: THREE.Object3D, root: THREE.Object3D): boolean {
   return false;
 }
 
+/** Bounded store for geometry worked out from a robot model: the same robot is built again for every match, bot and test. */
+export class ModelCache<T> {
+  private readonly map = new Map<string, T>();
+  constructor(private readonly size = 24) {}
+  get(key: string): T | undefined { return this.map.get(key); }
+  set(key: string, value: T): void {
+    if (this.map.size >= this.size) this.map.delete(this.map.keys().next().value!);
+    this.map.set(key, value);
+  }
+}
+
+/** What a model is made of: every node's type and geometry size, plus (`posed`) where each one is and whether it is shown. */
+export function modelDigest(nodes: Iterable<THREE.Object3D>, posed: boolean): string {
+  const out: (string | number)[] = [];
+  for (const o of nodes) {
+    const m = o as THREE.InstancedMesh, geo = m.isMesh ? m.geometry : null;
+    out.push(geo ? `${o.type}${geo.getAttribute('position')?.count ?? 0}/${geo.index?.count ?? 0}/${m.isInstancedMesh ? m.count : 1}` : o.type);
+    if (posed) out.push(poseKey(o));
+  }
+  return out.join(';');
+}
+
 /** `zone` (robot frame) is where FUEL can be; `skip` rejects points inside space that is already solid as a whole. */
 export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THREE.Object3D>, zone: THREE.Box3, skip: (p: THREE.Vector3) => boolean): MechanismGroup[] {
   if (visual.userData.fuelNoContact) return []; // a stand-in body: the hopper cavity holds the FUEL
   visual.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(visual.matrixWorld).invert();
-  const build = new Map<THREE.Object3D | null, { frame: THREE.Matrix4; ids: Map<string, number>; v: number[]; idx: number[]; seen: Set<string> }>();
+  const build = new Map<THREE.Object3D | null, { frame: THREE.Matrix4; ids: Map<number, number>; v: number[]; idx: number[]; seen: Set<number> }>();
   const groupOf = (o: THREE.Object3D) => {
     let node: THREE.Object3D | null = o;
     while (node && node !== visual && !dynamic.has(node)) node = node.parent;
@@ -77,17 +99,18 @@ export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THR
         const ids: number[] = [];
         for (const p of tri) {
           p.applyMatrix4(g.frame);
-          const key = `${Math.round(p.x / WELD)},${Math.round(p.y / WELD)},${Math.round(p.z / WELD)}`;
+          // Numbers, not strings: a CAD robot has ~10^5 of these.
+          const key = ((Math.round(p.x / WELD) + 4096) * 8192 + Math.round(p.y / WELD) + 4096) * 8192 + Math.round(p.z / WELD) + 4096;
           let id = g.ids.get(key);
           if (id === undefined) { g.ids.set(key, id = g.v.length / 3); g.v.push(p.x, p.y, p.z); }
           ids.push(id);
         }
         if (ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) continue;
-        const key = [...ids].sort((a, b) => a - b).join();
+        const lo = Math.min(ids[0], ids[1], ids[2]), hi = Math.max(ids[0], ids[1], ids[2]);
+        const key = (lo * 131072 + ids[0] + ids[1] + ids[2] - lo - hi) * 131072 + hi;
         if (g.seen.has(key)) continue; // the far side of a thin sheet, or a duplicate face
         g.seen.add(key);
         g.idx.push(ids[0], ids[1], ids[2]);
-
       }
     }
   });

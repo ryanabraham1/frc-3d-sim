@@ -11,9 +11,18 @@ import { prune } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import { compactCad } from './compact-cad.mjs';
 
-/** Path, then moves in order: from, to, box min, box max. */
+/** Folder, then moves in order: from, to (null deletes), box min, box max. */
 const SPECS = {
-  // The slapdown intake's floor-roller plates and shaft ends were left on the frame, and four of the frame gearbox's screws
+  // A motor and a small block never placed in the assembly: they sit at its origin, under the belly pan.
+  'aimbot-3256': ['2026', [['frame', null, [-.03, -.12, -.09], [.03, .005, .015]]]],
+  // A third camera with no mount, hanging beside the turret. The robot's photos (TBA 2026) don't show one there.
+  'cyclone-1987': ['2026', [['frame', null, [.21, .485, .13], [.265, .55, .222]]]],
+  // Two hinge-like strips at the bumper's top edge folded up with the intake and hung beside it.
+  'taiyaki-5940': ['2025', [
+    ['intake', 'frame', [-.36, .15, .345], [-.27, .17, .372]],
+    ['intake', 'frame', [-.36, .15, -.372], [-.27, .17, -.345]],
+  ]],
+  // The slapdown intake's floor-roller plates and shaft ends were left on the frame, and some of the frame gearbox's screws
   // rode on the intake. The arm's motors, gears and side plates are on its pivoting carriage (their belt runs along the arm).
   'hero-sentinel-1923': ['wcp-hero-heist', [
     ['frame', 'intake-arm', [-.9, -.1, -.4], [-.37, 1, .4]],
@@ -21,10 +30,10 @@ const SPECS = {
     ['frame', 'arm', [.04, .145, -.345], [.325, .405, -.19]],
     ['frame', 'arm', [-.195, .145, -.267], [.27, .295, -.25]],
     ['frame', 'arm', [-.18, .25, -.332], [-.155, .28, -.188]],
-    ['frame', 'arm-slide', [-.295, .325, -.32], [-.27, .35, -.2]],
+    ['frame', 'arm-slide', [-.315, .325, -.32], [-.27, .376, -.2]],
   ]],
   // Three nested climb tubes: 2 in fixed to the frame, 1.5 in, then 1 in with the cups. Each carries the bearing block at its
-  // top and the plug at its foot. The export had moved the 2 in tube and left the two inner tubes on the frame.
+  // top and the plug at its foot, and the last one the cups' bracket. The export had moved the 2 in tube and left the two inner tubes on the frame.
   'hero-constantine-1318': ['wcp-hero-heist', [
     ['climb-mid', 'frame', [-.03, .14, -.235], [.03, .76, -.17]],
     ['climb-top', 'frame', [-.05, .725, -.24], [.05, .7835, -.165]],
@@ -32,6 +41,8 @@ const SPECS = {
     ['climb-top', 'climb-mid', [-.025, .145, -.23], [.025, .192, -.18]],
     ['frame', 'climb-mid', [-.02, .165, -.225], [.02, .81, -.18]],
     ['frame', 'climb-top', [-.014, .26, -.22], [.014, .905, -.19]],
+    ['frame', 'climb-top', [-.125, .83, -.24], [.125, .91, -.17]],
+    ['frame', 'climb-mid', [-.03, .785, -.24], [.03, .83, -.17]],
   ]],
 };
 
@@ -45,6 +56,7 @@ for (const [id, [folder, moves]] of Object.entries(SPECS)) {
   const meshNodes = (n, out = []) => { if (n.getMesh()) out.push(n); n.listChildren().forEach(c => meshNodes(c, out)); return out; };
   for (const [from, to, lo, hi] of moves) {
     const [source, target] = [from, to].map(name => {
+      if (name === null) return null;
       const n = nodes().find(o => o.getName() === name);
       if (!n) throw new Error(`${id} has no ${name}`);
       if (n.getWorldMatrix().some((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) > 1e-6)) throw new Error(`${name} is not in the robot frame`);
@@ -79,8 +91,8 @@ for (const [id, [folder, moves]] of Object.entries(SPECS)) {
       else { n.getMesh().removePrimitive(p); p.dispose(); }
     }
     if (!parts) throw new Error(`${id}: nothing in ${from} ${lo} .. ${hi}`);
-    target.addChild(doc.createNode(`regrouped-${from}`).setMesh(mesh));
-    console.log(`${id}: ${parts} part(s), ${triangles} triangles, ${from} -> ${to}`);
+    (target ?? source).addChild(target ? doc.createNode(`regrouped-${from}`).setMesh(mesh) : doc.createNode('regrouped-deleted'));
+    console.log(`${id}: ${parts} part(s), ${triangles} triangles, ${from} -> ${to ?? 'deleted'}`);
   }
   for (const n of nodes()) if (n.getMesh() && !n.getMesh().listPrimitives().length) { if (n.listChildren().length) n.setMesh(null); else n.dispose(); }
   await doc.transform(prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }));

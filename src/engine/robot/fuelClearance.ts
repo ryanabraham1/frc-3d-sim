@@ -57,28 +57,59 @@ export class FuelClearance {
     }
   }
 
-  /** Spread each solid voxel's centre to every voxel within `reach`, keeping the nearest. */
+  /**
+   * Give every voxel within `reach` of a solid one the offset to its nearest (on a tie, the first in z, y, x order). Done
+   * one axis at a time (nearest in the row, then the best row of the layer, then the best layer), so the cost follows the
+   * size of the grid and not solid voxels times the thousands of voxels within reach of each.
+   */
   finish(solid: Uint8Array): void {
-    const rc = Math.ceil(this.reach / this.cell);
-    const offsets: [number, number, number, number][] = [];
-    for (let dz = -rc; dz <= rc; dz++) for (let dy = -rc; dy <= rc; dy++) for (let dx = -rc; dx <= rc; dx++) {
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 <= (rc + 0.5) ** 2) offsets.push([dx, dy, dz, d2]);
+    const { nx, ny, nz, near, has } = this, layer = nx * ny;
+    const rc = Math.ceil(this.reach / this.cell), limit = Math.floor((rc + 0.5) ** 2), none = 1e6;
+    // Row pass: signed distance to the nearest solid voxel of the same row.
+    const rowD = new Int32Array(nx * ny * nz).fill(none), rowX = new Int8Array(nx * ny * nz), rowUsed = new Uint8Array(ny * nz);
+    for (let row = 0, k0 = 0; row < ny * nz; row++, k0 += nx) {
+      let last = -none;
+      for (let x = 0; x < nx; x++) {
+        if (solid[k0 + x]) { last = x; this.solidCount++; rowUsed[row] = 1; }
+        const d = x - last;
+        if (d <= rc) { rowD[k0 + x] = d * d; rowX[k0 + x] = -d; }
+      }
+      if (!rowUsed[row]) continue;
+      last = none;
+      for (let x = nx - 1; x >= 0; x--) {
+        if (solid[k0 + x]) last = x;
+        const d = last - x;
+        if (d <= rc && d * d < rowD[k0 + x]) { rowD[k0 + x] = d * d; rowX[k0 + x] = d; }
+      }
     }
-    offsets.sort((p, q) => p[3] - q[3]);
-    const best = new Float32Array(this.has.length).fill(Infinity);
-    for (let iz = 0; iz < this.nz; iz++) for (let iy = 0; iy < this.ny; iy++) for (let ix = 0; ix < this.nx; ix++) {
-      if (!solid[this.index(ix, iy, iz)]) continue;
-      this.solidCount++;
-      for (const [dx, dy, dz, d2] of offsets) {
-        const jx = ix + dx, jy = iy + dy, jz = iz + dz;
-        if (jx < 0 || jy < 0 || jz < 0 || jx >= this.nx || jy >= this.ny || jz >= this.nz) continue;
-        const k = this.index(jx, jy, jz);
-        if (d2 >= best[k]) continue;
-        best[k] = d2;
-        // Offset from the voxel to the solid sample.
-        this.near[k * 3] = -dx; this.near[k * 3 + 1] = -dy; this.near[k * 3 + 2] = -dz;
-        this.has[k] = 1;
+    // Layer pass: the nearest over the rows of one layer. Best layer: the nearest over those.
+    const planeD = new Int32Array(layer), planeX = new Int8Array(layer), planeY = new Int8Array(layer);
+    const best = new Int32Array(nx * ny * nz).fill(limit + 1);
+    for (let sz = 0; sz < nz; sz++) {
+      let used = false;
+      planeD.fill(none);
+      for (let sy = 0; sy < ny; sy++) {
+        if (!rowUsed[sz * ny + sy]) continue;
+        used = true;
+        const from = sz * layer + sy * nx;
+        for (let y = Math.max(0, sy - rc); y <= Math.min(ny - 1, sy + rc); y++) {
+          const dy = sy - y, dy2 = dy * dy, to = y * nx;
+          for (let x = 0; x < nx; x++) {
+            const d = rowD[from + x] + dy2;
+            if (d < planeD[to + x]) { planeD[to + x] = d; planeX[to + x] = rowX[from + x]; planeY[to + x] = dy; }
+          }
+        }
+      }
+      if (!used) continue;
+      for (let z = Math.max(0, sz - rc); z <= Math.min(nz - 1, sz + rc); z++) {
+        const dz = sz - z, dz2 = dz * dz, to = z * layer;
+        for (let i = 0; i < layer; i++) {
+          const d = planeD[i] + dz2, k = to + i;
+          if (d >= best[k]) continue;
+          best[k] = d;
+          has[k] = 1;
+          near[k * 3] = planeX[i]; near[k * 3 + 1] = planeY[i]; near[k * 3 + 2] = dz;
+        }
       }
     }
   }
@@ -121,7 +152,7 @@ export class FuelClearance {
       if (!this.has[k]) return moved;
       const sx = this.min.x + (ix + 0.5 + this.near[k * 3]) * this.cell, sy = this.min.y + (iy + 0.5 + this.near[k * 3 + 1]) * this.cell, sz = this.min.z + (iz + 0.5 + this.near[k * 3 + 2]) * this.cell;
       let dx = p[j] - sx, dy = p[j + 1] - sy, dz = p[j + 2] - sz;
-      const d = Math.hypot(dx, dy, dz);
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d >= radius) return moved;
       if (d < 1e-6) { dx = 0; dy = 1; dz = 0; } else { dx /= d; dy /= d; dz /= d; }
       if (dy < 0 && p[j + 1] < upBelow) {

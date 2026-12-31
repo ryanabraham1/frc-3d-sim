@@ -2,7 +2,7 @@ import type { FieldPoint, FieldPose } from '../coords';
 import type { AutoPilot, SeasonContext } from '../core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
 import { clamp, wrapAngle } from '../units';
-import { arrive, avoid, dist, dodge, turnToward, type Circle } from './steering';
+import { arrive, avoid, bumpersTouch, dist, dodge, turnToward, type Circle } from './steering';
 import { RETARGET_S, TeamBrain } from './team';
 
 /** How far ahead along a moving driver's line teammates keep clear (m). */
@@ -44,6 +44,11 @@ export interface BotStrategy {
   confined?(): boolean;
   /** The bot keeps getting stuck where it is going: forget the current goal. */
   onStuck?(): void;
+  /**
+   * `by` (an opponent or a human driver) has held the bot up on the way to `goal` for half a second (parked on the spot, or defending it). The bot is
+   * already looking for a way round; pick somewhere else to go if there is a choice.
+   */
+  onBlocked?(by: Robot, goal: FieldPoint): void;
   /**
    * Way out for a stalled robot where the generic escape (back off, sideways, spinning) can't work, e.g. beached on a
    * ramp. `attempt` counts tries; `want` is the velocity the bot was commanding. Null = use the generic escape.
@@ -277,9 +282,9 @@ export class CycleBot implements AutoPilot {
     if (this.stalled > 1.1) {
       const want = Math.hypot(cmd.vx, cmd.vy) > 0.1 ? Math.atan2(cmd.vy, cmd.vx) : r.pose.yaw;
       const turns = [Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75];
-      // Never break free by driving into our driver: a blind back-off or sidestep rammed them. Skip the ways out that
+      // Never break free by driving into a human driver: a blind back-off or sidestep rammed them. Skip the ways out that
       // head at them while they are close.
-      const human = this.strategy.yieldToDriver ? this.ctx.robots.find((o) => o !== r && o.controller === 'player' && o.alliance === r.alliance && dist(o.pose, r.pose) < 2.5) : undefined;
+      const human = this.ctx.robots.find((o) => o !== r && o.controller === 'player' && dist(o.pose, r.pose) < 2.5);
       const intoHuman = (a: number) => !!human && Math.cos(a) * (human.pose.x - r.pose.x) + Math.sin(a) * (human.pose.y - r.pose.y) > 0.2 * dist(human.pose, r.pose);
       let pick = Math.floor(this.escapes);
       for (let k = 0; k < turns.length && intoHuman(want + turns[pick % 5]); k++) pick++;
@@ -334,13 +339,25 @@ export class CycleBot implements AutoPilot {
       const detour = this.passDriver(p, waypoint, blocking);
       if (detour !== waypoint) waypoint = this.strategy.route?.(detour) ?? detour;
     }
+    const breakOut = this.ctx.clock.elapsed < this.breakOutUntil;
+    const byPass = !breakOut && this.around && this.ctx.clock.elapsed < this.around.until && !this.strategy.confined?.() ? this.ctx.robots.find((o) => o.id === this.around!.id && o !== engage) : undefined;
+    if (byPass) {
+      const c = { ...byPass.pose, r: (Math.hypot(byPass.footprint.width, byPass.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + 0.1 };
+      // Between them and a wall there is only one way out: along the wall.
+      const ways = ([this.around!.turn, -this.around!.turn]).map((turn) => aroundCircles(p, waypoint, [c], turn));
+      const detour = dist(goal, c) > c.r ? ways.find((q) => dist(q, this.onField(q)) < 0.05) ?? this.alongWall(ways) : waypoint;
+      if (detour !== waypoint) waypoint = this.strategy.route?.(detour) ?? detour;
+    }
     this.distanceToGoal = dist(p, goal);
     // Lane entries and detours are pass-through points: brake only for the real goal.
     const v = arrive(p, waypoint, r.config.maxSpeed, waypoint === goal ? slowRadius : 0.45);
     // Read the traffic: steer clear of robots whose path crosses ours before we get there. The repulsion below only
     // starts at the bumper, too late at 4-5 m/s.
     const mean = (o: Robot) => (o.footprint.length + o.footprint.width) / 4 * 1.12;
-    const movers = this.ctx.robots.filter((o) => o !== r && o !== engage && !(o.isClimbing && o.elevation > 0.3)).map((o) => {
+    // A partner on its CAGE or CHAIN is staying there, a robot's width from the next one: keeping our distance from it
+    // held the last climber half a meter short of its own spot until the end of the match.
+    const settled = (o: Robot) => o.isClimbing && (o.alliance === r.alliance ? dist(p, goal) < 1.5 : o.elevation > 0.3);
+    const movers = this.ctx.robots.filter((o) => o !== r && o !== engage && !settled(o)).map((o) => {
       const q = o.pose, m = o.controller === 'player' ? driverMotion(o) : o.fieldVelocity;
       return { x: q.x, y: q.y, vx: m.vx, vy: m.vy, r: mean(o) + mean(r) + (o.controller === 'player' ? 0.2 : 0.06), shares: o.controller === 'bot' };
     });
@@ -348,7 +365,11 @@ export class CycleBot implements AutoPilot {
     v.vx = clear.vx; v.vy = clear.vy;
     const near = dist(p, goal) < 0.35 && waypoint === goal;
     // Opponents it would be a foul to touch right now (protected zones) get a much wider berth.
-    const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage).map((o) => ({ ...o.pose,
+    // A moving opponent beside or behind us is not in the way: flinching from a defender on our tail knocked the bot off the spot
+    // it was scoring from, and it ran laps instead. Hold the line and finish.
+    const chasing = (o: Robot) => o.alliance !== r.alliance && !this.strategy.cautious?.(o) &&
+      (breakOut || dist(p, goal) < 0.5 || o.speed > 0.4 && (o === byPass || (o.pose.x - p.x) * (waypoint.x - p.x) + (o.pose.y - p.y) * (waypoint.y - p.y) < 0.35 * dist(o.pose, p) * dist(waypoint, p)));
+    const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage && !settled(o) && !chasing(o)).map((o) => ({ ...o.pose,
       r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (driverMotion(o).speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
     const repulsion = avoid(p, obstacles, 0.45, r.config.maxSpeed * 0.55);
     // Our driver gets room to turn and swerve, not a bumper's width: start easing off well before contact.
@@ -384,6 +405,13 @@ export class CycleBot implements AutoPilot {
       vx += tx * want * 0.8;
       vy += ty * want * 0.8;
     }
+    this.watchBlocked(goal, waypoint, want, engage);
+    // Never shove through a robot that is only in the way: slide along its bumper. Leaning on it holds them both there.
+    for (const o of this.ctx.robots) {
+      if (o === r || o === engage || breakOut && o.alliance !== r.alliance || !bumpersTouch(p, r.footprint, o.pose, o.footprint, 0.05)) continue;
+      const dx = o.pose.x - p.x, dy = o.pose.y - p.y, d = Math.hypot(dx, dy) || 1, into = (vx * dx + vy * dy) / d;
+      if (into > 0.2) { vx -= dx / d * (into - 0.2); vy -= dy / d * (into - 0.2); }
+    }
     const speed = Math.hypot(vx, vy), limit = r.config.maxSpeed;
     if (speed > limit) { vx *= limit / speed; vy *= limit / speed; }
     const half = Math.max(r.footprint.width, r.footprint.length) / 2 + 0.04;
@@ -391,6 +419,64 @@ export class CycleBot implements AutoPilot {
     if (p.y < half && vy < 0 || p.y > this.ctx.frame.width - half && vy > 0) vy = 0;
     return { ...IDLE_COMMAND, vx: near && v.dist < 0.035 ? 0 : vx, vy: near && v.dist < 0.035 ? 0 : vy,
       omega: turnToward(p.yaw, yaw ?? Math.atan2(v.vy, v.vx), r.config.maxOmega) };
+  }
+
+  /** Seconds a robot has been in our way, and when that was last updated. */
+  private heldFor = 0;
+  private heldAt = 0;
+  /** Where we were last blocked and how many times in a row; until when we push our way out of it. */
+  private blockedAt: { x: number; y: number; at: number; times: number } | null = null;
+  private breakOutUntil = -1;
+  /** The robot we are going round, and which way (+1 counter-clockwise, -1 clockwise). */
+  private around: { id: number; turn: number; until: number } | null = null;
+
+  /**
+   * A robot right in front of us that we make no headway past: commit to one way round it (the other way next time, a
+   * defender follows) and let the season choose another destination.
+   */
+  private watchBlocked(goal: FieldPoint, waypoint: FieldPoint, want: number, engage?: Robot): void {
+    const r = this.robot, p = r.pose, now = this.ctx.clock.elapsed, dt = clamp(now - this.heldAt, 0, 0.1);
+    this.heldAt = now;
+    const d = dist(p, waypoint), ux = (waypoint.x - p.x) / (d || 1), uy = (waypoint.y - p.y) / (d || 1);
+    const ahead = (o: Robot) => (o.pose.x - p.x) * ux + (o.pose.y - p.y) * uy > 0.3 * dist(o.pose, p);
+    const by = want > 0.3 && d > 0.05 ? this.ctx.robots.find((o) => o !== r && o !== engage && !(o.isClimbing && o.elevation > 0.3) && ahead(o) && bumpersTouch(p, r.footprint, o.pose, o.footprint, 0.5)) : undefined;
+    const v = r.fieldVelocity;
+    this.heldFor = by && v.vx * ux + v.vy * uy < want * 0.35 ? this.heldFor + dt : Math.max(0, this.heldFor - dt);
+    if (!by || this.heldFor < 0.5) return;
+    this.heldFor = 0;
+    // Penned in the same place again and again (a corner): stop dodging and push straight out for a moment.
+    const repeat = this.blockedAt && now - this.blockedAt.at < 3 && dist(p, this.blockedAt) < 1.2;
+    this.blockedAt = { x: repeat ? this.blockedAt!.x : p.x, y: repeat ? this.blockedAt!.y : p.y, at: now, times: repeat ? this.blockedAt!.times + 1 : 1 };
+    if (this.blockedAt.times >= 3 && by.alliance !== r.alliance) {
+      this.blockedAt = null;
+      this.breakOutUntil = now + 0.6;
+      return;
+    }
+    // Two bots of one alliance have the passing convention in driveTo; both detouring as well had them circle each other.
+    if (by.controller === 'bot' && by.alliance === r.alliance) return;
+    // A defender sliding across to cover one side leaves the other open; round a parked robot take the shorter way, and
+    // the other way if that didn't work.
+    const o = by.fieldVelocity, across = ux * o.vy - uy * o.vx, again = this.around?.id === by.id && now < this.around.until + 1;
+    const offset = ux * (by.pose.y - p.y) - uy * (by.pose.x - p.x);
+    this.around = { id: by.id, turn: Math.abs(across) > 0.5 ? (across > 0 ? 1 : -1) : again ? -this.around!.turn : offset > 0 ? 1 : -1, until: now + 0.9 };
+    if (this.target >= 0 && dist(by.pose, goal) < 1.2) {
+      this.blockedTargets.set(this.target, now + 5);
+      this.releaseTarget();
+      this.retarget = 0;
+    }
+    this.strategy.onBlocked?.(by, goal);
+  }
+
+  /** The nearest spot to `q` where the robot fits inside the field walls. */
+  private onField(q: FieldPoint): FieldPoint {
+    const room = Math.max(this.robot.footprint.width, this.robot.footprint.length) / 2 + 0.05;
+    return { x: clamp(q.x, room, this.ctx.frame.length - room), y: clamp(q.y, room, this.ctx.frame.width - room) };
+  }
+
+  /** Squeezed between a robot and a wall: of the ways round (all outside the field), the one with room to drive to. */
+  private alongWall(ways: FieldPoint[]): FieldPoint {
+    const p = this.robot.pose;
+    return ways.map((q) => this.onField(q)).sort((a, b) => dist(p, b) - dist(p, a))[0];
   }
 
   /** Which way round the driver we are passing (+1 counter-clockwise, -1 clockwise, 0 = not passing). */
@@ -423,6 +509,8 @@ export class CycleBot implements AutoPilot {
     });
     const kept = now < this.passUntil ? options.find((o) => o.turn === this.passTurn && o.ok) : undefined;
     const pick = kept ?? options.filter((o) => o.ok).sort((a, b) => a.cost - b.cost)[0] ?? options.sort((a, b) => a.cost - b.cost)[0];
+    // No clean way round (squeezed against a wall): slide along it. A point outside the field held the bot there for good.
+    if (!pick.ok && dist(pick.q, this.onField(pick.q)) > 0.05) pick.q = this.alongWall(options.map((o) => o.q));
     this.passTurn = pick.turn;
     this.passUntil = now + 1.5;
     this.passAt = now;

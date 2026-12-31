@@ -12,7 +12,7 @@ import * as C from './constants';
 
 export const CRESCENDO_AI_STRATEGIES: AiChoice[] = [
   { id: 'auto', label: 'Adaptive', description: 'Reads the match every few seconds and switches between the plans below (see docs/AI-STRATEGY.md for the benchmarks behind each switch).' },
-  { id: 'amplify', label: 'Amplify cycles', description: 'The AMP robot banks 2 NOTES while the shooters load up and hold; on the call the human player AMPLIFIES and everyone fires into the SPEAKER for 5 points a NOTE. Every robot drives its own cycles; nobody camps at the SOURCE.' },
+  { id: 'amplify', label: 'Amplify cycles', description: 'Whoever is carrying a NOTE fills the AMP until 2 are banked; as the next shooters get in range the human player AMPLIFIES and everyone fires into the SPEAKER for 5 points a NOTE. Every robot drives its own cycles; nobody camps at the SOURCE.' },
   { id: 'feed', label: 'Feed & shoot', description: 'One robot shuttles NOTES from the SOURCE to midfield and lobs them to your SPEAKER; everyone else shoots. No AMP cycles.' },
   { id: 'speaker', label: 'Speaker cycles', description: 'Everyone cycles SOURCE → SPEAKER; the AMP is only used when a robot is already next to it.' },
   { id: 'defend', label: 'Amplify + defense', description: 'Amplify cycles with one robot shadowing the opponents’ best shooter in the NEUTRAL ZONE instead of shooting (clear of their protected zones).' },
@@ -75,13 +75,15 @@ interface CrescendoPlan {
   /** Chain assignments for END GAME, robot id → chain + side. */
   chains: Map<number, { chain: number; along: number }>;
   claims: Map<number, { robot: number; until: number }>;
+  /** Loaded robots on their way to the AMP: robot id → until when that holds. */
+  amping: Map<number, number>;
 }
 
 export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r: Robot): CycleBot {
   const team = TeamBrain.for(ctx, r.alliance);
   team.usePlanner(planRoles);
   team.useAdapter('amplify', (t) => adaptCrescendo(t, rules), CRESCENDO_AI_STRATEGIES);
-  const plan = team.memo<CrescendoPlan>('crescendo', () => ({ readySince: -1, announcedAmp: -1, chains: new Map(), claims: new Map() }));
+  const plan = team.memo<CrescendoPlan>('crescendo', () => ({ readySince: -1, announcedAmp: -1, chains: new Map(), claims: new Map(), amping: new Map() }));
   const opp = opponent(r.alliance);
   const half = Math.max(r.footprint.length, r.footprint.width) / 2;
   const stages = (['blue', 'red'] as const).map((a) => ({ ...C.stageCenter(a), r: 1.7 + r.footprint.width / 2 }));
@@ -149,6 +151,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       if (c > maxD) continue;
       // Leave a NOTE to a much closer empty-handed teammate (claims keep two robots off the same NOTE).
       if (team.members.some((o) => o !== r && o.controller === 'bot' && rules.heldNote(o) === undefined && !o.isClimbing && team.role(o) !== 'feeder' && dist(o.pose, p) + 1.5 < c)) c += 2;
+      // Two robots can't work the same corner: leave NOTES around a teammate that is already picking one up.
+      if (team.members.some((o) => o !== r && !o.isClimbing && rules.heldNote(o) === undefined && dist(o.pose, p) < 1.5 && dist(o.pose, p) < dist(r.pose, p))) c += 4;
       // NOTES hugging a wall take a careful approach.
       if (Math.min(p.y, C.W - p.y, p.x, C.L - p.x) < 0.35) c += 2;
       // Prefer NOTES toward our SPEAKER.
@@ -268,11 +272,12 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     const teleop = ctx.clock.mode === 'teleop';
     // Our side may press the button itself unless the player drives the human players.
     const mayPress = r.alliance !== ctx.settings.alliance || ctx.humanPlayerIsAuto(a);
-    const loaded = team.members.filter((o) => canShoot(o) && rules.heldNote(o) !== undefined && !o.isClimbing && C.fromWall(a, o.pose.x) < 7);
     if (teleop && bank >= 2 && !amplified()) {
       if (plan.readySince < 0) { plan.readySince = now(); team.say(amp ?? null, 'AMP 2/2 — load up, AMPLIFY on my call', 'amp-ready', 8); }
       const shooters = team.members.filter((o) => canShoot(o) && !o.isClimbing).length;
-      const go = loaded.filter((o) => C.fromWall(a, o.pose.x) < 4.5).length >= Math.min(2, shooters) || now() - plan.readySince > 3.5 || ctx.clock.driveRemaining < 14;
+      // Start the 10 s when the first shot is about to leave and the next is close behind, not while everyone drives.
+      const etas = team.members.filter((o) => canShoot(o) && !o.isClimbing && rules.heldNote(o) !== undefined).map(shotEta);
+      const go = etas.some((t) => t < 1.2) && (etas.filter((t) => t < 8).length >= Math.min(2, shooters) || now() - plan.readySince > 3.5) || now() - plan.readySince > 7 || ctx.clock.driveRemaining < 14;
       if (go && mayPress && rules.pressAmplify(a)) { plan.readySince = -1; team.say(null, 'AMPLIFY! 10 seconds — everything in the SPEAKER', 'amplify', 5); }
     } else plan.readySince = -1;
     if (bank !== plan.announcedAmp && teleop) {
@@ -282,6 +287,25 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     // Shooters hold while the second AMP NOTE is on its way or the button is about to be pressed (briefly).
     const soon = !amplified() && teleop && mayPress && (bank >= 2 || (bank === 1 && ampLoaded));
     return { bank, soon };
+  };
+
+  /** Seconds until `o` could be shooting from where it is now. */
+  const shotEta = (o: Robot) => Math.max(0, dist(o.pose, C.speakerAim(r.alliance)) - range) / Math.max(1, o.config.maxSpeed * 0.75) + 0.6;
+  /**
+   * Whether the NOTE this robot holds belongs in the AMP. Two AMP NOTES turn the next three or so SPEAKER shots from 2
+   * points into 5, so filling the bank comes before any 2-point shot, whoever happens to be carrying.
+   */
+  const ampTurn = (): boolean => {
+    if (!canAmp(r) || ctx.clock.mode !== 'teleop' ) return false;
+    if (bot.role !== 'amp' && (team.orderedRole(r) !== 'auto' || team.strategy === 'speaker')) return false;
+    // An AMPLIFICATION we can't make in time: take this one to the AMP, it banks once the window closes.
+    if (amplified() && shotEta(r) < rules.amplifyRemaining(r.alliance)) return false;
+    if (ctx.clock.driveRemaining < (rules.bank[r.alliance] ? 17 : 26)) return false;
+    let coming = 0;
+    for (const o of team.members) if (o !== r && rules.heldNote(o) !== undefined && (o.controller === 'bot' ? (plan.amping.get(o.id) ?? 0) > now() : team.role(o) === 'amp')) coming++;
+    if (rules.bank[r.alliance] + coming >= 2) return false;
+    plan.amping.set(r.id, now() + 0.3);
+    return true;
   };
 
   /** END GAME: pair robots on chains (HARMONY) and climb with time to spare. */
@@ -353,7 +377,16 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       return cmd;
     }
 
-    if (role === 'amp' && canAmp(r) && !amped && bank < 2 && ctx.clock.mode === 'teleop') {
+    if (held() && canShoot(r) && ampTurn()) {
+      const goal = ampPose();
+      // One robot fits at the AMP. The next one waits below it, clear of the way out, instead of shoving for the spot.
+      const ahead = team.members.find((o) => o !== r && rules.heldNote(o) !== undefined && (plan.amping.get(o.id) ?? 0) > now() && dist(o.pose, goal) < 2.5 && dist(o.pose, goal) < dist(r.pose, goal));
+      if (ahead) return bot.driveTo({ x: goal.x, y: goal.y - 1.7 }, goal.yaw);
+      const cmd = bot.driveTo(goal, goal.yaw);
+      cmd.pass = !amped && dist(r.pose, goal) < 0.25 && rules.nearAmp(r);
+      return cmd;
+    }
+    if (!canShoot(r) && role === 'amp' && canAmp(r) && !amped && bank < 2 && ctx.clock.mode === 'teleop') {
       if (!held()) return getNote();
       const goal = ampPose();
       const cmd = bot.driveTo(goal, goal.yaw);

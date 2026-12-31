@@ -47,7 +47,7 @@ export function build9408Cad(root: THREE.Group, k: ModelKit, animated: () => boo
   let deploy = 0, extension = 0, reach = 0, lift = 0, hoodAngle = 0;
   return {
     replaces: ['chassis', 'hopper', 'launcher', 'climber', 'intakeRollers', 'funnel'],
-    intakeAnchor: tip, climbAnchor: contact, heldAnchor: held, lightAt: [-.26, .53, -.08],
+    intakeAnchor: tip, climbAnchor: contact, heldAnchor: held, lightAt: [-.275, .478, -.096],
     update(s) {
       const shown = Math.round(s.fill * COUNT); balls.forEach((b, n) => b.visible = n < shown);
       const placing = !!s.place && s.place.level > 0;

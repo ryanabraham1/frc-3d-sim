@@ -65,7 +65,7 @@ function geometrySignature(root: THREE.Object3D): number[] {
         for (let t = 0; t + 2 < (index?.count ?? p.count); t += 3) {
           tri.forEach((c, k) => c.fromBufferAttribute(p, index ? index.getX(t + k) : t + k).applyMatrix4(at));
           v.copy(tri[0]).add(tri[1]).add(tri[2]).divideScalar(3);
-          v.toArray().forEach((mid, k) => { sum[k] += mid; sum[3 + k] += mid * mid; });
+          sum[0] += v.x; sum[1] += v.y; sum[2] += v.z; sum[3] += v.x * v.x; sum[4] += v.y * v.y; sum[5] += v.z * v.z;
           sum[6]++;
         }
       }
@@ -74,7 +74,7 @@ function geometrySignature(root: THREE.Object3D): number[] {
     const pos = m.geometry.attributes.position;
     const idx = m.geometry.index?.array;
     const world = new Float64Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).toArray(world, i * 3);
+    for (let i = 0, j = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); world[j++] = v.x; world[j++] = v.y; world[j++] = v.z; }
     const n = idx ? idx.length : pos.count;
     for (let t = 0; t + 2 < n; t += 3) {
       const a = 3 * (idx ? idx[t] : t), b = 3 * (idx ? idx[t + 1] : t + 1), c = 3 * (idx ? idx[t + 2] : t + 2);

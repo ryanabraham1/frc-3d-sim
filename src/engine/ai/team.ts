@@ -285,11 +285,12 @@ export class TeamBrain {
       const humanWantsHelp = r.controller !== 'player' ||
         (Math.hypot(r.lastCommand.vx, r.lastCommand.vy) > 0.6 && !r.lastCommand.shoot && !r.lastCommand.pass);
       // A person crawling through a FUEL pile or squaring up against a wall reads as beached or stalled for a moment;
-      // shoving them then is a teammate ramming them. A human only gets a push after a long, real stall in one place.
+      // shoving them then is a teammate ramming them. A human only gets a push after a long, real stall in one place,
+      // and never for holding the stick against something: they can back out, and the "help" locks them in.
       const human = r.controller === 'player';
       const stillThere = !human || dist(r.pose, h.anchor) < 0.4;
       const needs = humanWantsHelp && stillThere && !r.isClimbing && this.now >= h.noHelpUntil && h.why !== 'tipped' && h.why !== null &&
-        (human ? h.stuck > 5 : h.why === 'stalled' ? h.stuck > 4 : h.stuck > 1.6);
+        (human ? h.stuck > 5 && h.why !== 'stalled' : h.why === 'stalled' ? h.stuck > 4 : h.stuck > 1.6);
       if (!needs) {
         if (h.helper && h.stuck === 0) this.say(h.helper, `${this.label(r)} is free — back to work`, `freed:${r.id}`, 8);
         h.helper = null;

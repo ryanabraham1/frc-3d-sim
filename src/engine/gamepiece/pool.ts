@@ -1,4 +1,4 @@
-import { bodyState, restoreBody, captureFields, restoreFields } from '../net/recovery';
+import { bodyState, restoreBody, roundVec, captureFields, restoreFields } from '../net/recovery';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
@@ -68,6 +68,8 @@ const HAND_BACK_SPEED = 1.5;
 const HAND_BACK_MIN_S = 0.2;
 const HAND_BACK_MAX_S = 0.8;
 const HAND_BACK_MAX = 4;
+/** Flat staves around the bore of a hollow tube's collider. */
+const STAVES = 10;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Sea-level air density (kg/m³) at ≈ 20 °C. */
@@ -159,6 +161,41 @@ function ringGeometry(s: Omit<GamePieceSpec, 'variants'>): THREE.BufferGeometry 
   return geo;
 }
 
+interface ParkedPose { t: Vec; q: { x: number; y: number; z: number; w: number }; v: Vec; w: Vec; damping: number }
+interface Vec { x: number; y: number; z: number }
+/** Real bodies' stand-ins that have not been needed yet. */
+const parked = new WeakSet<object>();
+
+/**
+ * Stand-in for the body of a piece that has not been in play yet. Rapier spends time on every body and collider of the
+ * world in every step, switched off or not (500 unused FUEL cost more than the rest of a one-robot step), so the real one
+ * is made (`build`) the first time a piece is switched on or anything else is asked of it. Until then this holds its pose.
+ */
+function parkedBody(t: Vec, damping: number, build: (at: ParkedPose) => RAPIER.RigidBody): RAPIER.RigidBody {
+  const at: ParkedPose = { t, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, damping };
+  let real: RAPIER.RigidBody | null = null;
+  const make = () => { if (!real) { parked.delete(body); real = build(at); } return real; };
+  const idle = {
+    translation: () => ({ ...at.t }), rotation: () => ({ ...at.q }), linvel: () => ({ ...at.v }), angvel: () => ({ ...at.w }),
+    setTranslation: (p: Vec) => { at.t = { x: p.x, y: p.y, z: p.z }; },
+    setRotation: (q: ParkedPose['q']) => { at.q = { x: q.x, y: q.y, z: q.z, w: q.w }; },
+    setLinvel: (v: Vec) => { at.v = { x: v.x, y: v.y, z: v.z }; },
+    setAngvel: (w: Vec) => { at.w = { x: w.x, y: w.y, z: w.z }; },
+    setLinearDamping: (d: number) => { at.damping = d; },
+    isEnabled: () => false, isSleeping: () => false,
+    setEnabled: (on: boolean) => { if (on) make().setEnabled(true); },
+  };
+  const body = new Proxy(idle, {
+    get(target, name) {
+      if (!real && name in target) return target[name as keyof typeof idle];
+      const value = Reflect.get(make(), name) as unknown;
+      return typeof value === 'function' ? value.bind(real) : value;
+    },
+  }) as unknown as RAPIER.RigidBody;
+  parked.add(body);
+  return body;
+}
+
 /** Fixed-size pool of game pieces (spheres, tubes or rings), one InstancedMesh per piece type. */
 export class GamePiecePool {
   readonly bodies: RAPIER.RigidBody[] = [];
@@ -223,7 +260,6 @@ export class GamePiecePool {
     readonly frame: FieldFrame,
     readonly spec: GamePieceSpec,
   ) {
-    const R = physics.R;
     this.radius = spec.radius;
     this.colliderRadius = spec.radius * (spec.colliderScale ?? 1);
     const types = [{ start: 0, spec }, ...(spec.variants ?? [])];
@@ -264,56 +300,7 @@ export class GamePiecePool {
       this.specs.push(piece);
       this.dragK.push(quadraticDrag(piece));
       this.meshIndex.push(type);
-      const body = physics.world.createRigidBody(
-        R.RigidBodyDesc.dynamic()
-          .setTranslation(0, -10 - i * 0.2, 0)
-          .setLinearDamping(piece.groundDamping ?? 0.5)
-          .setAngularDamping(piece.angularDamping ?? 0.6)
-          .setCcdEnabled(true)
-          .setCanSleep(true)
-          .setEnabled(false),
-      );
-      if (piece.shape === 'tube' && piece.hollow) {
-        // Staves around the tube axis (body-local +X): a polygonal bore a pipe can pass through.
-        const n = 10;
-        const half = (piece.length ?? piece.radius * 2) / 2;
-        const rIn = piece.colliderInnerRadius ?? piece.innerRadius ?? piece.radius * 0.8;
-        const wall = Math.max(piece.radius - rIn, 0.004);
-        const rMid = rIn + wall / 2;
-        const chord = 2 * piece.radius * Math.tan(Math.PI / n);
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2;
-          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
-          const stave = R.ColliderDesc.cuboid(half, wall / 2, chord / 2)
-            .setTranslation(0, rMid * Math.cos(a), rMid * Math.sin(a))
-            .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-            .setMass(piece.mass / n)
-            .setRestitution(piece.restitution)
-            .setFriction(piece.friction)
-            .setCollisionGroups(GROUPS.piece);
-          physics.world.createCollider(stave, body);
-        }
-        this.bodies.push(body);
-        this.state.push('reserve');
-        this.stowed.push(false);
-        this.owner.push(-1);
-        this.tag.push(null);
-        this.airborne.push(false);
-        this.mesh.setMatrixAt(i, HIDDEN);
-        continue;
-      }
-      const col = (piece.shape === 'tube'
-        ? R.ColliderDesc.cylinder((piece.length ?? piece.radius * 2) / 2, piece.radius).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 })
-        : piece.shape === 'ring'
-          // Flat disc (world y = up); rounded edge so rings slide over each other instead of snagging.
-          ? R.ColliderDesc.roundCylinder(ringHalfHeight(piece) * 0.5, piece.radius * (piece.colliderScale ?? 1) - ringHalfHeight(piece) * 0.5, ringHalfHeight(piece) * 0.5)
-          : R.ColliderDesc.ball(piece.radius * (piece.colliderScale ?? 1)))
-        .setMass(piece.mass)
-        .setRestitution(piece.restitution)
-        .setFriction(piece.friction)
-        .setCollisionGroups(GROUPS.piece);
-      physics.world.createCollider(col, body);
-      this.bodies.push(body);
+      this.bodies.push(this.buildBody(i, { t: { x: 0, y: -10 - i * 0.2, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, damping: piece.groundDamping ?? 0.5 }));
       this.state.push('reserve');
       this.stowed.push(false);
       this.owner.push(-1);
@@ -321,6 +308,75 @@ export class GamePiecePool {
       this.airborne.push(false);
       this.mesh.setMatrixAt(i, HIDDEN);
     }
+  }
+
+  private parkedUnused = false;
+  /**
+   * Swap the bodies nothing has used yet for stand-ins (see parkedBody), once the field and robots are in place. They are
+   * made first and removed only then, last piece first, so each one that comes into play gets a slot of the physics world
+   * ahead of the field's: Rapier orders a contact by its colliders' slots, and pieces made after the field bounced
+   * differently (2025 robots missed half the CORAL dropped off-centre into their funnels).
+   */
+  private parkUnused(): void {
+    this.parkedUnused = true;
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i];
+      if (this.state[i] !== 'reserve' || b.isEnabled()) continue;
+      const damping = b.linearDamping(), t = b.translation();
+      this.physics.world.removeRigidBody(b);
+      this.bodies[i] = parkedBody({ x: t.x, y: t.y, z: t.z }, damping, (at) => this.bodies[i] = this.buildBody(i, at));
+    }
+  }
+
+  /** The real physics body of piece i, taking over from its stand-in (see parkedBody). */
+  private buildBody(i: number, at: ParkedPose): RAPIER.RigidBody {
+    const R = this.physics.R, piece = this.specs[i];
+    const body = this.physics.world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(at.t.x, at.t.y, at.t.z)
+        .setRotation(at.q)
+        .setLinvel(at.v.x, at.v.y, at.v.z)
+        .setAngvel(at.w)
+        .setLinearDamping(at.damping)
+        .setAngularDamping(piece.angularDamping ?? 0.6)
+        .setCcdEnabled(true)
+        .setCanSleep(true)
+        .setEnabled(false),
+    );
+    if (piece.shape === 'tube' && piece.hollow) {
+      // Staves around the tube axis (body-local +X): a polygonal bore a pipe can pass through.
+      const n = STAVES;
+      const half = (piece.length ?? piece.radius * 2) / 2;
+      const rIn = piece.colliderInnerRadius ?? piece.innerRadius ?? piece.radius * 0.8;
+      const wall = Math.max(piece.radius - rIn, 0.004);
+      const rMid = rIn + wall / 2;
+      const chord = 2 * piece.radius * Math.tan(Math.PI / n);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
+        const stave = R.ColliderDesc.cuboid(half, wall / 2, chord / 2)
+          .setTranslation(0, rMid * Math.cos(a), rMid * Math.sin(a))
+          .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+          .setMass(piece.mass / n)
+          .setRestitution(piece.restitution)
+          .setFriction(piece.friction)
+          .setCollisionGroups(GROUPS.piece);
+        this.physics.world.createCollider(stave, body);
+      }
+      return body;
+    }
+    const col = (piece.shape === 'tube'
+      ? R.ColliderDesc.cylinder((piece.length ?? piece.radius * 2) / 2, piece.radius).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 })
+      : piece.shape === 'ring'
+        // Flat disc (world y = up); rounded edge so rings slide over each other instead of snagging.
+        ? R.ColliderDesc.roundCylinder(ringHalfHeight(piece) * 0.5, piece.radius * (piece.colliderScale ?? 1) - ringHalfHeight(piece) * 0.5, ringHalfHeight(piece) * 0.5)
+        : R.ColliderDesc.ball(piece.radius * (piece.colliderScale ?? 1)))
+      .setMass(piece.mass)
+      .setRestitution(piece.restitution)
+      .setFriction(piece.friction)
+      .setCollisionGroups(GROUPS.piece);
+    this.physics.world.createCollider(col, body);
+    return body;
   }
 
   get count(): number {
@@ -492,14 +548,19 @@ export class GamePiecePool {
   }
 
   recoveryState() {
-    return { fields: captureFields(this, ['state', 'owner', 'tag', 'airborne']), bodies: this.bodies.map(bodyState) };
+    return { fields: captureFields(this, ['state', 'owner', 'tag', 'airborne']), bodies: this.bodies.map((b, i) => parked.has(b)
+      ? { p: roundVec(b.translation()), q: roundVec(b.rotation()), v: roundVec(b.linvel()), w: roundVec(b.angvel()), type: this.physics.R.RigidBodyType.Dynamic, enabled: false, sleeping: false,
+        colliders: Array.from({ length: this.specs[i].shape === 'tube' && this.specs[i].hollow ? STAVES : 1 }, () => ({ groups: GROUPS.piece, sensor: false })) } satisfies ReturnType<typeof bodyState>
+      : bodyState(b)) };
   }
   restoreRecovery(state: ReturnType<GamePiecePool['recoveryState']>): void {
     this.replica = false;
     restoreFields(this, ['state', 'owner', 'tag', 'airborne'], state.fields);
     state.bodies.forEach((body, i) => {
       this.stowed[i] = false;
-      restoreBody(this.bodies[i], body);
+      const b = this.bodies[i];
+      if (parked.has(b) && !body.enabled) { b.setTranslation(body.p, false); b.setRotation(body.q, false); b.setLinvel(body.v, false); b.setAngvel(body.w, false); }
+      else restoreBody(b, body);
       // Held bodies from a previous host's real hopper become logical inventory on the new host.
       if (this.state[i] !== 'field') this.bodies[i].setEnabled(false);
       this.shown[i] = 0; this.prevOk[i] = 0; this.changed.add(i);
@@ -708,6 +769,7 @@ export class GamePiecePool {
 
   /** Switch damping between air/ground values. Call once per physics step. */
   updateDamping(): void {
+    if (!this.parkedUnused) this.parkUnused();
     if (this.ghost.size) {
       const dt = this.physics.dt;
       for (const [i, g] of this.ghost) {

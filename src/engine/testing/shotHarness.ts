@@ -59,7 +59,8 @@ export function runShotTrial(season: SeasonDefinition, R: RapierModule, trial: S
     const ok = trial.mode === 'pass' || !can || can(trial.alliance, p.x, p.y);
     sim.step(ok ? cmd : { ...cmd, shoot: false });
   }
-  sim.run(trial.settle ?? 3);
+  // Long enough for the last piece to land; once every piece is in there is nothing left to wait for.
+  sim.run(trial.settle ?? 3, IDLE_COMMAND, () => trial.mode !== 'pass' && testing.goalCount(sim.ctx, trial.alliance) - before >= sim.fired);
   const entered = testing.goalCount(sim.ctx, trial.alliance) - before;
   const misses = sim.pool.indices('field').map((i) => sim.frame.toField(sim.pool.position(i)));
   const out = { label: trial.label, fired: sim.fired, entered, allClear: sim.allClear, misses };

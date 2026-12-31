@@ -88,7 +88,7 @@ function handle(m: ToWorker): void {
     else if (m.t === 'dropCmds') stream?.dropCommands(m.robot);
     else if (m.t === 'remoteHp') remoteHp.push([m.alliance, m.button]);
     else if (m.t === 'keyframe') stream?.requestKeyframe();
-    else if (m.t === 'link') stream?.setLink(m.connected, m.clear);
+    else if (m.t === 'link') stream?.setLink(m.connected, m.clear, m.direct);
     else if (m.t === 'snapshotSent') stream?.ack();
     else if (m.t === 'frameDone') framesInFlight = Math.max(0, framesInFlight - 1);
     else if (m.t === 'allReady') { if (sim?.allReady()) events.push({ k: 'countdown' }); }
@@ -243,6 +243,8 @@ function noteTick(now: number, ms: number, stepped: boolean): void {
   if (now - windowStart < 500) return;
   load = windowStart ? windowBusy / (now - windowStart) : 0;
   tickMaxMs = windowMax;
+  // Back to the fast rate only with room to stay there, so it doesn't flip every half second.
+  if (stream) stream.spare = load < (stream.spare ? 0.8 : 0.65);
   if (sim?.stepping && governor.update(load, 0) === 'hopper') world?.shedHopper();
   windowBusy = windowMax = 0;
   windowStart = now;

@@ -43,7 +43,7 @@ export type ToWorker =
   | { t: 'dropCmds'; robot?: number }
   | { t: 'remoteHp'; alliance: Alliance; button: number }
   | { t: 'keyframe' }
-  | { t: 'link'; connected: boolean; clear: boolean }
+  | { t: 'link'; connected: boolean; clear: boolean; direct: boolean }
   | { t: 'snapshotSent' }
   | { t: 'frameDone' }
   | { t: 'allReady' }

@@ -3,7 +3,9 @@
 Engine in `src/engine`, one module per season in `src/seasons/<year>-<name>`. Adding a game from a Game
 Manual? **Read [INSTRUCTIONS.md](INSTRUCTIONS.md) first** (lessons from building 2024 CRESCENDO), then
 `docs/FRAMEWORK.md` (reuse map + kickoff checklist). `npm test`, `npm run typecheck` and
-`npm run build` must pass. Whole-match benchmarks live in `tests/slow/` (`npm run test:slow`, ~17 min); run them when you change AI strategy or match flow.
+`npm run build` must pass. `npm test` re-runs only the test files affected since they last passed (it tracks the functions and files each
+one uses, see `tools/testImpact.ts`), so run it freely; `npm run test:quick` gives a ~15 s check while editing, `npm test -- --force`
+re-runs everything. A run is as long as its longest file: split a test file past ~60 s with `tests/suites/shard.ts`. Whole-match benchmarks live in `tests/slow/` (`npm run test:slow`, ~17 min); run them when you change AI strategy or match flow.
 
 ## Model the field as it behaves in real life
 

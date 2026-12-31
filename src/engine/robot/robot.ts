@@ -8,24 +8,28 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Alliance, FieldFrame, FieldPoint, FieldPose, yawFromQuat } from '../coords';
 import { collisionGroups, Group, GROUPS, PhysicsWorld } from '../physics/world';
 import { clamp, lerp, smoothstep, wrapAngle } from '../units';
-import { Rng } from '../random';
+import { Rng, withPrivateRandom } from '../random';
 import { DumperStream, type DumperBall } from './dumperStream';
 import { DEFAULT_WHEEL_COF, FUEL_PACK_RADIUS, RobotConfig, foldedFloor, loadedRobotHeight, hopperNetArea, netDomeLift, NET_HEIGHT_LIMIT, footprint, groundSideSign, launcherExitOffsets, stationFace, stationSideSign } from './config';
 import { FREE_SPEED_RATIO, swerveTurnPriority, TURN_PRIORITY, limitWheelForce, wheelLoadShares, ROLLING_RESISTANCE, STALL_RATIO, type WheelModel } from './drivetrain';
 import { bumperFabric, bumperNumber } from '../render/bumper';
 import { CLIMB_PHASES, type RobotNetState } from '../net/protocol';
 import type { ClimbGrip } from '../field/climbGrip';
-import { type AmpMechanism, fillBlock, pointIn, robotModelBuilder, type FloorBelt, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel } from './models';
+import { type AmpMechanism, fillBlock, pointIn, robotModelBuilder, type FloorBelt, type FloorRotor, type ModelPart, type PlaceAnim, type RobotAnimState, type RobotModel, type RobotModelBuilder } from './models';
 import { PieceFlow } from './pieceFlow';
 import { FabricNet, KNOTTED_NET, NET_STYLES, type FabricHandle } from './fabricNet';
 import { FuelContacts } from './fuelContacts';
 import { StowBay, type Cavity } from './stowBay';
-import { mechanismGroups, type MechanismGroup } from './mechanism';
+import { mechanismGroups, ModelCache, modelDigest, type MechanismGroup } from './mechanism';
 import { GamePiecePool } from '../gamepiece/pool';
 import { mergeStatic, poseSnapshot } from '../render/mergeStatic';
 import { movedNodes } from './modelProbe';
 import { mechanismSpeeds } from './mechanismSpeeds';
 import { ProfiledAxis } from './profiledAxis';
+
+/** Worked-out geometry of robots built before: which parts of a model move (by node order), and its collision shapes. */
+const MOVING_PARTS = new ModelCache<number[]>(200);
+const MECHANISMS = new ModelCache<(Omit<MechanismGroup, 'node'> & { at: number })[]>();
 
 /** Field-frame drive request plus mechanism requests. Produced by input or a bot brain. */
 export interface RobotCommand {
@@ -122,6 +126,8 @@ const G = 9.81;
 const BURST_HOLD_S = 0.6;
 /** Feed time a dumper can make up after waiting on a ball (s). */
 const ROPE_CATCH_UP_S = 0.05;
+/** The same for a single-file feeder (s). Its lane keeps the balls a full ball apart however far behind it is. */
+const LANE_CATCH_UP_S = 0.25;
 
 /** A fixed beam robots drive under: plan rectangle (field coordinates, m) and the height of its underside. */
 export interface OverheadBeam { x0: number; x1: number; y0: number; y1: number; z: number }
@@ -1400,9 +1406,16 @@ export class Robot {
     const c = this.config, cav = this.fuelCavity(), hx = c.frameLength / 2 + 0.32, hz = c.frameWidth / 2 + 0.05;
     const zone = new THREE.Box3(new THREE.Vector3(-hx, (cav?.min.y ?? c.bumperTop) - 0.02, -hz), new THREE.Vector3(hx, (cav?.max.y ?? c.height) + 0.12, hz));
     const columns = cav?.keepouts ?? [], throat = this.visual.userData.hopperThroat as HopperThroat | undefined;
-    return this.mechanismCache = mechanismGroups(this.visual, this.movingParts(), zone,
+    const nodes: THREE.Object3D[] = [], moving = this.movingParts();
+    this.visual.traverse(o => nodes.push(o));
+    const key = [JSON.stringify([c, this.alliance, zone, columns, throat ?? null]), nodes.map(o => moving.has(o) ? 1 : 0).join(''), modelDigest(nodes, true)].join('|');
+    const known = MECHANISMS.get(key);
+    if (known) return this.mechanismCache = known.map(({ at, ...g }) => ({ ...g, node: at < 0 ? null : nodes[at] }));
+    this.mechanismCache = mechanismGroups(this.visual, moving, zone,
       // The driven floor is one smooth surface over its rollers (see `HopperThroat`).
       p => (!!throat && p.y < throatFloor(throat, p.x) + 0.012) || columns.some(k => p.y > k.bottom && p.y < k.top && Math.hypot(p.x - k.x, p.z - k.z) < Math.min(k.radius, k.radiusTop ?? k.radius) - 0.01));
+    MECHANISMS.set(key, this.mechanismCache.map(({ node, ...g }) => ({ ...g, at: node ? nodes.indexOf(node) : -1 })));
+    return this.mechanismCache;
   }
   /** Is a node (and everything above it) switched on, and where is it now (robot frame)? */
   partPose(o: THREE.Object3D): THREE.Matrix4 | null {
@@ -1418,13 +1431,32 @@ export class Robot {
     const build = (robotModelBuilder(this.config.model) ?? robotModelBuilder(this.config.bodyModel));
     if (!build || !this.modelMats) return false;
     const c = this.config;
+    const own = [...this.visual.children.slice(this.modelStart[0]), ...this.turret.children.slice(this.modelStart[1]).filter((o) => !o.userData.flowToken)];
+    const parts: THREE.Object3D[] = [];
+    for (const o of own) o.traverse((n) => parts.push(n));
+    const key = JSON.stringify([c, this.alliance]) + modelDigest(parts, false);
+    let moved = MOVING_PARTS.get(key);
+    if (!moved) {
+      // Its own random numbers, so a robot behaves the same whether or not this was worked out before.
+      const found = withPrivateRandom(() => this.probeMovedParts(build));
+      if (!found) return false;
+      moved = parts.flatMap((o, i) => found.has(o) ? [i] : []);
+      MOVING_PARTS.set(key, moved);
+    }
+    for (const i of moved) dynamic.add(parts[i]);
+    return true;
+  }
+
+  /** The real nodes whose copies move in some state, or null when the copy's structure doesn't match. */
+  private probeMovedParts(build: RobotModelBuilder): Set<THREE.Object3D> | null {
+    const c = this.config;
     const visual = new THREE.Group();
     const turret = new THREE.Group();
     let model: RobotModel;
     try {
-      model = build({ config: c, alliance: this.alliance, fp: this.fp, visual, turret, mats: this.modelMats, groundSide: groundSideSign(c), stationSide: stationSideSign(c) });
+      model = build({ config: c, alliance: this.alliance, fp: this.fp, visual, turret, mats: this.modelMats!, groundSide: groundSideSign(c), stationSide: stationSideSign(c) });
     } catch {
-      return false;
+      return null;
     }
     // Pair probe nodes with the real ones (same builder, same structure).
     const pairs = new Map<THREE.Object3D, THREE.Object3D>();
@@ -1439,15 +1471,12 @@ export class Robot {
     };
     const realVisual = this.visual.children.slice(this.modelStart[0], this.modelStart[0] + visual.children.length);
     const realTurret = this.turret.children.slice(this.modelStart[1]).filter((o) => !o.userData.flowToken);
-    if (!pair(visual.children, realVisual) || !pair(turret.children, realTurret)) return false;
+    if (!pair(visual.children, realVisual) || !pair(turret.children, realTurret)) return null;
     const base = poseSnapshot(visual);
     for (const [k, v] of poseSnapshot(turret)) base.set(k, v);
-    const moved = movedNodes(model, base, c.launcher.angle);
-    for (const o of moved) {
-      const real = pairs.get(o);
-      if (real) dynamic.add(real);
-    }
-    return true;
+    const real = new Set<THREE.Object3D>();
+    for (const o of movedNodes(model, base, c.launcher.angle)) if (pairs.has(o)) real.add(pairs.get(o)!);
+    return real;
   }
 
   /** REBUILT's custom/generic robots also carry individual round FUEL rather than a solid fill block. */
@@ -1787,6 +1816,18 @@ export class Robot {
     this.driven = null;
     this.lastVel = null;
     this.accelX = this.accelZ = 0;
+  }
+
+  /**
+   * Change the chassis velocity as if it had been driving that way already: the drive loop must not lean against the change
+   * (it would take it for a push), nor read it as acceleration.
+   */
+  nudgeVelocity(dvx: number, dvz: number, dw: number): void {
+    const v = this.body.linvel(), w = this.body.angvel();
+    this.body.setLinvel({ x: v.x + dvx, y: v.y, z: v.z + dvz }, true);
+    this.body.setAngvel({ x: w.x, y: w.y + dw, z: w.z }, true);
+    if (this.driven) this.driven = { x: this.driven.x + dvx, z: this.driven.z + dvz, w: this.driven.w + dw };
+    if (this.lastVel) this.lastVel = { x: this.lastVel.x + dvx, z: this.lastVel.z + dvz };
   }
 
   /** Velocity at the previous drive() call and the smoothed world acceleration (x, z) derived from it, for weight transfer. */
@@ -2534,7 +2575,7 @@ export class Robot {
       const px = x;
       const py = y;
       if (q > 0) {
-        const f = 1 / (1 + q * Math.hypot(vx, vy) * dt);
+        const f = 1 / (1 + q * Math.sqrt(vx * vx + vy * vy) * dt); // (hypot is several times slower)
         vx *= f;
         vy *= f;
       }
@@ -2565,7 +2606,7 @@ export class Robot {
       const px = x;
       const py = y;
       if (q > 0) {
-        const f = 1 / (1 + q * Math.hypot(vx, vy) * dt);
+        const f = 1 / (1 + q * Math.sqrt(vx * vx + vy * vy) * dt); // (hypot is several times slower)
         vx *= f;
         vy *= f;
       }
@@ -2580,6 +2621,8 @@ export class Robot {
     return null;
   }
 
+  /** Steps above `minAngle` of the last lowest clearing hood angle (0 = none), see `solveShot`. */
+  private shotHint = 0;
   /**
    * Solve launch speed + hood angle so the piece passes through target.point, clears every obstacle
    * (`clearHeight` at `clearRadius` before the target, plus `clearances`) and is DESCENDING at the
@@ -2632,13 +2675,26 @@ export class Robot {
     const step = Math.PI / 180;
     let fallback: { speed: number; angle: number; clear: boolean } | null = null;
     let lowestClear: { speed: number; angle: number; clear: boolean } | null = null;
-    for (let th = c.minAngle; th <= c.maxAngle + 1e-9; th += step) {
+    const reachable = (v: number | null): v is number => v !== null && v <= c.maxSpeed && v >= c.minSpeed * 0.5;
+    // The lowest hood angle that clears hardly moves from one tick to the next: when the last one still clears and the one
+    // below it still doesn't, there is no need to search up to it again.
+    let first = 0;
+    if (target.preferredAngle === undefined && this.shotHint > 0 && c.minAngle + this.shotHint * step <= c.maxAngle + 1e-9) {
+      const below = c.minAngle + (this.shotHint - 1) * step, at = below + step, vb = speedFor(below);
+      if (!(reachable(vb) && clears(below, vb))) {
+        const v = speedFor(at);
+        if (reachable(v) && clears(at, v)) first = this.shotHint;
+      }
+    }
+    this.shotHint = 0;
+    for (let n = first, th = c.minAngle + n * step; th <= c.maxAngle + 1e-9; n++, th = c.minAngle + n * step) {
       const v = speedFor(th);
-      if (v === null || v > c.maxSpeed || v < c.minSpeed * 0.5) continue;
+      if (!reachable(v)) continue;
       if (!clears(th, v)) {
         fallback = { speed: clamp(v, c.minSpeed, c.maxSpeed), angle: th, clear: false }; // steepest reachable so far
         continue;
       }
+      this.shotHint ||= n;
       lowestClear ??= { speed: clamp(v, c.minSpeed, c.maxSpeed), angle: th, clear: true };
       if (target.preferredAngle !== undefined && th + step < Math.min(c.maxAngle, target.preferredAngle)) continue;
       // Add a margin for launch noise if the resulting trajectory still clears.
@@ -2683,7 +2739,9 @@ export class Robot {
       // Bearing and elevation must describe the same iteration's trajectory.
       yaw = Math.atan2(-(lead.point.z-pos.z), lead.point.x-pos.x);
       const tof = Math.hypot(lead.point.x-pos.x, lead.point.z-pos.z) / Math.max(.1, speed*Math.cos(angle));
-      lead.point.set(target.point.x-rv.x*tof, target.point.y, target.point.z-rv.z*tof);
+      const x = target.point.x-rv.x*tof, z = target.point.z-rv.z*tof;
+      if (x === lead.point.x && z === lead.point.z) break; // standing still: the next pass would solve the same shot again
+      lead.point.set(x, target.point.y, z);
     }
     return { speed, angle, yaw, clear };
   }
@@ -2923,8 +2981,9 @@ export class Robot {
     const launcher = this.config.launcher;
     const uneven = launcher.unevenFeed;
     // A clump held up waiting for a ball makes the time back, so a dumper keeps its rated BPS.
-    const catchUp = uneven && !launcher.turret && (launcher.exits ?? 1) > 1 ? ROPE_CATCH_UP_S : dt;
-    this.fireCooldown = Math.max(uneven ? -catchUp : 0, this.fireCooldown - dt);
+    const catchUp = !uneven ? 0 : !launcher.turret && (launcher.exits ?? 1) > 1 ? ROPE_CATCH_UP_S
+      : this.bay?.feedingIndexer && this.burstTime > 0 ? LANE_CATCH_UP_S : dt;
+    this.fireCooldown = Math.max(-catchUp, this.fireCooldown - dt);
     this.burstTime = Math.max(0, this.burstTime - dt);
     for (const [i, t] of this.launchedRecently) {
       if (t <= dt) this.launchedRecently.delete(i);

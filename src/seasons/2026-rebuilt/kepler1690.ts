@@ -134,7 +134,9 @@ registerRobotModel('kepler-1690', (k: ModelKit) => {
     // Tower deck corners, and the wedge behind the funnel sheet.
     { x: x0 + 0.035, z: hz - 0.03, radius: 0.09, bottom: deckY - 0.02, top: deckY }, { x: -0.01, z: 0.27, radius: 0.145, flat: true, bottom: 0.03, top: deckY }, { x: x0 + 0.045, z: z0 - 0.035, radius: 0.09, bottom: deckY - 0.02, top: deckY },
     // The covered conveyor lane beside it: what lands on its cover rolls back off.
-    ...[-0.255, -0.14, -0.03].flatMap(z => [x0 + 0.045, tx + 0.03].map(x => ({ x, z, radius: 0.09, flat: true, bottom: deckY - 0.02, top: x > tx ? H + 0.1 : deckY })))];
+    ...[-0.255, -0.14, -0.03].flatMap(z => [x0 + 0.045, tx + 0.03].map(x => ({ x, z, radius: 0.09, flat: true, bottom: deckY - 0.02, top: x > tx ? H + 0.1 : deckY }))),
+    // Nor does a ball ride along over the lane's outer half: it ended up wedged in mid-air over the hood.
+    ...[-0.255, -0.14, -0.03].map(z => ({ x: tx + 0.03, z, radius: 0.09, bottom: H + 0.1, top: H + 3 }))];
   const inHopper = (x: number, z: number) => Math.hypot(x - tx, z - tz) > 0.23 && x < tx - 0.04; // short of the turret; a heap may stand over the inner half of the lane cover
   const fill = fillBlock(k.visual, { x: 0, y0: bt - 0.032, exactFloor: true, length: hx * 2, width: hz * 2 - .006, height: top - bt + 0.03, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, heap: 0.2, keepouts: k.visual.userData.fuelKeepouts, inside: inHopper });
   // Floor: rollers across the robot in curved silver side plates, rising to the bumper at the intake end (#30, #65).

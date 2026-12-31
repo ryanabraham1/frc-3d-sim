@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SEASONS } from '../src/seasons';
 import { cloneConfig, loadedRobotHeight, type RobotConfig } from '../src/engine/robot/config';
 import { HeadlessSim } from '../src/engine/testing/headless';
-import { IDLE_COMMAND } from '../src/engine/robot/robot';
+import { IDLE_COMMAND, type RobotCommand } from '../src/engine/robot/robot';
 import * as C from '../src/seasons/2026-rebuilt/constants';
 import { setCadModelsEnabled } from '../src/engine/robot/cadModels';
 import { loadCad2026 } from './helpers/cad2026';
@@ -21,6 +21,20 @@ function sim(config: RobotConfig = season.robotDefaults, x = C.HUB_CENTER.x - 2.
   sims.push(s);
   s.robot.held.length = 0;
   return s;
+}
+const HUBS = [C.HUB_CENTER.x, C.FIELD_LENGTH - C.HUB_CENTER.x];
+/**
+ * Drive along x for up to `seconds`, only until the outcome is settled: clear of the arm on the far side, or at a
+ * standstill against it for a second.
+ */
+function drive(s: HeadlessSim, seconds: number, cmd: RobotCommand, eachStep?: () => void): void {
+  const x0 = s.robot.pose.x, dir = Math.sign(cmd.vx), hub = Math.abs(x0 - HUBS[0]) < Math.abs(x0 - HUBS[1]) ? HUBS[0] : HUBS[1];
+  let still = 0;
+  s.run(seconds, cmd, () => {
+    eachStep?.();
+    still = s.robot.speed < 0.02 ? still + s.physics.dt : 0;
+    return dir * (s.robot.pose.x - hub) > 1.2 || still > 1;
+  });
 }
 const team = (n: number) => season.teamRobots!.find((t) => t.team === n)!.config;
 
@@ -42,7 +56,7 @@ function expectColliderMatchesHood(s: HeadlessSim): void {
 /** Shoot with the hood up and drive at the arm until the hood stops the robot. */
 function driveIntoArm(s: HeadlessSim): void {
   s.run(1.8, { ...IDLE_COMMAND, shoot: true });
-  s.run(4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+  drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
 }
 
 describe('a raised shooter hood blocks at the TRENCH', () => {
@@ -53,14 +67,14 @@ describe('a raised shooter hood blocks at the TRENCH', () => {
     s.run(1.5, { ...IDLE_COMMAND, shoot: true });
     expect(s.robot.hoodTop).toBeGreaterThan(C.TRENCH_CLEARANCE + 0.03);
     expect(s.robot.hoodColliderBox()).toBeNull(); // away from the arm the hood collides with nothing
-    s.run(4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
     expectColliderMatchesHood(s); // at the arm it is exactly the drawn hood
   });
 
   it('a robot with its hood raised cannot drive under the TRENCH', () => {
     const s = sim();
     s.run(1.5, { ...IDLE_COMMAND, shoot: true });
-    s.run(4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
     expect(s.robot.pose.x).toBeLessThan(ARM_NEAR);
     // It stopped because the drawn hood touches the arm, not before and not past it, and it did not tip.
     const hood = s.robot.hoodBounds(true)!;
@@ -71,7 +85,7 @@ describe('a raised shooter hood blocks at the TRENCH', () => {
 
   it('with the hood parked the same robot rolls under the TRENCH', () => {
     const s = sim();
-    s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
 
@@ -90,18 +104,18 @@ describe('a raised shooter hood blocks at the TRENCH', () => {
   it('parking the hood lets a blocked robot through', () => {
     const s = sim();
     s.run(1.5, { ...IDLE_COMMAND, shoot: true });
-    s.run(3, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+    drive(s, 3, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
     expect(s.robot.pose.x).toBeLessThan(ARM_NEAR);
     s.run(3, { ...IDLE_COMMAND, vx: -0.3 });
     expect(s.robot.hoodTop).toBeLessThan(C.TRENCH_SAFE_HEIGHT);
-    s.run(5, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 5, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
 
   it('a robot whose hood is never above the arm is not blocked, even shooting', () => {
     const s = sim(team(9128)); // static hood below the arm
     s.run(1, { ...IDLE_COMMAND, shoot: true });
-    s.run(4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
 
@@ -126,19 +140,19 @@ describe('every trench-height team robot with a hood', () => {
   it.each([1690, 4414])('%i escapes a beam contact with the real-body hopper', (n) => {
     const s = sim(team(n));
     driveIntoArm(s);
-    s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.held).toHaveLength(0);
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
   it.each([1690, 4414])('%i crosses empty with its hood parked', (n) => {
     const s = sim(team(n));
-    s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
   it.each([1690, 4414])('%i stops shooting at the arm and crosses', (n) => {
     const s = sim(team(n));
     driveIntoArm(s);
-    s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.held).toHaveLength(0);
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
@@ -148,9 +162,9 @@ describe('every trench-height team robot with a hood', () => {
     const s = sim(team(n), C.HUB_CENTER.x - direction * 2.2);
     if (direction < 0) s.robot.body.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true);
     s.run(1.8, { ...IDLE_COMMAND, shoot: true });
-    s.run(4, { ...IDLE_COMMAND, shoot: true, vx: direction * 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: direction * 2.5 });
     s.load(load);
-    s.run(4, { ...IDLE_COMMAND, vx: direction * 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: direction * 2.5 });
     expect(direction * (s.robot.pose.x - C.HUB_CENTER.x)).toBeGreaterThan(0.5);
   });
 
@@ -163,7 +177,7 @@ describe('every trench-height team robot with a hood', () => {
   it.each(withHood.map((t) => [t.team, t.config] as const))('%i crosses while holding forward once it stops shooting', (_n, config) => {
     const s = sim(config);
     driveIntoArm(s);
-    s.run(4, { ...IDLE_COMMAND, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, vx: 2.5 });
     expect(s.robot.pose.x).toBeGreaterThan(C.HUB_CENTER.x + 0.5);
   });
 
@@ -183,7 +197,7 @@ describe('every trench-height team robot with a hood', () => {
     expect(s.robot.hoodTop).toBeLessThanOrEqual(C.TRENCH_SAFE_HEIGHT);
     s.run(1.8, { ...IDLE_COMMAND, shoot: true });
     const reaches = s.robot.hoodTop > C.TRENCH_CLEARANCE;
-    s.run(4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
+    drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: 2.5 });
     if (reaches) {
       // Stopped where the drawn hood meets the arm, square, by a collider that is exactly the drawn hood.
       expect(s.robot.pose.x).toBeLessThan(ARM_NEAR);
@@ -212,10 +226,7 @@ function loadedTrenchSim(approach: typeof trenchApproaches[number]): HeadlessSim
 }
 
 function driveWithVisuals(s: HeadlessSim, seconds: number, direction: number): void {
-  for (let i = 0; i < seconds / s.physics.dt; i++) {
-    s.step({ ...IDLE_COMMAND, vx: direction * 2.5 });
-    s.robot.syncVisual(s.physics.dt);
-  }
+  drive(s, seconds, { ...IDLE_COMMAND, vx: direction * 2.5 }, () => s.robot.syncVisual(s.physics.dt));
 }
 
 describe('4414 loaded passage', () => {
@@ -245,9 +256,9 @@ describe('4414 loaded passage', () => {
 it.each(trenchApproaches)('4414 recovers from hood contact at row $hubX lane $y toward $direction with 42 FUEL', approach => {
   const s = loadedTrenchSim(approach);
   s.run(1.8, { ...IDLE_COMMAND, shoot: true });
-  s.run(4, { ...IDLE_COMMAND, shoot: true, vx: approach.direction * 4.4 });
+  drive(s, 4, { ...IDLE_COMMAND, shoot: true, vx: approach.direction * 4.4 });
   s.load(42);
-  s.run(5, { ...IDLE_COMMAND, vx: approach.direction * 4.4 });
+  drive(s, 5, { ...IDLE_COMMAND, vx: approach.direction * 4.4 });
   expect(s.robot.held).toHaveLength(42);
   expect(approach.direction * (s.robot.pose.x - approach.hubX)).toBeGreaterThan(0.5);
 });

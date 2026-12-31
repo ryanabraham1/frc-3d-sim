@@ -42,12 +42,19 @@ export function probeState(p: Partial<RobotAnimState>, hood: number, time: numbe
 
 /** Nodes of `base` (their poses as built) that move or switch on or off in any state, part-way through a motion included. */
 export function movedNodes(model: RobotModel, base: ReadonlyMap<THREE.Object3D, string>, hood: number): Set<THREE.Object3D> {
-  const moved = new Set<THREE.Object3D>(), still = new Map(base);
+  const moved = new Set<THREE.Object3D>();
+  // The pose each node had at the last check, as plain numbers: most nodes never change, and comparing those is cheap.
+  const still = new Map([...base].map(([o, key]) => [o, { key, last: new Float64Array(11).fill(NaN) }]));
   let time = 0;
   for (const p of MODEL_PROBES) for (let i = 1; i <= 12; i++) {
     model.update(probeState(p, hood, time += 0.1));
     if (i % 4 && i !== 1) continue;
-    for (const [o, key] of still) if (poseKey(o) !== key) { moved.add(o); still.delete(o); }
+    for (const [o, s] of still) {
+      const { position: p, quaternion: q, scale: c } = o, l = s.last, v = o.visible ? 1 : 0;
+      if (l[0] === p.x && l[1] === p.y && l[2] === p.z && l[3] === q.x && l[4] === q.y && l[5] === q.z && l[6] === q.w && l[7] === c.x && l[8] === c.y && l[9] === c.z && l[10] === v) continue;
+      if (poseKey(o) !== s.key) { moved.add(o); still.delete(o); continue; }
+      l[0] = p.x; l[1] = p.y; l[2] = p.z; l[3] = q.x; l[4] = q.y; l[5] = q.z; l[6] = q.w; l[7] = c.x; l[8] = c.y; l[9] = c.z; l[10] = v;
+    }
   }
   return moved;
 }

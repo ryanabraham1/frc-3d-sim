@@ -53,7 +53,7 @@ export function restorePilot(target: object, state: RecoveryFields): void {
 
 /** 0.1 mm / 0.1 mm/s is far below what a restored pile can show. Full-precision floats barely gzip: they were most of a checkpoint. */
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4 + 0; // + 0: no -0, which JSON would turn into 0
-const roundVec = <T extends { x: number; y: number; z: number; w?: number }>(v: T): T => {
+export const roundVec = <T extends { x: number; y: number; z: number; w?: number }>(v: T): T => {
   const out = { ...v, x: round4(v.x), y: round4(v.y), z: round4(v.z) };
   if (v.w !== undefined) out.w = round4(v.w);
   return out;

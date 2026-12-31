@@ -4,6 +4,11 @@ import type { RobotCommand } from '../robot/robot';
 
 /** Host streams a snapshot every N physics steps (90 Hz / 3 = 30 Hz). */
 export const SNAPSHOT_EVERY_STEPS = 3;
+/**
+ * 45 Hz while every guest has a direct link and the host has time to spare: guests draw other robots closer behind the
+ * match the closer together snapshots come. The relay stays at 30 Hz (TCP, and Cloudflare counts messages).
+ */
+export const FAST_SNAPSHOT_EVERY_STEPS = 2;
 /** While nothing is stepping (waiting, paused, results), keep clients in sync at this interval (ms). */
 export const IDLE_SNAPSHOT_MS = 200;
 /** Snapshots the page hasn't sent yet. A busy page must not collect stale ones: skips keep their deltas for the next. */
@@ -25,6 +30,9 @@ export class HostStream {
   private inFlight = 0;
   private connected = true;
   private clear = true;
+  private direct = false;
+  /** Set by the loop: is it keeping up easily? */
+  spare = true;
 
   constructor(private readonly src: SnapshotSource, private readonly post: (buf: ArrayBuffer) => void) {
     this.encoder = new SnapshotEncoder(src, () => this.take(this.forSnapshot));
@@ -61,8 +69,9 @@ export class HostStream {
     return latest.cmd;
   }
 
-  /** `connected`: in the room. `clear`: the socket isn't backed up, so it can take a snapshot. */
-  setLink(connected: boolean, clear: boolean): void {
+  /** `connected`: in the room. `clear`: the socket isn't backed up, so it can take a snapshot. `direct`: nobody needs the relay. */
+  setLink(connected: boolean, clear: boolean, direct = false): void {
+    this.direct = direct;
     this.connected = connected;
     this.clear = clear;
   }
@@ -80,8 +89,9 @@ export class HostStream {
   update(steps: number, stepping: boolean, time: number, now: number): void {
     if (stepping || steps > 0) {
       this.stepsSinceSnap += steps;
-      if (this.stepsSinceSnap < SNAPSHOT_EVERY_STEPS) return;
-      this.stepsSinceSnap %= SNAPSHOT_EVERY_STEPS;
+      const every = this.direct && this.spare ? FAST_SNAPSHOT_EVERY_STEPS : SNAPSHOT_EVERY_STEPS;
+      if (this.stepsSinceSnap < every) return;
+      this.stepsSinceSnap %= every;
     } else {
       if (now - this.lastIdle <= IDLE_SNAPSHOT_MS) return;
       this.lastIdle = now;

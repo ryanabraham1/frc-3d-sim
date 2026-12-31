@@ -216,7 +216,9 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   if (turret) { turret.attach(hood); turret.attach(flywheel); }
   const serializer = isToploader ? pivot('serializer', [.0254,.23,0]) : undefined;
   // The feed column over the serializer (CAD: 11.6 cm radius, 15 to 52 cm up); its lower opening passes FUEL in.
-  if (isToploader) k.visual.userData.fuelKeepouts = [{ x: .0254, z: 0, radius: .11, bottom: .24, top: .53 }];
+  if (isToploader) k.visual.userData.fuelKeepouts = [{ x: .0254, z: 0, radius: .11, bottom: .24, top: .53 },
+    // Nothing settles on the turret deck (CAD: 0.70 m up, from x -0.13 to the front): FUEL up there could never feed.
+    ...[.02, .2].flatMap(x => [-.22, 0, .22].map(z => ({ x, z, radius: .15, bottom: .69, top: k.config.height + 3 })))];
   const slider = get('hopper-slide');
   const hopperLift = get('hopper-lift');
   const hopperFront = get('hopper-front');

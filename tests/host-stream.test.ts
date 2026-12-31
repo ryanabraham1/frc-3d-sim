@@ -8,7 +8,7 @@ import { HostSync, COMMAND_TIMEOUT_MS, type HostSimLink } from '../src/engine/ne
 import { decodeSnapshot, packCommand, type ClientMsg, type Snapshot } from '../src/engine/net/protocol';
 import type { NetClient } from '../src/engine/net/netClient';
 import { HeadlessSim } from '../src/engine/testing/headless';
-import { HostStream, IDLE_SNAPSHOT_MS, MAX_SNAPSHOTS_IN_FLIGHT, SNAPSHOT_EVERY_STEPS } from '../src/engine/sim/hostStream';
+import { FAST_SNAPSHOT_EVERY_STEPS, HostStream, IDLE_SNAPSHOT_MS, MAX_SNAPSHOTS_IN_FLIGHT, SNAPSHOT_EVERY_STEPS } from '../src/engine/sim/hostStream';
 import { MatchSim } from '../src/engine/core/matchSim';
 import { cloneConfig } from '../src/engine/robot/config';
 import { IDLE_COMMAND } from '../src/engine/robot/robot';
@@ -44,6 +44,23 @@ describe('HostStream', () => {
     stream.ack();
     stream.update(5, true, 0, 0);
     expect(sent).toHaveLength(2);
+  });
+
+  it('sends faster only while every guest is direct and the host keeps up', () => {
+    const { stream, sent } = setup();
+    const count = () => {
+      const from = sent.length;
+      for (let i = 0; i < 18; i++) { stream.update(1, true, 0, 0); stream.ack(); }
+      return sent.length - from;
+    };
+    expect(count()).toBe(18 / SNAPSHOT_EVERY_STEPS);
+    stream.setLink(true, true, true);
+    expect(count()).toBe(18 / FAST_SNAPSHOT_EVERY_STEPS);
+    stream.spare = false;
+    expect(count()).toBe(18 / SNAPSHOT_EVERY_STEPS);
+    stream.spare = true;
+    stream.setLink(true, true, false); // a guest fell back to the relay
+    expect(count()).toBe(18 / SNAPSHOT_EVERY_STEPS);
   });
 
   it('keeps clients in sync at a low rate while nothing steps', () => {

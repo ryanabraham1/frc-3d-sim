@@ -14,14 +14,14 @@ import {
   type SnapshotMeta,
 } from './protocol';
 
-/** A changed score goes out with every this-many-th snapshot (10 Hz). */
+/** A changed score goes out with every this-many-th snapshot (10-15 Hz). */
 const SCORE_EVERY = 3;
 /**
  * Whatever changes is sent again in this many of the following snapshots. Snapshots travel unreliably; a guest that loses
  * up to this many in a row still ends up with everything, without a 12 KB keyframe for all (itself a dozen packets that
- * can get lost). What keeps moving is in every snapshot anyway, so the repeats cost little.
+ * can get lost). What keeps moving is in every snapshot anyway, so the repeats cost little. Four cover a ~100 ms Wi-Fi stall.
  */
-export const REPEATS = 2;
+export const REPEATS = 4;
 /** 0.1 mm / 0.006 degrees: full-precision floats were most of a season's state. */
 const rounded = (_key: string, v: unknown): unknown => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
 const isEntries = (v: unknown): v is [number, unknown][] =>
@@ -48,7 +48,8 @@ export class SnapshotEncoder {
   private readonly lastQ: Int16Array;
   private readonly lastRot: Int16Array;
   private lastScore = '';
-  private scoreRepeated = true;
+  /** Repeats left for the score: as many as reach past REPEATS lost snapshots. */
+  private scoreLeft = 0;
   /** Each part of the rules state as last sent, and how many repeats it has left. */
   private readonly sentRules = new Map<string, { json: string; left: number }>();
   /** Repeats left for each piece's pose and state. */
@@ -152,10 +153,10 @@ export class SnapshotEncoder {
     const scJson = JSON.stringify(sc);
     // In 2026 the score changes with nearly every snapshot and was a third of the stream: 10 Hz is plenty for a scoreboard.
     const news = scJson !== this.lastScore;
-    // The last change is repeated once; while the score keeps changing the next one does that job.
-    if (key || (this.seq % SCORE_EVERY === 0 && (news || !this.scoreRepeated))) {
+    // The last change is repeated; while the score keeps changing the next one does that job.
+    if (key || (this.seq % SCORE_EVERY === 0 && (news || this.scoreLeft > 0))) {
       meta.score = sc;
-      this.scoreRepeated = !news;
+      this.scoreLeft = news ? Math.ceil(REPEATS / SCORE_EVERY) : this.scoreLeft - 1;
       this.lastScore = scJson;
     }
     if (rules.netState) this.addRules(meta, rules.netState(), key);

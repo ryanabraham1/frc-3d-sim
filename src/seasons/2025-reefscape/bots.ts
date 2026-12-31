@@ -41,7 +41,9 @@ function planRoles(team: TeamBrain): Map<number, string> {
     // The algae robot: the one that can score ALGAE, ideally one that is weakest at CORAL.
     const candidates = free.filter(algaeCapable).sort((a, b) => (a.config.placement?.maxLevel ?? 0) - (b.config.placement?.maxLevel ?? 0) || b.station - a.station);
     const dedicated = team.strategy === 'algae' || candidates.some((r) => !coralCapable(r));
-    if (candidates[0] && (dedicated || free.length >= 3)) roles.set(candidates[0].id, 'algae');
+    // Counts the driver: with a human on CORAL the alliance still has three robots, and the ALGAE is worth 25-30 points.
+    const enough = team.members.length >= 3 && free.length >= 2;
+    if (candidates[0] && (dedicated || enough)) roles.set(candidates[0].id, 'algae');
   }
   return roles;
 }
@@ -83,6 +85,21 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const opp = r.alliance === 'blue' ? 'red' : 'blue';
   const fromWall = (x: number) => (r.alliance === 'blue' ? x : C.FIELD_LENGTH - x);
   const oppCages = [1, 2, 3].map((s) => ({ ...C.cage(opp, s), r: 0.35 + half }));
+  /** Until when to stay away from a face, STATION, CAGE or NET slot that a robot is blocking. */
+  const avoiding = new Map<string, number>();
+  const avoided = (key: string) => (avoiding.get(key) ?? 0) > now();
+  let netShift = 0;
+  /** A robot standing still there that isn't one of our bots (they claim their faces): nobody else fits. */
+  const parkedAt = (q: FieldPoint, reach: number) => ctx.robots.some((o) => o !== r && !(o.controller === 'bot' && o.alliance === r.alliance) && !o.isClimbing && o.speed < 0.6 && dist(o.pose, q) < reach);
+  /** Points a drive to `q` loses to an opponent or our driver standing in the way: another face may be wide open. */
+  const obstructed = (q: FieldPoint): number => {
+    const p = r.pose, dx = q.x - p.x, dy = q.y - p.y, len2 = dx * dx + dy * dy || 1;
+    return ctx.robots.some((o) => {
+      if (o === r || o.isClimbing || (o.controller === 'bot' && o.alliance === r.alliance) || dist(o.pose, p) > 2.5) return false;
+      const t = ((o.pose.x - p.x) * dx + (o.pose.y - p.y) * dy) / len2;
+      return t > 0 && Math.hypot(p.x + dx * Math.min(t, 1) - o.pose.x, p.y + dy * Math.min(t, 1) - o.pose.y) < half * 2 + 0.2;
+    }) ? 1.5 : 0;
+  };
   const speed = () => Math.max(1, r.config.maxSpeed * 0.7);
 
   /** Heading that points the robot's station funnel at a STATION whose opening faces `openingYaw` (field-out): back-funnel robots face away, front-funnel robots (2910's claw) face it. */
@@ -95,7 +112,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     const others = new Set([...plan.stations].filter(([id]) => id !== r.id && team.members.some((o) => o.id === id && coralCapable(o) && !o.isClimbing)).map(([, s]) => s));
     if (k === undefined || (others.has(k) && others.size < 2)) {
       const order = [0, 1].sort((a, b) => dist(r.pose, sts[a]) - dist(r.pose, sts[b]));
-      k = order.find((s) => !others.has(s)) ?? order[0];
+      const open = order.filter((s) => !avoided(`station:${s}`));
+      k = open.find((s) => !others.has(s)) ?? open[0] ?? order[0];
       plan.stations.set(r.id, k);
     }
     const st = sts[k];
@@ -114,7 +132,9 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     let best: { face: number; level: number; clear: boolean; value: number } | null = null;
     for (let f = 0; f < 6; f++) {
       const travel = dist(r.pose, approach(f)) / speed();
-      const claimPenalty = faceFree(f) ? 0 : 3;
+      if (avoided(`face:${f}`)) continue;
+      const claimPenalty = faceFree(f) && !parkedAt(approach(f, -0.1), 0.9) ? 0 : 3;
+      const around = obstructed(approach(f));
       for (let level = maxLevel; level >= 1; level--) {
         if ((badSpot.get(`${f}:${level}`) ?? 0) > now()) continue;
         let value: number, clear = false;
@@ -123,7 +143,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
           // Knock the ALGAE off first (a couple of seconds) to open two BRANCHES at this level.
           value = pts(level) - 1.2; clear = true;
         } else continue;
-        value -= travel * 0.45 + claimPenalty;
+        value -= travel * 0.45 + claimPenalty + around;
         if (!best || value > best.value) best = { face: f, level, clear, value };
         break; // the highest open level on this face is the one worth comparing
       }
@@ -131,6 +151,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     return best;
   };
 
+  /** What the bot is driving to, for `onBlocked`. */
+  let heading: string | null = null;
   let target: { face: number; level: number; clear: boolean } | null = null;
   // A spot we couldn't line up on (CORAL on the carpet against the REEF, traffic) is avoided for a while.
   const badSpot = new Map<string, number>();
@@ -150,6 +172,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     }
     if (!target) return bot.driveTo(supplyPose());
     plan.faces.set(r.id, { face: target.face, until: now() + 1.5 });
+    heading = `face:${target.face}`;
     if (C.nearestFace(r.alliance, r.pose) !== target.face || dist(r.pose, center) > reef.r + 0.8) return bot.driveTo(approach(target.face), C.sideYaw(r.alliance, target.face * Math.PI / 3) + Math.PI);
     if (target.clear && rules.blocked(r.alliance, target.level, target.face)) {
       // Raise the elevator into the ALGAE until it falls (or is taken, with an ALGAE intake).
@@ -179,11 +202,12 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const netSpot = () => {
     const pose = rules.netPose(r);
     const net = C.netCenter(r.alliance);
-    return pose ? { ...pose, y: net.y + (r.station - 2) * 1.1 } : { x: net.x + (r.alliance === 'blue' ? -1.9 : 1.9), y: net.y, yaw: r.alliance === 'blue' ? 0 : Math.PI };
+    return pose ? { ...pose, y: net.y + ((r.station + netShift) % 3 - 1) * 1.1 } : { x: net.x + (r.alliance === 'blue' ? -1.9 : 1.9), y: net.y, yaw: r.alliance === 'blue' ? 0 : Math.PI };
   };
   const scoreAlgae = (): RobotCommand => {
     if (r.config.options?.net) {
       const spot = netSpot();
+      heading = 'net';
       const cmd = bot.driveTo(spot, spot.yaw);
       cmd.shoot = dist(r.pose, spot) < (r.config.autoAlign ? 1.2 : .04) && Math.abs(wrapAngle(spot.yaw-r.pose.yaw)) < (r.config.autoAlign ? .6 : .03);
       if(coralHeld()){cmd.pass=cmd.shoot;cmd.shoot=false;}
@@ -212,11 +236,12 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     if (algaeHeld()) return scoreAlgae();
     if (!r.config.intake.secondary) return null;
     // Our REEF ALGAE first: it also opens L2/L3 for the CORAL cyclers.
-    const faces = [0, 1, 2, 3, 4, 5].filter((f) => rules.reefAlgae(r.alliance, f) && C.stagedAlgaeLevel(f) <= Math.max(3, maxLevel) && faceFree(f));
+    const faces = [0, 1, 2, 3, 4, 5].filter((f) => rules.reefAlgae(r.alliance, f) && C.stagedAlgaeLevel(f) <= Math.max(3, maxLevel) && faceFree(f) && !avoided(`face:${f}`));
     faces.sort((a, b) => dist(r.pose, approach(a)) - dist(r.pose, approach(b)));
     const f = faces[0];
     if (f !== undefined) {
       plan.faces.set(r.id, { face: f, until: now() + 1.5 });
+      heading = `face:${f}`;
       const yaw = C.sideYaw(r.alliance, f * Math.PI / 3);
       if (C.nearestFace(r.alliance, r.pose) !== f || dist(r.pose, center) > reef.r + 0.8) return bot.driveTo(approach(f), yaw + Math.PI);
       const goal = { x: center.x + Math.cos(yaw) * (C.REEF_APOTHEM + r.footprint.length / 2 + 0.05), y: center.y + Math.sin(yaw) * (C.REEF_APOTHEM + r.footprint.length / 2 + 0.05) };
@@ -299,6 +324,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const presser = () => team.members.filter((o) => o.controller === 'bot' && !o.isClimbing && team.role(o) !== 'algae').sort((a, b) => b.station - a.station)[0];
 
   const think = (): RobotCommand => {
+    heading = null;
+    rules.plannedTargets.delete(r.id); // the BRANCH held for the AUTO preload
     if (r.isClimbing) return { ...IDLE_COMMAND };
     announce();
     const role = bot.role;
@@ -325,6 +352,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       return cmd;
     }
     const pose = supplyPose();
+    heading = `station:${plan.stations.get(r.id)}`;
     if (stationIntake) {
       // Docked and nothing coming (CORAL hung up in the CHUTE against our bumper): back off and re-dock.
       const st = C.stations(r.alliance)[plan.stations.get(r.id) ?? 0];
@@ -361,7 +389,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       let slot = plan.cages.get(r.id);
       const takenBy = (s: number) => [...plan.cages].some(([id, c]) => id !== r.id && c === s);
       if (slot === undefined || options.find((o) => o.slot === slot)?.occupied) {
-        const free = options.filter((o) => !o.occupied && !takenBy(o.slot)).sort((a, b) => dist(r.pose, a) - dist(r.pose, b));
+        const free = options.filter((o) => !o.occupied && !takenBy(o.slot) && !avoided(`cage:${o.slot}`)).sort((a, b) => dist(r.pose, a) - dist(r.pose, b));
         slot = (free[0] ?? options.filter((o) => !o.occupied)[0])?.slot;
         if (slot === undefined) return null;
         plan.cages.set(r.id, slot);
@@ -376,6 +404,18 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       const cmd = bot.driveTo(dist(r.pose, goal) < 0.8 || Math.abs(r.pose.y - goal.y) < 0.15 ? goal : pre, goal.yaw);
       if (dist(r.pose, goal) < 0.2) cmd.climb = r.config.climber.maxLevel;
       return cmd;
+    },
+    yieldToDriver: true,
+    // Somebody is parked on our spot or defending it: there are five other faces and another STATION. Go there.
+    onBlocked: (by) => {
+      const until = now() + 4;
+      if (r.isClimbing) return;
+      const cage = plan.cages.get(r.id);
+      if (cage !== undefined) { if (by.speed > 0.5) return; avoiding.set(`cage:${cage}`, until); plan.cages.delete(r.id); return; }
+      if (heading?.startsWith('face:')) { plan.faces.delete(r.id); target = null; }
+      if (heading?.startsWith('station:')) plan.stations.delete(r.id);
+      if (heading === 'net') netShift = (netShift + 1) % 3;
+      else if (heading) avoiding.set(heading, until);
     },
     tactics: () => think(),
     score: () => placeCoral(),

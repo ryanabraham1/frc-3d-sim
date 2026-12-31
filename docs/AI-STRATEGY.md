@@ -349,3 +349,60 @@ With 4 seeds a season's average moves by 10-40 points on luck alone, so read the
   midfield instead of camping scored the same (165 / 160), and worse when only one side used it (144 vs 160). It
   remains as *Feed & shoot* for drivers who ask for it.
 - Tried and dropped: braking from the robot's real deceleration instead of a fixed slow radius (no clear gain).
+
+### Playing the game better (2026-12-28)
+
+Head to head, the new code on one alliance against the old on the other, each seed played twice with sides swapped.
+
+| Season | New vs old | Wins | What changed |
+|---|---|---|---|
+| 2024 | 176 vs 160 | 12/12 | whoever holds a NOTE fills the AMP |
+| 2025 | 269 vs 238 | 4/4 | AUTO spots with room beside partners; an ALGAE robot next to a player |
+| HERO HEIST | 491 vs 404 | 6/6 | fill up at the chute before leaving |
+
+- **CRESCENDO.** One fixed AMP robot had to fetch both NOTES itself while loaded shooters took 2-point shots. Now any
+  loaded shooter takes its NOTE to the AMP while the bank plus NOTES on the way is under 2 (`ampTurn`), the second waits
+  below the AMP, and AMPLIFY is pressed when the first shot is about to leave. STAGE leg clearance leaves more room for a
+  turning corner, up to what keeps the lane under the STAGE open.
+- **REEFSCAPE AUTO.** Two robots picked BRANCHES on neighboring faces, touched bumpers and pushed each other from 2 s to
+  the end of AUTO. Each now reserves a BRANCH whose line-up pose clears its partners' (`branches.ts`): AUTO CORAL 21 -> 49.
+- **REEFSCAPE endgame.** Bots kept their distance from partners already hanging, whose CAGES are only 1.1 m apart, so the
+  last one jittered half a meter from its own CAGE until time ran out. Climbing partners are now ignored on the final
+  approach: BARGE points about 22 -> 30 per alliance (10 seeds, both alliances). Braking earlier for the CAGE: no gain.
+- **HERO HEIST.** Bots left the chute as soon as no loose bubble was near; the next bubble there is 0.5 s away, a round
+  trip about 7 s.
+- **A robot in the way** (all seasons, `watchBlocked` in `cycleBot.ts`). Bots kept one destination and leaned on whoever
+  stood in front. After 0.5 s without headway they now commit to one way round and the season may choose another
+  destination (`onBlocked`; REEFSCAPE has other faces, STATIONS, NET slots and CAGES). They slide along a bumper instead
+  of pushing through it, ignore an opponent that is only chasing them, and push for 0.6 s only when penned in the same
+  place three times. One REEFSCAPE bot against an opponent that
+  parks ahead of it, 75 s: 10 -> 14 and 11 -> 12 CORAL placed (15 with nobody there). Against a script that shadows it
+  perfectly it still scores next to nothing, and can stand still for up to about 6 s. Effect on ordinary matches just
+  before the last tweak: 2024 +2 (4 seeds), 2025 -2, 2026 +54, HERO HEIST +32 (2 seeds each).
+- **Rescues.** A teammate no longer "pushes free" a driver who is holding the stick against something; only one whose
+  wheels are off the carpet or who is pinned.
+- Tried and dropped: holding speed through route waypoints (no gain), REEFSCAPE late defense once our REEF is full (-23, with
+  G418/G427 fouls), choosing TELEOP BRANCHES by the room beside partners (no gain over the AUTO part alone).
+
+### REBUILT (2026) tuning that did not help (2026-12-28)
+
+No code changed. Whole matches, one alliance on the variant and the other on the shipped bots, each seed played with the
+sides both ways (points for the variant, ± one standard error). A robot makes ~14 trips a match with ~22 FUEL each
+and hits ~85%; about 240 FUEL lie within reach when a HUB opens, so FUEL supply is not the limit, trip time is.
+
+| Variant | Gain | Seeds won |
+|---|---:|---:|
+| Hood up sooner after a TRENCH (0.2 m) | −46 ± 23 | 0/4 |
+| Chassis-aimed robots stop up to 2 m from their stance | −8 ± 8 | 1/4 |
+| Shooting ring out to 4 m | +13 ± 29 | 2/4 |
+| Strips count the FUEL on the way to them | +18 ± 38 | 2/4 |
+| Go home with 40 FUEL (chassis-aimed) | −13 ± 11 | 1/4 |
+| Go home with 25 FUEL (turret) | −9 ± 9 | 1/4 |
+| Faster square-up before a volley | +88 ± 36, then +8 ± 24 on new seeds | 4/4, 3/6 |
+| Even faster square-up (on top of the row above) | −4 ± 27 | 3/6 |
+| Go home with 15 FUEL (on top of faster square-up) | −5 ± 13 | 1/6 |
+| Raid the opponents' zone while our HUB is off (on top of faster square-up) | +44 ± 28 | 3/6 |
+| Always press their shooters (on top of faster square-up) | −9 ± 25 | 4/6 |
+| Faster square-up + raid, eight new seeds | −14 ± 8 | 2/8 |
+
+Four seeds are not enough here: +88 on four was gone on the next six. Confirm a gain on fresh seeds before shipping it.

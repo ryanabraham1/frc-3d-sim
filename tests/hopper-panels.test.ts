@@ -84,7 +84,7 @@ describe.each([true, false])('held FUEL stays behind the drawn panels and the ne
       await decodeCadModel(id, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
     }
     setCadModelsEnabled(cad);
-  }, 120_000);
+  }, 300_000);
   afterAll(() => setCadModelsEnabled(false));
 
   // Without CAD only the robots that have one look different. 4946 still shows FUEL at its net and walls (up to 55 / 15 mm).
@@ -139,5 +139,5 @@ describe.each([true, false])('held FUEL stays behind the drawn panels and the ne
     const bad = Object.entries(worst).filter(([k, w]) => w.d > (k.startsWith('net') ? NET_TOL : PANEL_TOL)).map(([k, w]) => `${k}: ${(w.d * 1000).toFixed(0)} mm (${(w.n / frames).toFixed(1)}/frame) ${w.at}`);
     if (process.env.OUT) appendFileSync(process.env.OUT, `${n} cad=${cad}\n${bad.map(b => '   ' + b).join('\n')}\n`);
     expect(bad).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 });

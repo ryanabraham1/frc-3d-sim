@@ -33,3 +33,10 @@ export class Rng {
     return arr;
   }
 }
+
+/** Run `fn` with its own fixed Math.random sequence, leaving the caller's untouched (for work whose result is cached). */
+export function withPrivateRandom<T>(fn: () => T): T {
+  const outer = Math.random, own = new Rng(0x2f6e2b1);
+  Math.random = () => own.next();
+  try { return fn(); } finally { Math.random = outer; }
+}
