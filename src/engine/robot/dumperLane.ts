@@ -74,9 +74,10 @@ export const DUMPER_PATHS: Readonly<Record<string, DumperPath>> = {
     column: [[.070, .212], [.125, .226], [.153, .277], [.149, .34], [.135, .41]], wheel: [.2285, .4825], reach: .1175 },
   // The next four have no public shooter CAD: these are the builders' own rollers, placed from photos.
   // Idlers up the back of the lane (cd0) against the lower feed rollers and the flywheel, then over the top drum.
+  // (Everything is drawn from the front of the frame, so it all sits 1 in further back on the real 25 in frame than on a 27 in one.)
   'overload-254': {
-    throat: { wall: [[.018, .72], [.018, .50], [.022, .30], [.03, .283]], floor: [[-.67, .21], [-.60, .207], [-.45, .178], [-.34, .155], [-.30, .149], [.0, .135], [.14, .127], [.20, .16]], to: .205 },
-    column: [[.092, .200], [.128, .215], [.134, .28], [.132, .34]], wheel: [.26, .473], reach: .110 },
+    throat: { wall: [[-.007, .72], [-.007, .50], [-.003, .30], [.005, .283]], floor: [[-.67, .21], [-.60, .204], [-.45, .174], [-.34, .153], [-.30, .147], [-.025, .135], [.115, .127], [.175, .16]], to: .18 },
+    column: [[.067, .200], [.103, .215], [.109, .28], [.107, .34]], wheel: [.235, .473], reach: .110 },
   // Between the feed wheels and the black front sheet, then over the two grip drums.
   'triple-threat-9128': {
     throat: { wall: [[.026, .72], [.028, .41], [.032, .30], [.04, .277]], floor: [[-.58, .20], [-.42, .19], [-.34, .165], [.02, .142], [.12, .127], [.165, .127], [.20, .15]], to: .205 },

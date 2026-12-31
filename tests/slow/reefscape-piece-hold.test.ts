@@ -29,7 +29,7 @@ const THROUGH: Limits = {
 /** Where a piece is more than 30 mm from everything for a few frames: rolling off the tool to the point the game lets go of it (mm, measured + 3). */
 const AIR: Limits = {
   // At its real 29.5 in frame it stands further from the REEF than the 26 in one these were first measured with.
-  'wildstang-111': { 'harvest0-held:algae': 35 },
+  'wildstang-111': { 'harvest0-held:algae': 35, 'harvest1-held:algae': 35 },
   // Rolled up out of the floor intake and over the trough's 18 in lip.
   'firefly-118': { 'L1-eject:coral': 131 },
   'subzero-1778': { 'L1-eject:coral': 129 },

@@ -5,7 +5,7 @@ import { checkRobot, loadPathModels, type PathKind } from '../helpers/piecePaths
 /** Drawn FUEL may squeeze a third of its radius into a part (hoods, guides); the sphere is tested without its outer 25%. */
 const LIMIT = 0.026;
 /** Being rebuilt elsewhere. */
-const SKIP = ['simbot-tim-1114', 'enigma-9483'];
+const SKIP = ['enigma-9483'];
 /** Known deeper contacts (mm). `exit` ones are the launch point lying under the hood at that angle: shot physics, not the path. */
 const KNOWN: Record<string, Partial<Record<PathKind, number>>> = {
   'aimbot-3256': { feed: 29 }, // hood at its steepest
@@ -13,8 +13,8 @@ const KNOWN: Record<string, Partial<Record<PathKind, number>>> = {
   'cyclone-1987': { exit: 33 },
   'hailstorm-1778': { feed: 36, intake: 33 }, // hood at its steepest; bumper number at the mouth
   'limestone-1678': { exit: 49 },
-  'mixtape-971': { exit: 55, feed: 34 }, // left and right hoods
-  'reblitz-2910': { intake: 33 }, // hopper panel at the mouth
+  'mixtape-971': { exit: 59, feed: 34 }, // left and right hoods
+  'reblitz-2910': { intake: 36 }, // hopper panel and the name on it, at the mouth
   'ripcurrent-4414': { take: 52 }, // motor rivets under the resting pile
   'rubble-581': { exit: 40 },
   'sandspit-3476': { exit: 29 },

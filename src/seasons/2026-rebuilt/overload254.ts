@@ -133,7 +133,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   }
   // Hopper floor (binder p15): eight rubber-backed belts on a welded blue frame, carbon tube shafts, tread rollers between
   // the belts at the intake end, two Krakens slung under the feeder end. It hinges at the feeder end.
-  const BED = .425, bedR = .019, bedX = x0 + .488, bedY = bt - .057, bedW = W - .07; // 190T of 5 mm belt on 20T pulleys
+  const BED = .425, bedR = .019, bedX = x1 + .13, bedY = bt - .057, bedW = W - .07; // 190T of 5 mm belt on 20T pulleys
   const bed = pivot(k.visual, bedX, bedY); bed.name = 'overload-hopper-floor';
   const frameBlue = mat(0x2430c8, { metal: .35, rough: .4 }), beltGrey = mat(0x8b8e92, { metal: 0, rough: .85 });
   const beltZ = Array.from({ length: 8 }, (_, i) => (i - 3.5) * (bedW - .05) / 7);

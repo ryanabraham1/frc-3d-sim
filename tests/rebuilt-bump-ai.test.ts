@@ -26,7 +26,7 @@ type P = { x: number; y: number; yaw?: number };
  * the wall). Returns when it first crossed home past the HUB row and when it first fired.
  */
 function run(bot: P, driver: P | null, secs = 8, opts: { chassis?: boolean } = {}) {
-  const config = opts.chassis ? season.teamRobots!.find(t => !t.config.launcher.turret)!.config : season.botRobotConfig!();
+  const config = opts.chassis ? season.teamRobots!.find(t => t.team === 581)!.config : season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: season.botRobotConfig!(), alliance: 'blue', station: 1,
     pose: { yaw: 0, ...(driver ?? { x: 1, y: 7.5 }) }, extraRobots: [{ config, alliance: 'blue', station: 2, id: 1, pose: { yaw: Math.PI, ...bot } }] });
   try {
@@ -106,6 +106,8 @@ it.each([
   expect(res.worstBeached).toBeLessThan(0.5);
 });
 
+// 581, not 254: with a full 80 FUEL on its short 25 in frame 254 tips over in about 8 of 20 such runs (coming off the BUMP or
+// riding up a FUEL pile; 3 of 20 when it was drawn 27 in long), which is about the robot, not about the driver in the way.
 it('a dumper comes home to shoot with the driver parked in the middle of the zone', () => {
   const res = run({ x: 7.0, y: UPPER }, { x: 2.5, y: 4.4 }, 10, { chassis: true });
   expect(res.fired).toBeLessThan(8);

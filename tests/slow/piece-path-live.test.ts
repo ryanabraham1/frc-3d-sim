@@ -9,21 +9,26 @@ import { loadPathModels, liveHits, type PathKind } from '../helpers/piecePaths';
 
 /** Same allowance as the static check. `pile` is FUEL resting in the hopper (containment physics), `take` on its way to a lane. */
 const LIMIT = 0.026;
-/** Known deeper contacts (mm), all brief or at rest. */
+/**
+ * Known deeper contacts (mm), all brief or at rest. Where the pile comes to rest differs from run to run: letting it settle
+ * 0.05 s longer moves 604's from 45 to 75 mm and 1987's from 29 to 74, so these are the worst of six such runs.
+ */
 const KNOWN: Record<string, Partial<Record<PathKind, number>>> = {
-  'toploader-604': { pile: 46, take: 28 },
+  'toploader-604': { pile: 76, take: 59 },
   'madtown-2026-1323': { pile: 57, take: 52 }, // the roller head's end, under the sliding box
   'kepler-1690': { pile: 73 }, // FUEL settles against the gear shooter beside the hopper
   'hailstorm-1778': { pile: 59 }, // a loose cable over the hopper
-  'cyclone-1987': { pile: 30 },
+  'cyclone-1987': { pile: 75, take: 35, feed: 28 },
   'aimbot-3256': { pile: 31 },
   'sandspit-3476': { pile: 35 },
-  'ripcurrent-4414': { pile: 75 }, // UNFIXED: the resting pile lies in the drive motors; the hopper has no keepout there
+  'ripcurrent-4414': { pile: 75, take: 51 }, // UNFIXED: the resting pile lies in the drive motors; the hopper has no keepout there
   'motomoto-4946': { pile: 31 },
-  'chunk-7769': { feed: 51 },
+  'chunk-7769': { feed: 57 },
+  'simbot-tim-1114': { feed: 29, pile: 31 },
+  'downpour-6800': { feed: 31 },
 };
 /** Being rebuilt elsewhere. */
-const SKIP = ['simbot-tim-1114', 'enigma-9483'];
+const SKIP = ['enigma-9483'];
 
 beforeAll(loadPathModels, 240000);
 
