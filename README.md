@@ -36,9 +36,10 @@ The gallery uses the same models and animation path as the game; it is a develop
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload (multiplayer relay included at `/ws`; add `-- --host` for LAN play) |
-| `npm test` | Routine regressions: rules, scoring, mechanisms, CAD, AI behavior and networking |
+| `npm test` | Routine regressions: rules, scoring, mechanisms, CAD, AI behavior and networking. Skips test files whose code and data are unchanged since they last passed here |
+| `npm run test:quick` | The affected tests that fit in about 15 seconds, for a check while editing |
+| `npm test -- --force` | The same as `npm test` without skipping anything |
 | `npm run test:full` | All regressions, including exhaustive physics sweeps and full-match AI simulations |
-| `npm run test:changed` | Tests affected by uncommitted changes (includes slow suites when affected) |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Production build to `dist/` (static — deploy anywhere, e.g. Vercel) |
 | `npm run preview` | Serve the production build locally |

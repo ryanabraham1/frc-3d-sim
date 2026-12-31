@@ -8,9 +8,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --project fast",
-    "test:slow": "vitest run --project slow",
-    "test:all": "vitest run",
+    "test": "node tools/test.ts",
+    "test:quick": "node tools/test.ts --quick",
+    "test:slow": "node tools/test.ts --slow",
+    "test:all": "node tools/test.ts --full",
     "typecheck": "tsc --noEmit",
     "cad:prepare": "node --max-old-space-size=6144 tools/prepare-robot-cad.mjs",
     "cad:match": "node tools/prepare-match-cad.mjs",
@@ -19,8 +20,8 @@
     "cloudflare:deploy": "wrangler deploy --config cloudflare/wrangler.jsonc",
     "cloudflare:typecheck": "tsc --noEmit -p cloudflare/tsconfig.json",
     "cloudflare:smoke": "node tools/relay-smoke.mjs",
-    "test:full": "vitest run",
-    "test:changed": "vitest run --changed"
+    "test:full": "node tools/test.ts --full",
+    "test:changed": "node tools/test.ts --full"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

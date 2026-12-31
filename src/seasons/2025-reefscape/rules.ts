@@ -39,6 +39,8 @@ type OutKind = 'net' | 'proc' | 'spit';
 interface Glide { i: number; holder: string; position: THREE.Vector3; quaternion: THREE.Quaternion; from: THREE.Vector3 | null; fromQ: THREE.Quaternion; age: number; seconds: number; chute?: THREE.Vector3[]; /** The intake that is drawing it in, and `from` in its frame: it rides the intake as that folds. */ ride?: { by: THREE.Object3D; from: THREE.Vector3; fromQ: THREE.Quaternion } }
 /** Average speed of a piece being drawn into or across the robot (m/s). [EST, visual only] */
 const GLIDE_SPEED = 2.5;
+/** No part of a robot (arm and held piece out) reaches further than this from its centre (m). */
+const TOUCH_RANGE = 2.5;
 /** Handoff progress (drawn) at which a buffered CORAL waits in the conveyor, unless the model says otherwise. */
 const BUFFER_PROGRESS = 0.5;
 /** Longest a CORAL waits at the end of the conveyor for the end effector to arrive (s). [EST] */
@@ -731,9 +733,11 @@ export class ReefscapeRules implements SeasonRules {
 
   /** CORAL touching a robot of the scoring alliance does not count (§6.5.1). */
   private touchingAllianceRobot(i: number, a: Alliance): boolean {
-    const body = this.ctx.pool.bodies[i];
+    const body = this.ctx.pool.bodies[i], at = body.translation();
     for (const r of this.ctx.robots) {
       if (r.alliance !== a) continue;
+      const p = r.body.translation();
+      if (Math.hypot(at.x - p.x, at.z - p.z) > TOUCH_RANGE) continue;
       if (bodiesTouching(this.ctx.physics.world, body, r.body)) return true;
     }
     return false;

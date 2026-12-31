@@ -17,7 +17,7 @@ const versionPlugin = (): Plugin => ({
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   // Multiplayer relay at /ws on `npm run dev` / `npm run preview` (see docs/MULTIPLAYER.md).
-  plugins: [relayPlugin(), versionPlugin()],
+  plugins: [relayPlugin(), versionPlugin(), process.env.FRC_IMPACT ? import('./tools/testImpact').then((m) => m.impactPlugin()) : null],
   resolve: {
     alias: {
       '@engine': fileURLToPath(new URL('./src/engine', import.meta.url)),
@@ -56,7 +56,7 @@ export default defineConfig({
     environment: 'node',
     // Physics suites fire hundreds of real shots per test; the 5 s default times out on slower machines.
     testTimeout: 120_000,
-    setupFiles: ['tests/setup.ts'],
+    setupFiles: [...(process.env.FRC_IMPACT ? ['tests/impact.setup.ts'] : []), 'tests/setup.ts'],
     // The suite is CPU-bound physics, so use every core that has memory to go with it: a worker takes 0.5-1 GB, and one per
     // core ran 16 GB machines out of memory. This beats `--maxWorkers`; set VITEST_MAX_WORKERS to use fewer.
     maxWorkers: Math.max(1, Math.min(availableParallelism(), Math.floor(totalmem() / 2 ** 31))),
