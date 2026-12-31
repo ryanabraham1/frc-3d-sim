@@ -91,7 +91,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
     shootIntake: { kind: 'agitate' }, // shakes in and out while shooting, then shuts [user, watching the robot]
     floorRotor: { node: dye, radius: .3, inward: 0, deck: -.0115 },
     flow: {
-      intake: () => {k.visual.updateMatrixWorld(true);return [k.visual.worldToLocal(tip.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(-.28,.22,0)];},
+      intake: () => {k.visual.updateMatrixWorld(true);return [k.visual.worldToLocal(tip.getWorldPosition(new THREE.Vector3())),new THREE.Vector3(-.44, .21, 0), new THREE.Vector3(-.36, .26, 0), new THREE.Vector3(-.25, .275, 0)];},
       stow: () => new THREE.Vector3(-.25,.27,0),
       feed: feedLane,
     },

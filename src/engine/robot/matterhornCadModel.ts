@@ -48,7 +48,7 @@ export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   return {
     replaces, lightAt: [-.1, .56, .3], intakeAnchor: tip,
     flow: {
-      intake: () => [point(k, tip, 0, .02), point(k, rollers[0], .03, -.03), new THREE.Vector3(-.36, .24, 0), new THREE.Vector3(-.2, .22, 0)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.43, .23, 0), new THREE.Vector3(-.29, .27, 0), new THREE.Vector3(-.2, .235, 0)],
       stow: pile.stow,
       feed: dumperFeed(k.visual, 'matterhorn-9496'),
     },

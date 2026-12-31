@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FuelContacts } from './fuelContacts';
+import { approachRoute } from './approachRoute';
 
 /**
  * Visual-only game-piece flow through a robot. Scoring and physics are unchanged: a piece counts as held the moment
@@ -49,8 +50,10 @@ interface Staged {
   s: number;
   slot: number;
   source?: { position: THREE.Vector3; release(position: THREE.Vector3): void };
-  /** Distance travelled from the stored ball to the fixed conveyor entrance. */
+  /** Distance travelled from the stored ball to the conveyor entrance, and the way there round the robot's parts. */
   approach: number;
+  way: THREE.Vector3[];
+  wayCum: number[];
 }
 
 interface Token {
@@ -66,8 +69,8 @@ interface Token {
   normal: THREE.Vector3;
 }
 
-/** A launched ball drawn on its way from the indexer to its real body. */
-interface Exit { obj: THREE.Object3D; i: number; from: THREE.Vector3; t: number; dur: number }
+/** A launched ball drawn on its way from the indexer to its real body: along `route` (the rest of its lane), then across. */
+interface Exit { obj: THREE.Object3D; i: number; route: THREE.Vector3[]; t: number; dur: number }
 /** Gap (m) a drawn ball may close in one frame anyway, and how fast / how long it catches up otherwise. */
 const EXIT_GAP = 0.12, EXIT_SPEED = 7, EXIT_MIN = 0.034, EXIT_MAX = 0.1;
 
@@ -111,6 +114,7 @@ export class PieceFlow {
   private readonly exits: Exit[] = [];
 
   private readonly tmp = new THREE.Vector3();
+  private readonly tmp2 = new THREE.Vector3();
   private readonly contactPosition = new Float32Array(3);
   private readonly contactVelocity = new Float32Array(3);
   private readonly motorTarget = new THREE.Vector3();
@@ -140,15 +144,16 @@ export class PieceFlow {
    * ball vanish in the lane and appear at the exit, the lane's ball is accelerated out and merges with the real one just
    * outside the robot.
    */
-  private startExit(i: number, from: THREE.Vector3): void {
+  private startExit(i: number, route: THREE.Vector3[]): void {
     const to = this.paths.launched!(i);
     if (!to) return;
-    const gap = from.distanceTo(to);
+    let gap = route[route.length - 1].distanceTo(to);
+    for (let k = 1; k < route.length; k++) gap += route[k].distanceTo(route[k - 1]);
     if (gap < EXIT_GAP) return;
     const obj = this.acquire();
-    obj.position.copy(from);
+    obj.position.copy(route[0]);
     this.paths.drawLaunched?.(i, true);
-    this.exits.push({ obj, i, from: from.clone(), t: 0, dur: Math.min(EXIT_MAX, Math.max(EXIT_MIN, gap / EXIT_SPEED)) });
+    this.exits.push({ obj, i, route, t: 0, dur: Math.min(EXIT_MAX, Math.max(EXIT_MIN, gap / EXIT_SPEED)) });
   }
 
   private stepExits(dt: number): void {
@@ -157,7 +162,9 @@ export class PieceFlow {
       x.t += dt;
       if (!to || x.t >= x.dur) { this.endExit(x); this.exits.splice(k, 1); continue; }
       const u = x.t / x.dur;
-      x.obj.position.lerpVectors(x.from, to, u * (0.4 + 0.6 * u)); // still gaining speed as it meets the real ball
+      const route = [...x.route, to], cum = [0];
+      for (let n = 1; n < route.length; n++) cum.push(cum[n - 1] + route[n].distanceTo(route[n - 1]));
+      this.sample(route, cum, cum[cum.length - 1] * u * (0.4 + 0.6 * u), x.obj.position); // still gaining speed as it meets the real ball
       if (this.roll) x.obj.rotation.z -= (EXIT_SPEED * dt) / this.radius;
     }
   }
@@ -241,8 +248,8 @@ export class PieceFlow {
       this.visual.updateMatrixWorld();
       this.shotLanes.forEach((lane, k) => {
         const lead = this.shoot(lane), launch = this.launches[k];
-        const from = lead ?? launch?.from;
-        if (launch && from) this.startExit(launch.i, from);
+        const route = lead ?? (launch?.from ? [launch.from] : null);
+        if (launch && route) this.startExit(launch.i, route);
       });
       this.launches.length = 0;
       this.shotLanes.length = 0;
@@ -361,19 +368,27 @@ export class PieceFlow {
   }
 
   /** A piece left the robot: the lead piece of its lane goes into the shooter, the rest step up one slot. */
-  private shoot(exit: number): THREE.Vector3 | null {
+  private shoot(exit: number): THREE.Vector3[] | null {
     if (!this.paths.feed || !this.lanes.length) return null;
-    let lane = this.lanes[exit];
+    let lane = this.lanes[exit], li = exit;
     if (!lane?.length) {
       // That lane was still loading: the piece came from whichever lane had one closest to the shooter.
       lane = this.lanes.reduce<Staged[] | undefined>((best, l) => l.length && (!best || l[0].s > best[0].s) ? l : best, undefined) ?? [];
+      li = this.lanes.indexOf(lane);
     }
     const lead = lane.shift();
     if (!lead) return null;
-    const from = lead.obj.position.clone();
+    // The way it still had to go: a ball shot before it reached the wheels follows its lane there, not a straight line
+    // through the mechanism.
+    const route = [lead.obj.position.clone()], pts = li < 0 ? [] : this.paths.feed(li), done = lead.s - lead.approach;
+    let at = 0;
+    for (let k = 0; k < pts.length; k++) {
+      if (k) at += pts[k].distanceTo(pts[k - 1]);
+      if (at > done + 1e-4 || (!k && done < 0)) route.push(pts[k].clone());
+    }
     this.release(lead.obj);
     for (const b of lane) b.slot--;
-    return from;
+    return route;
   }
 
   /**
@@ -421,7 +436,9 @@ export class PieceFlow {
           if (source !== null) {
             const obj = this.acquire();
             obj.position.copy(source?.position ?? p[0]);
-            lane.push({ obj, s: 0, slot: lane.length, source: source ?? undefined, approach: source?.position.distanceTo(p[0]) ?? 0 });
+            const way = source ? approachRoute(this.visual, source.position, p[0], this.radius * 0.75) : [p[0]], wayCum = [0];
+            for (let k = 1; k < way.length; k++) wayCum.push(wayCum[k - 1] + way[k].distanceTo(way[k - 1]));
+            lane.push({ obj, s: 0, slot: lane.length, source: source ?? undefined, way, wayCum, approach: wayCum[wayCum.length - 1] });
           }
         }
       }
@@ -441,7 +458,11 @@ export class PieceFlow {
         if (draining && i < lane.length - 1) next = Math.max(next, lane[i + 1].s - lane[i + 1].approach + b.approach + pitch);
         b.s = draining ? next : Math.max(0, next);
         this.tmp.copy(b.obj.position);
-        if (b.source && b.s < b.approach) b.obj.position.lerpVectors(b.source.position, p[0], Math.max(0, b.s) / Math.max(1e-6, b.approach));
+        if (b.source && b.s < b.approach) {
+          this.sample(b.way, b.wayCum, Math.max(0, b.s), b.obj.position);
+          // A lane on a rotor or turret has moved since the way was planned.
+          b.obj.position.addScaledVector(this.tmp2.copy(p[0]).sub(b.way[b.way.length - 1]), Math.max(0, b.s) / b.approach);
+        }
         else this.sample(p, c, Math.max(0, b.s - b.approach), b.obj.position);
         if (this.roll) {
           // Roll in the actual travel direction rather than spin in place.

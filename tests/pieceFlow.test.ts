@@ -1,3 +1,4 @@
+import { approachRoute } from '../src/engine/robot/approachRoute';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { PieceFlow } from '../src/engine/robot/pieceFlow';
@@ -173,4 +174,38 @@ it('two shots in one lane still advance it when simultaneous pickups hide the in
   flow.update(0, 20, 1 / 15, false, true);
   expect(flow.inTransit).toBe(2);
   expect([count(0), count(.2)]).toEqual([left, right - 2]);
+});
+
+describe('a ball shot before it reaches the wheels', () => {
+  it('runs out along the rest of its lane, not straight through the mechanism', () => {
+    const visual = new THREE.Group();
+    // An L-shaped lane: along the floor, then up a column. The straight line from its start to the exit cuts the corner.
+    const lane = [new THREE.Vector3(0, 0.2, 0), new THREE.Vector3(0.6, 0.2, 0), new THREE.Vector3(0.6, 0.8, 0)];
+    const real = new THREE.Vector3(0.6, 0.9, 0);
+    const flow = new PieceFlow(visual, () => new THREE.Object3D(), { intake: () => [], feed: () => lane, launched: () => real.clone() }, true);
+    flow.update(0, 2, 0.1, false, true);
+    const staged = visual.children.find((o) => o.visible)!;
+    flow.noteShot(0); flow.noteLaunched(0, null);
+    flow.update(0, 1, 0.1, false, true);
+    let off = 0;
+    for (let i = 0; i < 20; i++) {
+      flow.update(0.005, 1, 0.1, false, true);
+      for (const o of visual.children) if (o.visible && o !== staged) off = Math.max(off, Math.min(Math.abs(o.position.y - 0.2), Math.abs(o.position.x - 0.6)));
+    }
+    expect(off).toBeLessThan(1e-6);
+  });
+});
+
+describe('the way from a stored ball to its lane', () => {
+  it('is straight when clear and goes round a part in the way', () => {
+    const visual = new THREE.Group(), from = new THREE.Vector3(-0.25, 0.2, 0), to = new THREE.Vector3(0.25, 0.2, 0);
+    expect(approachRoute(visual, from, to, 0.056)).toHaveLength(2);
+    const walled = new THREE.Group(), wall = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.2, 0.2));
+    wall.position.set(0, 0.2, 0); walled.add(wall);
+    const way = approachRoute(walled, from, to, 0.056), box = new THREE.Box3().setFromObject(wall), p = new THREE.Vector3();
+    expect(way.length).toBeGreaterThan(2);
+    expect(way[0].distanceTo(from)).toBe(0);
+    expect(way[way.length - 1].distanceTo(to)).toBe(0);
+    for (let k = 1; k < way.length; k++) for (let t = 0; t <= 1; t += 0.02) expect(box.distanceToPoint(p.lerpVectors(way[k - 1], way[k], t))).toBeGreaterThan(0.04);
+  });
 });

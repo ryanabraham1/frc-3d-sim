@@ -78,7 +78,7 @@ export function build9470Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.628,.014,.205,.545,.64,-.408);
   let deploy=0,angle=0;
   return {replaces,lightAt:[0,.56,.28],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.28,.24,0)],stow:pile.stow,feed:dumperFeed(k.visual,'ctrl-alt-defeat-9470')},
+    flow:{intake:()=>[point(k,tip),new THREE.Vector3(-.43,.23,0),new THREE.Vector3(-.31,.29,0),new THREE.Vector3(-.26,.26,0)],stow:pile.stow,feed:dumperFeed(k.visual,'ctrl-alt-defeat-9470')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);
       if(!isAnimated())return; intake.position.x=(1-deploy)*.22;
       extension.position.x=slideRoof.position.x=intake.position.x;
@@ -102,7 +102,7 @@ export function build6800Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   const pile=fuel(k,-.615,.025,.19,.515,.65,-.4095);
   let deploy=1,angle=0;
   return {replaces,lightAt:[0,.55,.3],intakeAnchor:tip,
-    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.35,.25,0)],stow:pile.stow,feed:dumperFeed(k.visual,'downpour-6800')},
+    flow:{intake:()=>[point(k,tip,-.02,-.06),new THREE.Vector3(-.36,.3,0)],stow:pile.stow,feed:dumperFeed(k.visual,'downpour-6800')},
     update(s){deploy=ease(deploy,s.enabled||s.deployed||s.fill>.5?s.out ?? 1 : 0,s.dt);pile.update(s.fill,deploy);if(!isAnimated())return;
       // Source is extended. 7.5 in travel matches the binder's 13.5 → 21 in hopper.
       intake.position.x=(1-deploy)*.1905;if(slide)slide.position.x=intake.position.x;
@@ -231,7 +231,7 @@ export function build2910Cad(root:THREE.Group,k:ModelKit,isAnimated:()=>boolean)
   let box=1;
   return {replaces,shootIntake:{kind:'retract',to:10/114.3,after:.4,time:1.3},
     lightAt:[0,.55,.30],intakeAnchor:tip,mech,
-    flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.26,.25,0),new THREE.Vector3(-.12,.27,0)],
+    flow:{intake:()=>[point(k,tip,-.025,-.01),new THREE.Vector3(-.52,.175,0),new THREE.Vector3(-.45,.23,0),new THREE.Vector3(-.26,.26,0),new THREE.Vector3(-.12,.27,0)],
       stow:pile.stow,feed:dumperFeed(k.visual,'reblitz-2910')},
     update(s){deploy=drop(deploy,s.enabled||s.deployed?s.out ?? 1 : 0,s.dt);
       // FUEL lies in front of the arm: where a ball on the floor meets it at this angle, less the arm's own depth.

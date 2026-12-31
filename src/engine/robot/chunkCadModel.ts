@@ -54,7 +54,7 @@ export function build7769Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   return {
     replaces: [...replaces, 'bumpers'], lightAt: [-.1, .56, .3], intakeAnchor: tip, climbAnchor: spear,
     flow: {
-      intake: () => [point(k, tip, 0, .02), point(k, roller, .05, .03), new THREE.Vector3(-.35, .24, 0), new THREE.Vector3(-.2, .22, 0)],
+      intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.41, .23, 0), new THREE.Vector3(-.22, .285, 0)],
       stow: pile.stow,
       feed: dumperFeed(k.visual, 'chunk-7769'),
     },
