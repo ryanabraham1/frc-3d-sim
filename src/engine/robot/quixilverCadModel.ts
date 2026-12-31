@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
+import { dress604 } from './dressing/quixilver604';
 
 // 604 Quixilver (2025). [CODE] github.com/frc604/2025-public FRC-2025 (Constants, SafelyStowAndIntakeCommand, AlgaeGround,
 // IntakeOrScoreAlgaeCommand), [C] measured in the supplied CAD export, [V] Behind the Bumpers youtu.be/vNXxb_Tdr4w,
@@ -35,7 +36,7 @@ export const QUIXILVER = { shaftX: SHAFT[0], arm: L, tube: TUBE, ball: BALL };
 /** Elevator, arm, wrist and gripper-roller motion, shared by the CAD rig and the simple model: angles above level. */
 export function quixilverJoints(): (p: PlaceAnim, dt: number) => { y: number; phi: number; grip: number; nose: number } {
   let y = ZERO + 2 * inch, phi = -82.5 * deg, grip = -10.5 * deg, nose = 0;
-  const lift = liftJoint(), swing = armJoint(), twist = armJoint();
+  const lift = liftJoint('quixilver-604-2025'), swing = armJoint('quixilver-604-2025'), twist = armJoint('quixilver-604-2025', 'wrist');
   return (p, dt) => {
     const ball = !!p.ball || p.algae;
     let to = ZERO + 2 * inch, slip = 0, a = -82.5 * deg, g = -10.5 * deg;
@@ -64,6 +65,7 @@ export function quixilverJoints(): (p: PlaceAnim, dt: number) => { y: number; ph
 }
 
 export function buildQuixilverCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  dress604(root);
   const carriage = mount(root, 'carriage', [0, 0, 0]), stage = root.getObjectByName('elevator-stage');
   const arm = mount(root, 'arm', SHAFT, carriage), gripper = mount(root, 'effector', WRIST, arm);
   if (stage) carriage.attach(stage); // single stage: the arm's shaft is on it
@@ -77,7 +79,7 @@ export function buildQuixilverCad(root: THREE.Group, _k: ModelKit, animated: () 
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [Math.cos(GRIP0), Math.sin(GRIP0), 0], algaeAnchor: algae, algaeGripScale: [.94, 1, .94],
     intakeAnchor: mouth, climbAnchor: cage, handoffStyle: 'direct', lightAt: [0, 1.065, .15],
-    flow: { station: () => [new THREE.Vector3(-.25, .68, 0), new THREE.Vector3(-.12, .545, 0), new THREE.Vector3(.03, .466, 0)] },
+    flow: { station: () => [new THREE.Vector3(-.42, .8, 0), new THREE.Vector3(-.25, .7, 0), new THREE.Vector3(-.12, .545, 0), new THREE.Vector3(.03, .466, 0)] },
     update(s) {
       if (!animated()) return;
       const { y, phi, grip, nose } = joints(placeOf(s), s.dt);

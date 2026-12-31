@@ -11,6 +11,7 @@ import { HeadlessSim } from '../src/engine/testing/headless';
 import { crescendo2024 } from '../src/seasons/2024-crescendo';
 import { reefscape2025 } from '../src/seasons/2025-reefscape';
 import { rebuilt2026 } from '../src/seasons/2026-rebuilt';
+import { ageContacts, CONTACT_RELEASE, newContact, type ContactEpisodes } from '../src/engine/match/referee';
 import type { RebuiltRules } from '../src/seasons/2026-rebuilt/rules';
 
 beforeAll(async () => {
@@ -74,6 +75,16 @@ describe('2026 G420 TOWER protection', () => {
     expect(s.fouls('G420')).toHaveLength(1);
   });
 
+  it('calls a scuffle once: bouncing off and touching again within 2 s is the same contact', () => {
+    const s = scene('endgame', at, { x: 3.2, y: 3.75, yaw: Math.PI });
+    s.run(1.5, rush);
+    for (let i = 0; i < 3; i++) { s.run(0.3, { ...IDLE_COMMAND, vx: 2 }); s.run(0.8, rush); }
+    expect(s.fouls('G420')).toHaveLength(1);
+    s.run(CONTACT_RELEASE + 1, { ...IDLE_COMMAND, vx: 1 }); // really leaves
+    s.run(3.5, rush);
+    expect(s.fouls('G420')).toHaveLength(2);
+  });
+
   it('does not call it before the last 30 seconds', () => {
     const s = scene('shift4', at, { x: 3.2, y: 3.75, yaw: Math.PI });
     s.run(2, rush);
@@ -104,7 +115,8 @@ describe('ramming', () => {
   it.each([
     [crescendo2024, 'G418'], [reefscape2025, 'G423'], [rebuilt2026, 'G416'],
   ] as const)('%s does not penalize repeated collisions', (season, rule) => {
-    const x = season.fieldLength / 2, y = season.fieldWidth / 2;
+    // 2025's BARGE column stands on the exact middle: meet between two CAGES instead.
+    const x = season.fieldLength / 2, y = season.fieldWidth / 2 - (season.year === 2025 ? 1.6 : 0);
     const sim = new HeadlessSim(season, RAPIER, { robot: cloneConfig(season.robotDefaults), alliance: 'blue', pose: { x: x - 2, y, yaw: 0 } });
     sims.push(sim);
     const red = new Robot(sim.physics, sim.ctx.scene, sim.frame, cloneConfig(season.robotDefaults), 'red', 1, 2, { x, y, yaw: Math.PI });
@@ -168,12 +180,12 @@ describe('2026 G403 contact across the CENTER LINE', () => {
 
 describe('2026 G417 tipping', () => {
   /** Blue drives into red; red is levered over (as if wedged) after `tipAt` seconds. */
-  function tip(tipAt: number, blueDrive: boolean) {
+  function tip(tipAt: number, blueDrive: boolean, rate = 1.5) {
     const s = scene('shift2', { x: 8.27, y: 3.2, yaw: -Math.PI / 2 }, { x: 8.27, y: 2.5, yaw: Math.PI / 2 });
     const dt = s.sim.physics.dt;
-    for (let i = 0; i < Math.round(1.6 / dt); i++) {
+    for (let i = 0; i < Math.round(2 / dt); i++) {
       const t = i * dt;
-      const a = t < tipAt ? 0 : Math.min(1.8, (t - tipAt) * 3);
+      const a = t < tipAt ? 0 : Math.min(1.8, (t - tipAt) * rate);
       s.red.body.setRotation({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }, true);
       s.run(dt, IDLE_COMMAND, blueDrive ? { ...IDLE_COMMAND, vy: -2 } : IDLE_COMMAND);
     }
@@ -183,6 +195,11 @@ describe('2026 G417 tipping', () => {
     const s = tip(0.4, true);
     expect(s.red.tippedOver).toBe(true);
     expect(s.fouls('G417')[0]).toMatchObject({ alliance: 'blue', kind: 'major', card: 'yellow' });
+  });
+  it('does not call one hit that tips a robot before the driver could react', () => {
+    const s = tip(0.4, true, 6);
+    expect(s.red.tippedOver).toBe(true);
+    expect(s.fouls('G417').filter((f) => f.card === 'yellow')).toHaveLength(0);
   });
   it('does not call a robot that tips with nobody on it', () => {
     const s = tip(0.4, false);
@@ -242,5 +259,19 @@ describe('2026 G419 collusion', () => {
       ref.blockade(s.sim.physics.dt, 'x', [s.blue, s.red], 'blocked the TOWER');
     }
     expect(s.fouls('G419')).toHaveLength(2);
+  });
+});
+
+describe('contact episodes', () => {
+  it('a contact is new only after CONTACT_RELEASE without touching', () => {
+    const e: ContactEpisodes = new Map();
+    expect(newContact(e, 'a')).toBe(true);
+    ageContacts(e, CONTACT_RELEASE * 0.6);
+    expect(newContact(e, 'a')).toBe(false);
+    ageContacts(e, CONTACT_RELEASE * 0.6); // the clock restarted at the last touch
+    expect(newContact(e, 'a')).toBe(false);
+    ageContacts(e, CONTACT_RELEASE * 0.6);
+    ageContacts(e, CONTACT_RELEASE * 0.6);
+    expect(newContact(e, 'a')).toBe(true);
   });
 });

@@ -11,6 +11,7 @@ Everything lands in refs/<name>/ (git-ignored) with a contact sheet `sheet.jpg` 
 Needs Pillow; `binder` also needs poppler (`pdftoppm`, `pdftotext`). Dead imgur links are skipped.
 """
 import html, json, os, re, subprocess, sys, urllib.parse, urllib.request
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')  # Windows consoles default to cp1252
 
 UA = {'User-Agent': 'Mozilla/5.0 (frc-3d-sim robot-refs)'}
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'refs')
@@ -42,7 +43,7 @@ def sheet(folder: str, size: int = 560) -> None:
     for k, im in enumerate(ims):
         s.paste(im, ((k % cols) * size, (k // cols) * size))
     s.save(os.path.join(folder, 'sheet.jpg'))
-    print(f'{len(ims)} images → {folder}/sheet.jpg')
+    print(f'{len(ims)} images -> {folder}/sheet.jpg')
 
 
 def tba(team: str, year: str) -> None:

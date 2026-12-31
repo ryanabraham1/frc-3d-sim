@@ -1,4 +1,5 @@
-import { ARM_SWING_RATE, scoringActuator, scoringSlew } from '@engine/robot/scoringReadiness';
+import { mechanismSpeeds } from '@engine/robot/mechanismSpeeds';
+import { ARM_SWING_RATE, armJoint, deployJoint, hoodJoint, liftJoint, scoringActuator } from '@engine/robot/scoringReadiness';
 import './skyfall1114';
 import './titan581';
 import * as THREE from 'three';
@@ -92,6 +93,7 @@ registerRobotModel('typhoon-2910', (k: ModelKit) => {
   // Joined goalpost above the shooter; its feet remain on the frame and its top follows the climb.
   bar(hanger,[L/2-.1,H+.015,-(W/2-.06)],[L/2-.1,H+.015,W/2-.06],.016,black);
   let tilt = 0;
+  const turn = armJoint('typhoon-2910');
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
@@ -99,7 +101,7 @@ registerRobotModel('typhoon-2910', (k: ModelKit) => {
     flow: { intake: () => [...underBumperEntry(k, inch(1)), ...overRollers(k, conveyor, 0.03), ...overRollers(k, feed, 0.025)] },
     update(s) {
       base.update(s); intake.update(s);
-      tilt = scoringSlew(tilt, s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0, ARM_SWING_RATE, s.dt, 10);
+      tilt = turn(tilt, s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0, s.dt);
       shooter.rotation.z = tilt;
       for (const w of wheels) spin(w, flywheel(s) * (w === wheels[0] ? -1 : 1), s.dt);
       for (const pl of pulleys) pl.rotation.z += flywheel(s) * s.dt * 0.3;
@@ -128,12 +130,12 @@ registerRobotModel('roti-5940', (k: ModelKit) => {
   const head = pivot(carriage,.09,.70);
   sidePlates(head,[[-.12,-.06],[.38,-.06],[.38,.06],[-.12,.06]],.16,black);
   const wheels = [roller(head,.05,.30,orange,.32,.035),roller(head,.04,.30,black,.24,-.035)];
-  const held = pivot(head,.1,0);
+  const held = pivot(head,.1,0), turn = armJoint('roti-5940'), rise = liftJoint('roti-5940'); let lift = .015;
   return { replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'], heldAnchor:held,
     flow:{intake:()=>[...underBumperEntry(k,inch(1)),...overRollers(k,wheels,.025)]},
     update(s) { base.update(s); intake.update(s);
-      const lift=s.climb>.5?.62:(s.amp ?? s.passing)?.4304:.015; stage.position.y=lift/2; carriage.position.y=lift/2;
-      head.rotation.z=(s.amp ?? s.passing)?-.419:s.aiming||s.firing>0?s.hood:.471;
+      lift=rise(lift,s.climb>.5?.62:(s.amp ?? s.passing)?.4304:.015,s.dt); stage.position.y=lift/2; carriage.position.y=lift/2;
+      head.rotation.z=turn(head.rotation.z,(s.amp ?? s.passing)?-.419:s.aiming||s.firing>0?s.hood:.471,s.dt);
       for(const w of wheels)spin(w,-flywheel(s),s.dt);
     } };
 });
@@ -150,7 +152,8 @@ registerRobotModel('domotron-604', (k: ModelKit) => {
   sidePlates(head,[[-.16,-.03],[.22,-.03],[.3,.22],[-.16,.22]],W*.25,silver,[],.006);
   const wheels=[roller(head,.045,W*.5,black,.2,.12),roller(head,.045,W*.5,black,.25,.2)];
   for(const z of [-W*.27,W*.27])box(head,.035,.07,.02,yellow,.2,.12,z);
-  return {replaces:['chassis','launcher','intakeRollers','climber'],update(s){base.update(s);intake.update(s);carriage.position.y=.25+((s.amp ?? s.passing)?.25:0)+s.climb*.18;head.rotation.z=s.aiming?s.hood-.5:0;for(const w of wheels)spin(w,s.enabled?12:0,s.dt);}};
+  const turn=armJoint('domotron-604'),rise=liftJoint('domotron-604');let up=0;
+  return {replaces:['chassis','launcher','intakeRollers','climber'],update(s){base.update(s);intake.update(s);up=rise(up,(s.amp ?? s.passing)?.25:0,s.dt);carriage.position.y=.25+up+s.climb*.18;head.rotation.z=turn(head.rotation.z,s.aiming?s.hood-.5:0,s.dt);for(const w of wheels)spin(w,s.enabled?12:0,s.dt);}};
 });
 
 // Gold RUSH fallback: yellow braced pivot shooter, rear floor intake (TBA 2024).
@@ -185,12 +188,13 @@ registerRobotModel('nik-1678', (k: ModelKit) => {
   for (const z of [-W * .3, W * .3]) bar(k.visual, [-.12, .2, z], [-.3, .72, z], .025, silver);
   for (const z of [-W * .27, W * .27]) bar(tower, [-.25, .5, z], [-.4, .78, z], .02, silver);
   roller(tower, .03, W * .5, black, -.4, .77);
-  let deploy = 0, lift = 0;
+  let down = 1, lift = 0;
+  const tilt = hoodJoint('nik-1678'), drop = deployJoint('nik-1678', 7), rise = liftJoint('nik-1678');
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s);
-      deploy = approach(deploy, s.intaking ? 0 : -1.97, 7, s.dt); arm.rotation.z = deploy;
-      lift = approach(lift, s.climb > 0 ? .42 : s.amp ? .303 : 0, 1, s.dt); tower.position.set(-.342 * lift, .94 * lift, 0);
-      head.rotation.z = scoringActuator(head.rotation.z, s.aiming || s.firing > 0 ? Math.max(0, s.hood - .26) : 0, ARM_SWING_RATE, s.dt);
+      down = drop(down, s.intaking ? 1 : 0, s.dt); arm.rotation.z = (down - 1) * 1.97;
+      lift = rise(lift, s.climb > 0 ? .42 : s.amp ? .303 : 0, s.dt); tower.position.set(-.342 * lift, .94 * lift, 0);
+      head.rotation.z = tilt(head.rotation.z, s.aiming || s.firing > 0 ? Math.max(0, s.hood - .26) : 0, s.dt);
       for (const w of wheels) spin(w, -flywheel(s), s.dt); for (const r of intakeRollers) spin(r, s.intaking ? 25 : 0, s.dt);
     } };
 });
@@ -232,9 +236,10 @@ registerRobotModel('surge-3005', (k: ModelKit) => {
   const hook = new THREE.Group(); k.visual.add(hook);
   bar(k.visual, [0, .03, -.2], [0, .45, -.25], .05, grey); bar(hook, [0, .35, -.24], [0, .75, -.28], .03, grey);
   let reach = 0;
+  const turn = armJoint('surge-3005');
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); intake.update(s);
-      launcher.rotation.z = scoringActuator(launcher.rotation.z, s.amp ? .64 : s.aiming || s.firing > 0 ? Math.max(-.15, s.hood - .32) : 0, ARM_SWING_RATE, s.dt);
+      launcher.rotation.z = turn(launcher.rotation.z, s.amp ? .64 : s.aiming || s.firing > 0 ? Math.max(-.15, s.hood - .32) : 0, s.dt);
       nose.rotation.z = scoringActuator(nose.rotation.z, s.amp ? -1.6 : 0, ARM_SWING_RATE, s.dt);
       reach = approach(reach, s.climb > 0 ? (s.climb > .5 ? .45 : .06) : 0, .8, s.dt); hook.position.y = reach;
       for (const w of wheels) spin(w, -flywheel(s), s.dt); spin(frontRoller, s.intaking ? 28 : 0, s.dt);
@@ -253,11 +258,12 @@ registerRobotModel('ultraviolet-3847', (k: ModelKit) => {
   const tower = new THREE.Group(); k.visual.add(tower); roller(tower, .03, W * .6, black, -.3, .65); roller(tower, .03, W * .6, black, -.24, .58);
   const slides = new THREE.Group(); k.visual.add(slides);
   for (const z of [-W * .4, W * .4]) bar(slides, [.36, .18, z], [-.17, .66, z], .025, silver);
+  const rise = liftJoint('ultraviolet-3847');
   let lift = 0, reach = 0;
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); intake.update(s);
       launcher.rotation.z = scoringActuator(launcher.rotation.z, s.aiming || s.firing > 0 ? Math.min(1.26, Math.max(0, s.hood)) : s.amp ? .98 : 0, ARM_SWING_RATE, s.dt);
-      lift = approach(lift, s.amp ? .226 : s.climb > 0 && s.climb <= .5 ? .075 : 0, 1.2, s.dt); tower.position.set(-.259 * lift, .966 * lift, 0);
+      lift = rise(lift, s.amp ? .226 : s.climb > 0 && s.climb <= .5 ? .075 : 0, s.dt); tower.position.set(-.259 * lift, .966 * lift, 0);
       reach = approach(reach, s.climb > .5 ? .35 : 0, .7, s.dt); slides.position.set(-.748 * reach, .663 * reach, 0);
       for (const w of wheels) spin(w, -flywheel(s), s.dt);
     } };
@@ -275,10 +281,11 @@ registerRobotModel('nocturne-3467', (k: ModelKit) => {
   sidePlates(head, [[-.06, -.08], [.2, -.08], [.2, .12], [-.06, .12]], W * .26, black);
   const wheels = [roller(head, .05, W * .45, black, .16, .06), roller(head, .05, W * .45, black, .05, .1)];
   let angle = 0;
+  const turn = armJoint('nocturne-3467');
   return { replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     update(s) { base.update(s); intake.update(s);
       const target = s.climb > 0 ? (s.climb > .5 ? 88 : 30) : s.amp ? 93 : s.aiming || s.firing > 0 ? Math.min(60, Math.max(0, 52 - s.hood * 180 / Math.PI)) : 0;
-      angle = approach(angle, target, 230, s.dt); arm.rotation.z = -angle * Math.PI / 180;
+      angle = turn(angle, target * Math.PI / 180, s.dt); arm.rotation.z = -angle;
       for (const w of wheels) spin(w, -flywheel(s), s.dt);
     } };
 });
@@ -291,7 +298,7 @@ const cfg = (team: number, model: string, o: { turret?: boolean; speed: number; 
   if (o.intake) c.intake.width = inch(o.intake);
   if (o.frame) { c.frameLength = inch(o.frame[0]); c.frameWidth = inch(o.frame[1]); }
   if (o.mass) c.mass = lb(o.mass);
-  c.climber.secondsPerLevel = o.climb;
+  c.climber.secondsPerLevel = mechanismSpeeds(model).climb ?? o.climb;
   return normalizeCrescendoConfig(c);
 };
 
@@ -300,7 +307,7 @@ export function moreCrescendoTeamRobots(): TeamRobot[] {
     { id: 'snoopy-6036', team: 6036, name: 'Snoopy',
       description: '6036 Peninsula Robotics. Turret-mounted pitching shooter with integrated chain hooks and TRAP blower. Published AMP and climb poses; drive speed and actuator timing are simulator estimates.',
       source: 'User-supplied 6036.glb; 6036 2024 technical binder and FRC-2024-Public code',
-      config: cfg(6036, 'snoopy-6036', { turret: true, speed: 5, accel: 10, climb: 2.5, height: 27, intake: 28, frame: [28,28] }, 2) }, // 27 in: fits under the STAGE core (27.875 in clearance)
+      config: cfg(6036, 'snoopy-6036', { turret: true, speed: 5, accel: 10, climb: 2.5, height: 27, intake: 26, frame: [26,26] /* CAD frame rails */ }, 2) }, // 27 in: fits under the STAGE core (27.875 in clearance)
     { id: 'presto-6328', team: 6328, name: 'Presto',
       description: '6328 Mechanical Advantage. Rear floor intake, center-pivot belt shooter, AMP backpack and chain climber. Complete team CAD with the supplied intake; published arm/climb poses. Drive speed and actuator timing are simulator estimates.',
       source: 'User-supplied 6328 intake plus official RobotCode2024Public AdvantageScope CAD; 6328 build thread and TBA photos',
@@ -314,9 +321,9 @@ export function moreCrescendoTeamRobots(): TeamRobot[] {
       source: 'User-supplied 2024 FRC604.glb; 604robotics.com 2024 Domotron',
       config: cfg(604, 'domotron-604', { speed: 4.8, accel: 10, climb: 2.2, height: 25, intake: 24, frame: [29.5,29.5] }, 1) },
     { id: 'gold-rush-27', team: 27, name: 'Gold RUSH',
-      description: 'Team RUSH. 2024 CRESCENDO robot with a chassis-aimed pivot shooter, floor intake, AMP mechanism and chain climber. Drive performance and timing are simulator estimates.',
+      description: 'Team RUSH. 2024 CRESCENDO robot with a chassis-aimed pivot shooter, floor intake, AMP mechanism and chain climber (1.1 s, reveal video). Drive performance is a simulator estimate.',
       source: 'User-supplied 0000_2024RobotTopLevelAssembly.STEP; Team RUSH 2024 reveal; FIRST 2024 robot name',
-      config: cfg(27, 'gold-rush-27', { speed: 4.8, accel: 10, climb: 2.2, height: 25, intake: 24 }, 1) },
+      config: cfg(27, 'gold-rush-27', { speed: 4.8, accel: 10, climb: 2.2, height: 25, intake: 24, frame: [28.5,28.5] /* CAD */ }, 1) },
     { id: 'nik-1678', team: 1678, name: 'Nik',
       description: '1678 Citrus Circuits. Over-the-bumper deploying intake at the back, front shooter that pivots 15-62 degrees, tilted AMP/TRAP elevator over the intake and gas-spring climber arms. Hood, intake and elevator limits come from the team code; drive speed and climb time are simulator estimates.',
       source: 'Public Onshape 1678 2024 "Epsilon" assembly; 1678 C2024-Public code (Nik); TBA 2024 photos',
@@ -328,15 +335,15 @@ export function moreCrescendoTeamRobots(): TeamRobot[] {
     { id: 'surge-3005', team: 3005, name: 'Surge',
       description: '3005 RoboChargers. Two-ended under-bumper intake feeding a long lead-screw pivot launcher with a flip-down AMP diverter on its nose, single telescoping chain hook. Launcher range, diverter swing, drive speed and climb time are simulator estimates.',
       source: 'Public Onshape "3005 2024: FULL ROBOT (PUBLIC)"; Chief Delphi 3005 Surge reveal; TBA 2024 photos',
-      config: cfg(3005, 'surge-3005', { speed: 4.9, accel: 10, climb: 2.0, height: 24, intake: 24, frame: [27,27] }, 1) },
+      config: cfg(3005, 'surge-3005', { speed: 4.9, accel: 10, climb: 2.0, height: 24, intake: 24, frame: [26,26] /* CAD, code: 33 in with bumpers */ }, 1) },
     { id: 'ultraviolet-3847', team: 3847, name: 'Ultraviolet',
       description: '3847 Spectrum. Under-bumper intake at the back, front pivoting launcher, AmpTrap roller tower on a back-leaning elevator for the AMP and TRAP, and slanted telescoping climber slides. Pivot, elevator and climber poses come from the team code; travel lengths, drive speed and timing are simulator estimates.',
       source: 'Public Onshape "2024 Ultraviolet"; Spectrum3847/2024-Ultraviolet code',
-      config: cfg(3847, 'ultraviolet-3847', { speed: 4.9, accel: 10, climb: 2.0, height: 27, intake: 26, frame: [28,28] }, 2) },
+      config: cfg(3847, 'ultraviolet-3847', { speed: 4.9, accel: 10, climb: 2.0, height: 27, intake: 26, frame: [29,29] /* CAD, code */ }, 2) },
     { id: 'nocturne-3467', team: 3467, name: 'Nocturne',
       description: '3467 Windham Windup. Front tower with one arm carrying the whole shooter head and the chain hooks: the arm aims, scores the AMP and climbs. Back under-bumper intake feeds the stowed head. No TRAP. Arm setpoints come from the team code; drive speed and climb time are simulator estimates.',
       source: 'Public Onshape "Nocturne - 2024"; WHS-FRC-3467 Skip-5.14-Nocturne code; TBA 2024 photo',
-      config: cfg(3467, 'nocturne-3467', { speed: 4.9, accel: 10, climb: 2.0, height: 27, intake: 24, frame: [27,27] }, 1) },
+      config: cfg(3467, 'nocturne-3467', { speed: 4.9, accel: 10, climb: 2.0, height: 27, intake: 24, frame: [26,26] /* CAD rails; the rear one is partly hidden [EST] */ }, 1) },
     { id: 'skyfall-1114', team: 1114, name: 'Skyfall',
       description: '1114 Simbotics Skyfall 2.0. Red A-frame with black sponsor panels carrying a raw-aluminium pivoting arm: orange flywheels over the hinge, black rollers at the low end that also turn the NOTE out for the AMP, and arm-mounted climbing hooks. Quick and consistent; a mid-weight SPEAKER cycler. Drive, accel and climb time are simulator estimates.',
       source: 'Chief Delphi 475819 "Simbot Skyfall 1.0 & 2.0 CAD Release" (2.0); TBA 2024 photos; Team 1114 2024 code release',
@@ -348,6 +355,6 @@ export function moreCrescendoTeamRobots(): TeamRobot[] {
     { id: 'titan-581', team: 581, name: 'Titan',
       description: '581 Blazing Bulldogs. 25.5 × 28.5 in. Rebuilt in 20 days into a simple, fast cycler: under-bumper intake, centring queuer rollers, pivoting eight-wheel shooter, tilting and extending roller tower for the AMP and TRAP, claws riding long perforated rails for the chain. Drive speed and timings are estimates.',
       source: 'Chief Delphi "581 Blazing Bulldogs 2024 CAD and Code Release" (Titan write-up, 25.5 × 28.5 in frame)',
-      config: cfg(581, 'titan-581', { speed: 5.1, accel: 10, climb: 1.5, height: 27, intake: 25, frame: [28.5, 25.5] }) },
+      config: cfg(581, 'titan-581', { speed: 5.1, accel: 10, climb: 1.5, height: 27, intake: 25, frame: [25.5, 28.5] /* CD 467409: 28.5 in is the side the intake doesn't lengthen */ }) },
   ];
 }

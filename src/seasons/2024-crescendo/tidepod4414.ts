@@ -137,8 +137,8 @@ registerRobotModel('tidepod-4414', (k: ModelKit) => {
   }
   const pale = mat(0x96948a, { metal: 0, rough: 0.8 });
   const fly = stages.flatMap(d => [-1, 1].map(q => { // [stage][lower, upper]
-    const g = flywheels(shooter, d, q * off, { zs: [0.112], r: 0.052, w: 0.12, half: sz - 0.002, tread: RUBBER, hub: BLACK, grooves: 4 });
-    flywheels(g, 0, 0, { zs: [-0.092], r: 0.052, w: 0.045, half: 0.01, tread: pale, hub: BLACK, grooves: 2 }); flywheels(g, 0, 0, { zs: [-0.143], r: 0.052, w: 0.055, half: 0.01, tread: RUBBER, hub: BLACK, grooves: 2 }); return g;
+    const g = flywheels(shooter, d, q * off, { zs: [0.112], r: 0.052, w: 0.12, half: sz - 0.002, tread: RUBBER, hub: BLACK, grooves: 24 }); // knurled drums (bmybbP0aJqo 190 s)
+    flywheels(g, 0, 0, { zs: [-0.092], r: 0.052, w: 0.045, half: 0.01, tread: pale, hub: BLACK, grooves: 9 }); flywheels(g, 0, 0, { zs: [-0.143], r: 0.052, w: 0.055, half: 0.01, tread: RUBBER, hub: BLACK, grooves: 11 }); for (const z of [0.1735, 0.05, -0.172]) disc(g, 0, 0, z, 0.047, 0.004, BLACK, 24); return g;
   }));
   const feed = [[-0.03, 0.036], [-0.145, 0.036], [-0.03, -0.036], [-0.145, -0.036]].map(([x, y]) => gripTube(shooter, x, y, 0.0125, 2 * sz - 0.02));
   for (const q of [-1, 1]) disc(shooter, 0.222, q * 0.088, 0, 0.0055, 2 * sz, BLACK, 8);

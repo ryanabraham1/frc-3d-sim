@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { liftJoint } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import { placeParked, type ModelKit, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeCadRig';
+import { dress190 } from './dressing/redundancy190';
 
 // 190 Gompei and the H.E.R.D. Redundancy (2025 V2). Source: public Onshape "A-25B-0000" (frc190.onshape.com), CAD
 // release https://www.chiefdelphi.com/t/503355 (V1 StackUp + V2 Redundancy), reveal https://www.chiefdelphi.com/t/493653;
@@ -34,6 +35,7 @@ const SLIDE = .35, CLIMB_OUT = 1.2, RISE: [number, number] = [0, 1.443], CARRIAG
 const FLOOR_RISE = .242;                 // ElevatorPositions.ALGAE_INTAKE
 
 export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  const chain = dress190(root);
   const stage = mount(root, 'elevator-stage', [0, 0, 0]), carriage = mount(root, 'carriage', [0, 0, 0]);
   const gustav = mount(root, 'effector', [0, 0, 0], carriage), claw = mount(root, 'algae', CLAW, gustav);
   const held = anchor(root, gustav, CORAL), algae = anchor(root, claw, ALGAE), funnel = anchor(root, root, FUNNEL);
@@ -43,7 +45,7 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE);
   const seat = new THREE.Vector2(ALGAE[0] - CLAW[0], ALGAE[1] - CLAW[1]);
   let rise = 0, tilt = 0, slide = 0, out = 0;
-  const riseJoint = liftJoint();
+  const riseJoint = liftJoint('redundancy-190'), tiltJoint = armJoint('redundancy-190', 'wrist');
   root.traverse((o) => { if (/^mesh_(57_4|62)$/.test(o.name)) o.userData.spins = true; }); // the floor intake's 1 in roller
   // Floor ALGAE rolls in under that roller and is squeezed over the bumper's top edge into the claw: 31 cm between the two for a
   // 41 cm ball, so both press into it.
@@ -66,8 +68,8 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
       const target = reach ? FLOOR_RISE : carry && stowed && tilt < 1.2 ? FLOOR_RISE + .1 : stowed ? 0 : p.height - (p.algae || p.reach ? seatY : CORAL[1]);
       rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       // Mechanism3d: the carriage climbs its own stage first, then stage 1 carries the rest.
-      stage.position.y = Math.max(0, rise - CARRIAGE_FIRST); carriage.position.y = rise;
-      tilt = ease(tilt, want, s.dt, 7); claw.rotation.z = tilt;
+      stage.position.y = Math.max(0, rise - CARRIAGE_FIRST); carriage.position.y = rise; chain(stage.position.y);
+      tilt = tiltJoint(tilt, want, s.dt); claw.rotation.z = tilt;
       slide = ease(slide, reach || (p.ball && stowed && tilt < 1.4) ? 1 : 0, s.dt, 6); intake.position.x = slide * SLIDE;
       out = ease(out, CLIMB_OUT * THREE.MathUtils.clamp((s.climb - .25) / .75, 0, 1), s.dt, 6);
       climber.rotation.z = out;

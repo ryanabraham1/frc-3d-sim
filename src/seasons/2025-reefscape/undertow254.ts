@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { approach, bar, box, decal, drivebase, intakeDeployTarget, ledStrip, link, mat, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
-import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
+import { armJoint, deployJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, moduleCover, panel, sensor, sheet, starWheel, trussBar, warren, type V3 } from './teamPartKit';
 
 /**
@@ -240,7 +240,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
 
   const code = (d: number) => d * Math.PI / 180, HANG = code(-103);
   let angle = HANG, lift = PY, deploy = 0, clawAng = 0;
-  const angleJoint = armJoint(), liftAxis = liftJoint();
+  const angleJoint = armJoint('undertow-254'), liftAxis = liftJoint('undertow-254'), drop = deployJoint('undertow-254', 7);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const at = (g: THREE.Vector2, w: number) => ({ x: PX + g.x * Math.cos(w) - g.y * Math.sin(w), y: g.x * Math.sin(w) + g.y * Math.cos(w) });
   return {
@@ -273,7 +273,7 @@ registerRobotModel('undertow-254', (k: ModelKit) => {
       arm.rotation.z = angle;
       const g = gripRate(s);
       spin(flex, -g, s.dt); spin(algaeWheel, g, s.dt);
-      deploy = p.handoff ? deploy : approach(deploy, intakeDeployTarget(s), 7, s.dt); // down while the CORAL goes through
+      deploy = p.handoff ? deploy : drop(deploy, intakeDeployTarget(s), s.dt); // down while the CORAL goes through
       const u = 1 - deploy;
       intake.position.set(-0.5 + 0.397 * u, 0.27 + 0.01 * u + 0.12 * Math.sin(Math.PI * u), 0);
       intake.rotation.z = -1.05 * u;

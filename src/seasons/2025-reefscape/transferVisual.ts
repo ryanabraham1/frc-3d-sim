@@ -91,8 +91,15 @@ export function coralReleasePose(height: number, forward: number, side: number, 
 export function troughAxis(held: THREE.Vector3 | null, side: number): THREE.Vector3 | null {
   if (!held) return null;
   const across = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, side * Math.PI / 2);
-  return Math.abs(held.dot(across)) > 0.5 ? null : held;
+  if (Math.abs(held.dot(across)) > 0.5) return null;
+  // The tool noses it over the lip nearly level: let go steep, the CORAL stands on its nose and topples off the REEF.
+  const out = new THREE.Vector3(1, 0, 0).applyAxisAngle(UP, side * Math.PI / 2), flat = held.clone().setY(0);
+  if (flat.dot(out) < 0) flat.negate();
+  const nose = held.dot(out) < 0 ? -held.y : held.y;
+  return (flat.lengthSq() > 0.02 ? flat.normalize() : out).setY(THREE.MathUtils.clamp(nose, -L1_NOSE, 0.1)).normalize();
 }
+/** Steepest nose-down (slope) a CORAL leaves for the trough. [EST] */
+const L1_NOSE = 0.3;
 
 /**
  * Blend a CORAL pose toward another. A tube looks the same end-for-end, so it turns toward whichever of the target's

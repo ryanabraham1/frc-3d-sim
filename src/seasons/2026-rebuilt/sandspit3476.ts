@@ -1,5 +1,6 @@
+import { deployJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
-import { approach, bar, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, type ModelKit } from '@engine/robot/models';
+import { bar, box, controller, drivebase, fillBlock, hopperStow, mat, registerRobotModel, spin, type ModelKit } from '@engine/robot/models';
 import { adaptedDumper } from '@engine/robot/adaptedCadParts';
 import { dumperFeed } from '@engine/robot/dumperLane';
 import { FUEL, FUEL_R, flywheelSpeed } from './rebuiltParts';
@@ -86,7 +87,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
   bar(frame, [xb(sx + 0.045), bt - 0.02, 0], [xb(sx + 0.045), H - 0.25, 0], 0.026, orange);
 
   // ── Shooter: black drum + hood between the uprights, solid steel discs outside, stacked feed rollers below ──
-  const donor = adaptedDumper(k.visual, { x: xb(sx), y: H - 0.165, width: W * 0.9, color: 0x17181b, scale: 1, frame: false });
+  const donor = adaptedDumper(k.visual, { model: 'sandspit-3476', x: xb(sx), y: H - 0.165, width: W * 0.9, color: 0x17181b, scale: 1, frame: false });
   // The real feed wall is black; the donor's sheets are bright aluminium.
   donor?.root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m instanceof THREE.MeshStandardMaterial && (m.userData.cadSheet || m.color.getHSL({ h: 0, s: 0, l: 0 }).l > 0.35)) { m.color.setHex(0x1b1d20); m.metalness = 0.2; m.roughness = 0.6; } });
   const discs = [-1, 1].map(s => {
@@ -163,6 +164,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
   const fill = fillBlock(k.visual, { x: hx, y0: bt + 0.03, length: hl * 0.97, width: W * 0.93, height: hopH * 0.95, color: FUEL, capacity: c.hopperCapacity });
   const pile = hopperStow({ x: hx, y0: bt + 0.03, length: hl * 0.88, width: W * 0.86, height: hopH, r: FUEL_R });
   let out = 0;
+  const drop = deployJoint('sandspit-3476', 5);
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     lightAt: [xb(L / 2 - 0.045), bt + 0.1, W / 2 - 0.02],
@@ -176,7 +178,7 @@ registerRobotModel('sandspit-3476', (k: ModelKit) => {
     },
     update(s) {
       db.update(s); pile.setFill(s.fill); fill.set(s.fill);
-      out = approach(out, s.enabled || s.deployed ? s.out ?? 1 : 0, 5, s.dt); it.update(s, out);
+      out = drop(out, s.enabled || s.deployed ? s.out ?? 1 : 0, s.dt); it.update(s, out);
       const fs = flywheelSpeed(s), feed = s.firing > 0 || s.intaking ? 25 : 0;
       for (const d of discs) spin(d, -fs, s.dt);
       for (const r of [...stack, ...floor]) spin(r, -f * feed, s.dt);

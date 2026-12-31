@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { bar, box, drivebase, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
-import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { bar, box, drivebase, mat, overRollers, pivot, registerRobotModel, spin, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
+import { armJoint } from '@engine/robot/scoringReadiness';
 import { inch, lb } from '@engine/units';
 import { build, normalizeCrescendoConfig } from './config';
+import { ledStrip as dots, sign as board } from '@engine/robot/signs';
 import { beam, bearing, beltRun, BLACK, bellyElectronics, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
 /**
@@ -18,7 +19,8 @@ import { beam, bearing, beltRun, BLACK, bellyElectronics, chainRun, cogBadge, cu
  *  - Colours: raw aluminium everywhere, white side triangles and rear panel, blue 4 in flywheels and sushi rollers, dark printed
  *    module covers with the maple-leaf gear, dark intake cover, orange RSL.
  *  - Panels: BARLOW, ArcelorMittal Dofasco Hamilton, Westbrook (rear); gm, WCP, gold award badge (gearbox side); SDS,
- *    Lakeside, Winona Men's Club (cable side). LED strips on the panel edges.
+ *    Lakeside, Winona Men's Club (cable side; sizes from season video H5Jgxo5VBJE 77 s). LED strips up the panels' sloped edges
+ *    and the front of both towers (same frame, JNC1FXM).
  *  - Hanger (p.16): two 1.5 in bore, 10 in stroke cylinders with a double hook; no TRAP. Capacity 1 NOTE (G409).
  *  - Stowed / loading: the shooter box is carried tilted up about 35 deg with its feed end low by the tower, where the NOTE
  *    comes up from the intake (H5Jgxo5VBJE 114.9-116.7 s before and after a shot; binder cover). [EST from those frames]
@@ -35,7 +37,7 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
   const white = mat(0xf4f5f6, { metal: 0, rough: 0.55 }), raw = mat(0xc3c8cd, { metal: 0.7, rough: 0.34 }), blue = mat(0x1f45d6, { metal: 0, rough: 0.6 }), cover = mat(0x35383c, { metal: 0, rough: 0.75 }), dark = mat(0x26292d, { metal: 0.5, rough: 0.42 });
   const base = drivebase(k, { tube: raw, motorRing: 0x2a6fe0 }), intake = floorIntake(k, { front: cover });
   const r = pivot(k.visual, 0, 0); if (f < 0) r.rotation.y = Math.PI; // drawn with the flywheel end at +x
-  const px = -0.045, py = H - 0.055, tz = W / 2 - 0.095, by = bt + 0.002;
+  const px = L / 2 - 0.375, py = H - 0.055, tz = W / 2 - 0.095, by = bt + 0.002;
 
   // ── Drivebase: riveted 2x1 frame, solid baseplate, printed module covers with the maple-leaf gear ──
   box(r, L - 0.05, 0.004, W - 0.05, raw, 0, k.config.bumperBottom + 0.012, 0); bellyElectronics(k, { x: f * 0.1, flip: f < 0 });
@@ -71,17 +73,25 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
   const pz = tz + 0.021, a: P2 = [-L / 2 + 0.05, bt + 0.004], b: P2 = [px - 0.052, bt + 0.265], led = k.alliance === 'red' ? 0xff4b40 : 0x4d8dff;
   for (const s of [-1, 1]) {
     cutPlate(r, [a, [px + 0.03, a[1]], [px + 0.03, bt + 0.2], [px - 0.028, bt + 0.265], b], 0.004, white, s * pz);
-    const z = s * (pz + 0.0026), u = (n: string, x: number, y: number, w: number, h: number, c: string, font = '900 $px sans-serif') => sideText(r, n, x, bt + y, z, w, h, { color: c, font });
+    const z = s * (pz + 0.0026);
     if (s < 0) { // gearbox side
       sideText(r, 'gm', px - 0.045, bt + 0.075, z, 0.052, 0.052, { color: '#1787d8', font: '700 $px sans-serif' }); for (const [w, h, c] of [[0.054, 0.054, 0x1787d8], [0.047, 0.047, 0xf4f5f6]] as const) box(r, w, h, 0.0004, mat(c, { metal: 0, rough: 0.6 }), px - 0.045, bt + 0.075, -(pz + (w > 0.05 ? 0.002 : 0.0022)));
       cogBadge(r, 'WCP', px - 0.13, bt + 0.05, z, 0.034, 0x1f63c0, '#1f63c0');
       disc(r, px - 0.105, bt + 0.115, z, 0.024, 0.0012, mat(0xc79a2c, { metal: 0.5, rough: 0.4 }), 28); sideText(r, 'MOST CRACKED', px - 0.105, bt + 0.115, z - 0.001, 0.036, 0.007, { color: '#3a2a05' });
     } else {
-      box(r, 0.062, 0.068, 0.0006, BLACK, px - 0.05, bt + 0.13, z - 0.0009); box(r, 0.054, 0.06, 0.0006, white, px - 0.05, bt + 0.13, z - 0.0005); u('SDS', px - 0.05, 0.13, 0.044, 0.028, '#111315');
-      gear(r, px - 0.165, bt + 0.045, z, 0.015, 12, 0.001, mat(0x4b5057, { metal: 0, rough: 0.7 }), 0); u('LAKESIDE', px - 0.125, 0.043, 0.075, 0.017, '#1b6fb5'); u('Custom Machinery', px - 0.115, 0.029, 0.055, 0.007, '#30343a');
-      for (const [dx, dy] of [[0, 0.012], [-0.011, -0.006], [0.011, -0.006]]) disc(r, px - 0.028 + dx, bt + 0.045 + dy, z, 0.0125, 0.0008 + Math.abs(dx) * 0.01, mat(0x6a2a86, { metal: 0, rough: 0.6 }), 20); sideText(r, 'WINONA MENS CLUB', px - 0.028, bt + 0.045, z + 0.0012, 0.05, 0.01, { color: '#c01f2a', background: '#ffffff' });
+      const W0 = px + 0.03 - a[0], ox = (a[0] + px + 0.03) / 2, at = (x: number) => x - ox; // board over the whole triangle, items at robot x
+      board(r, W0, 0.26, { x: ox, y: bt + 0.134, z }, [
+        { shape: 'box', x: at(px - 0.033), y: 0.018, h: 0.094, w: 0.1, line: 0.005, color: '#111315' },
+        ...[-0.03, -0.01, 0.01].map(d => ({ shape: 'oval' as const, x: at(px - 0.02 + d), y: 0.053, h: 0.005, w: 0.005, color: '#111315' })), ...[-0.022, -0.008, 0.006].map(d => ({ shape: 'oval' as const, x: at(px - 0.074), y: 0.002 + d, h: 0.005, w: 0.005, color: '#111315' })),
+        { t: 'S', x: at(px - 0.05), y: 0.03, h: 0.03, style: '900', color: '#111315' }, { t: 'D', x: at(px - 0.03), y: 0.016, h: 0.03, style: '900', color: '#111315' }, { t: 'S', x: at(px - 0.01), y: 0.002, h: 0.03, style: '900', color: '#111315' },
+        { shape: 'gear', x: at(px - 0.172), y: -0.068, h: 0.05, w: 0.05, color: '#4b5057' }, ...[0, 1, 2].map(n => ({ shape: 'swoosh' as const, x: at(px - 0.168 + n * 0.006), y: -0.088 - n * 0.008, h: 0.012, w: 0.062, color: '#2aa0d8' })),
+        { t: 'LAKESIDE', x: at(px - 0.1), y: -0.075, h: 0.022, w: 0.085, style: '900', color: '#1b6fb5' }, { t: 'Custom Machinery', x: at(px - 0.1), y: -0.092, h: 0.007, color: '#30343a' },
+        ...[[0, 0.016], [-0.014, -0.008], [0.014, -0.008]].flatMap(([dx, dy]) => [{ shape: 'oval' as const, x: at(px - 0.008) + dx, y: -0.072 + dy, h: 0.034, w: 0.034, color: '#6a2a86' }, { shape: 'oval' as const, x: at(px - 0.008) + dx, y: -0.072 + dy, h: 0.02, w: 0.02, color: '#e0a23a' }]),
+        { shape: 'bar', x: at(px - 0.008), y: -0.072, h: 0.011, w: 0.066, color: '#ffffff' }, { t: 'WINONA MENS CLUB', x: at(px - 0.008), y: -0.072, h: 0.007, w: 0.062, color: '#c01f2a' },
+      ]);
     }
-    ledStrip(r, [a[0] - 0.004, a[1] + 0.012, s * (pz - 0.004)], [b[0] - 0.004, b[1], s * (pz - 0.004)], led);
+    dots(r, [[a[0] - 0.004, a[1] + 0.012, s * pz], [b[0] - 0.004, b[1] + 0.003, s * pz]], led, { pitch: 0.0085, r: 0.0036 });
+    dots(r, [[px + 0.028, bt + 0.03, s * tz], [px + 0.028, py - 0.125, s * tz]], led, { pitch: 0.0085, r: 0.0036 });
   }
   const panel = pivot(r, (a[0] + b[0]) / 2 - 0.002, (a[1] + b[1]) / 2 + 0.006), slope = new THREE.Vector3(b[0] - a[0], b[1] - a[1], 0), plen = slope.length() - 0.012; slope.normalize();
   panel.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), slope, new THREE.Vector3(-slope.y, slope.x, 0)));
@@ -147,6 +157,7 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
 
   const held = pivot(arm, -0.025, drop + 0.002); held.name = 'lowkey-note'; // short of the flywheels, in the box's rollers
   const exit = pivot(arm, -0.25, drop + 0.002); exit.name = 'lowkey-amp-exit'; exit.rotation.z = Math.PI; // out of the feed end
+  const turn = armJoint('lowkey-2056');
   let ang = STOW, up = 0;
   arm.rotation.z = ang;
   return {
@@ -161,7 +172,7 @@ registerRobotModel('lowkey-2056', (k: ModelKit) => {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing);
       const want = s.climb > 0.05 ? STOW : amped ? AMP_ARM : s.enabled && (s.aiming || s.firing > 0) ? Math.min(1.25, s.hood) : STOW;
-      ang = scoringSlew(ang, want, ARM_SWING_RATE, s.dt, 8); arm.rotation.z = ang;
+      ang = turn(ang, want, s.dt); arm.rotation.z = ang;
       up += ((s.climb > 0.5 ? inch(10) : s.climb > 0.05 ? inch(2) : 0) - up) * (1 - Math.exp(-7 * Math.max(s.dt, 0))); hooks.position.y = up;
       const fs = amped ? -12 : s.enabled ? 40 + 50 * s.firing : 0, run = amped ? -24 : s.intaking || s.firing > 0 ? 24 : 0;
       spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
@@ -175,6 +186,7 @@ export function lowKey2056(): TeamRobot {
   c.teamNumber = 2056;
   c.model = 'lowkey-2056';
   c.mass = lb(124);
+  c.frameLength = inch(31); c.frameWidth = inch(29); // OPR24-2056 drawing package p.3: 31.000 x 29.000 overall
   c.maxSpeed = 4.88; // 16 ft/s (SDS MK4i L3, Kraken X60)
   c.height = inch(24); // [EST] "short enough to fit under the STAGE"
   c.launcher.height = inch(22); // [EST] shoulder axle at the top of the tower

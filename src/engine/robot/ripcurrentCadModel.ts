@@ -3,6 +3,7 @@ import { fillBlock, type ModelKit, type RobotModel } from './models';
 import { scoringEase, nearestTurn } from './scoringReadiness';
 import { hopperNetCeiling } from './config';
 import { rotorLane } from './cadRig';
+import { dress4414 } from './dressing/ripcurrent4414';
 
 /** NOMAD 6995 Tide Dye clone. CAD pivots + motion ranges reference its public
  * RobotVisualizer, HoodConstants (0–40 degrees), IntakeConstants (0.31 m / 10.8 degrees),
@@ -38,6 +39,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   root.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material]){
     if(m instanceof THREE.MeshStandardMaterial&&m.name==='4414-bumper-fabric')m.color.copy((k.mats.bumper as THREE.MeshStandardMaterial).color);
   }});
+  dress4414(root);
   // Everything on the rotor turns with it: plate, hook with its roller arc, infeed column (moved into the group by
   // tools/split-4414-rotor.mjs) and the wheels over the column's mouth.
   const dye=joints.get('dye-rotor')!.node;
@@ -85,7 +87,7 @@ export function buildRipcurrentCad(root: THREE.Group, k: ModelKit, isAnimated: (
   const spin=(j:typeof hood,rate:number,dt:number)=>{j.angle=(j.angle+rate*dt)%(Math.PI*2);j.node.quaternion.setFromAxisAngle(j.axis,j.angle);};
   return {
     replaces: ['bumpers','chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    lightAt: [.15,.483,.33], intakeAnchor: tip,
+    lightAt: [.11,.206,.3835], intakeAnchor: tip,
     shootIntake: { kind: 'agitate' }, // shakes in and out while shooting, then shuts [user, watching the robot]
     floorRotor: { node: dye, radius: .3, inward: 0, deck: -.0115 },
     flow: {

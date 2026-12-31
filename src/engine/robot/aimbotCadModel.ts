@@ -2,6 +2,7 @@ import { dyeRotorRate, scoringEase, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
+import { dress3256 } from './dressing/aimbot3256';
 
 /**
  * 3256 WarriorBorgs AIMBOT (user-supplied "Real Real Main.glb" Onshape export + the team's 2026 technical binder).
@@ -15,7 +16,8 @@ import { articulation, ease, fuel, point, replaces } from './additionalCadModels
  *    the hopper's clear end walls slide out on 3/8 in shafts, "pushed out by intake" (binder p.7-8). Scoring end: the
  *    turret, which aims anywhere. No climber (binder has no climb section; TBA photos show none).
  *  - Colours: black anodised frame and plates, clear 1/8 in polycarbonate hopper walls, 3D-printed spindexer parts, blue/red
- *    bumpers with white "3256" (binder cover, TBA 2026 sheet refs/3256-2026/sheet.jpg). CAD colours kept; walls forced clear.
+ *    bumpers with white "3256" (binder cover, TBA 2026 sheet refs/3256-2026/sheet.jpg). CAD colours kept except the swatch-coloured prints and front post
+ *    (black in the photos, dressing/aimbot3256.ts); walls forced clear. The bumper is split in the shooter-end face.
  *  - Frame 27 x 27 in MK5n swerve (binder p.3; CAD rails +-0.34 m), CAD top 0.754 m.
  *  - Capacity: 100 FUEL and 8-10 FUEL/s are the team's figures (told to us by the user); the binder's design target is
  *    ~7/s. Drive speed [EST].
@@ -72,9 +74,10 @@ export function buildAimbotCad(root: THREE.Group, k: ModelKit, isAnimated: () =>
   const funnel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x23231f, transparent: true, opacity: .5, roughness: .3, side: THREE.DoubleSide, depthWrite: false }));
   funnel.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); funnel.geometry.setIndex(idx); funnel.geometry.computeVertexNormals();
   funnel.name = 'aimbot-funnel'; funnel.userData.fuelNoContact = true; root.add(funnel);
+  dress3256(root, k);
   let deploy = 1, spin = 0, lift = 0, rotorRate = 0;
   return {
-    replaces, lightAt: [.17, .5, .36], intakeAnchor: tip,
+    replaces: [...replaces!, 'bumpers'], lightAt: [.17, .5, .36], intakeAnchor: tip,
     floorRotor: { node: rotor, radius: .2 },
     flow: {
       intake: () => [point(k, tip, 0, .02), new THREE.Vector3(-.46, .2, 0), new THREE.Vector3(-.3, .19, 0), new THREE.Vector3(-.15, .18, .05)],

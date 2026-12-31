@@ -1,7 +1,9 @@
-import { dyeRotorRate, HOOD_SHOT_MAX, scoringEase, hoodLive } from './scoringReadiness';
+import { rotorSpeed } from './mechanismSpeeds';
+import { HOOD_SHOT_MAX, deployJoint, dyeRotorRate, hoodLive, scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { rotorLane } from './cadRig';
+import { dress1987 } from './dressing/cyclone1987';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 
 /**
@@ -37,20 +39,21 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   const rotor = p('rotor', [AXIS_X, .07, 0]);
   const intake = p('intake', [0, 0, 0]);
   const tip = new THREE.Object3D(); tip.position.set(-.585, .085, 0); intake.add(tip);
-  // Clear polycarbonate hopper around the rotor bowl: the racked end wall rides with the intake, side walls are fixed.
+  // Clear polycarbonate hopper round the rotor bowl: the racked end wall rides with the intake, the other three are fixed.
   const clear = new THREE.MeshStandardMaterial({ color: 0xdde8f0, roughness: .15, transparent: true, opacity: .25, depthWrite: false });
   const wall = (parent: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), clear); m.position.set(x, y, z); parent.add(m);
   };
   // The end wall stands on the roller head's guard, at the CAD's own extension side plates' ends (x -.60, y .30-.48).
   wall(intake, .008, .18, .74, -.60, .39, 0);
-  for (const z of [-.305, .305]) wall(root, .72, .34, .008, -.04, .24, z);
+  dress1987(root, intake, k); // fixed walls on the frame's edge, lettering, lit ring (dressing/cyclone1987.ts)
   const pile = fuel(k, -.47, .27, .1, .54, .622, -.29, (x, z) => Math.hypot(x - AXIS_X, z) > .13 || x < -.2);
   // FUEL comes in over the sloped intake ramp (it rides with the rack) and drops off its end into the bowl; round the
   // bowl it lies on the rim, 10 cm over the plate. [CAD sections]
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) =>
     x < -.24 ? Math.min(.25, .20 + (x + .50 - (1 - deploy) * CYCLONE_TRAVEL) * .33) : Math.hypot(x - AXIS_X, z) > .29 ? .2 : .1;
   let deploy = 1, spin = 0, feed = 0, lift = 0, rotorRate = 0;
+  const drop = deployJoint('cyclone-1987', 7);
   return {
     replaces, lightAt: [-.23, .242, .27], intakeAnchor: tip,
     floorRotor: { node: rotor, radius: .27, inward: 0 },
@@ -61,7 +64,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
         [[-.145, .18, -.13], [-.137, .18, -.04], [-.09, .18, .02], [-.035, .183, .008], [.015, .205, 0], [AXIS_X, .28, 0], [AXIS_X, .37, 0]], [[.0, .41], [.005, .445]]),
     },
     update(s) {
-      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
+      deploy = drop(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
       pile.update(s.fill, deploy);
       if (!isAnimated()) return;
       intake.position.x = (1 - deploy) * CYCLONE_TRAVEL;
@@ -71,7 +74,7 @@ export function build1987Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       // Not an aiming axis: waiting for the feeder to stop spinning up would hold every shot back.
       feed = ease(feed, s.enabled && (s.intaking || s.firing > 0) ? 1 : 0, s.dt);
       flywheel.rotation.z += 60 * spin * s.dt;
-      rotorRate = dyeRotorRate(rotorRate, s, 8);
+      rotorRate = dyeRotorRate(rotorRate, s, rotorSpeed('cyclone-1987', 8));
       rotor.rotation.y -= rotorRate * s.dt; // 1987's rotor turns the opposite way to the other dye rotors
       // Floating hood: steeper (closer to the wheel) for short shots, flatter for long ones.
       // Full travel across the shot map: ~82 deg up close, ~55 deg from deep in the zone.

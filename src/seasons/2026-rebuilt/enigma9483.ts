@@ -5,35 +5,36 @@ import { arcSheet, cyl, drum, hardware, line, print, rackIntake, ring, rivets, r
 import { pocketPlate, webPlate } from './teamShooterDetail';
 
 // ── 9483 Overcharge ENIGMA. Verification checklist (CLAUDE.md "Never model a robot from a guess").
-//    Sources: Chief Delphi "Team 9483 Presents: Enigma" reveal photo (refs/9483-2026/cd0) and the taller crop of the same
-//    studio photo on TBA (zXmoi34): one three-quarter view from the intake end with the extension out. No other angle found.
+//    Sources: the reveal VIDEO in Chief Delphi "Team 9483 Presents: Enigma" (youtu.be/tOYFbRIJ8CA: from the fixed end at 0-3 s,
+//    from above with the intake to the left at 9-12 s), and its studio photo (refs/9483-2026/cd0, brightened).
 //    - Archetype: TURRET over a grip-taped spindexer, three Kraken X60s (reveal thread). TALL, over the BUMP.
+//    - TURRET IN THE FRONT-LEFT CORNER: the end away from the intake, robot's left. About a quarter of the frame in from both
+//      edges (+-3 in, read off the video). Its feed column stands under it with two big spoked feed pulleys on the inner side.
 //    - Intake end: back. Big silver tube over a black drum between silver end caps, on curved clear racks that run out of
 //      silver bolted plates on the frame.
-//    - Scoring: turret at the fixed end; pocketed silver and black hood sectors stand above the lower fixed wall.
-//    - Colours: black everything; end panel black with white 9483 and sponsors, silver riveted corner angles, dark smoked
-//      sides, silver triangular gusset at the fixed corner, zip ties along the panel's top and foot, black bumpers in the
-//      photo (alliance colour here).
-//    - [EST]: everything the black photo hides: the fixed end's outer face, the spindexer's size, motor positions, the
-//      second long side (mirrored). Capacity 80 is the user's figure; 14 FUEL/s is a config value.
+//    - Walls: dark SMOKED polycarbonate all round, FUEL shows through them. Full height everywhere except a notch round the
+//      turret corner, with a curved clear guard between turret and FUEL. No deck over the other half: FUEL fills it to the rim.
+//    - Colours: black frame; intake end panel black with white 9483 and sponsors, silver riveted corner angles, silver
+//      triangular gusset at the fixed corners, zip ties along the panel's top and foot (bumpers in alliance colour here).
+//    - [EST]: spindexer size and centre, motor positions. Capacity 80 is the user's figure; the rate is counted from video.
 registerRobotModel('enigma-9483', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, bt = c.bumperTop, side = k.groundSide, hw = hardware(), { steel, rubber, wires } = hw;
-  const xb = (x: number) => -side * x, silver = mat(0xb7bcc2, { metal: 0.7, rough: 0.34 }), gloss = mat(0x0d0e10, { metal: 0.1, rough: 0.22 }), smoke = mat(0x111316, { opacity: 0.66, metal: 0.1, rough: 0.12 }), satin = mat(0x18191c, { metal: 0.3, rough: 0.5 });
+  const xb = (x: number) => -side * x, silver = mat(0xb7bcc2, { metal: 0.7, rough: 0.34 }), gloss = mat(0x0d0e10, { metal: 0.1, rough: 0.22 }), smoke = mat(0x17120b, { opacity: 0.56, metal: 0.05, rough: 0.12 }), satin = mat(0x18191c, { metal: 0.3, rough: 0.5 });
   const clear = mat(0xcfcbe0, { opacity: 0.38, metal: 0, rough: 0.08 }), edge = mat(0xe3e1f2, { opacity: 0.8, metal: 0, rough: 0.15 }), hole = mat(0x26282b, { rough: 0.8 }), grip = mat(0x25272a, { metal: 0, rough: 1 });
   const db = drivebase(k, { tube: tubeMat(0x24262a), motorRing: 0x24272b });
-  const hz = W / 2 - 0.022, tx = L * 0.18, wallTop = H - 0.185, deckY = H - 0.215, midX = xb(-0.02), endX = xb(L / 2 - 0.012);
+  const hz = W / 2 - 0.022, mount = c.launcher.mounts?.[0] ?? { forward: L * 0.25, side: W * 0.25 }, tx = mount.forward, tz = -mount.side, wallTop = H - 0.185, fullTop = H - 0.03, deckY = H - 0.215, midX = xb(-0.02), endX = xb(L / 2 - 0.012);
 
-  // ── Fixed end: lower black walls, tall black strip with silver bolts, silver gussets ──
+  // ── Fixed end: smoked walls (low only round the turret corner), tall black strip with silver bolts, silver gussets ──
   for (const s of [-1, 1]) {
-    const z = s * hz;
-    pocketPlate(k.visual, [[midX, bt - 0.01], [endX, bt - 0.01], [endX, wallTop], [midX, wallTop]], [], gloss, z, 0.004).userData.fuelStructure = true;
+    const z = s * hz, top = s < 0 ? wallTop : fullTop, railY = s < 0 ? deckY - 0.014 : fullTop - 0.02;
+    pocketPlate(k.visual, [[midX, bt - 0.01], [endX, bt - 0.01], [endX, top], [midX, top]], [], smoke, z, 0.004).userData.fuelStructure = true;
     roundPlate(k.visual, [[midX - xb(0.028), bt + 0.1], [midX + xb(0.026), bt + 0.1], [midX + xb(0.026), H - 0.05], [midX + xb(0.008), H - 0.012], [midX - xb(0.028), H - 0.012]], 0.012, 0.006, gloss, z + s * 0.006);
     for (const y of [bt + 0.16, bt + 0.32, H - 0.2]) rivets(k.visual, [[midX - xb(0.016), y, z + s * 0.011], [midX + xb(0.014), y, z + s * 0.011]], 'z', steel, 0.006, 0.006);
     pocketPlate(k.visual, [[endX, bt - 0.02], [endX - xb(0.075), bt - 0.02], [endX, bt + 0.1]], [], silver, z + s * 0.006, 0.004);
-    rivets(k.visual, [...line([endX - xb(0.006), bt + 0.12, z + s * 0.003], [endX - xb(0.006), wallTop - 0.015, z + s * 0.003], 13), ...line([midX + xb(0.05), wallTop - 0.008, z + s * 0.003], [endX - xb(0.02), wallTop - 0.008, z + s * 0.003], 5)], 'z', steel, 0.0032);
-    // Inner uprights and the rail that carries the turret deck.
-    for (const x of [endX - xb(0.014), xb(0.03)]) box(k.visual, 0.022, deckY - bt + 0.03, 0.022, satin, x, (deckY + bt - 0.03) / 2, s * (hz - 0.016));
-    bar(k.visual, [xb(0.03), deckY - 0.014, s * (hz - 0.016)], [endX, deckY - 0.014, s * (hz - 0.016)], 0.022, satin);
+    rivets(k.visual, [...line([endX - xb(0.006), bt + 0.12, z + s * 0.003], [endX - xb(0.006), top - 0.015, z + s * 0.003], 13), ...line([midX + xb(0.05), top - 0.008, z + s * 0.003], [endX - xb(0.02), top - 0.008, z + s * 0.003], 5)], 'z', steel, 0.0032);
+    // Inner uprights and the top rail; the left one carries the turret deck.
+    for (const x of [endX - xb(0.014), xb(0.03)]) box(k.visual, 0.022, railY - bt + 0.03, 0.022, satin, x, (railY + bt - 0.03) / 2, s * (hz - 0.016));
+    bar(k.visual, [xb(0.03), railY, s * (hz - 0.016)], [endX, railY, s * (hz - 0.016)], 0.022, satin);
     // Bolted silver frame plate the rack runs through.
     const hx = xb(-0.075), P = (x: number, y: number): P2 => [hx - xb(x), bt + y]; // +x toward the intake
     roundPlate(k.visual, [P(-0.062, -0.035), P(-0.05, 0.05), P(-0.045, 0.125), P(-0.035, 0.137), P(0.03, 0.137), P(0.045, 0.125), P(0.045, 0.05), P(0.072, -0.035)], 0.007, 0.006, silver, z + s * 0.018, [Array.from({ length: 16 }, (_, i) => P(-0.006 + Math.cos(i * Math.PI / 8) * 0.013, 0.028 + Math.sin(i * Math.PI / 8) * 0.013))]);
@@ -46,31 +47,48 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
     pocketPlate(k.visual, [[midX, bt + 0.13], [midX, H - 0.03], [xb(-L / 2 + 0.035), H - 0.03], [xb(-L / 2 + 0.035), bt + 0.2], [xb(-0.17), bt + 0.17]], [], smoke, s * (hz - 0.05), 0.004).userData.fuelStructure = true;
     for (const y of [bt + 0.3, H - 0.24]) { const g = new THREE.Group(); g.position.set(midX, y - 0.34, s * (hz - 0.045)); k.visual.add(g); arcSheet(g, 0.34, 0.012, side < 0 ? Math.PI * 0.58 : Math.PI * 0.32, side < 0 ? Math.PI * 0.68 : Math.PI * 0.42, 0.004, silver, 0, 10); box(k.visual, 0.02, 0.02, 0.05, satin, midX, y, s * (hz - 0.024)); }
   }
-  box(k.visual, 0.004, wallTop - bt - 0.02, 2 * hz - 0.02, gloss, endX, (wallTop + bt - 0.0) / 2, 0).userData.fuelStructure = true;
-  for (const s of [-1, 1]) for (const [x, axis] of [[endX, 'x']] as const) { box(k.visual, 0.003, wallTop - bt - 0.02, 0.022, silver, x + xb(0.003), (wallTop + bt) / 2, s * (hz - 0.014)); rivets(k.visual, line([x + xb(0.006), bt + 0.04, s * (hz - 0.014)], [x + xb(0.006), wallTop - 0.03, s * (hz - 0.014)], 8), axis, steel, 0.004); }
+  // End wall, notched down beside the turret.
+  const endWall = new THREE.Group(); endWall.position.x = endX; endWall.rotation.y = -Math.PI / 2; k.visual.add(endWall);
+  const notch = tz + 0.195;
+  pocketPlate(endWall, [[-hz + 0.01, bt + 0.01], [hz - 0.01, bt + 0.01], [hz - 0.01, fullTop], [notch + 0.03, fullTop], [notch, wallTop], [-hz + 0.01, wallTop]], [], smoke, 0, 0.004).userData.fuelStructure = true;
+  for (const s of [-1, 1]) { const top = s < 0 ? wallTop : fullTop; box(k.visual, 0.003, top - bt - 0.02, 0.022, silver, endX + xb(0.003), (top + bt) / 2, s * (hz - 0.014)); rivets(k.visual, line([endX + xb(0.006), bt + 0.04, s * (hz - 0.014)], [endX + xb(0.006), top - 0.03, s * (hz - 0.014)], 10), 'x', steel, 0.004); }
 
-  // ── Turret deck, feed column and spindexer ──
-  const deck = new THREE.Group(); deck.name = 'enigma-turret-deck'; deck.rotation.x = Math.PI / 2; deck.position.y = deckY; k.visual.add(deck);
-  const circle = Array.from({ length: 28 }, (_, i) => [tx + Math.cos(i * Math.PI / 14) * 0.098, Math.sin(i * Math.PI / 14) * 0.098] as P2);
-  roundPlate(deck, [[xb(0.0), -hz + 0.02], [endX - xb(0.004), -hz + 0.02], [endX - xb(0.004), hz - 0.02], [xb(0.0), hz - 0.02]], 0.01, 0.007, satin, 0, [circle, ...[-1, 1].map(s => [[tx - 0.09, s * 0.14], [tx + 0.12, s * 0.14], [tx + 0.12, s * 0.27], [tx - 0.09, s * 0.27]] as P2[])]);
+  // ── Turret deck in the front-left corner, feed column and spindexer ──
+  const deckR = 0.195, deck = new THREE.Group(); deck.name = 'enigma-turret-deck'; deck.rotation.x = Math.PI / 2; deck.position.y = deckY; k.visual.add(deck);
+  const circle = Array.from({ length: 28 }, (_, i) => [tx + Math.cos(i * Math.PI / 14) * 0.098, tz + Math.sin(i * Math.PI / 14) * 0.098] as P2);
+  // Square to the two walls, round toward the FUEL.
+  pocketPlate(deck, [[tx - deckR, -hz + 0.006], [endX - xb(0.004), -hz + 0.006], [endX - xb(0.004), tz + deckR], ...Array.from({ length: 13 }, (_, i) => { const q = Math.PI / 2 * (1 + i / 12); return [tx + Math.cos(q) * deckR, tz + Math.sin(q) * deckR] as P2; })], [circle], satin, 0, 0.007);
+  bar(k.visual, [endX - xb(0.014), deckY - 0.014, -hz + 0.016], [endX - xb(0.014), deckY - 0.014, tz + deckR - 0.012], 0.022, satin);
+  box(k.visual, 0.022, deckY - bt + 0.03, 0.022, satin, endX - xb(0.014), (deckY + bt - 0.03) / 2, tz + deckR - 0.012);
+  const guardM = mat(0x2a2318, { opacity: 0.4, metal: 0, rough: 0.1 }); guardM.side = THREE.DoubleSide;
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(deckR - 0.004, deckR - 0.004, 0.1, 18, 1, true, Math.PI * 1.5, Math.PI / 2), guardM); guard.name = 'enigma-turret-guard'; guard.position.set(tx, deckY + 0.05, tz); guard.userData.fuelStructure = true; k.visual.add(guard);
   const colM = mat(0x141518, { metal: 0.1, rough: 0.5 }); colM.side = THREE.DoubleSide;
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.09, deckY - bt - 0.17, 30, 1, true), colM); col.name = 'enigma-feed-column'; col.position.set(tx, (deckY + bt + 0.17) / 2, 0); k.visual.add(col);
-  ring(k.visual, 0.088, 0.1, 0.006, silver, tx, bt + 0.17, 0); ring(k.visual, 0.092, 0.112, 0.006, silver, tx, deckY - 0.02, 0);
-  // Lower half of the column is open toward the spindexer; ribs carry it on the end wall.
-  const half = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.17, 20, 1, true, side < 0 ? 0 : Math.PI, Math.PI), colM); half.position.set(tx, bt + 0.09, 0); k.visual.add(half);
-  for (const y of [bt + 0.02, bt + 0.175]) for (const s of [-1, 1]) bar(k.visual, [tx + xb(0.05), y, s * 0.076], [endX, y, s * 0.12], 0.014, satin);
-  const lifts = [bt + 0.215, bt + 0.3].map(y => wheelRow(k.visual, tx + xb(0.082), y, [-0.028, 0, 0.028], 0.022, 0.02, rubber, satin, 0.12, steel));
-  hw.kraken(k.visual, tx + xb(0.13), bt + 0.215, 0.075, 'z', -1); hw.drive(k.visual, [tx + xb(0.13), bt + 0.215], [tx + xb(0.082), bt + 0.215], 0.034, 0.014, 0.012);
-  const rx = xb(-0.07), R = 0.245, rotorY = bt + 0.0, rotor = new THREE.Group(); rotor.name = 'enigma-spindexer'; rotor.position.set(rx, rotorY, 0); k.visual.add(rotor);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.09, deckY - bt - 0.17, 30, 1, true), colM); col.name = 'enigma-feed-column'; col.position.set(tx, (deckY + bt + 0.17) / 2, tz); k.visual.add(col);
+  ring(k.visual, 0.088, 0.1, 0.006, silver, tx, bt + 0.17, tz); ring(k.visual, 0.092, 0.112, 0.006, silver, tx, deckY - 0.02, tz);
+  // Lower half of the column is open toward the spindexer; ribs carry it on the two walls.
+  const half = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.17, 20, 1, true, Math.PI / 4, Math.PI), colM); half.position.set(tx, bt + 0.09, tz); k.visual.add(half);
+  for (const y of [bt + 0.02, bt + 0.175]) { bar(k.visual, [tx + 0.085, y, tz], [endX, y, tz], 0.014, satin); bar(k.visual, [tx, y, tz - 0.085], [tx, y, -hz], 0.014, satin); }
+  const lifts = [bt + 0.215, bt + 0.3].map(y => { const g = wheelRow(k.visual, tx + 0.082, y, [-0.028, 0, 0.028], 0.022, 0.02, rubber, satin, 0.12, steel); g.position.z = tz; return g; });
+  hw.kraken(k.visual, tx + 0.125, bt + 0.215, tz + 0.075, 'z', -1); hw.drive(k.visual, [tx + 0.125, bt + 0.215], [tx + 0.082, bt + 0.215], tz + 0.036, 0.014, 0.012);
+  // Pocketed feed plate on the column's inner side with the two big spoked pulleys the studio photo shows through the wall.
+  const px = tx - 0.03, pz0 = tz + 0.102;
+  pocketPlate(k.visual, [[px - 0.05, bt + 0.13], [px + 0.05, bt + 0.13], [px + 0.05, deckY - 0.004], [px - 0.05, deckY - 0.004]], [[[px - 0.034, bt + 0.24], [px + 0.034, bt + 0.24], [px, bt + 0.3]]], satin, pz0, 0.006);
+  for (const y of [bt + 0.178, deckY - 0.06]) {
+    ring(k.visual, 0.038, 0.047, 0.012, satin, px, y, pz0 + 0.012, 30).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 3; i++) box(k.visual, 0.08, 0.008, 0.006, silver, px, y, pz0 + 0.012).rotation.z = i * Math.PI / 3;
+    cyl(k.visual, 0.01, 0.026, steel, px, y, pz0 + 0.008);
+  }
+  for (const y of [bt + 0.15, deckY - 0.03]) bar(k.visual, [tx, y, tz + 0.09], [tx, y, pz0], 0.012, satin);
+  const rx = xb(-0.055), rz = 0.05, R = 0.225, rotorY = bt + 0.0, rotor = new THREE.Group(); rotor.name = 'enigma-spindexer'; rotor.position.set(rx, rotorY, rz); k.visual.add(rotor);
   cyl(rotor, R, 0.01, grip, 0, 0, 0, 'y', 48); ring(rotor, R - 0.012, R, 0.004, silver, 0, 0.005, 0, 56);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.1, 28), grip); cone.position.y = 0.055; rotor.add(cone); cyl(rotor, 0.012, 0.012, steel, 0, 0.1, 0, 'y', 6);
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const rib = box(rotor, 0.135, 0.012, 0.012, rubber, Math.cos(a) * 0.162, 0.01, -Math.sin(a) * 0.162); rib.rotation.y = a; rivets(rotor, [[Math.cos(a) * 0.11, 0.018, -Math.sin(a) * 0.11], [Math.cos(a) * 0.21, 0.018, -Math.sin(a) * 0.21]], 'y', steel, 0.0045); }
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.008, R + 0.008, 0.03, 48, 1, true), colM); bowl.position.set(rx, rotorY - 0.005, 0); k.visual.add(bowl); ring(k.visual, R + 0.004, R + 0.024, 0.004, silver, rx, rotorY + 0.006, 0, 56);
-  for (const s of [-1, 1]) box(k.visual, L - 0.05, 0.02, 0.03, satin, 0, bt - 0.018, s * (R + 0.035));
-  hw.kraken(k.visual, rx - xb(0.0), bt - 0.07, 0, 'y'); battery(k.visual, xb(0.23), bt - 0.09, -0.13); controller(k.visual, xb(0.25), bt - 0.03, 0.12, 0x39ff6a);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const rib = box(rotor, 0.12, 0.012, 0.012, rubber, Math.cos(a) * 0.15, 0.01, -Math.sin(a) * 0.15); rib.rotation.y = a; rivets(rotor, [[Math.cos(a) * 0.11, 0.018, -Math.sin(a) * 0.11], [Math.cos(a) * 0.2, 0.018, -Math.sin(a) * 0.2]], 'y', steel, 0.0045); }
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.008, R + 0.008, 0.03, 48, 1, true), colM); bowl.position.set(rx, rotorY - 0.005, rz); k.visual.add(bowl); ring(k.visual, R + 0.004, R + 0.014, 0.004, silver, rx, rotorY + 0.006, rz, 56);
+  for (const s of [-1, 1]) box(k.visual, L - 0.05, 0.02, 0.03, satin, 0, bt - 0.018, s * 0.29);
+  hw.kraken(k.visual, rx, bt - 0.07, rz, 'y'); battery(k.visual, xb(0.23), bt - 0.09, -0.13); controller(k.visual, xb(0.25), bt - 0.03, 0.12, 0x39ff6a); box(k.visual, 0.05, bt - 0.03 - (c.bumperBottom + 0.03), 0.03, mat(0x191b1e), xb(0.25), (bt - 0.03 + c.bumperBottom + 0.03) / 2, 0.12);
 
   // ── Turret head: tall hood sectors, wrap-over path, camera ──
-  const t = k.turret; t.position.set(tx, deckY + 0.012, 0);
+  const t = k.turret; t.position.set(tx, deckY + 0.012, tz);
   ring(t, 0.1, 0.128, 0.012, satin, 0, 0, 0, 48); ring(t, 0.094, 0.104, 0.018, silver, 0, 0, 0, 48);
   const teeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.007, 0.011, 0.005), satin, 72), d = new THREE.Object3D(); for (let i = 0; i < 72; i++) { const a = i / 36 * Math.PI; d.position.set(Math.cos(a) * 0.13, 0.006, -Math.sin(a) * 0.13); d.rotation.y = a; d.updateMatrix(); teeth.setMatrixAt(i, d.matrix); } t.add(teeth);
   const head = new THREE.Group(); head.name = 'enigma-turret-head'; t.add(head);
@@ -89,7 +107,8 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   for (const [x, y] of [[0.07, 0.02], [0.055, 0.05]] as P2[]) cyl(head, 0.006, 2 * pz, silver, x, y, 0, 'z', 10);
   const fly = wheelRow(head, F[0], F[1], [-0.036, 0, 0.036], 0.048, 0.032, rubber, silver, 2 * pz + 0.03, steel); fly.name = 'enigma-flywheel';
   hw.kraken(head, -0.045, 0.045, pz + 0.045, 'z', -1); hw.kraken(head, -0.045, 0.045, -pz - 0.045, 'z', 1); hw.kraken(head, 0.035, 0.04, -pz - 0.045, 'z', 1);
-  hw.camera(head, 0.085, 0.04, pz + 0.03, 0, 0.85); box(head, 0.03, 0.05, 0.012, silver, 0.06, 0.03, pz + 0.03);
+  // Camera on its stalk over the head (video, 11 s).
+  bar(head, [0.02, 0.02, pz + 0.018], [0.02, 0.15, pz + 0.018], 0.01, satin); hw.camera(head, 0.026, 0.165, pz + 0.018, 0, 0.7); box(head, 0.03, 0.05, 0.012, silver, 0.06, 0.03, pz + 0.03);
   hw.cable(head, [[-0.05, 0.05, pz + 0.078], [-0.1, 0.04, pz + 0.06], [-0.11, 0.012, pz + 0.03], [-0.095, -0.006, pz + 0.018]], wires.black, 0.0065); hw.cable(head, [[0.075, 0.03, pz + 0.05], [0.02, 0.012, pz + 0.06], [-0.07, 0.015, pz + 0.04]], wires.blue, 0.003);
   const core = wrapHead(head, 'enigma', { F, wheelR: 0.048, flywheel: fly, stow: 2.35, exitX: 0.08,
     hood(g, r) {
@@ -144,27 +163,31 @@ registerRobotModel('enigma-9483', (k: ModelKit) => {
   [wires.red, wires.green, wires.blue, wires.yellow].forEach((m, i) => hw.cable(hd, [[X(-0.056), bt + 0.118 + i * 0.004, mz + side * 0.02], [X(-0.05 + i * 0.006), bt + 0.095 + i * 0.006, mz - side * 0.03], [X(-0.09), bt + 0.1 + i * 0.006, mz - side * 0.06], [X(-0.2), bt + 0.13 + i * 0.005, mz - side * 0.066]], m, 0.0028));
 
   // ── Load ──
-  k.visual.userData.fuelKeepouts = [{ x: tx, z: 0, radius: 0.1, bottom: bt + 0.16, top: deckY }, { x: tx, z: 0, radius: 0.112, flat: true, bottom: deckY - 0.01, top: H + 0.05 },
-    // The turret deck over the fixed end: a heap may stand over it, and rolls off it into the hopper.
-    ...[-1, 1].flatMap(s => [0.09, 0.2, 0.31].map(x => ({ x: xb(x), z: s * 0.2, radius: 0.09, flat: true, bottom: deckY - 0.01, top: x > 0.3 ? H + 3 : x > 0.15 ? H + 0.05 : deckY }))),
-    // Corners of the fixed end: swerve modules and power distribution.
-    ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, bottom: bt - 0.1, top: deckY }))];
+  k.visual.userData.fuelKeepouts = [{ x: tx, z: tz, radius: 0.12, bottom: bt + 0.13, top: deckY },
+    // Turret, its deck and guard: nothing rests on them.
+    { x: tx, z: tz, radius: deckR, bottom: deckY - 0.01, top: H + 3 }, { x: tx + 0.09, z: tz - 0.09, radius: 0.1, bottom: deckY - 0.01, top: H + 3 },
+    // Swerve modules in the fixed corners.
+    ...[-1, 1].map(s => ({ x: xb(0.28), z: s * 0.22, radius: 0.1, flat: true, bottom: bt - 0.1, top: bt + 0.03 }))];
   const fill = fillBlock(k.visual, { x: 0, y0: bt + 0.01, length: L - 0.06, width: 2 * (hz - 0.064), height: H - bt - 0.05, color: FUEL, capacity: c.hopperCapacity, allowAboveRim: true, keepouts: k.visual.userData.fuelKeepouts,
-    inside: (x, z) => Math.hypot(x - tx, z) > 0.175 && (x - tx) * xb(1) < 0.13 });
+    inside: (x, z) => Math.hypot(x - tx, z - tz) > deckR + 0.02 && !(x > tx && z < tz) });
   // Beside the plate FUEL lies on its flush rim and rolls in over it. [EST] hidden in the photo
-  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - rx, z) > R + 0.02 ? rotorY + 0.01 : rotorY + 0.005;
+  k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = (x: number, z: number) => Math.hypot(x - rx, z - rz) > R + 0.02 ? rotorY + 0.01 : rotorY + 0.005;
   const deploy = { v: 0 }, pile = hopperStow({ x: xb(-0.1), y0: bt + 0.02, length: L * 0.6, width: W * 0.8, height: H - bt - 0.1, r: FUEL_R });
   let rate = 0;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    lightAt: [endX - xb(0.03), wallTop + 0.01, hz - 0.05],
+    lightAt: [endX - xb(0.03), wallTop + 0.01, -hz + 0.035],
     shootIntake: { kind: 'retract', after: 2, time: 3 }, // brings in what lies in the extension [EST]
     floorRotor: { node: rotor, radius: R, inward: 0.025, deck: 0.005 },
     flow: {
       intake: it.intake, stow: pile.stow,
       // The spindexer carries a ring of about 7 balls, so 14 a second takes 2 turns a second. It sweeps them round into the
       // column's open side; the lift wheels carry them up to the turret. [EST] hidden in the photo
-      feed: () => [new THREE.Vector3(tx - xb(0.085), rotorY + 0.012 + FUEL_R, 0.125), new THREE.Vector3(tx - xb(0.072), rotorY + 0.012 + FUEL_R, 0.05), new THREE.Vector3(tx - xb(0.012), rotorY + 0.03 + FUEL_R, 0), new THREE.Vector3(tx - xb(0.012), deckY - 0.08, 0), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))],
+      feed: () => {
+        // `a` from the column toward the spindexer, `b` along its rim on the side FUEL arrives from.
+        const d = Math.hypot(rx - tx, rz - tz), ux = (rx - tx) / d, uz = (rz - tz) / d, at = (a: number, b: number, y: number) => new THREE.Vector3(tx + a * ux + b * uz, y, tz + a * uz - b * ux);
+        return [at(0.12, 0.08, rotorY + 0.012 + FUEL_R), at(0.085, 0.035, rotorY + 0.012 + FUEL_R), at(0.012, 0, rotorY + 0.03 + FUEL_R), at(0.012, 0, deckY - 0.08), ...core.throat().map(p => flowAt(k, head, p.x, p.y, p.z))];
+      },
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill); it.update(s, latchDeploy(deploy, s));

@@ -6,7 +6,7 @@
 export class ProfiledAxis {
   vel = 0;
 
-  constructor(public pos: number, readonly maxVel: number, readonly maxAcc: number, private readonly wrap = false) {}
+  constructor(public pos: number, public maxVel: number, public maxAcc: number, private readonly wrap = false) {}
 
   /** Advance toward `goal` by `dt` seconds. Returns the new position. */
   step(goal: number, dt: number): number {

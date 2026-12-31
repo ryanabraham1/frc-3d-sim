@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
-import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { armJoint } from '@engine/robot/scoringReadiness';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
 
 /**
@@ -104,15 +104,17 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
   limelight(arm, -0.27, 0.215, -0.04, -0.25, Math.PI); box(arm, 0.05, 0.02, 0.05, BLACK, -0.262, 0.193, -0.04);
   const fly = [0.165, 0.051].map(y => flywheels(arm, fxA, y, { zs: [-0.09, 0.09], r: 0.0508, w: 0.05, half: az, tread: orange, hub: BLACK, grooves: 1 }));
   const rol = ([[-0.168, 0.051, 0.0165], [-0.27, 0.165, 0.0165], [-0.34, 0.066, 0.0185], [-0.34, 0.158, 0.014], [-0.39, 0.115, 0.021]] as const).map(([x, y, q]) => gripTube(arm, x, y, q, 2 * az - 0.012, RUBBER, { ends: NYLON }));
-  // Split loom from the A-frame over the arm; red spiral wrap at the front.
-  wire(r, [[px + 0.03, bt + 0.12, -tz + 0.06], [px + 0.09, py - 0.05, -tz + 0.066], [px + 0.05, py + 0.12, -tz + 0.07], [px - 0.05, py + 0.12, -tz + 0.08]], 0x111214, 0.009);
-  wire(arm, [[0.03, 0.12, -az + 0.0], [-0.02, 0.2, -az + 0.03], [-0.14, 0.205, -0.12], [-0.25, 0.2, -0.05]], 0x111214, 0.0085);
+  // Split loom from the A-frame over the arm; red spiral wrap at the front. The two halves meet on the hinge, so it stays whole
+  // at every arm angle.
+  wire(r, [[px + 0.03, bt + 0.12, -tz + 0.085], [px + 0.045, py - 0.07, -tz + 0.085], [px, py, -tz + 0.085]], 0x111214, 0.009);
+  wire(arm, [[0, 0, -tz + 0.085], [0.028, 0.06, -tz + 0.085], [0.02, 0.13, -az + 0.005], [-0.02, 0.2, -az + 0.03], [-0.14, 0.205, -0.12], [-0.25, 0.2, -0.05]], 0x111214, 0.0085);
   wire(arm, [[0.07, 0.03, 0.1], [0.095, -0.03, 0.13], [0.05, -0.07, 0.17], [0.01, -0.03, tz - 0.07]], 0xd8261f, 0.0065); harness(arm, [[-0.08, 0.12, 0.155], [-0.18, 0.1, 0.16], [-0.3, 0.115, 0.155]], 0.005);
 
   const held = pivot(arm, -0.225, path); held.name = 'skyfall-note-throat'; // front edge just short of the wheels, tail on the end roller
   const muzzle = pivot(arm, 0.02, path), ampExit = pivot(arm, -0.5, 0.02), stow = 0.58;
   const climbAnchor = pivot(arm, -0.497, -0.03);
   ampExit.name = 'skyfall-amp-exit'; ampExit.rotation.z = Math.PI + 0.45; // back under the end roller at (-.39, .115)
+  const turn = armJoint('skyfall-1114');
   let ang = stow, amping = false; arm.rotation.z = ang;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -128,7 +130,7 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
     update(s) {
       base.update(s); intake.update(s); amping = !!s.amp;
       const want = s.climb > 0.5 ? -Math.PI / 2 : s.climb > 0.05 ? stow + 0.1 : amping ? -0.41 : s.enabled && (s.aiming || s.firing > 0) ? s.hood : stow;
-      ang = scoringSlew(ang, want, ARM_SWING_RATE, s.dt, 10); arm.rotation.z = ang;
+      ang = turn(ang, want, s.dt); arm.rotation.z = ang;
       const fs = s.enabled ? 40 + 50 * s.firing : 0, run = s.enabled && (s.intaking || s.firing > 0) ? (amping ? -28 : 28) : 0;
       spin(fly[0], fs, s.dt); spin(fly[1], -fs, s.dt);
       rol.forEach((x, i) => spin(x, i % 2 ? run : -run, s.dt));

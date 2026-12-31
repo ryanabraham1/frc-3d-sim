@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { approach, passThroughTarget, placeParked, type ModelKit, type RobotModel } from './models';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, splitPart, type V3 } from './reefscapeCadRig';
+import { dress118 } from './dressing/firefly118';
 
 // 118 Robonauts FIREFLY (2025). CAD: team release https://www.chiefdelphi.com/t/502317. [R] reveal video youtu.be/ndos8iP0w88,
 // [I] Behind the Bumpers interview youtu.be/UQoFvZiMdpA, [P] TBA photos (refs/118-2025/sheet.jpg), [C] measured in the CAD.
@@ -17,7 +18,7 @@ import { anchor, ease, mount, placeOf, splitPart, type V3 } from './reefscapeCad
 // - ALGAE off the floor: two padded arms at the front swing down to the bumper, wedge the ball and swing it up into the head
 //   [I 7:21–7:55]. REEF ALGAE is scooped from below, the arm coming up under it [R 0:38–0:42].
 // - L4: the tube arrives nose-down about 60° and tips over the BRANCH as it goes on [I 5:58, R 0:16].
-// - [EST]: carriage travel, padded-arm angles, L1 off the arm (the team scored it from the intake).
+// - [EST]: carriage travel, padded-arm angles, how far the intake tips up to send an L1 CORAL into the trough [I 2:24-3:00].
 const SHOULDER: V3 = [.0127, 1.02235, 0], WRIST: V3 = [.283, 1.164, 0];
 const CORAL: V3 = [.529, 1.116, 0], NOSE: V3 = [.77, -.638, 0], ALGAE: V3 = [.285, 1.492, 0];
 const INTAKE: V3 = [-.29, .22, 0], CLIMB: V3 = [.27, .205, 0], PADS: V3 = [.34, .155, 0];
@@ -30,6 +31,7 @@ const TUBE = polar(CORAL), BALL = polar(ALGAE);
 const TURN: Record<number, number> = { 1: 4.6 * Math.PI / 180, 2: 4.6 * Math.PI / 180, 3: 4.6 * Math.PI / 180, 4: 2 * Math.PI / 180 };
 
 export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
+  dress118(root);
   const pads = splitPart(root, 'algae-intake', (p) => p.x > .39 || (p.x > .345 && p.y > .2));
   // The export files the roller side plates' feet with the chassis: they swing with the intake.
   const feet = splitPart(root, 'frame', (p) => p.x < -.42 && p.y < .3);
@@ -46,7 +48,7 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
   const grip = k.config.climber.gripOffset, cage = anchor(root, climb, [grip?.[0] ?? CLIMB[0], .31, grip?.[1] ?? 0]);
   let y = RAMP_Y, turn = HOME, deploy = 0, pad = .5, fold = Math.PI / 2;
-  const lift = liftJoint(), swing = armJoint();
+  const lift = liftJoint('firefly-118'), swing = armJoint('firefly-118');
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: NOSE, coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .96, .94], intakeAnchor: tip, climbAnchor: cage,
@@ -73,7 +75,7 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
       y = lift(y, to, s.dt); turn = swing(turn, goal, s.dt);
       carriage.position.y = y - SHOULDER[1]; arm.rotation.z = turn;
       if (stage) stage.position.y = THREE.MathUtils.clamp(y - STAGE_FROM, 0, STAGE_TRAVEL);
-      deploy = approach(deploy, passThroughTarget(s), 9, s.dt); intake.rotation.z = -(1 - deploy) * 1.2;
+      deploy = approach(deploy, p.trough !== undefined ? (p.trough > .3 ? .1 : 1) : passThroughTarget(s), 9, s.dt); intake.rotation.z = -(1 - deploy) * 1.2;
       pad = approach(pad, p.reach === 'proc' || p.reach && !p.algae ? -.22 : p.reach ? .2 : .5, 8, s.dt); padPivot.rotation.z = pad;
       fold = ease(fold, Math.PI / 2 * (1 - s.climb), s.dt); climb.rotation.z = fold;
     },

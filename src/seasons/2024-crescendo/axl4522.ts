@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bar, box, drivebase, flowAt, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
-import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { ARM_SWING_RATE, liftJoint, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch } from '@engine/units';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, cutPlate, disc, flexShaft, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
@@ -29,7 +29,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
   const base = drivebase(k, { tube: rawTube, motorRing: 0xc8cdd2 }), intake = floorIntake(k, { plate: raw });
   const r = pivot(k.visual, 0, 0); if (f < 0) r.rotation.y = Math.PI; // drawn with the shooter end at +x
   bellyElectronics(k, { x: f * 0.13, flip: f < 0, pdh: 0x7d1c17 });
-  const wz = W / 2, uz = wz - 0.045, ux = -0.045, top = H - 0.02;
+  const wz = W / 2, uz = wz - 0.045, ux = -L / 2 + 0.285, top = H - 0.02;
 
   // ── Deck: perforated rails, clear module covers with round openings, cross bracing, black strap tubes ──
   for (const s of [-1, 1]) {
@@ -44,7 +44,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
     // Black roll with the bumper strap along the outside rail.
     beam(r, [-0.15, bt + 0.024, s * (wz - 0.012)], [0.2, bt + 0.024, s * (wz - 0.012)], 0.014, 0.014, BLACK);
   }
-  for (const x of [-L / 2 + 0.0135, L / 2 - 0.0135, 0.06]) beam(r, [x, bt + 0.004, -wz + 0.02], [x, bt + 0.004, wz - 0.02], 0.0254, 0.0254, rawTube);
+  for (const x of [-L / 2 + 0.0135, L / 2 - 0.0135, ux + 0.105]) beam(r, [x, bt + 0.004, -wz + 0.02], [x, bt + 0.004, wz - 0.02], 0.0254, 0.0254, rawTube);
 
   // ── Elevator: 2x1 perforated uprights, machined top blocks, carbon tubes behind, cross tube and front braces ──
   const crossY = bt + 0.165, brX = L / 2 - 0.03;
@@ -125,7 +125,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
 
   const held = pivot(head, -0.03, 0.004); held.name = 'axl-note'; // between the tray rollers, short of the wheels
   const exit = pivot(head, -0.42, -0.03); exit.name = 'axl-amp-exit'; exit.rotation.z = Math.PI + 0.18; // under the end roller
-  const rest = 0.55; let ext = 0, tilt = rest, climb = 0; head.rotation.z = tilt;
+  const rest = 0.55, rise = liftJoint('axl-4522'); let ext = 0, tilt = rest, climb = 0; head.rotation.z = tilt;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
@@ -138,7 +138,7 @@ registerRobotModel('axl-4522', (k: ModelKit) => {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), trap = !amped && s.climb > 0.05 && s.climb <= 0.5 && s.fill > 0; // hanging with a NOTE: up to the TRAP
       const aim = s.enabled && (s.aiming || s.firing > 0); // steep shots lift the head enough for the tray to clear the transfer rollers [EST]
-      ext = scoringSlew(ext, amped ? inch(16) : trap ? inch(17) : aim ? Math.max(0, (s.hood - 0.8) * 0.28) : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext; mid.position.y = ext / 2; loom.scale.y = 1 + ext / ltop;
+      ext = rise(ext, amped ? inch(16) : trap ? inch(17) : aim ? Math.max(0, (s.hood - 0.8) * 0.28) : 0, s.dt); stage.position.y = ext; mid.position.y = ext / 2; loom.scale.y = 1 + ext / ltop;
       // At the shot angle for the SPEAKER; up with the rear wing sloping down into the AMP, level at the TRAP.
       tilt = scoringSlew(tilt, amped ? AMP_TILT : trap ? 0 : aim ? s.hood : rest, ARM_SWING_RATE, s.dt, 8); head.rotation.z = tilt;
       climb += ((s.climb > 0.5 ? 0.3 : s.climb > 0.05 ? 0.05 : 0) - climb) * (1 - Math.exp(-5 * Math.max(s.dt, 0))); for (const a of arms) a.position.y = climb;

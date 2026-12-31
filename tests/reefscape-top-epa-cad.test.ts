@@ -114,7 +114,7 @@ describe('2025 top-EPA rosters', () => {
       sim.pool.placeField(0, ahead, 2, C.CORAL_RADIUS); run(sim, .4);
       expect(sim.robot.held.includes(0), 'front floor CORAL (scoring end)').toBe(false);
       sim = make(team(id)); teleop(sim); empty(sim);
-      sim.pool.placeField(126, ahead + .1, 2, C.ALGAE_RADIUS); run(sim, .4);
+      sim.pool.placeField(126, ahead + .1, 2, C.ALGAE_RADIUS); run(sim, .7); // 3005's gripper swings down at its real 8 rad/s, 35 rad/s²
       expect(sim.robot.held.includes(126), 'front floor ALGAE').toBe(FRONT_FLOOR_ALGAE.has(id));
     });
   }

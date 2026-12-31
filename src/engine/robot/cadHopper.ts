@@ -14,23 +14,30 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
   const front = top ? -.61 : limestone ? -.56 : -.64;
   const roof = top ? .69 : limestone ? .53 : .51;
   // A stretching net roof (581): FUEL can rise above the rigid roof into the net's dome.
+  // 581's net is tied to the CAD's rail across the top (x -.04 to -.012, top .548), not to the shooter in front of it.
+  const NET_TIE = -.026;
   const e = k.config.hopperExpansion, netted = !limestone && !top && !!e && e.mechanism !== 'telescoping';
   const raised = limestone ? e?.fullHeight ?? .737 : netted ? e!.fullHeight : roof;
   const inside = (x: number, z: number) => !top || Math.hypot(x-.0254,z) > .09;
   // Allocate against the fully deployed cavity; the live roof must not discard the upper expansion's balls.
   let liveFront = front, liveRoof = raised;
   const pile = fillBlock(group, { x:(front+back)/2, y0:base, length:back-front, width, height:raised-base-.006, exactFloor:true, color:0xf7cd1c, capacity:k.config.hopperCapacity, inside,
-    ceiling: limestone ? x => x < -.31 ? .51+(liveRoof-.51)*THREE.MathUtils.clamp((x-liveFront)/(-.31-liveFront),0,1) : liveRoof : top ? (x,z) => Math.hypot(x-.0254,z) < .23 ? .54 : liveRoof : netted ? hopperNetCeiling(k.config, roof) : undefined });
+    ceiling: limestone ? x => x < -.31 ? .51+(liveRoof-.51)*THREE.MathUtils.clamp((x-liveFront)/(-.31-liveFront),0,1) : liveRoof : top ? (x,z) => Math.hypot(x-.0254,z) < .23 ? .54 : liveRoof 
+      // Bulge only where the net is: up to its tie rail, not over the shooter in front of it.
+      : netted ? hopperNetCeiling({ ...k.config, hopperExpansion: { ...e!, area: { cx: (front+NET_TIE)/2, sx: (NET_TIE-front)/2, sz: width/2 } } }, roof) : undefined });
   const mesh = group.getObjectByName('hopper-fuel-pile')!;
   // 604's sliding section is a tray over the intake: in front of the main box its floor is the tray's, 0.26 m up (CAD
   // 'hopper-slide' spans y 0.26-0.70), not the main floor, which there is the intake's space.
   if (top) mesh.userData.fuelFloor = (x: number) => x < -.30 ? .265 : base;
   const extension = new THREE.Group(); extension.name = 'cad-hopper-extension'; k.visual.add(extension);
-  // Net roof over the raised frame, sloping down to the slide-out section's lip, with net skirts up the sides.
+  // Net from the raised roof's back edge down to the slide-out section's lip, with net skirts up the sides.
   const skirts: THREE.Mesh[] = [];
+  const NET_SPAN = -.31 - front;
   let liveTop = roof;
   if (limestone) {
-    fabricHandle(extension, { name: 'cad-hopper-net', style: KNOTTED_NET, x0: 0, x1: 1, width,
+    // The roof over the body is a clear sheet (in the GLB); the net only spans from its back edge out to the sliding wall
+    // (TBA 2026 aK5v09B). NET_SPAN is the span at full travel, so the cells keep their shape there.
+    fabricHandle(extension, { name: 'cad-hopper-net', style: KNOTTED_NET, x0: 0, x1: NET_SPAN, width,
       y: x => .51 + (liveTop - .51) * THREE.MathUtils.clamp((x - liveFront) / Math.max(.001, -.31 - liveFront), 0, 1) });
     for (const side of [-1, 1]) {
       const skirt = fabricPanel(KNOTTED_NET, back + .31, raised - roof);
@@ -58,8 +65,7 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
     }
   }
   let fraction = 0, horizontal = 0, vertical = 0;
-  // 581's net is tied to the CAD's rail across the top (x -.04 to -.012, top .548), not to the shooter in front of it.
-  const NET_TIE = -.026, netArea = { cx: 0, sx: 0, sz: width / 2 };
+  const netArea = { cx: 0, sx: 0, sz: width / 2 };
   const tieNet = () => { netArea.cx = (liveFront + NET_TIE) / 2; netArea.sx = (NET_TIE - liveFront) / 2; };
   if (netted) { tieNet(); k.visual.userData.hopperNetProfile = { rim: .548, area: netArea }; }
   const settle = (a:number,b:number,dt:number) => dt > 0 ? THREE.MathUtils.lerp(a,b,1-Math.exp(-7*dt)) : b;
@@ -82,7 +88,9 @@ export function cadHopper(id: string, k: ModelKit, parts: {slider?:THREE.Object3
     if(parts.front) parts.front.position.x=xf+.31;
     const bodyFront=-.31;
     liveTop=y;
-    if(ties){ties.position.x=xf;ties.scale.x=back-xf;}
+    if(ties){ // pulled in, the net is slack on the roof: nothing to draw
+      const span=bodyFront-xf;ties.position.x=xf;ties.scale.x=Math.max(.01,span)/NET_SPAN;ties.visible=span>.03;
+    }
     for(const skirt of skirts){const h=Math.max(.004,y-roof);skirt.scale.set(back-bodyFront,h,1);skirt.position.y=roof+h/2;skirt.visible=h>.01;}
     // Side panels: a quad from the extended lip (xf) to the body front, floor to the sloping net (lip .51 → body y).
     for (const panel of sidePanels) {

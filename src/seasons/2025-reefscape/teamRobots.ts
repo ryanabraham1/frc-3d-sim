@@ -1,3 +1,4 @@
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { wildStang111 } from './wildStang111';
 import { additionalReefscapeTeamRobots } from './additionalTeamRobots';
@@ -100,11 +101,11 @@ registerRobotModel('spectre-2910', (k: ModelKit) => {
   // Side brackets carry the roller on the truss (it slides along the top chords).
   sidePlates(climber, [[-0.035, 0.035], [0.035, 0.035], [0.02, 0.085], [-0.02, 0.085]], 0.088, black);
   let ang = 0.3;
-  const angJoint = armJoint();
+  const angJoint = armJoint('spectre-2910');
   let len = seg;
-  const lenJoint = liftJoint();
+  const lenJoint = liftJoint('spectre-2910', 'extension');
   let wrist = 0;
-  const wristJoint = armJoint();
+  const wristJoint = armJoint('spectre-2910', 'wrist');
   const algaeHeld=pivot(eff.wrist,.29,0);
   const coralAxis:[number,number,number]=[0,0,1];
   return {
@@ -143,6 +144,7 @@ function teamConfig(team: number, model: string, base: Parameters<typeof build>[
   c.teamNumber = team;
   c.model = model;
   c.options = { ...c.options, dualPieceStorage: false };
+  c.placement!.liftSpeed = liftSpeed(model, c.placement!.liftSpeed);
   tweak(c);
   return normalizeReefscapeConfig(c);
 }
@@ -165,7 +167,6 @@ export function reefscapeTeamRobots(): TeamRobot[] {
         // Onshape "Spectre": compliant wheels pull the CAGE into one-way latches, then the arm pulls down and locks,
         // about 1.5 s in all; the carriage keeps the chain directly above the robot's CG.
         c.climber.grip = 'rollers'; c.climber.latchSeconds = 0.35; c.climber.secondsToClimb = 1.15; c.climber.balance = 1;
-        c.placement!.liftSpeed = 1.6; // [EST]
         c.placement!.handoffSeconds = 0; // the end effector itself picks CORAL off the carpet
       }),
     },
@@ -185,11 +186,10 @@ export function reefscapeTeamRobots(): TeamRobot[] {
     },
     {
       id: 'undertow-254', team: 254, name: 'Undertow',
-      description: '254 Cheesy Poofs. Two-stage continuous belt elevator, wrist end effector for CORAL and ALGAE, ground intake + CORAL STATION funnel, roller claw that latches and pivots the CAGE. 30 × 29.5 × 42 in, 115 lb.',
+      description: '254 Cheesy Poofs. Two-stage continuous belt elevator, wrist end effector for CORAL and ALGAE, ground intake + CORAL STATION funnel, roller claw that latches and pivots the CAGE. 29.5 × 29.5 × 42 in, 115 lb.',
       source: '254 2025 Technical Binder; Chief Delphi "Team 254 Presents: 2025 UNDERTOW"',
       config: teamConfig(254, 'undertow-254', { coral: 'l4', intake: 'both', algae: 'reef', algaeScore: 'both', climb: 2, align: true }, (c) => {
-        c.frameLength = inch(29.5);
-        c.frameWidth = inch(30);
+        c.frameLength = c.frameWidth = inch(29.5); // 2025 binder: "29.5\" x 29.5\" frame outer dimensions"
         c.height = inch(42);
         c.mass = lb(115);
         // 2025 binder: two 4 in flex wheels grab a vertical CAGE pipe into a latch, then a 1:224 winch pivots the claw to

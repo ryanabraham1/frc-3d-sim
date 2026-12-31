@@ -1,9 +1,10 @@
-import { scoringEase } from './scoringReadiness';
+import { deployJoint, scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { dumperFeed } from './dumperLane';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 import { flatNet } from './rebuiltCadKit';
+import { dress9496 } from './dressing/matterhorn9496';
 
 /**
  * 9496 LYNK MATTERHORN (public Onshape release "9496_2026_LYNK_Matterhorn_Public"; GLB export).
@@ -16,7 +17,8 @@ import { flatNet } from './rebuiltCadKit';
  *  - Intake end: BACK (source -Y). "Intake V2" pivots on a sector "Pivot Gear" driven by an 11t pinion in the floor; the
  *    hopper's slotted side panels and end panel ("Comp Hopper V5") telescope out with it. Scoring end: FRONT (drum).
  *  - Colours: black anodised/powder-coat plates and prints, orange accents, black net roof, red/black bumpers
- *    (TBA 2026 photos refs/9496-2026/sheet.jpg: shooter-end view with the net, and a loaded-hopper view). CAD colours kept.
+ *    (TBA 2026 photos refs/9496-2026/sheet.jpg: shooter-end view with the net, and a loaded-hopper view). CAD colours kept;
+ *    clear shooter side plates, LED strips, hood edging and lettering: dressing/matterhorn9496.ts (8Eh4Uct).
  *  - Frame 27 x 27 in (source chassis ±.343), CAD top about 0.556 m: trench robot.
  *  - Capacity / rate / speed: no team figure (CD build log refs/cd-511797 has none). [EST]
  *
@@ -30,6 +32,7 @@ export const MATTERHORN_TRAVEL = .24;
 
 export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => boolean): RobotModel {
   const p = articulation(root);
+  dress9496(root);
   const intake = p('intake', PIVOT);
   const rollers = [p('intake-roller-0', [-.511, .256, 0]), p('intake-roller-1', [-.576, .161, 0])];
   for (const r of rollers) intake.attach(r);
@@ -41,6 +44,7 @@ export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   net.position.x = -.64; net.scale.x = .64 + .14;
   const pile = fuel(k, -.60, .14, .17, .54, .64, -.36);
   let deploy = 1, spinShot = 0, spinFeed = 0;
+  const drop = deployJoint('matterhorn-9496', 7);
   return {
     replaces, lightAt: [-.1, .56, .3], intakeAnchor: tip,
     flow: {
@@ -49,7 +53,7 @@ export function build9496Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       feed: dumperFeed(k.visual, 'matterhorn-9496'),
     },
     update(s) {
-      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
+      deploy = drop(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
       pile.update(s.fill, deploy);
       if (!isAnimated()) return;
       intake.rotation.z = -(1 - deploy) * MATTERHORN_STOW;

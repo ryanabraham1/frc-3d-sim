@@ -25,7 +25,7 @@ export class ReefscapeHud implements SeasonHud {
     const near = !!app && Math.hypot(reefC.x - r.pose.x, reefC.y - r.pose.y) < C.REEF_APOTHEM + 2.2;
     const face = C.nearestFace(r.alliance, r.pose);
     const knock = !r.config.intake.secondary || algae ? ' · J: knock staged ALGAE off' : ' · J: remove ALGAE';
-    const blocked = this.rules.reefAlgae(r.alliance, face) && (m?.level ?? 4) === (face % 2 === 0 ? 3 : 2);
+    const blocked = this.rules.reefAlgae(r.alliance, face) && (m?.level ?? 4) === C.stagedAlgaeLevel(face);
     const lateral = app ? (-(app.x - r.pose.x) * Math.sin(r.pose.yaw) + (app.y - r.pose.y) * Math.cos(r.pose.yaw)) / 0.0254 : 0;
     const align = r.config.autoAlign ? 'hold Space: auto-align + place' : `Space: release · line up the BRANCH (${lateral >= 0 ? 'left' : 'right'} ${Math.abs(lateral).toFixed(1)} in)`;
     const intakeHint = !r.config.intake.primary ? 'ALGAE: intake on carpet or J at reef'

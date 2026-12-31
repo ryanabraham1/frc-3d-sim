@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { liftJoint } from './scoringReadiness';
+import { armJoint, liftJoint } from './scoringReadiness';
 import { placeParked, type ModelKit, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeCadRig';
 
@@ -54,7 +54,7 @@ export function buildRelayCad(root: THREE.Group, _k: ModelKit, animated: () => b
     for (const [z0, z1] of [[-.267, -.115], [.115, .292]]) { sheet([.09, .287], [.3, .196], z0!, z1!); sheet([.3, .196], [.37, .132], z0!, z1!); }
   }
   let rise = 0, tilt = 0, out = 0, slide = 0;
-  const riseJoint = liftJoint(), slideJoint = liftJoint();
+  const riseJoint = liftJoint('relay-3005'), tiltJoint = armJoint('relay-3005', 'wrist'), slideJoint = liftJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.96, .96, .76],
@@ -73,7 +73,7 @@ export function buildRelayCad(root: THREE.Group, _k: ModelKit, animated: () => b
       } else if (!home) target = p.height - CORAL[1];
       rise = riseJoint(rise, THREE.MathUtils.clamp(target, RISE[0], RISE[1]), s.dt);
       stage1.position.y = rise / 3; stage2.position.y = rise * 2 / 3; carriage.position.y = rise;
-      tilt = ease(tilt, up - HOME, s.dt, 7); gripper.rotation.z = tilt;
+      tilt = tiltJoint(tilt, up - HOME, s.dt); gripper.rotation.z = tilt;
       // Laterator: pre-extends while rising, then slides the ejector out to put the CORAL on the release point.
       const coral = !home && !p.algae && !p.reach, rising = coral && Math.abs(rise - target) > .05;
       const reach = !coral ? 0 : rising ? PRE : THREE.MathUtils.clamp(p.forward - CORAL[0], PRE, SLIDE);

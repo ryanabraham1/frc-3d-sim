@@ -1,7 +1,8 @@
 import './tripleThreat9128';
 import './croquembouche5940';
 import './hailstorm1778';
-import { scoringApproach, hoodLive } from '@engine/robot/scoringReadiness';
+import { rotorSpeed } from '@engine/robot/mechanismSpeeds';
+import { deployJoint, hoodJoint, hoodLive, scoringApproach, type Joint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, dyeRotor, decal, deployableIntake, drivebase, fillBlock, flowAt, fourBarIntake, hopperStow, hopperWalls, jitter, lattice, mat, overBumperIntake, pivot, plate, registerRobotModel, roller, spin, wheelShaft, tubeMat, hoodShell, type ModelKit, type RobotAnimState } from '@engine/robot/models';
@@ -34,8 +35,9 @@ const clearMat = () => mat(0xdde5f0, { opacity: 0.2, rough: 0.2, metal: 0 });
 const smokeMat = (o = 0.45) => mat(0x2a2e34, { opacity: o, rough: 0.3, metal: 0.1 });
 
 /** Intakes latch down when the match is enabled and stay down (like 4414's). */
-function latch(state: { v: number }, s: RobotAnimState): number {
-  state.v = approach(state.v, s.enabled || state.v > 0.95 ? 1 : 0, 4, s.dt);
+function latch(state: { v: number; joint?: Joint }, s: RobotAnimState): number {
+  const goal = s.enabled || state.v > 0.95 ? 1 : 0;
+  state.v = state.joint ? state.joint(state.v, goal, s.dt) : approach(state.v, goal, 4, s.dt);
   return state.v;
 }
 
@@ -88,7 +90,7 @@ registerRobotModel('roman-6329', (k: ModelKit) => {
   // Four-bar intake: two long silver arms and the two-roller head, folded up over the back when stowed.
   const intake = fourBarIntake(k, { reach: c.intake.reach, frame: steel, stow: 1.0, rollerMaterial: black });
   wheelShaft(intake.tip, 0, 0, { n: 8, r: 0.028, w: 0.025, span: c.intake.width * 0.9, colors: [0x7b4bd6, 0xe8c21a] });
-  const d = { v: 0 };
+  const d = { v: 0, joint: deployJoint('roman-6329', 4) };
   const pile = hopperStow({ x: -L * 0.12, y0: bt + 0.03, length: L * 0.6, width: W * 0.85, height: sh0.h * 0.9, r: FUEL_R });
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -273,6 +275,7 @@ registerRobotModel('rubble-581', (k: ModelKit) => {
   const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.85, width: W * 0.87, height: sh.h * 0.9, r: FUEL_R });
   const hop = slidingHopper(k);
   let deploy = 0;
+  const drop = deployJoint('rubble-581', 7), tilt = hoodJoint('rubble-581');
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'], lightAt: [tx, sy + 0.06, W * 0.4],
     flow: { intake: overBumperIntake(k, intakeRolls[0], FUEL_R), stow: pile.stow,
@@ -284,7 +287,7 @@ registerRobotModel('rubble-581', (k: ModelKit) => {
       } },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      deploy = approach(deploy, s.enabled && s.intaking ? 1 : 0, 7, s.dt);
+      deploy = drop(deploy, s.enabled && s.intaking ? 1 : 0, s.dt);
       intake.position.x = side * (L * 0.4 + deploy * c.intake.reach);
       hop.set(deploy, s.fill);
       const speed = s.enabled && (s.intaking || s.firing > 0) ? 30 : 0;
@@ -292,7 +295,7 @@ registerRobotModel('rubble-581', (k: ModelKit) => {
       spin(drum, side * (s.enabled ? 50 + s.firing * 35 : 0), s.dt);
       for (const r of hoodRolls) spin(r, -side * speed, s.dt);
       // 35 deg of hood travel (581's 2026 CAD and code release): hoodFor spans about that across the shot map.
-      hood.rotation.z = scoringApproach(hood.rotation.z, hoodLive(s) ? -side * hoodFor(s.hood) : -side * -.35, 6, s.dt);
+      hood.rotation.z = tilt(hood.rotation.z, hoodLive(s) ? -side * hoodFor(s.hood) : -side * -.35, s.dt);
     },
   };
 });
@@ -325,7 +328,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   const dye = dyeRotor(k.visual, { x: cx, y0: bt - 0.02, R: rr, wallH: 0.03, towerX: cx, towerR: 0.085, towerTop: H - 0.08, plate: black, accent: yellow, motors: 2, hand: -1 });
   const t = k.turret;
   t.position.set(cx, H - 0.07, 0);
-  const sh = turretShooter(t, { width: 0.19, wheel: mat(0x2a2d32, { rough: 0.8 }), plate: black, accent: yellow, height: 0.15, topY: 0.06 });
+  const sh = turretShooter(t, { model: 'toploader-604', width: 0.19, wheel: mat(0x2a2d32, { rough: 0.8 }), plate: black, accent: yellow, height: 0.15, topY: 0.06 });
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 8, 40), yellow);
   ring.rotation.x = Math.PI / 2; ring.position.set(cx, H - 0.025, 0); k.visual.add(ring);
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 12), mat(0xff8a1a, { emissive: 0xff6a00 }));
@@ -333,7 +336,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
   for (const sz of [-1, 1]) decal(k.visual, '604', { w: 0.12, h: 0.07, color: '#17181b', x: -L * 0.05, y: bt + 0.18, z: sz * (W * 0.48 + 0.006), rotY: sz > 0 ? 0 : Math.PI });
   // Intake: independent polycarbonate arms with silicone-covered rollers.
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: clear, rollerMaterial: mat(0x1d2025, { rough: 0.95 }) });
-  const d = { v: 0 };
+  const d = { v: 0, joint: deployJoint('toploader-604', 4) };
   let rotorRate = 0;
   const pile = hopperStow({ x: 0, y0: bt + 0.03, length: L * 0.85, width: W * 0.85, height: hopH * 0.97, r: FUEL_R });
   return {
@@ -346,7 +349,7 @@ registerRobotModel('toploader-604', (k: ModelKit) => {
       const dv = latch(d, s);
       intake.update(s, dv);
       tray.position.x = side * dv * 0.2;
-      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -9 : 1.2, 6, s.dt);
+      rotorRate = approach(rotorRate, !s.enabled ? 0 : s.firing > 0 ? -rotorSpeed('toploader-604', 9) : 1.2, 6, s.dt);
       spin(dye.floor, rotorRate, s.dt, 'y');
       for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
       sh.update(s);
@@ -367,11 +370,11 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'simbot-tim-1114', team: 1114, name: 'Simbot Tim',
       description: '1114 Simbotics. Simplified supplied CAD intake and tall hopper, with fitted drivetrain and wide drum shooter. Chassis aims; competition climber was removed. Holds around 80 FUEL and lands 95–98% of its shots after a grip change (both from the team); about 20 FUEL/s counted from match video. Intake travel, dimensions and speed are simulator estimates.',
       source: 'Behind the Bumpers https://youtu.be/ksvuenS2gGY; user supplied S26-A000.glb intake/hopper assembly; Team 1114 Simbot Tim CAD release https://www.chiefdelphi.com/t/522887',
-      config: cfg(1114, 'simbot-tim-1114', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: true, rate: 20, climb: 0 }, c => { c.hopperCovered = true; /* magic-blanket cover */ c.maxSpeed = 4.7; c.launcher.exitSpan = .6; setRebuiltAccuracy(c, 96); }) },
+      config: cfg(1114, 'simbot-tim-1114', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: true, rate: 20, climb: 0 }, c => { c.frameLength = inch(24); c.frameWidth = inch(30); /* [EST +-0.75 in] from team code: 0.76 x 0.92 m with bumpers, modules +-9.75 x +-12.5 in */ c.hopperCovered = true; /* magic-blanket cover */ c.maxSpeed = 4.7; c.launcher.exitSpan = .6; setRebuiltAccuracy(c, 96); }) },
     { id: 'rubble-581', team: 581, name: 'Rubble',
       description: '581 Blazing Bulldogs. Champs rebuild: full-width drum and adjustable roller hood, translating rack intake, rising roller floor and smoked hopper with a net roof: 42 FUEL in the rigid box, 65 with the net stretched (past 42 it bulges above TRENCH height). Capacity, rate and speed are simulator estimates.',
       source: 'Spectrum CAD Collection row 10; Team 581 CAD and code release https://www.chiefdelphi.com/t/521762',
-      config: cfg(581, 'rubble-581', { intake: 'both', aim: 'align', dumper: true, hopper: 65, tall: false, rate: 22, climb: 0 }, c => { c.frameLength = inch(28); c.frameWidth = inch(26.75); c.hopperCovered = true; c.hopperExpansion = { startCount: 42, fullHeight: inch(27) }; /* Packed real-size FUEL: 42 rigid + 23 under the stretched net [EST]. */ /* Effective rectangular footprint of the chamfered CAD frame. */ c.maxSpeed = 4.7; c.launcher.exitSpan = .6; setRebuiltAccuracy(c, 86); }) },
+      config: cfg(581, 'rubble-581', { intake: 'both', aim: 'align', dumper: true, hopper: 65, tall: false, rate: 22, climb: 0 }, c => { c.frameLength = inch(26.75); c.frameWidth = inch(28.25); /* 27 x 28.5 in with 5/8 in chamfers (CD 521762); wide side across the intake (CAD) */ c.hopperCovered = true; c.hopperExpansion = { startCount: 42, fullHeight: inch(27) }; /* Packed real-size FUEL: 42 rigid + 23 under the stretched net [EST]. */ /* Effective rectangular footprint of the chamfered CAD frame. */ c.maxSpeed = 4.7; c.launcher.exitSpan = .6; setRebuiltAccuracy(c, 86); }) },
     { id: 'roman-6329', team: 6329, name: 'ROMAN',
       description: "6329 Bucks' Wrath (Einstein, Curie alliance with 2056), championship ROMAN II rebuild. Fixed full-width cat-tongue drum with two powered hood rollers at the front, fed by a vertical feed column off a sloped roller floor, and a long driven four-bar intake whose two-roller head reaches out over the back bumper. 30 x 24 in frame, black net roof over clear walls. 23 FUEL/s and about 65 FUEL with the net (team: 60 to 70). Speed is a simulator estimate.",
       source: 'Behind the Bumpers https://youtu.be/GMLfgvYYfnU; Onshape public release "6329-2026.2, Roman II - Public Release" https://cad.onshape.com/documents/014716f840fdbd882c1d691f; Chief Delphi "6329 Bucks\' Wrath Robot Reveal 2026: ROMAN"; TBA 2026 photos',
@@ -385,7 +388,7 @@ export function moreRebuiltTeamRobots(): TeamRobot[] {
     { id: 'croquembouche-5940', team: 5940, name: 'Croquembouche',
       description: '5940 BREAD. Their pre-DCMP DOUBLE TURRET robot: two independent turrets over a floor conveyor, black net roof. Twice the stream but power-hungry (brownouts, so they rebuilt into a drum shooter for DCMP). Both turrets share one simulated aim. Holds about 33 FUEL packed around the two turrets (user-reported ~30), about 40 with the net stretched. Rate (13 FUEL/s) is an estimate from the similar twin turrets of 971 and 1706.',
       source: 'Chief Delphi "5940 BREAD 2026 Double Turret CAD Release" (Croquembouche, Q&A on brownouts)',
-      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 13, climb: 0 }, (c) => { stretchNet(c, 7); /* [EST] what its half-length hopper holds under the stretched net. The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .18, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = -.053; c.launcher.height = c.height - .115; /* over the back of the drawn flywheels */ setRebuiltAccuracy(c, 87); /* [EST] the team calls accuracy its strength */ }) },
+      config: cfg(5940, 'croquembouche-5940', { intake: 'both', aim: 'turret', hopper: 33, tall: false, rate: 13, climb: 0 }, (c) => { c.frameLength = inch(25); c.frameWidth = inch(29); /* [EST] 25 x 29 in is stated for BREAD's 2026 robot (binder, code) after its rebuild; taken as the same drive base */ stretchNet(c, 7); /* [EST] what its half-length hopper holds under the stretched net. The net covers the intake-half hopper only, not the turrets (match photo). */ c.hopperExpansion!.area = { cx: -.179, sx: .15, sz: .315 }; c.maxSpeed = 4.3; c.launcher.mounts = [1,-1].map(sign => ({ forward: c.frameLength * .18, side: sign * c.frameWidth * .25 })); c.launcher.muzzleForward = -.053; c.launcher.height = c.height - .115; /* over the back of the drawn flywheels */ setRebuiltAccuracy(c, 87); /* [EST] the team calls accuracy its strength */ }) },
     { id: 'chunk-7769', team: 7769, name: 'CHUNK',
       description: '7769 The CREW (5 blue banners). Wide fixed shooter on 4 in Stealth wheels with a compliant-wheel feeder; the hood swings up around the flywheel shaft to shoot and drops for the TRENCH. Black sponsor-plated polycarb hopper under a net; the intake rides out on independently driven racks and shuffles while firing to prevent jams. Loads the public CAD. The rigid under-trench box holds about 37 FUEL [EST: packed]; with the net stretched it holds 65 (team: 65 to 70 full, mostly 50 to 60 in matches). Its L1 climb arm is modeled but, like every stock 2026 robot, it starts without a climb. Rate and speed are estimates.',
       source: 'Onshape public "Full Robot" (assembly "Chunk") https://ostcse.onshape.com/documents/692fc43a78732f76f6a7fc01; Chief Delphi "FRC 7769 - CAD & Tech Slides : CHUNK" and Q&A',

@@ -53,7 +53,7 @@ export function playHoldStates(RAPIER: typeof RAPIER_NS, cfg0: RobotConfig, list
   for (const level of [1, 2, 3, 4]) run(`L${level}`, () => {
     const sim = start(season.testing!.scoringSpots('blue')[0]); hold(sim, 0); go(sim, 1, { ...IDLE_COMMAND, scoringLevel: level }, null);
     const cmd = { ...IDLE_COMMAND, shoot: true, scoringLevel: level };
-    const seen = go(sim, 5, cmd, `L${level}-raise`, 3, () => (mech(sim).eject ?? 0) > 0); go(sim, 0.4, cmd, `L${level}-eject`, 1, () => !sim.robot.held.length); if (!seen || sim.robot.held.length) log(`!! L${level} not released`); sim.dispose(); });
+    const seen = go(sim, 5, cmd, `L${level}-raise`, 3, () => (mech(sim).eject ?? 0) > 0); go(sim, 1.6, cmd, `L${level}-eject`, 1, () => !sim.robot.held.length); if (!seen || sim.robot.held.length) log(`!! L${level} not released`); sim.dispose(); });
   if (cfg0.intake.secondary) {
     const d = C.REEF_APOTHEM + 0.2 + cfg0.frameLength / 2;
     run('harvest', () => { for (const f of [0, 1]) { const y = C.sideYaw('blue', f * Math.PI / 3), sides = cfg0.placement!.scoreSide === 'sides', yaw = y + Math.PI - (sides ? Math.PI / 2 : 0), [tx, ty] = cfg0.placement!.algaeToolOffset ?? cfg0.placement!.toolOffset ?? [0, 0];

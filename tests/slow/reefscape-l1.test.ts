@@ -1,0 +1,43 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { HeadlessSim } from '../../src/engine/testing/headless';
+import { IDLE_COMMAND, type RobotCommand } from '../../src/engine/robot/robot';
+import { cloneConfig } from '../../src/engine/robot/config';
+import { reefscape2025 as season } from '../../src/seasons/2025-reefscape';
+import * as REEF from '../../src/seasons/2025-reefscape/constants';
+import { loadHoldModels } from '../helpers/holdOverlap';
+
+beforeAll(loadHoldModels, 240000);
+
+/** Every 2025 team robot, as players see it (imported CAD where there is one), fills a REEF trough by physics. */
+describe('2025 team robots score L1', () => {
+  const run = (team: number, auto: boolean, face: number, shots: number): number => {
+    const robot = season.teamRobots!.find((t) => t.team === team)!, config = cloneConfig(robot.config); config.autoAlign = auto;
+    const sim = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: season.testing!.scoringSpots('blue')[face], station: 2, optimize: true });
+    sim.rules.onPeriodChange(sim.ctx.clock.start()); for (const c of sim.ctx.clock.advance(18)) sim.rules.onPeriodChange(c);
+    for (const i of sim.robot.held.splice(0)) sim.pool.reserve(i);
+    const rules = sim.rules as unknown as { alignPose(r: typeof sim.robot, level: number): { x: number; y: number; yaw: number } };
+    const tick = (cmd: RobotCommand) => { for (const c of sim.ctx.clock.advance(sim.physics.dt)) sim.rules.onPeriodChange(c); sim.step(cmd); sim.robot.syncVisual(sim.physics.dt); sim.rules.updateVisuals!(sim.physics.dt, 0); };
+    for (let n = 0; n < shots; n++) {
+      // A driver without auto-align lines up a few degrees off.
+      if (!auto) { const p = rules.alignPose(sim.robot, 1); sim.robot.resetTo({ x: p.x, y: p.y, yaw: p.yaw + (n % 3 - 1) * 0.05 }); }
+      sim.pool.hold(n, 0); sim.robot.held.push(n);
+      for (let k = 0; k < 90 * 5 && sim.robot.held.length; k++) tick({ ...IDLE_COMMAND, shoot: true, scoringLevel: 1 });
+      expect(sim.robot.held, `${team} releases CORAL ${n + 1}`).toHaveLength(0);
+      for (let k = 0; k < 108; k++) tick(IDLE_COMMAND);
+    }
+    // Back off (CORAL touching a robot doesn't count, §6.5.1) and let the last one stop rolling.
+    const c = REEF.reefCenter('blue'), p = sim.robot.pose, d = Math.hypot(p.x - c.x, p.y - c.y);
+    sim.robot.resetTo({ x: p.x + (p.x - c.x) / d * 0.8, y: p.y + (p.y - c.y) / d * 0.8, yaw: p.yaw });
+    for (let k = 0; k < 270; k++) tick(IDLE_COMMAND);
+    const scored = sim.ctx.score.counter('blue', 'coralL1'); sim.dispose();
+    return scored;
+  };
+  it.each(season.teamRobots!.map((t) => t.team))('%i', (team) => {
+    // Nosed in end-on there are five places side by side; a sixth on top of the heap may roll off.
+    const fill = season.teamRobots!.find((t) => t.team === team)!.config.placement!.trough === 'end' ? 5 : 6;
+    expect(run(team, true, 0, fill), 'auto-align, face 0').toBe(fill);
+    expect(run(team, true, 4, 4), 'auto-align, face 4').toBe(4);
+    expect(run(team, false, 1, 4), 'lined up by hand, face 1').toBe(4);
+  }, 300000);
+});

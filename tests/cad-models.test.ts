@@ -248,8 +248,9 @@ it('1114: simplified intake/hopper retains source scale and deployed pickup stay
   const pickup=model.intakeAnchor!.getWorldPosition(new THREE.Vector3());
   expect(pickup.x).toBeLessThan(-config.frameLength/2-config.bumperThickness);
   expect(pickup.y).toBeGreaterThan(.05);
-  expect(new THREE.Box3().setFromObject(frame,true).min.distanceTo(frameBefore.min)).toBeLessThan(.001);
-  expect(root.getObjectByName('cad-intake-pivot')!.position.x).toBeCloseTo(-.36,2);
+  // The clear box rides out with the pickup, 13.5 in (TBA 2026 UrV2T0c; robot code).
+  expect(frameBefore.min.x-new THREE.Box3().setFromObject(frame,true).min.x).toBeCloseTo(.343,2);
+  expect(root.getObjectByName('cad-intake-pivot')!.position.x).toBeCloseTo(-.343,2);
   model.update(idle);
   expect(root.getObjectByName('cad-intake-pivot')!.position.x).toBeCloseTo(0,5);
 });

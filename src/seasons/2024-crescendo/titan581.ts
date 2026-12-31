@@ -1,7 +1,8 @@
 import { bar, box, drivebase, flowAt, ledStrip, mat, overRollers, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
-import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { ARM_SWING_RATE, LIFT_RATE, armJoint, scoringSlew } from '@engine/robot/scoringReadiness';
 import { inch } from '@engine/units';
-import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, dragChain, flexShaft, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
+import { sign } from '@engine/robot/signs';
+import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cutPlate, disc, dragChain, flexShaft, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
 /**
  * 581 Blazing Bulldogs TITAN (2024).
@@ -11,7 +12,7 @@ import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogB
  *  - Archetype: PIVOTING SHOOTER (no turret) in front of a TILTING, EXTENDING TOWER with a roller head for the AMP and TRAP.
  *  - Intake end: under the bumper on the tower's roller-head side (back). Scoring end: the eight black flywheels (front).
  *  - Colours: raw perforated aluminium throughout, black wheels, rollers and chains, purple LEDs under the tower's top beam,
- *    black TITAN nameplate with Google, fabworks and WCP on one side.
+ *    plain aluminium walls outside the flywheels, black TITAN nameplate with the bulldog badge, Google, fabworks and WCP on one side.
  *  - Climber: a triangular claw per side riding a long perforated rail from the front corner to the tower, driven by a chain loop.
  *  - Frame 28.5 x 25.5 in (CD post). Height ~27 in, scaled from shop photo 05 [EST]. Capacity 1 NOTE (G409).
  *  - AMP / TRAP (reveal fC7XaWbbRnM 38-40.8 s; published code ElevatorPositions AMP_OUTTAKE 15 in): the shooter faces AWAY from the
@@ -84,6 +85,11 @@ registerRobotModel('titan-581', (k: ModelKit) => {
     for (const d of [-1, 1]) { beltRun(gun, wh[d > 0 ? 0 : 2], wh[d > 0 ? 1 : 3], s * 0.022, 0.015, 0.015, 0.01); kraken(gun, 0.055, d * 0.052, s * (sz - 0.075), 'z', s > 0 ? 1 : -1); beltRun(gun, [0.055, d * 0.052], wh[d > 0 ? 0 : 2], s * (sz - 0.011), 0.013, 0.014, 0.009); }
     gear(gun, 0.036, -0.066, s * (sz - 0.011), 0.027, 30, 0.008, bronze, 0);
   }
+  // Plain sheet walls outside the wheels, on spacers over the lattice plates (YP7MaBn).
+  for (const s of [-1, 1]) {
+    cutPlate(gun, [[0.09, -0.085], [0.272, -0.09], [0.28, -0.075], [0.28, 0.085], [0.262, 0.1], [0.1, 0.092]], 0.0022, raw, s * (sz + 0.0145));
+    for (const [x, y] of [[0.115, 0.066], [0.25, 0.07], [0.115, -0.068], [0.25, -0.072]]) disc(gun, x, y, s * (sz + 0.008), 0.0055, 0.016, STEEL, 8);
+  }
   const fly = wh.map(([x, y]) => flywheels(gun, x, y, { zs: [-0.078, 0.078], r: 0.0508, w: 0.066, half: sz, tread: RUBBER, hub: NYLON, grooves: 4 }));
   const feed = [flexShaft(gun, 0.04, 0.034, { n: 6, r: 0.02, w: 0.014, span: 2 * sz - 0.05, m: RUBBER }), gripTube(gun, 0.03, -0.036, 0.0165, 2 * sz - 0.02)];
   box(gun, 0.13, 0.003, 2 * sz - 0.02, raw, 0.075, -0.02, 0);
@@ -118,15 +124,19 @@ registerRobotModel('titan-581', (k: ModelKit) => {
   });
   const nz = -(z0 + 0.016), nx = tx - 0.035, ny = bt + 0.07;
   cutPlate(r, [[nx - 0.1, ny - 0.075], [nx + 0.1, ny - 0.075], [nx + 0.1, ny + 0.065], [nx - 0.1, ny + 0.065]], 0.004, mat(0x0c0d0e, { metal: 0, rough: 0.25 }), nz); for (const q of [-0.085, 0.085]) bar(r, [nx + q, bt - 0.01, nz + 0.004], [nx + q, bt + 0.0, -z0 + 0.02], 0.014, BLACK);
-  const t = (n: string, x: number, y: number, w: number, h: number, font = '700 $px sans-serif') => sideText(r, n, nx + x, ny + y, nz - 0.0028, w, h, { font });
-  t('TITAN', -0.032, 0.028, 0.115, 0.04, '900 $px sans-serif'); disc(r, nx + 0.066, ny + 0.03, nz - 0.0024, 0.026, 0.0012, yellow, 28); disc(r, nx + 0.066, ny + 0.026, nz - 0.0032, 0.0155, 0.001, mat(0x6b4a33, { metal: 0, rough: 0.8 }), 16); disc(r, nx + 0.064, ny + 0.02, nz - 0.0038, 0.008, 0.001, mat(0xf2ede4, { metal: 0, rough: 0.8 }), 14);
-  t('Google', -0.008, -0.022, 0.066, 0.022, '500 $px sans-serif'); t('fabworks', -0.004, -0.052, 0.066, 0.018); cogBadge(r, 'WCP', nx - 0.07, ny - 0.034, nz - 0.0028, 0.022);
-  for (const [x, y] of [[0.058, -0.028], [0.074, -0.028], [0.066, -0.042]]) arcRib(r, nx + x, ny + y, 0.011, 0.005, 0, 6.28, 0.001, mat(0xf2f3f4, { metal: 0, rough: 0.7 }), nz - 0.0028);
+  sign(r, 0.194, 0.134, { x: nx, y: ny - 0.005, z: nz - 0.0034, rotY: Math.PI }, [
+    { shape: 'oval', x: -0.067, y: 0.034, h: 0.05, w: 0.05, color: '#e6bd1f' }, { shape: 'oval', x: -0.063, y: 0.029, h: 0.034, w: 0.033, color: '#6b4a33' }, { shape: 'triangle', x: -0.076, y: 0.046, h: 0.014, w: 0.013, color: '#4a3223' }, { shape: 'triangle', x: -0.051, y: 0.046, h: 0.014, w: 0.013, color: '#4a3223' },
+    { shape: 'oval', x: -0.062, y: 0.02, h: 0.017, w: 0.022, color: '#f2ede4' }, { shape: 'oval', x: -0.062, y: 0.025, h: 0.005, w: 0.008, color: '#141414' }, { shape: 'oval', x: -0.069, y: 0.036, h: 0.004, w: 0.004, color: '#141414' }, { shape: 'oval', x: -0.056, y: 0.036, h: 0.004, w: 0.004, color: '#141414' },
+    { t: 'TITAN', x: 0.026, y: 0.032, h: 0.036, w: 0.124, style: '900' },
+    { shape: 'ring', x: -0.078, y: -0.02, h: 0.024, w: 0.024 }, { shape: 'ring', x: -0.058, y: -0.02, h: 0.024, w: 0.024 }, { shape: 'ring', x: -0.068, y: -0.037, h: 0.024, w: 0.024 },
+    { t: 'Google', x: 0.002, y: -0.016, h: 0.024, w: 0.082, style: '500' }, { t: 'fabworks', x: 0.002, y: -0.045, h: 0.016, w: 0.078 }, { shape: 'gear', x: 0.072, y: -0.027, h: 0.042, w: 0.042 }, { t: 'WCP', x: 0.072, y: -0.027, h: 0.009 },
+  ], { color: '#ffffff' });
 
   // The NOTE waits on the queuer rollers behind the flywheels; for the AMP / TRAP it goes up the tower's shooter side and over the top.
   const hold = pivot(stage, 0.045, th - 0.2); hold.rotation.z = Math.PI / 2;
   const exit = pivot(stage, hx - 0.085, th - 0.09); exit.rotation.z = -152 * Math.PI / 180;
   const held = pivot(r, sx - 0.068, sy - 0.034); held.rotation.z = 0.45; held.name = 'titan-note';
+  const turn = armJoint('titan-581');
   let aim = 0.45, lean = 0.12, ext = 0, climb = 0;
   tower.rotation.z = lean; gun.rotation.z = aim;
   return {
@@ -141,7 +151,7 @@ registerRobotModel('titan-581', (k: ModelKit) => {
     update(s) {
       base.update(s); intake.update(s);
       const amped = !!(s.amp ?? s.passing), hang = s.climb > 0.05;
-      aim = scoringSlew(aim, !amped && s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0.45, ARM_SWING_RATE, s.dt, 9); gun.rotation.z = aim;
+      aim = turn(aim, !amped && s.enabled && (s.aiming || s.firing > 0) ? s.hood : 0.45, s.dt); gun.rotation.z = aim;
       const up = (s.ampLoad ?? 1) >= 1; // the NOTE is handed over at the bottom
       ext = scoringSlew(ext, up && amped ? 0.381 : up && hang && s.climb <= 0.5 ? 0.4 : 0, LIFT_RATE, s.dt, 5); stage.position.y = ext;
       lean = scoringSlew(lean, up && amped ? 0.33 : 0.12, ARM_SWING_RATE, s.dt, 6); tower.rotation.z = lean;

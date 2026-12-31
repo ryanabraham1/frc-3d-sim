@@ -2,6 +2,7 @@ import { dyeRotorRate, scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
+import { dress1706 } from './dressing/mirage1706';
 
 /**
  * 1706 Ratchet Rockers MIRAGE, Championship configuration (public Onshape release "RB-MIRAGE" / "Mirage Public Release").
@@ -15,7 +16,8 @@ import { articulation, ease, fuel, point, replaces } from './additionalCadModels
  *    ("the bumper foam is just pushed out of the way when the [intake] extends out", team). Scoring end: FRONT (turrets).
  *  - Climber: removed for Champs; the Thrifty telescoping tube left on the robot only stiffens the Limelight mount (team).
  *  - Colours: raw aluminium pocketed plates, blue 3D prints and turret rings, black hopper walls with the MIRAGE logo
- *    (TBA 2026 match photo refs/1706-2026/sheet.jpg; CD CAD screenshots refs/cd-522276/sheet.jpg).
+ *    (TBA 2026 match photo refs/1706-2026/sheet.jpg; CD CAD screenshots refs/cd-522276/sheet.jpg). Logo, rivets,
+ *    clear sheets and cable looms: dressing/mirage1706.ts.
  *  - Frame 25.2 x 29.5 in (chassis plates), CAD top 0.548 m: trench robot.
  *  - Capacity / rate / speed: no team figure. [EST] packed real-size FUEL; rate split over two streams.
  *
@@ -47,6 +49,7 @@ export function build1706Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
     const rotor = p(`rotor-${side}`, [-.0885, .16, side === 'left' ? -.1775 : .1775]);
     return { turret, wheels, flywheel, rotor, yaw };
   });
+  dress1706(root, sides.map((h, i) => ({ turret: h.turret, side: i ? 1 : -1 })));
   const intake = p('intake', [0, 0, 0]);
   const rollers = [p('intake-roller-0', [-.564, .1595, 0]), p('intake-roller-1', [-.5325, .2585, 0])];
   for (const r of rollers) intake.attach(r);

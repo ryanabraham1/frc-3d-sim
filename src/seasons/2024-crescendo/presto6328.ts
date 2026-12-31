@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringActuator } from '@engine/robot/scoringReadiness';
+import { ARM_SWING_RATE, armJoint, scoringActuator } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from '@engine/robot/models';
 import { bar, box, decal, drivebase, hook, mat, pivot, roller, sidePlates, wheelShaft, tubeMat, underBumperIntake, underBumperEntry, flowAt } from '@engine/robot/models';
@@ -40,7 +40,7 @@ export function buildPresto6328(k: ModelKit, cad?: THREE.Group, animated: () => 
     bar(arm,[0,-.07,z],[.56,-.07,z],.025,blue);
     hook(climb,.23,-.1,z,.1,silver,-1,.01);
   }
-  const held = pivot(arm,.2,0);
+  const held = pivot(arm,.2,0), turn = armJoint('presto-6328');
   const shot = pivot(arm,.46,0);
   const intake = new THREE.Object3D(); intake.position.set(-.413,.063,0); visual.add(intake);
   return {
@@ -49,7 +49,7 @@ export function buildPresto6328(k: ModelKit, cad?: THREE.Group, animated: () => 
     flow:{intake:()=>[...underBumperEntry(k,.0254),flowAt(k,held,0,0,0)],stow:()=>flowAt(k,held,0,0,0),feed:()=>[flowAt(k,held,0,0,0),flowAt(k,shot,0,0,0)]},
     update(s) {
       base.update(s);fallbackIntake?.update(s);
-      arm.rotation.z = scoringActuator(arm.rotation.z, animated() ? s.climb > 0 ? THREE.MathUtils.degToRad(s.climb > .5 ? 105 : 88) : (s.amp ?? s.passing) ? THREE.MathUtils.degToRad(110) : s.aiming || s.firing > 0 ? s.hood : THREE.MathUtils.degToRad(5.8) : 0, ARM_SWING_RATE, s.dt);
+      arm.rotation.z = turn(arm.rotation.z, animated() ? s.climb > 0 ? THREE.MathUtils.degToRad(s.climb > .5 ? 105 : 88) : (s.amp ?? s.passing) ? THREE.MathUtils.degToRad(110) : s.aiming || s.firing > 0 ? s.hood : THREE.MathUtils.degToRad(5.8) : 0, s.dt);
       backpack.rotation.z = scoringActuator(backpack.rotation.z, animated() && (s.amp ?? s.passing) ? -.5 : 0, ARM_SWING_RATE, s.dt);
       climb.position.x = animated() && s.climb > .5 ? .4 : 0;
       for(const w of fly)w.rotation.z -= (s.enabled?50:0)*s.dt;

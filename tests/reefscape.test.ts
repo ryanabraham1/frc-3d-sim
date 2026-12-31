@@ -98,18 +98,25 @@ describe('2025 REEFSCAPE manual implementation', () => {
     });
     it(`${a}: staged ALGAE physically blocks its level until it is knocked off`, () => {
       const sim = make(a, season.testing!.scoringSpots(a)[0]); sim.rules.stage(); teleop(sim);
-      const rules = rulesOf(sim);
+      const rules = rulesOf(sim), level = C.stagedAlgaeLevel(0);
       expect(rules.reefAlgae(a, 0)).toBe(true);
-      place(sim, 3);
-      expect(sim.ctx.score.counter(a, 'coralL3')).toBe(0);
+      place(sim, level);
+      expect(sim.ctx.score.counter(a, `coralL${level}`)).toBe(0);
       sim.robot.resetTo(season.testing!.scoringSpots(a)[0]);
-      run(sim, 1.5, { ...IDLE_COMMAND, intake: true, algaeMode: true, scoringLevel: 3 });
+      run(sim, 1.5, { ...IDLE_COMMAND, intake: true, algaeMode: true, scoringLevel: level });
       expect(rules.reefAlgae(a, 0)).toBe(false);
       // The blocked attempt drops its CORAL; where it lands is chaotic (it can end up flat against the REEF base,
       // exactly where the robot parks). This test is about the ALGAE, so clear stray CORAL first.
       for (const i of sim.pool.indices('field')) if (i < C.CORAL_COUNT) sim.pool.reserve(i);
-      load(sim, 1); place(sim, 3);
-      expect(sim.ctx.score.counter(a, 'coralL3')).toBe(1);
+      load(sim, 1); place(sim, level);
+      expect(sim.ctx.score.counter(a, `coralL${level}`)).toBe(1);
+    });
+    it(`${a}: low ALGAE is staged on the faces with AprilTags ${a === 'blue' ? '17, 19, 21' : '6, 8, 10'}`, () => {
+      const c = C.reefCenter(a), tags = a === 'blue' ? [17, 19, 21] : [6, 8, 10];
+      const at = (id: number) => C.APRIL_TAGS.find((t) => t.id === id)!;
+      expect(tags.map((id) => C.stagedAlgaeLevel(C.nearestFace(a, at(id))))).toEqual([2, 2, 2]);
+      expect(tags.map((id) => C.stagedAlgaeLevel(C.nearestFace(a, at(id === 6 ? 11 : id + 1))))).toEqual([3, 3, 3]);
+      expect(tags.every((id) => Math.hypot(at(id).x - c.x, at(id).y - c.y) < 1)).toBe(true);
     });
     it(`feeds ${a} ALGAE through the real processor and transfers it to the opponent`, () => {
       const p = C.processor(a); const sim = make(a, { x: p.x, y: p.y + (a === 'blue' ? 1.05 : -1.05), yaw: a === 'blue' ? -Math.PI / 2 : Math.PI / 2 }, 2, preset('all-rounder'));
@@ -417,7 +424,7 @@ describe('2025 REEFSCAPE manual implementation', () => {
     cage.push(8, 0); run(sim, 0.4);
     expect(cage.swing()).toBeGreaterThan(0.1);
     expect(pivotDist()).toBeCloseTo(length, 2); // still hanging from its chain
-    run(sim, 12);
+    run(sim, 24); // long enough that the whole swing has died down, not just one zero crossing
     expect(cage.swing()).toBeLessThan(0.03);
   });
   it('lets a driving robot shove its cage aside and still grab it where it swung', () => {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { intakeDeployTarget, placeParked, type ModelKit, type RobotModel } from './models';
-import { armJoint, followThrough, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, followThrough, liftJoint } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
+import { dress581 } from './dressing/zuma581';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 
 // 581 Blazing Bulldogs Zuma (2025, Champs claw). [CODE] team581/2025-beta (ArmState: degrees above level; ElevatorState: inches;
@@ -26,13 +27,14 @@ const FULL = 1.562, LOW = SHAFT[1] - FULL, STAGE = .7874;
 const REST = LOW + 1.048, HANDOFF = LOW + 1.022, FLOOR = LOW + .5715;
 
 export function buildZumaCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  const chain = dress581(root);
   const carriage = mount(root, 'carriage', [0, 0, 0]), arm = mount(root, 'arm', SHAFT, carriage), head = mount(root, 'effector', along(.6), arm);
   const stage = root.getObjectByName('elevator-stage');
   const held = anchor(root, head, along(TUBE)), algae = anchor(root, head, along(BALL));
   const intake = mount(root, 'intake', HINGE), cup = anchor(root, intake, CUP);
   const climb = mount(root, 'climber', [0, .444, .343]), cage = anchor(root, climb, [0, .54, .49]);
   let y = REST, turn = Math.PI, deploy = 0, last = 1;
-  const lift = liftJoint(), swing = armJoint(), dunk = followThrough();
+  const lift = liftJoint('zuma-581'), swing = armJoint('zuma-581'), drop = deployJoint('zuma-581', 8), dunk = followThrough();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [0, Math.sin(-BIND), Math.cos(BIND)], algaeAnchor: algae, algaeGripScale: [.96, .94, .96], intakeAnchor: cup, climbAnchor: cage,
@@ -59,9 +61,9 @@ export function buildZumaCad(root: THREE.Group, _k: ModelKit, animated: () => bo
       if (low && s.dt > 0) to = Math.max(to, HANDOFF);
       y = lift(y, THREE.MathUtils.clamp(to, LOW, LOW + FULL), s.dt); turn = swing(turn, goal, s.dt);
       const down = SHAFT[1] - y;
-      carriage.position.y = -down; if (stage) stage.position.y = -down / FULL * STAGE;
+      carriage.position.y = -down; chain(-down); if (stage) stage.position.y = -down / FULL * STAGE;
       arm.rotation.x = turn - BIND + last * .44 * dunk(p.algae || p.coral ? 0 : s.firing, s.dt);
-      deploy = p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : ease(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt, 8);
+      deploy = p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : drop(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt);
       intake.rotation.z = UP * (1 - deploy);
       climb.rotation.x = ease(climb.rotation.x, -1.1 * (1 - s.climb), s.dt);
     },

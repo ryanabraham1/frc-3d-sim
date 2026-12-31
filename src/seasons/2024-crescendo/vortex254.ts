@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bar, box, drivebase, mat, pivot, pointIn, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
-import { ARM_SWING_RATE, LIFT_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { hoodJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { inch } from '@engine/units';
 import { arcRib, beam, bearing, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gasStrut, gear, gripTube, harness, kraken, limelight, moduleCovers, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, zigzag, type P2 } from './crescendoParts';
 
@@ -100,20 +100,23 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   const wx = 0.164, wy = [0.1, 0.215], feedAt: P2[] = [[0.075, 0.098], [0.035, 0.05]];
   for (const s of [-1, 1]) {
     const z = s * (half - 0.012);
-    cutPlate(head, [[-0.034, 0.085], [0.07, 0.212], [0.142, 0.246], [0.186, 0.238], [0.194, 0.205], [0.1, 0.13], [0.06, 0.03], [0, -0.02], [-0.02, 0.0]], 0.0064, BLACK, z, [[[0.09, 0.2], [0.14, 0.226], [0.15, 0.21], [0.085, 0.165]]], [[0, 0, 0.008], [0.02, 0.02, 0.01]]);
+    cutPlate(head, [[-0.034, 0.085], [0.07, 0.212], [0.142, 0.246], [0.186, 0.238], [0.194, 0.205], [0.1, 0.13], [0.06, 0.03], [0, -0.02], [-0.02, 0.0]], 0.0064, BLACK, z, [], [[0, 0, 0.008]]);
+    // Solid cheek over the feed path down to the hinge, its pockets machined as nested rasters (gSrbgET).
+    cutPlate(head, [[-0.03, 0.09], [0.07, 0.2], [0.1, 0.135], [0.095, 0.05], [0.1, -0.03], [0.05, -0.055], [-0.01, -0.03], [-0.034, 0.03]], 0.0074, BLACK, z, [], [[0, 0, 0.008]]);
+    for (let i = 0; i < 6; i++) arcRib(head, 0.02, 0.02, 0.026 + i * 0.008, 0.0024, -1.1, 1.0, 0.0016, NYLON, z + s * 0.0044);
     trussPlate(head, [[0.06, 0.02], [0.1, 0.135], [0.19, 0.205], [0.206, 0.1], [0.236, 0.02], [0.19, -0.045], [0.1, -0.035]], [[[0.1, 0.13], [0.204, 0.105]], [[0.1, 0.13], [0.15, -0.035]], [[0.204, 0.1], [0.15, -0.035]], [[0.07, 0.03], [0.225, 0.02]]], { w: 0.0085, t: 0.0064, m: BLACK, z, bosses: [[wx, wy[0], 0.017], [wx, wy[1], 0.017], [0.15, 0.0, 0.016], [0.212, 0.0, 0.013], [0.11, -0.022, 0.013]] });
     for (const y of wy) bearing(head, wx, y, z + s * 0.005);
     for (const [x, y] of feedAt) bearing(head, x, y, z + s * 0.005, 0.012);
     for (const [x, y] of [[-0.02, 0.09], [0.07, 0.2], [0.142, 0.236], [0.18, 0.225]]) disc(head, x, y, z + s * 0.004, 0.0035, 0.006, STEEL, 6);
     // Machined raster ridges on the upper cheek, as in the photo.
-    for (let i = 0; i < 7; i++) { const b = box(head, 0.1, 0.0022, 0.0016, NYLON, 0.05 + i * 0.006, 0.142 + i * 0.0085 - 0.02, z + s * 0.004); b.rotation.z = 0.88; }
+    for (let i = 0; i < 9; i++) { const b = box(head, 0.105 - i * 0.004, 0.0026, 0.0018, NYLON, 0.012 + i * 0.0068, 0.137 - i * 0.0056, z + s * 0.0045); b.rotation.z = 0.835; }
   }
   // Curved back sheet and sector gear, both concentric with the hood pivot.
   const sheet = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.158, (half - 0.02) * 2, 26, 1, true, -Math.PI / 2 - 2.55, 1.35), BLACK.clone());
   (sheet.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; sheet.rotation.x = Math.PI / 2; head.add(sheet);
   for (const s of [-1, 1]) { arcRib(head, 0, 0, 0.158, 0.014, 1.6, 2.95, 0.006, BLACK, s * (half - 0.022)); for (let i = 0; i < 26; i++) { const a = 1.62 + i * 0.05; box(head, 0.006, 0.0035, 0.006, NYLON, Math.cos(a) * 0.167, Math.sin(a) * 0.167, s * (half - 0.022)).rotation.z = a; } }
   for (const [x, y] of [[-0.022, 0.088], [0.142, 0.238], [0.1, -0.03], [0.222, 0.012]] as const) disc(head, x, y, 0, 0.0065, (half - 0.012) * 2, BLACK, 10);
-  const wheels = wy.map(y => flywheels(head, wx, y, { zs: [-0.095, 0.095], r: 0.038, w: 0.084, half: half + 0.006, tread: RUBBER, grooves: 4 }));
+  const wheels = wy.map(y => flywheels(head, wx, y, { zs: [-0.095, 0.095], r: 0.045, w: 0.084, half: half + 0.006, tread: RUBBER, hub: BLACK, grooves: 3 }));
   const feed = feedAt.map(([x, y]) => gripTube(head, x, y, 0.0355, 0.27, RUBBER, { bands: [[-0.07, 0.006], [0.07, 0.006]] }));
   // Flywheel Krakens under the wheels, belts up both sides, feed belt and the spoked pulley.
   kraken(head, 0.15, 0.0, 0.085); kraken(head, 0.212, 0.002, 0.085); kraken(head, 0.15, 0.0, -0.085, 'z', -1);
@@ -151,7 +154,9 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   const guardZ = -(uz - 0.05);
   cutPlate(r, [[fx(0.09), topY - 0.1], [fx(0.275), topY - 0.035], [fx(0.283), topY + 0.0], [fx(0.09), topY - 0.045]], 0.026, NYLON, guardZ, [], [[fx(0.19), topY - 0.042, 0.011]]);
   disc(r, fx(0.19), topY - 0.042, guardZ, 0.009, 0.03, STEEL, 12);
-  chainRun(r, [fx(0.105), topY - 0.09, guardZ + 0.004], [fx(0.17), bt + 0.03, guardZ + 0.004]); box(r, 0.03, 0.035, 0.026, NYLON, fx(0.17), bt + 0.03, guardZ);
+  chainRun(r, [fx(0.105), topY - 0.09, guardZ + 0.004], [fx(0.17), bt + 0.03, guardZ + 0.004]);
+  // Two braided lift cords from the guard's elevator end down to the redirect gearbox, black and white-flecked (gSrbgET).
+  for (const q of [-1, 1]) wire(r, [[fx(0.098), topY - 0.075, guardZ + q * 0.011], [fx(0.13), (topY + bt) / 2, guardZ + q * 0.012], [fx(0.165), bt + 0.035, guardZ + q * 0.011]], q > 0 ? 0x17181b : 0x85888d, 0.0035); box(r, 0.03, 0.035, 0.026, NYLON, fx(0.17), bt + 0.03, guardZ);
   // Redirect roller, clear chute and cross tubes between the side plates; intake / amplifier Krakens.
   const redirect = gripTube(r, fx(0.1), bt + 0.062, 0.036, W - 0.12, RUBBER);
   const chute = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, W - 0.12, 20, 1, true, -Math.PI / 2 - 0.35, 0.95), smoke); chute.rotation.x = Math.PI / 2; chute.position.set(fx(0.1), bt + 0.062, 0); if (side > 0) chute.rotation.z = Math.PI; r.add(chute);
@@ -210,6 +215,7 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   const ampExit = pivot(carriage, fx(0.035), topY + 0.0); ampExit.rotation.z = out - side * -0.21;
   const inlet = (): THREE.Vector3[] => [pointIn(r, t, -0.075, floorY + 0.03 - deckY, 0), pointIn(r, head, -0.115, -0.04, 0), pointIn(r, head, -0.11, 0.075, 0)];
   let pitch = 0.35, lift = 0, swing = 0;
+  const turnHood = hoodJoint('vortex-254'), rise = liftJoint('vortex-254');
   head.rotation.z = pitch;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -224,9 +230,9 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
     update(s) {
       base.update(s); intake.update(s);
       const amp = !!(s.amp ?? s.passing), trap = s.climb > 0.05 && s.climb <= 0.5, load = s.ampLoad ?? 1;
-      pitch = scoringSlew(pitch, amp || trap ? 0.262 : s.enabled && (s.aiming || s.firing > 0) ? THREE.MathUtils.clamp(s.hood, 0.17, 1.08) : 0.35, ARM_SWING_RATE, s.dt, 10);
+      pitch = turnHood(pitch, amp || trap ? 0.262 : s.enabled && (s.aiming || s.firing > 0) ? THREE.MathUtils.clamp(s.hood, 0.17, 1.08) : 0.35, s.dt);
       head.rotation.z = pitch;
-      lift = scoringSlew(lift, load < 1 ? 0 : trap ? 0.432 : amp ? 0.406 : 0, LIFT_RATE, s.dt, 7); carriage.position.y = lift;
+      lift = rise(lift, load < 1 ? 0 : trap ? 0.432 : amp ? 0.406 : 0, s.dt); carriage.position.y = lift;
       // Springs throw the arms up to the chain; the winch pulls them back to the deck.
       const want = s.climb > 0.5 ? 1.5 : s.climb > 0.05 ? 0.42 : 0; swing += (want - swing) * (1 - Math.exp(-5 * s.dt));
       for (const { a, s: sg, spring, foot, tip } of arms) { a.rotation.z = -side * (tilt + swing); spring.set(foot, pointIn(r, a, -side * 0.055, -0.013, -sg * 0.018, tip)); }

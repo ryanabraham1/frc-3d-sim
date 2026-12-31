@@ -1,9 +1,10 @@
 import { scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
-import { decal, type ModelKit, type RobotModel } from './models';
+import { type ModelKit, type RobotModel } from './models';
 import { dumperFeed } from './dumperLane';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 import { flatNet } from './rebuiltCadKit';
+import { dress7769 } from './dressing/chunk7769';
 
 /**
  * 7769 The CREW "CHUNK" (public Onshape "Full Robot", assembly "Chunk"; GLB export).
@@ -44,19 +45,14 @@ export function build7769Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   const tip = new THREE.Object3D(); tip.position.set(-.60, .085, 0); intake.add(tip);
   // Spear tip at the top of the climb tube (source rubber cap, z .52-.557).
   const spear = new THREE.Object3D(); spear.position.set(.016, .54, 0); climber.add(spear);
-  // Sponsor decals on the smoked stationary hopper walls (the CAD has no artwork; TBA photo shows APTIV and CHUNK).
-  for (const sz of [-1, 1]) {
-    const rotY = sz > 0 ? 0 : Math.PI, z = sz * .3545;
-    decal(root, 'APTIV', { w: .16, h: .035, color: '#ffffff', background: '#101114', x: -.07, y: .49, z, rotY });
-    decal(root, 'CHUNK', { w: .2, h: .06, color: '#ffffff', background: '#101114', x: -.07, y: .40, z, rotY });
-  }
+  dress7769(root, intake, k); // sponsor walls, CHUNK, split bumper, status lights (dressing/chunk7769.ts)
   const net = flatNet(root, 0, 1, .557, .70, undefined, !k.config.hopperExpansion);
   net.position.x = -.62; net.scale.x = .62 + .02;
   // FUEL rests on the hopper floor between the intake walls and the feeder.
   const pile = fuel(k, -.58, .04, .16, .545, .64, -.36);
   let deploy = 1, spinShot = 0, spinFeed = 0, lift = 0, raise = 0;
   return {
-    replaces, lightAt: [-.1, .56, .3], intakeAnchor: tip, climbAnchor: spear,
+    replaces: [...replaces, 'bumpers'], lightAt: [-.1, .56, .3], intakeAnchor: tip, climbAnchor: spear,
     flow: {
       intake: () => [point(k, tip, 0, .02), point(k, roller, .05, .03), new THREE.Vector3(-.35, .24, 0), new THREE.Vector3(-.2, .22, 0)],
       stow: pile.stow,

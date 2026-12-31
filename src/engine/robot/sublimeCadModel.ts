@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { approach, passThroughTarget, placeParked, spin, type ModelKit, type RobotModel } from './models';
-import { armJoint, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, freeJoint, liftJoint } from './scoringReadiness';
 import { anchor, ease, fourBar, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
+import { dress1678 } from './dressing/sublime1678';
 
 // 1678 Citrus Circuits SUBLIME (2025). [I] Behind the Bumpers interview youtu.be/gUJUAoHRq8I, [S] team code
 // github.com/frc1678/C2025-Public (PivotConstants, ElevatorConstants, Superstructure), [C] measured in the CAD release.
@@ -46,6 +47,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
   const upper = pin('upper', A), lower = pin('lower', B), head = pin('head', P), rollers = [pin('front', [.5355, .163], head), pin('back', [.331, .2865], head), pin('mid', P, head)];
   // The pads' gearbox stays on the frame; plates and roller swing.
   splitPieces(root, 'algae-intake', (b, c) => c.y > .24 || (b.max.y > .3) ? 'pads' : undefined);
+  dress1678(root);
   const pads = mount(root, 'algae-intake-pads', PADS);
   const carriage = mount(root, 'carriage', [0, 0, 0]), stage = root.getObjectByName('elevator-stage');
   const arm = mount(root, 'arm', SHOULDER), wrist = mount(root, 'effector', WRIST);
@@ -58,7 +60,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
   const grip = k.config.climber.gripOffset, cage = anchor(root, climb, [grip?.[0] ?? CLIMB[0], CLIMB[1] + .1, grip?.[1] ?? CLIMB[2]]);
   let y = STOW, code = -90, deploy = 0, pad = 0, fold = FOLDED;
-  const lift = liftJoint(), swing = armJoint();
+  const lift = liftJoint('sublime-1678'), swing = armJoint('sublime-1678'), drop = deployJoint('sublime-1678', 7), padLow = freeJoint('sublime-1678', 'algaeIntake', (from, to, dt) => approach(from, to, 10, dt));
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: NOSE, coralBore: true, algaeAnchor: algae, algaeGripScale: [1.02, 1.02, .76], intakeAnchor: tip, climbAnchor: cage,
@@ -75,7 +77,7 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       if (p.reach === 'proc') to = p.height - above(ALGAE, turnFor(-90));
       else if (p.reach === 'floor') to = STOW + .05;
       else if (p.handoff) to = STOW;
-      else if (placeParked(p)) { if (p.algae) { goal = -120; to = HOLD_ALGAE; } else if (p.coral) { goal = 60; to = HOLD_CORAL; } }
+      else if (placeParked(p)) { if (p.algae) { goal = s.dt > 0 && code > -100 && y < HOLD_ALGAE - .06 ? -90 : -120; to = HOLD_ALGAE; } /* lifts the ball off the pads before it tucks in */ else if (p.coral) { goal = 60; to = HOLD_CORAL; } }
       else {
         goal = p.algae ? (p.algaeMode ? -100 : NET) : LEVEL[p.level] ?? 100.75;
         to = Math.max(p.algae && !p.algaeMode ? HOLD_ALGAE : STOW, p.height - above(seat, turnFor(goal)));
@@ -86,13 +88,15 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       y = lift(y, to, s.dt); code = swing(code * DEG, (inTray && y < HOLD_CORAL - .06 ? code : goal) * DEG, s.dt) / DEG;
       carriage.position.y = y - SHOULDER[1]; pivot.rotation.z = turnFor(code);
       if (stage) stage.position.y = Math.max(0, y - STAGE_FROM);
-      deploy = ease(deploy, passThroughTarget(s, .95), s.dt, 7);
+      deploy = drop(deploy, passThroughTarget(s, .95), s.dt);
       const t = (1 - deploy) * FOLD, link = bank(t);
       upper.rotation.z = -t; lower.rotation.z = -link.lower; head.rotation.z = -link.head; head.position.set(-link.p[0], link.p[1], 0);
       for (const w of rollers) { w.userData.spins = true; if (deploy > .5 && s.enabled) spin(w, 30, s.dt); }
-      // Down for a floor ALGAE, and out of the ball's way whenever it is low.
-      const low = p.reach === 'proc' ? -86 : p.reach === 'floor' ? (p.algae ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : 0;
-      pad = approach(pad, low * DEG, low ? 10 : 5, s.dt); pads.rotation.z = pad;
+      // Down for a floor ALGAE, and out of the ball's way whenever it is low. For L1 the code drops them to 55° (Superstructure.java
+      // L1_SCORE), so the CORAL rolls out over them; upright (90°) in the export [EST: that zero, so set where the CORAL clears them].
+      const low = p.reach === 'proc' ? -86 : p.reach === 'floor' ? (p.algae ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : p.level === 1 && !p.algae && !placeParked(p) ? -48 : 0;
+      // They rise only as fast as the ball clears them [EST].
+      pad = low && low * DEG < pad ? padLow(pad, low * DEG, s.dt) : approach(pad, low * DEG, low ? 10 : 5, s.dt); pads.rotation.z = pad;
       fold = ease(fold, FOLDED * (1 - s.climb), s.dt); climb.rotation.x = fold;
     },
   };

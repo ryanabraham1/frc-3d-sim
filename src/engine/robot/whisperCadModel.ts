@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bar, passThroughTarget, placeParked, spin, tubeMat, type ModelKit, type RobotModel } from './models';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { anchor, ease, fourBar, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
+import { dress1690 } from './dressing/whisper1690';
 
 // 1690 Orbit WHISPER (2025). [R] reveal video youtu.be/Tnl4hQlI1Gc, [I] Behind the Bumpers interview youtu.be/cR4SveW2Rjc,
 // [T] team thread chiefdelphi.com/t/492064 (post numbers), [C] measured in the CAD release (same thread).
@@ -43,6 +44,7 @@ export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => 
   const pin = (name: string, z: number, y: number, parent?: THREE.Object3D) => { const g = mount(root, `intake-${name}`, [0, y, z]); if (parent) { root.updateMatrixWorld(true); parent.attach(g); } return g; };
   const upper = pin('upper', A[0], A[1]), lower = pin('lower', B[0], B[1]), head = pin('head', P[0], P[1]);
   const rollers = [pin('front', .6375, .159, head), pin('bottom', .516, .031, head), pin('middle', .5135, .26, upper), pin('back', .386, .285, upper)];
+  dress1690(root);
   const carriage = mount(root, 'carriage', [0, 0, 0]), stage = root.getObjectByName('elevator-stage');
   const arm = mount(root, 'arm', SHOULDER), wrist = mount(root, 'effector', WRIST, arm);
   root.updateMatrixWorld(true); carriage.attach(arm);
@@ -54,7 +56,7 @@ export function buildWhisperCad(root: THREE.Group, k: ModelKit, animated: () => 
   if (latch) { root.updateMatrixWorld(true); climb.attach(latch); }
   const grip = k.config.climber.gripOffset, cage = anchor(root, root, [grip?.[0] ?? .26, .38, grip?.[1] ?? 0]);
   let y = .9, turn = 0, deploy = 0, fold = -1.1;
-  const lift = liftJoint(), swing = armJoint();
+  const lift = liftJoint(), swing = armJoint('whisper-1690');
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [0, 0, 1], algaeAnchor: algae, algaeGripScale: [.96, .94, .96], intakeAnchor: tip, climbAnchor: cage,

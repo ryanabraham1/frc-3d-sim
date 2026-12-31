@@ -1,3 +1,5 @@
+import { deployJoint } from '@engine/robot/scoringReadiness';
+
 import * as THREE from 'three';
 import { bar, box, controller, drivebase, fillBlock, flowAt, hopperStow, mat, plate, registerRobotModel, spin, type ModelKit } from '@engine/robot/models';
 import { adaptedTurretShooter } from '@engine/robot/adaptedCadParts';
@@ -10,7 +12,8 @@ import { pocketPlate, webPlate } from './teamShooterDetail';
 // ── 5940 BREAD CROQUEMBOUCHE, the DOUBLE-TURRET version. Verification checklist (CLAUDE.md "Never model a robot from a
 //    guess"). Source: TBA 2026 refs/5940-2026/F1Axead (match photo, one head torn off and lying beside the robot, so both
 //    the turret and the pedestal are visible) + Chief Delphi "5940 BREAD 2026 Double Turret CAD Release". The other TBA
-//    photos (cd0, gFpCixp, kiDM0p1) show the later full-width DRUM rebuild and are not used.
+//    photos (cd0, gFpCixp, kiDM0p1) show the later full-width DRUM rebuild and are not used: its black sponsor boards,
+//    brown fabric cover and bumper split through the number are absent from F1Axead, whose walls are plain smoked sheets.
 //    - Archetype: TWO TURRETS on pedestals at the scoring-end corners; low trench robot.
 //    - Intake end: back. Black curved bolted cheek plates that carry the smoked hopper extension out over the bumper.
 //    - Hopper: olive-smoked clear sheets with black taped edges on the intake half only; black knotted net over it (drawn
@@ -94,7 +97,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   const turrets: { g: THREE.Group; sh: Omit<ReturnType<typeof turretShooter>, 'path'> & Partial<Pick<ReturnType<typeof turretShooter>, 'path'>>; wheels: THREE.Group[]; disc: THREE.Group }[] = [];
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(tx, H - 0.07, s * tz); k.visual.add(g);
-    const sh = adaptedTurretShooter(g, { width: 0.206, topY: 0.045, color: 0x24272b }) ?? turretShooter(g, { width: 0.17, wheel: black, plate: black, accent: green, height: 0.15, topY: 0.1 });
+    const sh = adaptedTurretShooter(g, { model: 'croquembouche-5940', width: 0.206, topY: 0.045, color: 0x24272b }) ?? turretShooter(g, { model: 'croquembouche-5940', width: 0.17, wheel: black, plate: black, accent: green, height: 0.15, topY: 0.1 });
     const F: P2 = [0.052, -0.011], hz = 0.108, arms = new THREE.Group(); arms.name = 'croquembouche-lattice-head'; g.add(arms);
     for (const q of [-1, 1]) {
       const z = q * hz;
@@ -140,7 +143,7 @@ registerRobotModel('croquembouche-5940', (k: ModelKit) => {
   const cx = (front + rear) / 2, h = top - bt;
   const fill = fillBlock(k.visual, { x: cx, y0: bt - 0.0225, exactFloor: true, length: len * 0.98, width: W * 0.92 - 0.025, height: (c.hopperExpansion?.fullHeight ?? H) - bt + 0.0125, color: FUEL, capacity: c.hopperCapacity, ceiling: hopperNetCeiling(c) });
   k.visual.getObjectByName('hopper-fuel-pile')!.userData.fuelFloor = () => bt - 0.0225; // the roller tops
-  const pile = hopperStow({ x: cx, y0: bt + 0.03, length: len * 0.9, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0 };
+  const pile = hopperStow({ x: cx, y0: bt + 0.03, length: len * 0.9, width: W * 0.85, height: h * 0.9, r: FUEL_R }), d = { v: 0, joint: deployJoint('croquembouche-5940', 4) };
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     mech: { rollers: [], belts: [{ x: [-L, 0], z: [-W, W], v: [2.4, 0] }] },

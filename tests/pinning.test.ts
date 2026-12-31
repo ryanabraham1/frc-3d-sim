@@ -8,7 +8,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Alliance } from '../src/engine/coords';
 import type { SeasonDefinition } from '../src/engine/core/season';
 import { Scoreboard } from '../src/engine/match/scoreboard';
-import { PIN_RELEASE_GRACE, PIN_SEPARATION, PinTracker, reportPins, type PinAgent, type PinFoul, type PinResult } from '../src/engine/match/pinning';
+import { PIN_ESCAPE_SPEED, PIN_RELEASE_GRACE, PIN_SEPARATION, PinTracker, reportPins, type PinAgent, type PinFoul, type PinResult } from '../src/engine/match/pinning';
 import { cloneConfig } from '../src/engine/robot/config';
 import { IDLE_COMMAND, Robot, type RobotCommand } from '../src/engine/robot/robot';
 import { HeadlessSim } from '../src/engine/testing/headless';
@@ -137,6 +137,15 @@ describe('PinTracker — the count', () => {
     expect(runPins(t, 3, agents).fouls.map((f) => f.kind)).toEqual(['major']);
   });
 
+  it('is over once the trapped robot drives off, even with the opponent still rubbing against it', () => {
+    const t = g425();
+    const agents = pair();
+    runPins(t, 2, agents);
+    agents[1].speed = PIN_ESCAPE_SPEED + 0.5;
+    expect(runPins(t, 4, agents).fouls).toHaveLength(0);
+    expect(t.countFor(0)).toBe(0);
+  });
+
   it('pauses while the robots are 6 ft apart, resumes when they return, ends after a full count apart', () => {
     const pinned = agent(1, 'blue');
     const pinner = agent(0, 'red', { y: 6, contacts: () => [{ nx: 0, ny: -1 }] });
@@ -192,48 +201,6 @@ describe('reportPins', () => {
     expect(cues[0]).toEqual([0, expect.stringContaining('PINNING 1001'), 'pin']);
     expect(cues.some(([, , cls]) => cls === 'pin danger')).toBe(true);
     expect(cues[cues.length - 1][1]).toContain('RELEASE NOW');
-  });
-});
-
-describe('PinTracker — strict enforcement (2026 G418)', () => {
-  const g418 = () => new PinTracker({ rule: 'G418', countSeconds: 3, separation: PIN_SEPARATION, strictZones: true });
-  const ONE_SIDE = () => [{ nx: 0, ny: 1 }];
-
-  it('in its own ALLIANCE ZONE a robot held still by an opponent is pinned without being boxed in', () => {
-    expect(runPins(g418(), 3.2, pair({ protectedZone: true, contacts: ONE_SIDE })).fouls.map((f) => f.kind)).toEqual(['minor']);
-    // Outside it, the same contact is a shove: it could back away.
-    expect(runPins(g418(), 8, pair({ protectedZone: false, contacts: ONE_SIDE })).fouls).toHaveLength(0);
-    // Still has to look like it can't move: a robot driving away isn't pinned.
-    expect(runPins(g418(), 8, pair({ protectedZone: true, contacts: ONE_SIDE, speed: 1.2 })).fouls).toHaveLength(0);
-  });
-
-  it('a started count only clears once the robots are 6 ft apart', () => {
-    const [pinner, pinned] = pair({ protectedZone: true });
-    const held = () => { pinner.y = 6; return [pinner, pinned]; };
-    const t = g418();
-    runPins(t, 2, held);
-    // Not touching, but still within 6 ft, for far longer than any grace: paused, not cleared.
-    const { cues } = runPins(t, PIN_RELEASE_GRACE + 4, () => { pinner.y = 7; return [pinner, pinned]; }, () => false);
-    expect(t.countFor(0)).toBeCloseTo(2, 1);
-    expect(t.pinnedBy(0)).toEqual([1]);
-    expect(cues.length).toBeGreaterThan(0);
-    expect(cues.every((c) => c.paused)).toBe(true);
-    expect(runPins(t, 1.1, held).fouls).toHaveLength(1); // 2 s + 1.1 s ≥ 3 s
-
-    const t2 = g418();
-    runPins(t2, 2, held);
-    runPins(t2, 0.05, () => { pinner.y = 5 + PIN_SEPARATION + 0.9 + 0.1; return [pinner, pinned]; }, () => false);
-    expect(t2.pinnedBy(0)).toEqual([]);
-    expect(t2.countFor(0)).toBe(0);
-  });
-
-  it('pushing the pinned robot 6 ft along together does not clear it', () => {
-    const [pinner, pinned] = pair({ protectedZone: true });
-    const t = g418();
-    runPins(t, 2, [pinner, pinned]);
-    pinned.x += PIN_SEPARATION + 0.1;
-    pinner.x += PIN_SEPARATION + 0.1;
-    expect(runPins(t, 1.1, [pinner, pinned]).fouls).toHaveLength(1);
   });
 });
 
@@ -348,10 +315,11 @@ describe.each(SEASONS)('$season.year pinning ($rule)', ({ season, rule, count, x
   });
 });
 
-describe('2026 strict G418 in the ALLIANCE ZONE, through the real physics', () => {
-  it('fouls a robot that holds an opponent still inside its own ALLIANCE ZONE, even away from the walls', () => {
+describe('2026 G418 in the ALLIANCE ZONE, through the real physics', () => {
+  it('is no stricter there: a head-on shove away from the walls is defense, not a pin', () => {
     const s = scenario(rebuilt2026, 'G418', rebuilt2026.fieldLength - 2.6, false);
-    s.run(3.6);
-    expect(s.pinFouls()).toEqual([expect.objectContaining({ alliance: 'blue', kind: 'minor', rule: 'G418', robotId: 0 })]);
+    s.run(5);
+    expect(s.pinFouls()).toHaveLength(0);
+    expect(s.cues).toHaveLength(0);
   });
 });

@@ -212,7 +212,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     if (algaeHeld()) return scoreAlgae();
     if (!r.config.intake.secondary) return null;
     // Our REEF ALGAE first: it also opens L2/L3 for the CORAL cyclers.
-    const faces = [0, 1, 2, 3, 4, 5].filter((f) => rules.reefAlgae(r.alliance, f) && (f % 2 === 0 ? 3 : 2) <= Math.max(3, maxLevel) && faceFree(f));
+    const faces = [0, 1, 2, 3, 4, 5].filter((f) => rules.reefAlgae(r.alliance, f) && C.stagedAlgaeLevel(f) <= Math.max(3, maxLevel) && faceFree(f));
     faces.sort((a, b) => dist(r.pose, approach(a)) - dist(r.pose, approach(b)));
     const f = faces[0];
     if (f !== undefined) {

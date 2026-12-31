@@ -1,9 +1,10 @@
-import { scoringEase } from './scoringReadiness';
+import { deployJoint, scoringEase } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
 import { dumperFeed } from './dumperLane';
 import { articulation, ease, fuel, point, replaces } from './additionalCadModels';
 import { flatNet, fourBar } from './rebuiltCadKit';
+import { dress6329 } from './dressing/roman6329';
 
 /**
  * 6329 Bucks' Wrath ROMAN II (public release "6329-2026.2, Roman II - Public Release", Onshape GLB).
@@ -18,7 +19,8 @@ import { flatNet, fourBar } from './rebuiltCadKit';
  *    driving arm. Scoring end: FRONT (source +Y, the drum).
  *  - Colours: raw aluminium side plates, purple prints, black cat-tongue drum/rollers, clear polycarbonate end and side
  *    panels with sponsor decals, black net roof (TBA 2026 photos refs/6329-2026/sheet.jpg: front and intake-end views).
- *    The CAD exports the side/end panels as opaque grey; they get a clear finish here.
+ *    The CAD exports the side/end panels as opaque grey; they get a clear finish here. Milled "6329" and bridge, sponsor
+ *    vinyl, black intake plates and yellow / purple wheels: dressing/roman6329.ts (same two photos).
  *  - Frame 30 in wide x 24 in long (Drivetrain tubes), 21.6 in tall (CAD max Z 0.548 m): a trench robot.
  *  - Capacity / rate: no team figure for Roman II. [EST] packed real-size FUEL in the deployed hopper below the net.
  *
@@ -41,6 +43,7 @@ export function build6329Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   const rollers = INTAKE_ROLLERS.map(([x, y], i) => p(`intake-roller-${i}`, [x, y, 0]));
   const head = p('intake', [C0[0], C0[1], 0]);
   for (const r of rollers) head.attach(r);
+  dress6329(root, head);
   const dropdown = p('intake-dropdown', [-.286, .2605, 0]);
   const drum = p('flywheel', DRUM);
   const shooterRollers = SHOOTER_ROLLERS.map(([x, y], i) => p(`shooter-roller-${i}`, [x, y, 0]));
@@ -53,6 +56,7 @@ export function build6329Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
   // FUEL sits on the sloped roller floor and, when deployed, over the four-bar head; it stays clear of the feed column.
   const pile = fuel(k, -.53, .015, .17, .535, .70, -.28);
   let deploy = 1, spinFloor = 0, spinShot = 0;
+  const drop = deployJoint('roman-6329', 7);
   const pose = (d: number) => {
     const theta = (1 - d) * ROMAN_STOW, s = linkage.solve(theta);
     drive.rotation.z = theta;
@@ -72,7 +76,7 @@ export function build6329Cad(root: THREE.Group, k: ModelKit, isAnimated: () => b
       feed: dumperFeed(k.visual, 'roman-6329'),
     },
     update(s) {
-      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
+      deploy = drop(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
       pile.update(s.fill, deploy);
       if (!isAnimated()) return;
       pose(deploy);

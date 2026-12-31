@@ -1,7 +1,8 @@
 import { TAIYAKI, taiyakiJoints } from '@engine/robot/taiyakiCadModel';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, deployableIntake, drivebase, intakeDeployTarget, mat, pivot, registerRobotModel, sidePlates, spin, tubeMat, wheelShaft, type ModelKit } from '@engine/robot/models';
-import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
+import { armJoint, deployJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { SINGULARITY, singularityJoints } from '@engine/robot/singularityCadModel';
 import { WISP, wispJoints } from '@engine/robot/wispCadModel';
@@ -54,7 +55,7 @@ registerRobotModel('taiyaki-5940', (k: ModelKit) => {
 // ── 422 Wisp: continuous 3-stage elevator, wheeled manipulator on a wrist under fixed ALGAE bars, rear funnel + fold-up floor arm, right climber ──
 registerRobotModel('wisp-422', (k: ModelKit) => {
   const silver = tubeMat(0xc4c8cc), green = mat(0x2f9d4a, { rough: .6 }), black = mat(0x1a1b1e, { metal: .3, rough: .5 }), db = drivebase(k, { tube: silver });
-  const bt = k.config.bumperTop, [wx, wy] = WISP.wrist, rail = pivot(k.visual, .02, 0), rail2 = pivot(k.visual, .02, 0), carriage = pivot(k.visual, 0, 0), joints = wispJoints();
+  const bt = k.config.bumperTop, [wx, wy] = WISP.wrist, rail = pivot(k.visual, .02, 0), rail2 = pivot(k.visual, .02, 0), carriage = pivot(k.visual, 0, 0), joints = wispJoints(), drop = deployJoint('wisp-422', 7);
   for (const z of [-.2, .2]) { bar(k.visual, [.02, bt, z], [.02, .95, z], .03, silver); bar(rail2, [0, .18, z * .85], [0, .94, z * .85], .025, silver); bar(rail, [0, .18, z * .7], [0, .94, z * .7], .025, silver); }
   bar(carriage, [.02, .13, -.14], [.02, .13, .14], .03, black); bar(carriage, [.02, .52, -.14], [.02, .52, .14], .03, black);
   for (const z of [-.105, .105]) { bar(carriage, [.02, .13, z], [.02, .52, z], .02, black); bar(carriage, [.02, .2, z], [wx, wy, z], .02, black); bar(carriage, [.02, .4, z], [.12, .41, z], .015, black); bar(carriage, [.12, .41, z], [.24, .52, z], .015, black); bar(carriage, [.24, .52, z], [.27, .64, z], .015, black); }
@@ -77,7 +78,7 @@ registerRobotModel('wisp-422', (k: ModelKit) => {
       carriage.position.y = rise; rail.position.y = Math.max(0, rise - .457); rail2.position.y = Math.max(0, rise - 1.143);
       head.rotation.z = wrist; algae.position.set(ball[0], ball[1], 0);
       const goal = p.handoff ? 1 - transferFold(p.handoff) : p.coral || p.ball ? 0 : intakeDeployTarget(s);
-      deploy = p.handoff ? Math.min(deploy, goal) : approach(deploy, goal, 7, s.dt); intake.update(s, deploy);
+      deploy = p.handoff ? Math.min(deploy, goal) : drop(deploy, goal, s.dt); intake.update(s, deploy);
       for (const w of wheels) spin(w, s.intaking ? 20 : s.firing > 0 ? -30 : 0, s.dt);
       climb.rotation.x = approach(climb.rotation.x, 1.5 * Math.max(0, (s.climb - .25) / .75), 5, s.dt); db.update(s);
     } };
@@ -136,7 +137,7 @@ registerRobotModel('relay-3005', (k: ModelKit) => {
   const climb = pivot(k.visual, .03, .46, .32);
   bar(climb, [0, 0, 0], [0, .12, -.22], .03, black);
   let yc = y0, hx = .15, tilt = 0;
-  const ycJoint = liftJoint(), hxJoint = liftJoint(), tiltJoint = armJoint();
+  const ycJoint = liftJoint('relay-3005'), hxJoint = liftJoint(), tiltJoint = armJoint('relay-3005', 'wrist');
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [.908, -.419, 0], handoffStyle: 'direct', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: held,
     update(s) {
       const p = place(s), down = stowed(p);
@@ -165,7 +166,7 @@ registerRobotModel('redundancy-190', (k: ModelKit) => {
   const climb = pivot(k.visual, -.22, .13);
   bar(climb, [0, 0, 0], [.04, .45, 0], .03, red);
   let yc = y0, hx = .09, tilt = 0, out = 0;
-  const ycJoint = liftJoint(), hxJoint = liftJoint(), tiltJoint = armJoint();
+  const ycJoint = liftJoint('redundancy-190'), hxJoint = liftJoint(), tiltJoint = armJoint('redundancy-190', 'wrist');
   return { replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis: [.905, -.426, 0], handoffStyle: 'direct', algaeAnchor: algae, algaeGripScale: [.8, .96, .8], intakeAnchor: held,
     update(s) {
       const p = place(s), down = stowed(p);
@@ -183,7 +184,7 @@ function team(teamNumber: number, model: string, o: { frame: [number, number]; h
   c.teamNumber = teamNumber; c.model = model;
   c.frameLength = inch(o.frame[0]); c.frameWidth = inch(o.frame[1]); c.height = o.height;
   c.options = { ...c.options, dualPieceStorage: o.storage !== 'shared', coralBuffer: o.storage === 'buffered' };
-  c.placement!.liftSpeed = o.lift; c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
+  c.placement!.liftSpeed = liftSpeed(model, o.lift); c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
   c.climber.secondsToClimb = o.climb;
   if (o.netBack) c.placement!.netSide = 'back';
   if (model === 'wisp-422') c.placement!.handoffSeconds = 1; // folds up over the funnel, then runs the CORAL in [EST from Intake.java's order]
@@ -200,9 +201,9 @@ export function topEpaCadRobots(): TeamRobot[] {
       source: 'Public Onshape "5940 BREAD 2025 - Taiyaki" https://cad.onshape.com/documents/96a5f9f437337066b2987626; CAD release and technical binder https://www.chiefdelphi.com/t/501347',
       config: team(5940, 'taiyaki-5940', { frame: [29.5, 29.5], height: 1.06, lift: 2.5, release: .3, harvest: .35, speed: 4.57, climb: 1.5, intake: 'ground', algae: 'reef', algaeScore: 'both', storage: 'buffered' }) },
     { id: 'wisp-422', team: 422, name: 'Wisp',
-      description: '422 Mech Tech Dragons. About 28.5 in square (CAD). Continuous-belt three-stage elevator carrying a wheeled manipulator on a wrist: CORAL sits end-on between two rows of wheels, ALGAE is clamped between the upper row and fixed bars. Rear station funnel plus a star-wheel floor arm that flips CORAL up into the funnel, right-side hook climber. Rates are simulator estimates (the linked binder was removed).',
+      description: '422 Mech Tech Dragons. 28 in square (CAD). Continuous-belt three-stage elevator carrying a wheeled manipulator on a wrist: CORAL sits end-on between two rows of wheels, ALGAE is clamped between the upper row and fixed bars. Rear station funnel plus a star-wheel floor arm that flips CORAL up into the funnel, right-side hook climber. Rates are simulator estimates (the linked binder was removed).',
       source: 'Public Onshape "Wisp Public" (Main Assembly) https://cad.onshape.com/documents/2bae4024a467119e47dc96b0; CAD release https://www.chiefdelphi.com/t/501340, reveal https://www.chiefdelphi.com/t/497928',
-      config: team(422, 'wisp-422', { frame: [28.5, 28.5], height: .952, lift: 2.2, release: .35, harvest: .4, speed: 4.6, climb: 2, intake: 'both', algae: 'reef', algaeScore: 'both', storage: 'shared' }) },
+      config: team(422, 'wisp-422', { frame: [28, 28] /* CAD frame rails, 28 in both ways */, height: .952, lift: 2.2, release: .35, harvest: .4, speed: 4.6, climb: 2, intake: 'both', algae: 'reef', algaeScore: 'both', storage: 'shared' }) },
     { id: 'singularity-1706', team: 1706, name: 'Singularity',
       description: '1706 Ratchet Rockers. About 28 in square (CAD). Three-stage elevator carrying a pivoting arm with a narrow CORAL channel and ALGAE wheels on its front face, so it can hold one of each. CORAL comes only from the rear station funnel; a front over-the-bumper roller collects floor ALGAE. Rear "harpoon" cage climber with rollers. Rates are simulator estimates.',
       source: 'Public Onshape "RS-000 Singularity - Public Release" https://cad.onshape.com/documents/4b02abefda59b1f999042049; CAD/code release https://www.chiefdelphi.com/t/510177',

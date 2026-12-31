@@ -144,7 +144,7 @@ function numFields(season: SeasonDefinition): Record<string, NumField> {
     Object.assign(find('cspd'), { label: 'Climb rise s', max: 12, get: (c: RobotConfig) => c.climber.secondsToClimb ?? 3.6, set: (c: RobotConfig, v: number) => (c.climber.secondsToClimb = v) });
     list.push(
       { key: 'reach', label: 'Mechanism reach in', min: 0, max: 18, step: 0.5, get: (c) => +toInch(c.placement!.reach).toFixed(1), set: (c, v) => (c.placement!.reach = inch(v)) },
-      { key: 'lift', label: 'Elevator in/s', min: 10, max: 98, step: 0.1, get: (c) => +toInch(c.placement!.liftSpeed).toFixed(1), set: (c, v) => (c.placement!.liftSpeed = inch(v)) },
+      { key: 'lift', label: 'Elevator in/s', min: 10, max: 250, step: 0.1, get: (c) => +toInch(c.placement!.liftSpeed).toFixed(1), set: (c, v) => (c.placement!.liftSpeed = inch(v)) },
       { key: 'place', label: 'CORAL cycle s', min: 0.2, max: 3, step: 0.1, get: (c) => c.placement!.cycleSeconds, set: (c, v) => (c.placement!.cycleSeconds = v) },
       { key: 'harvest', label: 'ALGAE removal s', min: 0.2, max: 3, step: 0.05, get: (c) => c.placement!.harvestSeconds, set: (c, v) => (c.placement!.harvestSeconds = v) },
       { key: 'release', label: 'ALGAE release in', min: 8, max: toInch(season.maxRobotHeight), step: 0.5, get: (c) => +toInch(c.launcher.height).toFixed(1), set: (c, v) => (c.launcher.height = inch(v)) },

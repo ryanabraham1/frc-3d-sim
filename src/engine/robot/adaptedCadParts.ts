@@ -1,4 +1,4 @@
-import { HOOD_SHOT_MAX, scoringEase, hoodLive } from './scoringReadiness';
+import { HOOD_SHOT_MAX, hoodJoint, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
 import { cloneCadPart } from './cadModels';
 import type { RobotAnimState } from './models';
@@ -36,7 +36,7 @@ function hinge(root: THREE.Group, name: string, at: THREE.Vector3) {
 }
 
 /** Compact 971 left head: bearing plate, feeder, pocketed cheeks, drum and real hood sector. */
-export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number; topY: number; color?: number }): Omit<TurretShooter, 'path'> | undefined {
+export function adaptedTurretShooter(parent: THREE.Object3D, o: { model?: string; width: number; topY: number; color?: number }): Omit<TurretShooter, 'path'> | undefined {
   const base = new THREE.Vector3(.147955,.334898,-.20955);
   const scale = new THREE.Vector3(.9,.95,o.width/.256413);
   const root = assembly('mixtape-971',['turret-left','hood-left','flywheel-left'],base,scale,o.color);
@@ -47,8 +47,9 @@ export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number;
   const hood = hinge(root,'hood-left',at), wheel = hinge(root,'flywheel-left',at);
   wheel.userData.flowSpinAxis = 'z';
   let angle = 0, speed = 0;
+  const tilt = hoodJoint(o.model);
   return {hood,flywheel:wheel,update(s) {
-    angle = scoringEase(angle,(hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX) : 1.28)-1.28,s.dt);
+    angle = tilt(angle,(hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX) : 1.28)-1.28,s.dt);
     hood.rotation.z = angle;
     speed = ease(speed,s.enabled && (s.aiming || s.firing>0) ? 50 : 0,s.dt);
     wheel.rotation.z += speed*s.dt;
@@ -59,7 +60,7 @@ export function adaptedTurretShooter(parent: THREE.Object3D, o: { width: number;
  * Rubble's complete shooter, shortened in X/Y and widened for the destination's lanes. `scale` 1 keeps the real gap between
  * drum and hood rollers, so a FUEL fits; `frame: false` leaves out its feed column for robots that lift FUEL another way.
  */
-export function adaptedDumper(parent: THREE.Object3D, o: { x: number; y: number; width: number; color: number; scale?: number; frame?: boolean }) {
+export function adaptedDumper(parent: THREE.Object3D, o: { model?: string; x: number; y: number; width: number; color: number; scale?: number; frame?: boolean }) {
   const origin = new THREE.Vector3(.28575,.47625,0);
   const root = assembly('shooter-581-donor',o.frame === false ? ['hood','flywheel'] : ['frame','hood','flywheel'],origin,new THREE.Vector3(o.scale ?? .82,o.scale ?? .82,o.width/.70505),o.color);
   if (!root) return;
@@ -75,8 +76,9 @@ export function adaptedDumper(parent: THREE.Object3D, o: { x: number; y: number;
     }
   });
   let angle = 0;
+  const tilt = hoodJoint(o.model);
   return {root,hood,flywheel:wheel,update(s: RobotAnimState) {
-    angle = scoringEase(angle,(hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX) : 1.349)-1.349,s.dt);
+    angle = tilt(angle,(hoodLive(s) ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX) : 1.349)-1.349,s.dt);
     hood.rotation.z = angle;
     wheel.rotation.z += (s.enabled && (s.aiming || s.firing>0) ? 50 : 0)*s.dt;
   }};

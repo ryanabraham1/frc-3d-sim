@@ -1,4 +1,4 @@
-import { scoringApproach, hoodLive } from '@engine/robot/scoringReadiness';
+import { deployJoint, hoodJoint, hoodLive } from '@engine/robot/scoringReadiness';
 import { adaptedDumper } from '@engine/robot/adaptedCadParts';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
@@ -70,6 +70,7 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
   camera(k.visual,L*.4,bt+.08,W*.35);
   const r = inch(5.91) / 2;
   const pile = hopperStow({ x: -L * 0.08, y0: bt + 0.02, length: L * 0.72, width: W * 0.86, height: H - bt - 0.07, r });
+  const drop = deployJoint('limestone-1678', 6), tilt = hoodJoint('limestone-1678');
   return { replaces: ['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     flow: {
       intake: overBumperIntake(k, intake.tip, r),
@@ -83,7 +84,7 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
     },
     update(s) {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
-      deploy = approach(deploy, s.enabled || s.deployed ? s.out ?? 1 : 0, 6, s.dt); { const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
+      deploy = drop(deploy, s.enabled || s.deployed ? s.out ?? 1 : 0, s.dt); { const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
       {
         // The driver toggle controls the same raised envelope as collision/routing.
         const e = c.hopperExpansion!;
@@ -103,7 +104,7 @@ registerRobotModel('limestone-1678', (k: ModelKit) => {
         q.needsUpdate = true;
       }
       // Hood folds flat when idle and swings to the solved angle while aiming (see turretShooter).
-      hood = scoringApproach(hood, hoodLive(s) ? hoodFor(s.hood) : -0.35, 5, s.dt); for (const h of hoods) h.rotation.z = hood;
+      hood = tilt(hood, hoodLive(s) ? hoodFor(s.hood) : -0.35, s.dt); for (const h of hoods) h.rotation.z = hood;
       for (const w of wheels) spin(w, s.enabled ? 40 + 60 * s.firing : 0, s.dt);
     } };
 });
@@ -130,7 +131,7 @@ registerRobotModel('reblitz-2910', (k: ModelKit) => {
   const overspeed=roller(drum,.076,.025,mat(0xb7a146,{metal:.8}),-.05,.02,W*.47);
   const hood=pivot(drum,.01,.015);hoodShell(hood,.065,W*.87,black);
   for(const sign of [-1,1]) {motor(drum,-.075,-.015,sign*W*.47);belt(drum,[-.075,-.015],[.01,.015],sign*W*.455);}
-  const cadShooter=adaptedDumper(k.visual,{x:L*.31+.01,y:H-.065,width:W*.90,color:0x8f969e});
+  const cadShooter=adaptedDumper(k.visual,{model:'reblitz-2910',x:L*.31+.01,y:H-.065,width:W*.90,color:0x8f969e});
   drum.visible=!cadShooter;
   const conveyor: THREE.Group[]=[];
   for(let i=0;i<7;i++) {
@@ -142,12 +143,13 @@ registerRobotModel('reblitz-2910', (k: ModelKit) => {
   const slide = slidingHopper(k);
   const r=inch(5.91)/2,pile=hopperStow({x:-L*.08,y0:bt+.02,length:L*.72,width:W*.86,height:H-bt-.08,r});
   let deploy=0,angle=0;
+  const drop=deployJoint('reblitz-2910',6),tilt=hoodJoint('reblitz-2910');
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     flow:{intake:overBumperIntake(k,intake.tip,r),stow:pile.stow,
       feed:(shot=0)=>{const exits=launcherExitOffsets(c),z=-exits[shot%exits.length];return [new THREE.Vector3(-L*.35,bt+.04+r,z),new THREE.Vector3(L*.22,bt+.12+r,z),flowAt(k,cadShooter?.flywheel ?? fly,-.09,-.02,z),flowAt(k,cadShooter?.flywheel ?? fly,.02,.04,z)];}},
     update(s){cadShooter?.update(s);db.update(s);fill.set(s.fill);pile.setFill(s.fill);
-      deploy=approach(deploy,s.enabled || s.deployed ? s.out ?? 1 : 0,6,s.dt);{ const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
-      angle=scoringApproach(angle,hoodLive(s)?hoodFor(s.hood):-.35,5,s.dt);hood.rotation.z=angle;
+      deploy=drop(deploy,s.enabled || s.deployed ? s.out ?? 1 : 0,s.dt);{ const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
+      angle=tilt(angle,hoodLive(s)?hoodFor(s.hood):-.35,s.dt);hood.rotation.z=angle;
       for(const wheel of [fly,overspeed,...conveyor])spin(wheel,s.enabled?40+60*s.firing:0,s.dt);
     }};
 });
@@ -180,18 +182,19 @@ registerRobotModel('mixtape-971', (k: ModelKit) => {
     }
     lift.push(...feedColumn(k.visual,{x,y:floorY,z,radius:.087,height:H-.19-floorY,facing:Math.PI,wall:mat(0x22252a,{rough:.45}),accent:silver}).rollers);
     const head=pivot(k.visual,x,H-.03,z);heads.push(head);
-    shooters.push(turretShooter(head,{width:.16,wheelR:.045,wheel:black,plate:black,accent:black,height:.13,topY:.05}));
+    shooters.push(turretShooter(head,{model:'mixtape-971',width:.16,wheelR:.045,wheel:black,plate:black,accent:black,height:.13,topY:.05}));
   }
   const intake=deployableIntake(k,{reach:c.intake.reach,rollers:2,width:W*.9,frame:silver,stow:Math.PI*.95,rollerMaterial:black});
   const slide = slidingHopper(k);
   const r=inch(5.91)/2,pile=hopperStow({x:-L*.18,y0:bt+.02,length:L*.5,width:W*.86,height:H-bt-.06,r});
   let deploy=0;
+  const drop=deployJoint('mixtape-971',6);
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
     mech:{rollers:[],belts:[{x:[-L,x],z:[-W,W],v:[2.4,0]}]},
     flow:{intake:overBumperIntake(k,intake.tip,r),stow:pile.stow,
       feed:(shot=0)=>{const i=shot%heads.length,z=heads[i].position.z,y=floorY+r+.003;return [new THREE.Vector3(-.05,y,z),new THREE.Vector3(x-.06,y,z),new THREE.Vector3(x-.01,y+.02,z),new THREE.Vector3(x,y+.06,z),...shooters[i].path(k)];}},
     update(s){db.update(s);fill.set(s.fill);pile.setFill(s.fill);
-      deploy=approach(deploy,s.enabled || s.deployed ? s.out ?? 1 : 0,6,s.dt);{ const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
+      deploy=drop(deploy,s.enabled || s.deployed ? s.out ?? 1 : 0,s.dt);{ const dv = deploy; intake.update(s, dv); slide.set(dv, s.fill); }
       for(const head of heads)head.rotation.y=k.turret.rotation.y;
       for(const sh of shooters)sh.update(s);
       for(const l of lift)spin(l,s.enabled&&s.firing>0?40:0,s.dt,'y');
@@ -219,7 +222,7 @@ export function additionalRebuiltTeamRobots(): TeamRobot[] {
 function config(team: number, model: string, turret: boolean, capacity: number, rate: number, speed: number, accuracy: number) {
   const c = build({ intake: 'both', aim: turret ? 'turret' : 'align', dumper: !turret, hopper: capacity, tall: false, rate, climb: 0 });
   if (team === 2910) { c.frameLength = .6985; c.height = .55; c.hopperCovered = true; } // Supplied Robot 2 frame and roof envelope; hard-roof hopper, not open-top.
-  if (team === 971) { c.frameLength = .6223; c.frameWidth = .762; c.height = .55; /* CAD compact envelope: 0.54465 m; raised shooting hood is not travel height. */ }
+  if (team === 971) { c.frameLength = .6223; c.frameWidth = inch(29.5); /* CAD frame, code */ c.height = .55; /* CAD compact envelope: 0.54465 m; raised shooting hood is not travel height. */ }
   c.teamNumber = team; c.model = model; c.maxSpeed = speed; c.maxAccel = team === 2910 ? 11 : team === 1678 ? 9 : 10;
   if (team === 1678) { c.frameLength = c.frameWidth = inch(27); c.hopperExpansion = { startCount: 50, fullHeight: inch(29), mechanism: 'telescoping' }; } // Lowered / raised capacities follow user tuning.
   if (team === 971) {

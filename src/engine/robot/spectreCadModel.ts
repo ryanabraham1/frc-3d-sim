@@ -1,5 +1,6 @@
 import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
+import { dress2910 } from './dressing/spectre2910';
 import { approach, placeParked, type ModelKit, type RobotModel } from './models';
 
 // 2910 Spectre: supplied 2025 CAD, TBA pit/match photos, team reveal and
@@ -34,6 +35,7 @@ const deg = (a:number) => a*Math.PI/180;
 const L_AXIS = new THREE.Vector3(-Math.sin(sourceToolPitch),Math.cos(sourceToolPitch),0), FLAT = new THREE.Vector3(0,0,1);
 
 export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolean):RobotModel {
+  dress2910(root);
   function mount(name:string,at:THREE.Vector3){
     const part=root.getObjectByName(name)!;const g=new THREE.Group();g.name=`cad-${name}-pivot`;g.position.copy(at);root.add(g);
     root.updateMatrixWorld(true);g.attach(part);return g;
@@ -50,7 +52,7 @@ export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolea
   const through=held.position.clone(),flatSeat=across.position.clone(),axis=L_AXIS.clone();across.removeFromParent();
   const coralAxis:[number,number,number]=[axis.x,axis.y,0];
   let pitch=0,extension=0,toolPitch=claw(125),slide=0,flat=0,taking=0,inside=0;
-  const pitchJoint = armJoint(), extensionJoint = liftJoint(), toolPitchJoint = armJoint(), slideJoint = liftJoint();
+  const pitchJoint = armJoint('spectre-2910'), extensionJoint = liftJoint('spectre-2910', 'extension'), toolPitchJoint = armJoint('spectre-2910', 'wrist'), slideJoint = liftJoint();
   return {
     replaces:['chassis','mast','hopper','intakeRollers','climber','funnel'],
     heldAnchor:held,coralAxis,handoffStyle:'direct',algaeAnchor:algae,algaeGripScale:[.96,.9,1],
@@ -94,6 +96,14 @@ export function buildSpectreCad(root:THREE.Group,_k:ModelKit,animated:()=>boolea
         const reach=Math.sqrt(Math.max(baseReach*baseReach,dx*dx+dy*dy-crossOffset*crossOffset));
         nextPitch=Math.atan2(dy,dx)-Math.atan2(crossOffset,reach);
         nextExtension=THREE.MathUtils.clamp(reach-baseReach,0,1.05);
+      }
+      // ArmSubsystem.java: the arm stays in until the shoulder is within 40° of its pose, and from L4 the shoulder leans
+      // back in over the robot before the arm retracts.
+      if(!climbing&&s.dt>0){
+        if(extension>=.889&&extension-nextExtension>.127){
+          if(pitch>=deg(93)){nextPitch=deg(91);nextExtension=extension;}
+          else if(pitch<=deg(73)){nextPitch=deg(75);nextExtension=extension;}
+        }else if(Math.abs(nextPitch-pitch)>deg(40))nextExtension=0;
       }
       pitch = pitchJoint(pitch,nextPitch, s.dt);extension = extensionJoint(extension,nextExtension, s.dt);
       toolPitch = toolPitchJoint(toolPitch,nextTool, s.dt);slide = slideJoint(slide,nextSlide, s.dt);

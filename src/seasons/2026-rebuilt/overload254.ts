@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { approach, bar, box, darkTubeMat, decal, drivebase, fillBlock, flowAt, hopperStow, jitter, mat, pivot, registerRobotModel, spin, tube, wire, type ModelKit } from '@engine/robot/models';
 import { belt, fasteners, motor } from '@engine/robot/mechanicalDetail';
-import { HOOD_SHOT_MAX, hoodLive, scoringEase } from '@engine/robot/scoringReadiness';
+import { HOOD_SHOT_MAX, hoodJoint, hoodLive } from '@engine/robot/scoringReadiness';
 import { hopperNetCeiling } from '@engine/robot/config';
 import { dumperFeed } from '@engine/robot/dumperLane';
 import { pocketPlate, webPlate } from './teamShooterDetail';
@@ -247,6 +247,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
   const pile = hopperStow({ x: bx, y0: bt - .035, length: bl * .9, width: W * .9, height: H - bt + .035, r: FUEL_R });
   const STOW = Math.PI * .94;
   let out = 0, lip = STOW, roll = 0;
+  const tiltHood = hoodJoint('overload-254');
   bed.rotation.z = -LEVEL;
   hood.rotation.z = lip;
   return {
@@ -280,7 +281,7 @@ registerRobotModel('overload-254', (k: ModelKit) => {
       slideFill.set(out > .1 ? s.fill : 0);
       const speed = flywheelSpeed(s);
       spin(fly, -speed, s.dt); spin(drum, -speed, s.dt);
-      lip = scoringEase(lip, hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, .5, HOOD_SHOT_MAX) : STOW, s.dt);
+      lip = tiltHood(lip, hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, .5, HOOD_SHOT_MAX) : STOW, s.dt);
       hood.rotation.z = lip;
       spin(lipRoll, speed, s.dt); spin(backRoll, speed, s.dt);
     },

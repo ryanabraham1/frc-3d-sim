@@ -1,4 +1,5 @@
-import { dyeRotorRate, HOOD_SHOT_MAX, scoringEase } from './scoringReadiness';
+import { mechanismSpeeds } from './mechanismSpeeds';
+import { HOOD_SHOT_MAX, deployJoint, dyeRotorRate, hoodJoint } from './scoringReadiness';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -14,7 +15,10 @@ import { buildMystic498Cad } from './heroMystic498Cad';
 import { cadHopper } from './cadHopper';
 import { dumperFeed } from './dumperLane';
 import { rotorLane } from './cadRig';
-import { build9470Cad, build6800Cad, build971Cad, build1114Cad, build2910Cad } from './additionalCadModels';
+import { build9470Cad, build6800Cad, build971Cad, build2910Cad } from './additionalCadModels';
+import { build1114Cad } from './simbotTimCadModel';
+import { dress1678 } from './dressing/limestone1678';
+import { dress581 } from './dressing/rubble581';
 import { build6329Cad } from './romanCadModel';
 import { build1706Cad } from './mirageCadModel';
 import { build7769Cad } from './chunkCadModel';
@@ -23,6 +27,7 @@ import { build9496Cad } from './matterhornCadModel';
 import { buildAimbotCad } from './aimbotCadModel';
 import { buildRipcurrentCad } from './ripcurrentCadModel';
 import { finishReefscapeCad } from './reefscapeCadFinishes';
+import { dress604 } from './dressing/toploader604';
 
 export const HERO_CAD_MODEL_IDS = ['hero-constantine-1318','hero-sentinel-1923','hero-mantis-6800','hero-multiclass-6731','hero-fireweed-1540', 'hero-multiclass-5800', 'hero-multiclass-5800-gadgeteer', 'hero-nomad-6995','hero-poofs-254','hero-gadgeteer-9408','hero-mystic-498'] as const;
 /** Model ids that reuse another model's CAD file (every real team robot needs its own id; see shot-blocker.test.ts). */
@@ -220,14 +225,17 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
   // stowed roller, seen through the clear side). Exported with the hopper's rear wall, it stood in the middle of the pile.
   const rollerGuard = isLimestone ? hopperFront?.getObjectByName('mesh_28') : undefined;
   if (rollerGuard) { root.updateMatrixWorld(true); intake.attach(rollerGuard); }
+  if (id === 'rubble-581') dress581(root, intake);
+  const looseNet = isLimestone ? dress1678(root, hopperLift) : undefined;
   const hopper = cadHopper(id,k,{ slider, lift:hopperLift, front:hopperFront });
   const intakeTip = new THREE.Object3D();
   intakeTip.position.set(isToploader ? -.58 : isLimestone ? -.143 : -.62, isToploader ? .085 : isLimestone ? .3675 : .09, 0);
   root.add(intakeTip); intake.attach(intakeTip);
   const dumper = isToploader ? undefined : dumperFeed(k.visual, id);
+  const dressing = isToploader ? dress604(root, slider) : undefined;
   let deploy = 0;
   let hoodAngle = 0, rotorRate = 0;
-  const ease = (from: number, to: number, dt: number) => dt > 0 ? from + (to - from) * (1 - Math.exp(-7 * dt)) : to;
+  const drop = deployJoint(id, 7), tilt = hoodJoint(id), speeds = mechanismSpeeds(id);
   const point = (o: THREE.Object3D, x = 0, y = 0, z = 0) => {
     k.visual.updateMatrixWorld(true);
     return k.visual.worldToLocal(o.localToWorld(new THREE.Vector3(x,y,z)));
@@ -237,9 +245,9 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
     lightAt: [0,isToploader ? .65 : .56,k.config.frameWidth*.35], intakeAnchor: intakeTip,
     // 1678: the robot code pumps the intake while it fires (contractHopper in fireCommand: 80, 25, 80 degrees of the 130
     // between down and stowed), so it never comes in past 80. Period [EST].
-    // 581: SCORE_COMPACTION in the robot code: 0.7 s into the shot the slide runs from 11.8 in to 1 in. Speed [EST].
+    // 581: SCORE_COMPACTION in the robot code: 0.7 s into the shot the slide runs from 11.8 in to 1 in in 0.93 s.
     shootIntake: isLimestone ? { kind: 'agitate', to: .38, after: .7, stroke: .43, period: 1.2 }
-      : isToploader ? undefined : { kind: 'retract', to: .15, after: .7, time: 1.6 },
+      : isToploader ? undefined : { kind: 'retract', to: .15, after: .7, time: speeds.compact },
     floorRotor: serializer ? { node: serializer, radius: .12, inward: 0, deck: -.075 } : undefined,
     flow: {
       intake: () => isLimestone
@@ -256,14 +264,16 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
       },
     },
     update(s) {
-      deploy = ease(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
+      deploy = drop(deploy, s.enabled || s.deployed || s.fill > .5 ? s.out ?? 1 : 0, s.dt);
       hopper.update(s.fill, deploy, s.dt, s.blocker);
+      if (looseNet) looseNet.visible = deploy < .3;
       if (!animated) return;
       if (isToploader) {
-        intake.rotation.z = -(1-deploy)*1.9;
+        intake.rotation.z = -(1-deploy)*2.02; // [EST] far enough in that the lower roller's shaft clears the shut box
         if (slider) slider.position.x = (1-deploy)*.23;
+        dressing?.();
         if (turret) turret.rotation.y = k.turret.rotation.y - Math.PI/2;
-        if (serializer) serializer.rotation.y = (serializer.rotation.y - (rotorRate = dyeRotorRate(rotorRate, s, 8))*s.dt)%(Math.PI*2); // clockwise from above: the hook's open end leads
+        if (serializer) serializer.rotation.y = (serializer.rotation.y - (rotorRate = dyeRotorRate(rotorRate, s, speeds.rotor))*s.dt)%(Math.PI*2); // clockwise from above: the hook's open end leads
       } else if (isLimestone) {
         // The lower 0409 shaft is the intake hinge; 1507 is an upper roller shaft.
         // Deploy toward the floor around the fixed hinge, independently of the hopper slide.
@@ -274,7 +284,7 @@ function buildCadModel(id: string, k: ModelKit): RobotModel {
       // CAD contact tangent: the fixed drum hoods are exported near their high-shot position, not the UI's 52-degree middle shot.
       // Rotate from that measured reference to the actual requested launch angle.
       const cadShotAngle = isToploader ? .90 : isLimestone ? 1.265 : 1.349;
-      hoodAngle = scoringEase(hoodAngle, s.aiming ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX)-cadShotAngle : 0, s.dt);
+      hoodAngle = tilt(hoodAngle, s.aiming ? THREE.MathUtils.clamp(s.hood,.5,HOOD_SHOT_MAX)-cadShotAngle : 0, s.dt);
       hood.rotation[isToploader ? 'x' : 'z'] = hoodAngle;
       flywheel.rotation[isToploader ? 'x' : 'z'] += (s.enabled && (s.aiming || s.firing > 0) ? 45 : 0)*s.dt;
     },

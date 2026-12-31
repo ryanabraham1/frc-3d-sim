@@ -34,6 +34,8 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   reach?: 'floor' | 'proc';
   /** The driver is collecting ALGAE (floor or REEF), not CORAL: the CORAL floor intake stays in. */
   algaeMode?: boolean;
+  /** L1 CORAL leaving through the floor intake (0-1): the intake tips up to the REEF trough. */
+  trough?: number;
   /** Carrying ALGAE with nothing to score or collect: straight to the carry pose, whatever `height` still reads. */
   carry?: boolean;
   /** At its own CORAL STATION with the station side toward the chute: a claw that collects from both waits up there. */

@@ -54,9 +54,9 @@ describe('2025 physical cage climb', () => {
     expect(sim.robot.grip?.latched).toBe(true);
     expect(sim.robot.elevation).toBeGreaterThan(0.2);
     expect(cage.isHeld).toBe(false); // the cage stays a free pendulum, carrying the robot
-    // Climbers rotate the cage over the chassis: the robot hangs near level (< 10°).
+    // Climbers rotate the cage over the chassis: the robot hangs near level (< 11°; the chain hangs from the eye nut [CAD]).
     const q = sim.robot.body.rotation();
-    expect(Math.acos(1 - 2 * (q.x * q.x + q.z * q.z))).toBeLessThan(0.18);
+    expect(Math.acos(1 - 2 * (q.x * q.x + q.z * q.z))).toBeLessThan(0.192);
   });
 
   it('a hanging robot swings with its cage when hit, stays latched, and settles', () => {

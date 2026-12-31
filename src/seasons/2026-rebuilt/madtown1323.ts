@@ -6,7 +6,8 @@ import { dyeRotorRate, hoodLive, scoringEase } from '@engine/robot/scoringReadin
 import { rotorLane } from '@engine/robot/cadRig';
 import { hopperNetCeiling } from '@engine/robot/config';
 import { pocketPlate } from './teamShooterDetail';
-import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuiltParts';
+import { FUEL, FUEL_R, knurled, latchDeploy } from './rebuiltParts';
+import { dress1323 } from '@engine/robot/dressing/madtown1323';
 
 // ── 1323 MadTown Robotics, 2026. Verification checklist (CLAUDE.md "Never model a robot from a guess"):
 //    Sources: TBA 2026 studio photos refs/1323-2026 (R6IoG5z: red bumpers, afnr2QW: blue bumpers; both 3/4 views of the
@@ -23,8 +24,8 @@ import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuilt
 //    - Fixed end: chamfered corners with black gussets. An open blue lattice triangle runs from the turret bearing out to
 //      both front corners with a white light strip across it, on two blue uprights with holes down the front wall.
 //    - Hopper: olive-smoked polycarbonate (near black over dark parts, olive where light comes through), black top rail
-//      with a row of round holes, black riveted lower rail. White sponsor print, different on each side; WCP and
-//      MADTOWN ROBOTICS on the intake end. A black diamond net sags between the bearing and the
+//      with a row of round holes, black riveted lower rail. White sponsor boards with logos, different on each side
+//      (engine/robot/dressing/madtown1323.ts). A black diamond net sags between the bearing and the
 //      intake end (drawn by the engine: NET_STYLES 'madtown-2026-1323'); with a big load FUEL stands about one ball above
 //      the rim, no more.
 //    - FUEL path: over the bumper on the intake rollers, down the sliding end's floor [EST ramp, never visible] onto the
@@ -32,25 +33,10 @@ import { FUEL, FUEL_R, knurled, latchDeploy, print, type Print } from './rebuilt
 //      in through the open side of the column that turns with the plate, up the ramp and tube on the turret axis, and out
 //      between the back of the flywheel and the ladder of hood rollers. No photo shows 1323's own column or hook, so they
 //      are 604's published CAD at full size [EST]. The hopper is not shaken while shooting: no source shows it.
-//    - Not drawn: the split in the front bumper. Capacity and 13 FUEL/s are the existing config [EST: packing real-size FUEL].
+//    - Not drawn: the split in the front bumper (no still shows it); the WEBELIEVE, WCP and MADTOWN ROBOTICS print of the studio photos' solid end wall, which the match form replaces with the X-braced plate. Capacity and 13 FUEL/s are the existing config [EST: packing real-size FUEL].
 //    - Not confirmed: how the hood folds under the TRENCH (it lies back through the bearing here), the linkage
 //      inside the shot blocker (only its two end poses and the riser are visible in the GIF).
 
-const LEFT: Print[] = [
-  { text: 'WEBELIEVE', u: -.215, v: .235, w: .17, h: .04, font: 'black' }, { text: 'MADERAUNIFIED', u: -.19, v: .205, w: .12, h: .019 },
-  { text: 'formlabs', u: -.02, v: .225, w: .13, h: .034 }, { text: 'MADERA', u: -.225, v: .15, w: .095, h: .03, font: 'serif' }, { text: 'DISTRICT FAIR', u: -.225, v: .13, w: .075, h: .013, font: 'serif' },
-  { text: 'PG&E', u: -.12, v: .143, w: .055, h: .036 }, { text: 'AT', u: -.03, v: .15, w: .085, h: .06, font: 'black' }, { text: 'METAL FINISHING', u: -.03, v: .115, w: .085, h: .011 },
-  { text: 'FAST LEGAL', u: .13, v: .13, w: .12, h: .025, font: 'serif' }, { text: '— GROUP —', u: .13, v: .11, w: .08, h: .015, font: 'serif' }, { text: 'fabworks.', u: -.2, v: .087, w: .14, h: .034 },
-  { text: 'Star✦Finishes', u: .05, v: .07, w: .17, h: .03 }, { text: 'Greater Madera Kiwanis Club', u: -.14, v: .043, w: .23, h: .017 }, { text: 'Madera Breakfast Lions', u: -.16, v: .022, w: .19, h: .017 },
-  { text: 'Madera Evening Lions', u: .09, v: .04, w: .17, h: .017 }, { text: 'Tesei Family', u: .06, v: .02, w: .1, h: .017 }, { text: 'WCP', u: .24, v: .04, w: .055, h: .03, font: 'black' },
-];
-const RIGHT: Print[] = [
-  { text: 'WEBELIEVE', u: -.16, v: .225, w: .18, h: .042, font: 'black' }, { text: 'MADERAUNIFIED', u: -.13, v: .193, w: .12, h: .019 },
-  { text: 'STREAMLINE 3D', u: -.17, v: .172, w: .15, h: .02 }, { text: 'PMMI', u: -.22, v: .13, w: .07, h: .035, font: 'black' }, { text: 'ADCO', u: -.09, v: .13, w: .12, h: .04, font: 'black' }, { text: 'evapco', u: .16, v: .175, w: .13, h: .036, font: 'black' },
-  { text: 'B-K LIGHTING', u: .1, v: .1, w: .16, h: .026, font: 'black' }, { text: 'fabworks.', u: -.19, v: .075, w: .14, h: .034 }, { text: 'Madera Kiwanis Club', u: -.17, v: .04, w: .17, h: .017 },
-  { text: 'Madera Sunrise Rotary', u: -.17, v: .02, w: .17, h: .017 }, { text: 'Madera Rotary Foundation', u: .08, v: .062, w: .19, h: .016 }, { text: 'Zaks Enterprises', u: .06, v: .043, w: .12, h: .016 },
-  { text: 'WCP', u: .25, v: .06, w: .055, h: .03, font: 'black' },
-];
 /** Ø16 in turret bearing with a blue gear, and the leaning roller-ladder shooter that turns on it. Turret +x shoots. */
 function ladderShooter(t: THREE.Object3D, ringY: number, blue: THREE.Material, black: THREE.Material) {
   const alloy = mat(0xaab1b8, { metal: .8, rough: .32 }), rubber = mat(0x17191b, { rough: .9 }), grip = mat(0x2a2d30, { rough: .8 });
@@ -182,8 +168,7 @@ registerRobotModel('madtown-2026-1323', (k: ModelKit) => {
       [[[C - front * .035, -sz * (hz - .017)], [C - front * .004, -sz * (hz - .017)], [F - front * .02, -sz * (hz - cut)]]], black, 0, .005);
     gusset.rotation.x = -Math.PI / 2; gusset.position.y = rim + .005;
   }
-  print(k.visual, LEFT, (u, v) => [-u, y0 + .012 + v, -hz - .009], Math.PI);
-  print(k.visual, RIGHT, (u, v) => [u, y0 + .012 + v, hz + .009], 0);
+  dress1323(k.visual, (B + C) / 2, y0, rim, hz + .009);
 
   // ── Open blue lattice triangle from the bearing out to both front corners, standing on two blue uprights.
   const deckY = H - .034, ringR = .212;

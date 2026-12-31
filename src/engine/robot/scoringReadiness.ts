@@ -1,3 +1,4 @@
+import { mechanismSpeeds, type Axis, type AxisSpeed } from './mechanismSpeeds';
 import { ProfiledAxis } from './profiledAxis';
 
 /** Collect the actual error remaining in scoring actuators during a model's simulation update. */
@@ -55,23 +56,49 @@ export const ARM_ACCEL = 45;
  * and brakes onto the target, instead of starting (or snapping) at full speed. Keep one per joint and call it as
  * `x = joint(x, target, dt)`; a `dt` of 0 poses it at the target at rest.
  */
-export function scoringJoint(maxRate: number, maxAccel: number): (from: number, to: number, dt: number) => number {
-  const axis = new ProfiledAxis(0, maxRate, maxAccel);
+export function scoringJoint(maxRate: number, maxAccel: number, down?: { v: number; a: number }): Joint {
+  const move = profile({ v: maxRate, a: maxAccel, down });
+  return (from, to, dt) => scoringPosition(move(from, to, dt), to);
+}
+export type Joint = (from: number, to: number, dt: number) => number;
+
+/** Profiled motion of one axis that no shot or placement waits for (an intake, a climber). */
+function profile(speed: AxisSpeed): Joint {
+  const axis = new ProfiledAxis(0, speed.v, speed.a);
   return (from, to, dt) => {
-    if (dt <= 0) { axis.set(to); return scoringPosition(to, to); }
+    if (dt <= 0) { axis.set(to); return to; }
     if (Math.abs(axis.pos - from) > 1e-9) axis.set(from);
+    if (speed.down) { const s = to < from ? speed.down : speed; axis.maxVel = s.v; axis.maxAcc = s.a; }
     // A long frame (a slow screen) must not overshoot: integrate it in physics-sized steps.
     for (let left = dt; left > 1e-9; left -= 1 / 60) axis.step(to, Math.min(left, 1 / 60));
-    return scoringPosition(axis.pos, to);
+    return axis.pos;
   };
 }
+
+/** A team robot's scoring joint at its real speed (mechanismSpeeds.ts), or `estimate` when none is published. */
+export function teamJoint(model: string | undefined, axis: Axis, estimate: Joint): Joint {
+  const s = mechanismSpeeds(model)[axis];
+  return s ? scoringJoint(s.v, s.a, s.down) : estimate;
+}
+/** The same for a joint that scoring doesn't wait for. */
+export function freeJoint(model: string | undefined, axis: Axis, estimate: Joint): Joint {
+  const s = mechanismSpeeds(model)[axis];
+  return s ? profile(s) : estimate;
+}
+/** Floor intake deployment, 0 (stowed) to 1 (down). Without a published time it eases there at `rate` (1/s) [EST]. */
+export function deployJoint(model: string | undefined, rate: number): Joint {
+  return freeJoint(model, 'intake', (from, to, dt) => dt > 0 ? to + (from - to) * Math.exp(-rate * dt) : to);
+}
+/** Shooter hood, or the settle estimate the season's models share. */
+export const hoodJoint = (model: string | undefined, estimate: Joint = scoringEase): Joint => teamJoint(model, 'hood', estimate);
 /** Follow-through of an arm that dunks as it releases: `firing` jumps to 1, the arm swings there in ~0.15 s. */
 export function followThrough(): (firing: number, dt: number) => number {
   let at = 0;
   return (firing, dt) => (at = dt > 0 ? at + Math.max(-7 * dt, Math.min(7 * dt, firing - at)) : firing);
 }
-export const armJoint = () => scoringJoint(ARM_SWING_RATE, ARM_ACCEL);
-export const liftJoint = () => scoringJoint(LIFT_RATE, LIFT_ACCEL);
+/** A 2025 arm / lift joint: the named robot's real speed, or the shared estimate above. */
+export const armJoint = (model?: string, axis: Axis = 'arm') => teamJoint(model, axis, scoringJoint(ARM_SWING_RATE, ARM_ACCEL));
+export const liftJoint = (model?: string, axis: Axis = 'elevator') => teamJoint(model, axis, scoringJoint(LIFT_RATE, LIFT_ACCEL));
 
 /** The angle equal to `target` (mod 2π) nearest `current`, so a joint turns the short way round. */
 export function nearestTurn(target: number, current: number): number {

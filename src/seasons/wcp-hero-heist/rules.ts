@@ -5,7 +5,7 @@ import { ALLIANCES, type Alliance, type FieldPoint } from '@engine/coords';
 import type { MatchResults, SeasonContext, SeasonRules } from '@engine/core/season';
 import type { PeriodChange } from '@engine/match/clock';
 import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
-import { Referee } from '@engine/match/referee';
+import { ageContacts, newContact, Referee, type ContactEpisodes } from '@engine/match/referee';
 import type { AimTarget, Robot, RobotCommand } from '@engine/robot/robot';
 import { groundSideSign } from '@engine/robot/config';
 import { convexOverlap, pointInPolygon } from '@engine/zones';
@@ -86,7 +86,7 @@ export class HeroHeistRules implements SeasonRules {
   readonly ref: Referee;
   private readonly pins = new PinTracker({ rule: 'G11', countSeconds: 3, separation: PIN_SEPARATION, kind: 'major' });
   private readonly launchedBy = new Map<number, { robotId: number; at: number }>();
-  private readonly contactKeys = new Set<string>();
+  private readonly contactKeys: ContactEpisodes = new Map();
   private readonly towerHigh = new Set<number>();
   private readonly trussContact = new Set<number>();
   private readonly notices = new Map<number, number>();
@@ -675,24 +675,23 @@ export class HeroHeistRules implements SeasonRules {
     const { robots, clock, physics } = this.ctx;
     if (clock.mode === 'disabled') return;
     this.ref.contacts.update(robots, physics, clock.elapsed);
-    const live = new Set<string>();
+    ageContacts(this.contactKeys, dt);
     const final = this.finalSeconds();
     for (const r of robots) for (const o of robots) {
       if (r.alliance === o.alliance || !this.ref.touching(r, o)) continue;
       // G04: AUTO contact while across the CENTER LINE (the off-sides robot).
       const across = r.corners().every(p => (r.alliance === 'blue' ? p.x > CX + 0.05 : p.x < CX - 0.05));
-      if (clock.mode === 'auto' && across) this.once(live, `G04:${r.id}:${o.id}`, () => this.ref.call({ rule: 'G04', kind: 'major', robot: r, note: `contacted ${o.config.teamNumber} across the CENTER LINE in AUTO` }));
+      if (clock.mode === 'auto' && across) this.once(`G04:${r.id}:${o.id}`, () => this.ref.call({ rule: 'G04', kind: 'major', robot: r, note: `contacted ${o.config.teamNumber} across the CENTER LINE in AUTO` }));
       // G14: no contact with an opponent partly in its COLLECTOR or HOME ZONE (all match) or TOWER ZONE (last 20 s).
       const zone = (z: FieldPoint[]) => convexOverlap(o.corners(), z);
       const tower = final && zone(towerZone(o.alliance));
       if (tower || zone(collectorZone(o.alliance)) || zone(homeZone(o.alliance))) {
-        this.once(live, `G14:${r.id}:${o.id}`, () => {
+        if (tower) this.forcedHigh.add(o.id);
+        this.once(`G14:${r.id}:${o.id}`, () => {
           this.ref.call({ rule: 'G14', kind: 'minor', robot: r, note: `contacted ${o.config.teamNumber} in its protected ${tower ? 'TOWER' : 'COLLECTOR/HOME'} ZONE${tower ? ' · HIGH CLIMB awarded' : ''}` });
-          if (tower) this.forcedHigh.add(o.id);
         });
       }
     }
-    this.contactKeys.clear(); for (const k of live) this.contactKeys.add(k);
     for (const r of robots) {
       // G18: nothing above 78 in inside a TOWER ZONE (either squad's).
       const inTower = ALLIANCES.some(a => convexOverlap(r.corners(), towerZone(a)));
@@ -712,9 +711,8 @@ export class HeroHeistRules implements SeasonRules {
     reportPins(this.pins.updateRobots(dt, robots, physics), this.ctx, clock.elapsed);
   }
 
-  private once(live: Set<string>, key: string, call: () => void): void {
-    live.add(key);
-    if (!this.contactKeys.has(key)) call();
+  private once(key: string, call: () => void): void {
+    if (newContact(this.contactKeys, key)) call();
   }
 
   // ─────────────────────────── loop ───────────────────────────

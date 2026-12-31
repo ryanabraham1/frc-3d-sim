@@ -1,4 +1,4 @@
-import { ARM_SWING_RATE, scoringActuator } from '@engine/robot/scoringReadiness';
+import { armJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { bar, box, drivebase, hook, mat, pivot, roller, sidePlates, tubeMat, underBumperIntake, flowAt, type ModelKit, type RobotModel } from '@engine/robot/models';
 
@@ -21,12 +21,12 @@ export function buildSnoopy6036(k: ModelKit): RobotModel {
   for(const x of [.32,.43])for(const y of [-.067,.067])wheels.push(roller(arm,.051,.38,black,x,y));
   for(const z of [-.22,.22])hook(arm,.36,.10,z,.1,silver,-1,.01);
   box(arm,.10,.07,.10,black,.14,-.10,0);
-  const held=pivot(arm,.18,0),shot=pivot(arm,.46,0);
+  const turn=armJoint('snoopy-6036'),held=pivot(arm,.18,0),shot=pivot(arm,.46,0);
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],heldAnchor:held,amp:{exit:shot,turret:true,yaw:Math.PI}, // over the top: see snoopyCadModel.ts
    
     flow:{stow:()=>flowAt(k,held,0,0,0),feed:()=>[flowAt(k,held,0,0,0),flowAt(k,shot,0,0,0)]},
     update(s){base.update(s);intake.update(s);yaw.rotation.y=s.climb>0?Math.PI:k.turret.userData.simulatedShooter||s.aiming||s.firing>0?k.turret.rotation.y:0;
-      arm.rotation.z = scoringActuator(arm.rotation.z, s.climb>.5?.31*Math.PI*2:s.climb>0?.001*Math.PI*2:(s.amp??s.passing)?.34*Math.PI*2:k.turret.userData.shooterPitch??(s.aiming||s.firing>0?s.hood:0), ARM_SWING_RATE, s.dt);
+      arm.rotation.z = turn(arm.rotation.z, s.climb>.5?.31*Math.PI*2:s.climb>0?.001*Math.PI*2:(s.amp??s.passing)?.34*Math.PI*2:k.turret.userData.shooterPitch??(s.aiming||s.firing>0?s.hood:0), s.dt);
       for(const w of wheels)w.rotation.z-=s.enabled?40*s.dt:0;
     }};
 }

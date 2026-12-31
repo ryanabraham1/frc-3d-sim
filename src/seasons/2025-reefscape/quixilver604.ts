@@ -1,3 +1,4 @@
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
 import type { TeamRobot } from '@engine/core/season';
 import * as THREE from 'three';
 import { bar, drivebase, mat, pivot, registerRobotModel } from '@engine/robot/models';
@@ -38,7 +39,7 @@ export function quixilver604():TeamRobot {
   c.model='quixilver-604-2025';c.teamNumber=604;c.frameLength=c.frameWidth=.7366;c.height=1.035;
   c.options={...c.options,dualPieceStorage:false,coralBuffer:false};
   // Where the code's arm angles put the CORAL and the ALGAE (quixilverCadModel.ts); NET is thrown over the funnel.
-  c.placement={...c.placement!,standoff:[.39,.465,.465,.51],netSide:'back'};
+  c.placement={...c.placement!,liftSpeed:liftSpeed(c.model,c.placement!.liftSpeed),standoff:[.39,.465,.465,.51],netSide:'back'};
   c.intake.groundYaw=0; // Floor ALGAE enters the front gripper; CORAL remains station-fed.
   return {id:c.model,team:604,name:'Quixilver',description:'604 Quixilver. Supplied CAD station funnel, elevator, arm and CORAL/ALGAE claw. Front gripper collects floor ALGAE with the elevator lowered; CORAL is station-fed. Integrated funnel climber. Actuator travel and performance are simulator estimates.',source:'User supplied 2025 FRC604 Robot.glb',config:normalizeReefscapeConfig(c)};
 }

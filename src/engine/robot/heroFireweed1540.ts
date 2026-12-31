@@ -69,11 +69,16 @@ export function buildFireweed1540(_id: string, root: THREE.Group, k: ModelKit, a
     const m = new THREE.Mesh(ballGeo, ballMat); m.name = 'held-bubble'; m.position.set(y, z, x); m.visible = false; root.add(m); return m;
   });
 
-  // Panel fork: telescopes from the carriage over the bumper; the season draws held STORY PANELS on `held`.
+  // Panel fork: two arms hinged on the elevator carriage's front plates, long enough to reach the cradle [EST]; the season draws held STORY PANELS on `held`.
   const alu = k.mats.alu, held = new THREE.Group(); held.name = 'fireweed-panel-cradle'; k.visual.add(held);
   const fork = [-1, 1].map(s => box(k.visual, 1, .03, .03, alu, 0, 0, s * .25));
   const L = k.fp.length / 2;
   let dep = 0, ext = 0, pitch = 0, rise = 0, cradleY = .45, cradleX = L - .15;
+  const aimFork = () => {
+    const x = -.1, y = .42 + rise, dx = cradleX - x, dy = cradleY - .03 - y;
+    fork.forEach(f => { f.scale.x = Math.max(.05, Math.hypot(dx, dy)); f.position.set(x + dx / 2, y + dy / 2, f.position.z); f.rotation.z = Math.atan2(dy, dx); });
+  };
+  aimFork();
   return {
     replaces: ['chassis', 'hopper', 'launcher', 'climber', 'intakeRollers', 'funnel'],
     heldAnchor: held, intakeAnchor: tip, climbAnchor: contact, lightAt: [-.2, .74, .3],
@@ -83,15 +88,14 @@ export function buildFireweed1540(_id: string, root: THREE.Group, k: ModelKit, a
       cradleY = approach(cradleY, s.place ? s.place.height : .45, 7, s.dt);
       cradleX = approach(cradleX, s.place ? s.place.forward : L - .15, 7, s.dt);
       held.position.set(cradleX, cradleY, 0);
-      const base = -.1;
-      fork.forEach(f => { f.scale.x = Math.max(.05, cradleX - base); f.position.set(base + (cradleX - base) / 2, cradleY - .03, f.position.z); });
-      if (!animated()) return;
+      if (!animated()) { aimFork(); return; }
       dep = scoringEase(dep, intakeDeployTarget(s), s.dt);
       intakePivot.rotation.z = -(1 - dep) * 2.15;
       eePivot.rotation.z = -(1 - dep) * 1.3;
       // The elevator has two hard-stop positions (about 10 in apart): down, and up while a panel is being placed.
       rise = scoringEase(rise, (s.place?.level ?? 0) > 0 ? .254 : 0, s.dt);
       lift.position.y = rise;
+      aimFork();
       pitch = scoringEase(pitch, s.aiming ? THREE.MathUtils.clamp((s.hood - .85) * .5, -.3, .3) : 0, s.dt);
       hoodPivot.rotation.z = pitch;
       const spinRate = s.enabled && (s.aiming || s.firing > 0) ? 60 : s.enabled && s.intaking ? 14 : 0;

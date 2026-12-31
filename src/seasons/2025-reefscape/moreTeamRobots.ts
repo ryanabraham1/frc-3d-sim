@@ -1,4 +1,5 @@
-import { armJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
+import { armJoint, deployJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, battery, box, controller, decal, deployableIntake, drivebase, flowAt, intakeDeployTarget, lattice, mat, pivot, plate, registerRobotModel, sidePlates, spin, tube, tubeMat, wheelShaft, type ModelKit } from '@engine/robot/models';
@@ -69,7 +70,7 @@ registerRobotModel('sublime-1678', (k: ModelKit) => {
   for (const sign of [-1,1]) plate(climb,[[0,.03],[.12,.2],[.12,.52],[.04,.66],[-.09,.66],[-.14,.54],[-.07,.5],[-.035,.57],[.035,.57],[.045,.23],[-.04,.06]],.008,black,sign*.2,
     [[.035,.3,.022],[.035,.44,.022]]);
   let yc = bt + 0.2, phi = 1.2, deploy = 0;
-  const ycJoint = liftJoint(), phiJoint = armJoint(), clawJoint = armJoint();
+  const ycJoint = liftJoint('sublime-1678'), phiJoint = armJoint('sublime-1678'), clawJoint = armJoint(), drop = deployJoint('sublime-1678', 7);
   let claw = 0;
   const yMin = bt + 0.12, yMax = top + 0.7, dir = -side;
   return {
@@ -89,7 +90,7 @@ registerRobotModel('sublime-1678', (k: ModelKit) => {
       claw = clawJoint(claw, p.handoff ? 0 : p.level === 4 ? -1.1 : p.level === 1 ? 0 : -0.5, s.dt);
       eff.rotation.z = -phi + claw;
       for (const w of effWheels) spin(w, s.intaking ? 22 : s.firing > 0 ? -30 : 0, s.dt);
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt);
+      deploy = drop(deploy, intakeDeployTarget(s), s.dt);
       intake.update(s, deploy);
       for (const st of stars) spin(st, -side * (s.intaking && s.enabled && deploy > 0.8 ? 26 : 0), s.dt);
       climb.rotation.x = approach(climb.rotation.x, (-1.2) * s.climb, 5, s.dt);
@@ -137,7 +138,7 @@ registerRobotModel('zuma-581', (k: ModelKit) => {
   for (const sz of [-1, 1]) bar(climber, [0, 0, sz * 0.07], [0, 0.32, sz * 0.07], 0.025, black);
   bar(climber, [0, 0.32, -0.07], [0, 0.32, 0.07], 0.025, alu);
   let yc = bt + 0.15, phi = Math.PI / 2, deploy = 0, lastDir = 1;
-  const ycJoint = liftJoint(), phiJoint = armJoint(), dunk = followThrough();
+  const ycJoint = liftJoint('zuma-581'), phiJoint = armJoint('zuma-581'), dunk = followThrough(), drop = deployJoint('zuma-581', 7);
   const coralAxis: [number, number, number] = [0, 0, 1];
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'], heldAnchor: held, coralAxis, handoffStyle:'conveyor', algaeAnchor: algaeHeld, algaeGripScale:[.94,1,.94], intakeAnchor: intake.tip, lightAt: [ex, top + 0.02, 0],
@@ -155,7 +156,7 @@ registerRobotModel('zuma-581', (k: ModelKit) => {
       carriage.position.y = yc; stage.position.y = ext / 2; stage2.position.y = ext;
       arm.rotation.z = phi - lastDir * 0.45 * dunk(s.firing, s.dt);
       followRelease(coralAxis, p, phi, dir);
-      deploy = approach(deploy, intakeDeployTarget(s), 7, s.dt); intake.update(s, deploy);
+      deploy = drop(deploy, intakeDeployTarget(s), s.dt); intake.update(s, deploy);
       spin(stars, s.enabled && s.intaking ? -side * 25 : 0, s.dt);
       for (const w of wheels) spin(w, s.enabled && (s.intaking || p.handoff) ? 20 : 0, s.dt);
       climber.rotation.z = approach(climber.rotation.z, (-side * 0.9) * s.climb, 5, s.dt);
@@ -175,14 +176,15 @@ const cfg = (team: number, model: string, o: { lift: number; release: number; ha
   // Zuma's arm plane is 6.6 in aft of center (team code CompConfig inchesFromCenter 6.615; supplied CAD 0.18 m).
   if(model==='zuma-581')c.placement!.toolOffset=[-0.168,0];
   // Its arm lines up 35° (L1), 30° (L2/L3) and 21° (L4) above level (ArmState), so it stands that far off the REEF.
-  if(model==='zuma-581')c.placement!.standoff=[.57,.60,.60,.645];
-  if (model === 'fiddler-971') c.placement!.handoffSeconds = 0; // claw picks directly from the floor
+  if(model==='zuma-581')c.placement!.standoff=[.62,.60,.60,.645];
+  if (model === 'fiddler-971') c.placement!.handoffSeconds = 0; // the floor intake's rollers push the CORAL straight onto the claw
+  if (model === 'fiddler-971') c.placement!.processorSide = 'back'; // the floor intake stands in the way in front [EST]
   // Both score off either end, mirroring their setpoints (341 Superstructure.poseAdjust, 971 superstructure_goal).
   if (model === 'miss-daisy-341' || model === 'fiddler-971') c.placement!.scoreSide = 'ends';
   if (model === 'sublime-1678') { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.43, .427, .427, .508]; } // reach of the nose at the code's pivot angles
   if (model === 'miss-daisy-341') c.climber.gripOffset = [0.53, 0.125]; // harpoon at the front, right of center (match photo of the climb)
   if (model === 'fiddler-971') c.climber.gripOffset = [0.25, -0.57]; // climber post on the front left corner (studio photos)
-  c.placement!.liftSpeed = o.lift; c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
+  c.placement!.liftSpeed = liftSpeed(model, o.lift); c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
   c.climber.secondsToClimb = o.climb;
   return normalizeReefscapeConfig(c);
 };
@@ -192,13 +194,13 @@ export function moreReefscapeTeamRobots(): TeamRobot[] {
     { id: 'zuma-581', team: 581, name: 'Zuma',
       description: '581 Blazing Bulldogs. Silver continuous elevator with a long truss arm, rotating wrist and black CORAL/ALGAE gripper, separate floor intake that stages CORAL while ALGAE occupies the claw, and deep-cage climber. Dimensions, lift, release and speed are simulator estimates.',
       source: 'Supplied BB581 2025 TLA.glb; Spectrum CAD Collection row 110, 581 2025 Zuma; team reveal https://www.chiefdelphi.com/t/493323',
-      config: cfg(581, 'zuma-581', { lift: 2.2, release: 0.35, harvest: 0.4, speed: 4.7, climb: 2.5, height: 40, weight: 126, cycle: 0.6 }) },
+      config: cfg(581, 'zuma-581', { lift: 2.2, release: 0.35, harvest: 0.4, speed: 4.7, climb: 2.5, height: 40, frame: [29, 29] /* Chief Delphi t/501533: "Frame Perimeter of 29\" x 29\"" */, weight: 126, cycle: 0.6 }) },
     { id: 'sublime-1678', team: 1678, name: 'SubLime',
       description: '1678 Citrus Circuits. A lime-green single tall elevator tower with a purple LED strip, a short arm and clear end effector that holds CORAL and ALGAE simultaneously and places CORAL on all levels, with a star-wheel CORAL floor intake and a deep-cage climb. One of the fastest cyclers of 2025. Lift, release and speed are simulator estimates.',
       source: 'Supplied 1678-2025-O-0000.glb; Chief Delphi "1678 Citrus Circuits 2025 Robot: SubLime" and "1678 2025 CAD, Code and Strategy Release"',
-      config: cfg(1678, 'sublime-1678', { lift: 2.5, release: 0.3, harvest: 0.4, speed: 4.8, climb: 2.2, height: 40, weight: 126, cycle: 0.5 }) },
+      config: cfg(1678, 'sublime-1678', { lift: 2.5, release: 0.3, harvest: 0.4, speed: 4.8, climb: 2.2, height: 40, frame: [26, 26] /* CAD frame rails ±13 in */, weight: 126, cycle: 0.5 }) },
     { id: 'fiddler-971', team: 971, name: 'Fiddler',
-      description: '971 Spartan Robotics. A swerve robot with a silver truss elevator and a V-shaped claw of orange wheels that grips CORAL and ALGAE and also IS the floor intake (it dips to the carpet on the open end, so there is no separate intake mouth), and a deep climb. Dimensions, lift and timings are estimates.',
+      description: '971 Spartan Robotics. A swerve robot with a silver truss elevator and a V-shaped claw of orange wheels that grips CORAL and ALGAE, a slapdown star-wheel floor intake on the front (added for the Championship) that feeds it, and a deep climb. Dimensions, lift and timings are estimates.',
       source: 'Chief Delphi "FRC 971 Spartan Robotics 2025 robot reveal - Fiddler" (reveal video still and Q&A)',
       config: cfg(971, 'fiddler-971', { lift: 2.1, release: 0.35, harvest: 0.45, speed: 4.9, climb: 2.0, height: 42, frame: [29, 29], weight: 124, cycle: 0.55, algae: 'reef', frontIntake: true }) },
     { id: 'miss-daisy-341', team: 341, name: 'Miss Daisy',

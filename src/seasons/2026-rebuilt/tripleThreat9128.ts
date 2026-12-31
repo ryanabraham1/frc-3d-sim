@@ -1,3 +1,4 @@
+import { deployJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { dumperFeed } from '@engine/robot/dumperLane';
 import { NET_STYLES, fabricHandle, fabricMaterial, fabricTile } from '@engine/robot/fabricNet';
@@ -192,7 +193,7 @@ registerRobotModel('triple-threat-9128', (k: ModelKit) => {
   bar(arm, [at(0.12), 0.07, -hz + 0.02], [at(0.12), 0.07, hz - 0.02], 0.02, satin);
 
   const fill = fillBlock(k.visual, { x: (x1 + xEnd) / 2, y0: bt + 0.004, length: x1 - xEnd + 0.03, width: 2 * hz - 0.02, height: NET_TOP - bt - 0.006, color: FUEL, capacity: c.hopperCapacity, ceiling: roof });
-  const deploy = { v: 0 }, pile = hopperStow({ x: (x1 + xEnd) / 2, y0: bt + 0.01, length: (x1 - xEnd) * 0.8, width: W * 0.82, height: (top - bt) * 0.8, r: FUEL_R });
+  const deploy = { v: 0, joint: deployJoint('triple-threat-9128', 4) }, pile = hopperStow({ x: (x1 + xEnd) / 2, y0: bt + 0.01, length: (x1 - xEnd) * 0.8, width: W * 0.82, height: (top - bt) * 0.8, r: FUEL_R });
   return {
     roofline, shootIntake: { kind: 'retract', after: .8, time: 2.4 }, // up as the hopper empties: "helps with agitation" [I 1:07]
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],

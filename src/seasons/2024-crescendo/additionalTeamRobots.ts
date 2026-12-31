@@ -1,4 +1,5 @@
-import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { mechanismSpeeds } from '@engine/robot/mechanismSpeeds';
+import { ARM_SWING_RATE, armJoint, scoringSlew } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
 import { approach, bar, box, controller, decal, drivebase, lattice, link, mat, pivot, plate, pointIn, registerRobotModel, roller, sidePlates, spin, tubeMat, underBumperIntake, wheelShaft, wire, overRollers, underBumperEntry, type ModelKit, type RobotAnimState } from '@engine/robot/models';
@@ -123,6 +124,7 @@ registerRobotModel('twister-118', (k: ModelKit) => {
   camera(k.visual, podX, deckY + 0.02, W * 0.32);
 
   let tilt = 0, divAng = 0.1, arms = stow;
+  const swing = armJoint('twister-118', 'wrist');
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
@@ -133,7 +135,7 @@ registerRobotModel('twister-118', (k: ModelKit) => {
       db.update(s); intake.update(s);
       tilt = scoringSlew(tilt, s.hood - 0.6, ARM_SWING_RATE, s.dt, 10); shooter.rotation.z = tilt;
       screw.set(screwBase, pointIn(t, shooter, 0.12, -0.06, 0, screwTop));
-      divAng = scoringSlew(divAng, (s.amp ?? s.passing) || s.climb > 0.1 ? -0.55 : 0.1, ARM_SWING_RATE, s.dt, 6); div.rotation.z = divAng;
+      divAng = swing(divAng, (s.amp ?? s.passing) || s.climb > 0.1 ? -0.55 : 0.1, s.dt); div.rotation.z = divAng;
       // Chain arms swing up to reach the chain, then winch down (climb 0.25) to lift the robot.
       arms = approach(arms, s.climb > 0.1 ? stow + (1.5 - stow) * Math.min(1, s.climb * 1.15) : stow, 4, s.dt);
       for (const a of chainArms) a.rotation.z = arms;
@@ -155,7 +157,7 @@ export function additionalCrescendoTeamRobots(): TeamRobot[] {
       source: 'https://www.youtube.com/watch?v=chskc15AZ9o — Behind the Bumpers; Newton qualification 101; TBA 2024 pit photo; performance [EST]',
       config: config(1323, 'madtown-2024-1323', false, 5.2, 10, 1.5, 24, 24) },
     { id: 'twister-118', team: 118, name: 'Twister',
-      description: '118 Robonauts. 27 in square robot with a dual-sided dust-pan intake feeding up through the belly into a 420° turret: eight-wheel leadscrew-pitched shooter, AMP/TRAP diverter arm, chain arms + skis climb. Simulator estimates: 4.8 m/s drive and 2.1 s per climb level; trades sprint speed for aiming freedom.',
+      description: '118 Robonauts. 27 in square robot with a dual-sided dust-pan intake feeding up through the belly into a 420° turret: eight-wheel leadscrew-pitched shooter, AMP/TRAP diverter arm, chain arms + skis climb. About 3.5 s to climb (reveal video); 4.8 m/s drive is a simulator estimate; trades sprint speed for aiming freedom.',
       source: 'https://www.chiefdelphi.com/t/2024-robonauts-cad-and-code-release/478131 — 2024 Twister Technical Binder; TBA 2024 photos',
       config: config(118, 'twister-118', true, 4.8, 8.8, 2.1, 25, 25, 27) },
     { id: 'tidepod-4414', team: 4414, name: 'TIDEPOD',
@@ -171,6 +173,6 @@ function config(team: number, model: string, turret: boolean, speed: number, acc
   c.teamNumber = team; c.model = model; c.maxSpeed = speed; c.maxAccel = accel;
   c.height = inch(height); c.launcher.height = inch(height - 2); c.intake.width = inch(intake);
   if (frame) c.frameLength = c.frameWidth = inch(frame); // Twister: 27 × 27 in (binder)
-  c.climber.secondsPerLevel = climb;
+  c.climber.secondsPerLevel = mechanismSpeeds(model).climb ?? climb;
   return normalizeCrescendoConfig(c);
 }

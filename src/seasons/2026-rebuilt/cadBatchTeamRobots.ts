@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { dyeRotorRate } from '@engine/robot/scoringReadiness';
+import { rotorSpeed } from '@engine/robot/mechanismSpeeds';
+import { deployJoint, dyeRotorRate, type Joint } from '@engine/robot/scoringReadiness';
 import { approach, bar, box, decal, deployableIntake, drivebase, dyeRotor, feedColumn, fillBlock, hopperStow, hopperWalls, mat, overBumperIntake, registerRobotModel, roller, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { turretShooter } from '@engine/robot/turretShooter';
 import { flatNet } from '@engine/robot/rebuiltCadKit';
@@ -15,8 +16,9 @@ import { build, fixedHood, normalizeRebuiltConfig, setRebuiltAccuracy, stretchNe
 const FUEL = 0xf7cd1c, FUEL_R = inch(5.91) / 2;
 
 /** Latch the intake down once the match is enabled. */
-function latch(state: { v: number }, enabled: boolean, dt: number): number {
-  state.v = approach(state.v, enabled || state.v > .95 ? 1 : 0, 4, dt);
+function latch(state: { v: number; joint?: Joint }, enabled: boolean, dt: number): number {
+  const goal = enabled || state.v > .95 ? 1 : 0;
+  state.v = state.joint ? state.joint(state.v, goal, dt) : approach(state.v, goal, 4, dt);
   return state.v;
 }
 
@@ -41,7 +43,7 @@ registerRobotModel('mirage-1706', (k: ModelKit) => {
   const columns = [-1, 1].map(sz => feedColumn(k.visual, { x: .165, y: bt - .02, z: sz * .2225, radius: .088, height: .24, facing: Math.PI, wall: mat(0x22252a, { rough: .45 }), accent: alu }));
   let rotorRate = 0;
   const extension = new THREE.Group(); k.visual.add(extension);
-  hopperWalls(extension, { intakeSide: side, floorDepth: .12, x: side * (L / 2 + .07), y0: bt + .06, length: .3, width: W * .95, height: H - bt - .07, m: black });
+  hopperWalls(extension, { intakeSide: side, floorDepth: .12, x: side * (L / 2 + .07), y0: bt + .06, length: .3, width: W * .95, height: H - bt - .07, m: black, ports: { z: [0], w: W * .93, h: H - bt - .1 } }); // open toward the fixed hopper it slides over
   const turrets = [-1, 1].map(sz => {
     const g = new THREE.Group(); g.position.set(.165, .33, sz * .2225); k.visual.add(g);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.11, .012, 8, 32), blue); ring.rotation.x = Math.PI / 2; g.add(ring);
@@ -93,7 +95,7 @@ registerRobotModel('cyclone-1987', (k: ModelKit) => {
   const t = new THREE.Group(); t.position.set(.038, .41, 0); k.visual.add(t);
   const sh = turretShooter(t, { width: .15, wheel: black, plate: black, accent: alu, height: .13, topY: .14 });
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: alu, rollerMaterial: black });
-  const d = { v: 0 };
+  const d = { v: 0, joint: deployJoint('cyclone-1987', 4) };
   let rotorRate = 0;
   const pile = hopperStow({ x: -L * .05, y0: bt + .03, length: L * .72, width: W * .82, height: H - bt - .16, r: FUEL_R });
   return {
@@ -106,7 +108,7 @@ registerRobotModel('cyclone-1987', (k: ModelKit) => {
       db.update(s); fill.set(s.fill); pile.setFill(s.fill);
       intake.update(s, latch(d, s.enabled, s.dt));
       t.rotation.y = k.turret.rotation.y; sh.update(s);
-      rotorRate = dyeRotorRate(rotorRate, s, 8, -1); // 1987's rotor turns the opposite way
+      rotorRate = dyeRotorRate(rotorRate, s, rotorSpeed('cyclone-1987', 8), -1); // 1987's rotor turns the opposite way
       spin(dye.floor, rotorRate, s.dt, 'y'); for (const r of dye.rollers) spin(r, rotorRate * 4, s.dt, 'y');
     },
   };
@@ -126,7 +128,7 @@ registerRobotModel('matterhorn-9496', (k: ModelKit) => {
   for (const sz of [-1, 0, 1]) box(k.visual, .05, .15, .17, orange, .31, .48, sz * .19); // printed shot guides
   flatNet(k.visual, -L / 2, .1, H, W * .9, undefined, !c.hopperExpansion);
   const intake = deployableIntake(k, { reach: c.intake.reach, rollers: 2, frame: black, rollerMaterial: orange });
-  const d = { v: 0 };
+  const d = { v: 0, joint: deployJoint('matterhorn-9496', 4) };
   const pile = hopperStow({ x: -L * .2, y0: bt + .03, length: L * .5, width: W * .85, height: H - bt - .12, r: FUEL_R });
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -199,8 +201,8 @@ export function cadBatchRebuiltTeamRobots(): TeamRobot[] {
       description: '1706 Ratchet Rockers, Championship configuration. Two turrets side by side ("seeing double") with 3 in shooter wheels, rear accelerator wheels and 5 in inertia flywheels, each fed by its own spindexer floor; the intake and a black-walled hopper extension box slide out the back together. Both turrets share one simulated aim and alternate shots. Climber removed for Champs. 13 FUEL/s (team: 12–13). 40 FUEL is what fits in the modelled box [EST]; the real robot adds an expandable net roof whose extra capacity the team has not published. Speed is a simulator estimate.',
       source: 'Onshape public release "RB-MIRAGE" / "Mirage Public Release" https://cad.onshape.com/documents/23ba2ed5b3893ab97929c8b6; Chief Delphi "1706 Ratchet Rockers 2026 CAD Release - Mirage (Champs Version)"',
       config: cfg(1706, 'mirage-1706', { intake: 'both', aim: 'turret', hopper: MIRAGE_CAPACITY, tall: false, rate: 13, climb: 0 }, c => {
-        // Chassis plates: 25.2 in long x 29.5 in wide; CAD top 0.548 m.
-        c.frameLength = .64; c.frameWidth = .75; c.height = .55;
+        // CAD frame 25 x 29 in (other plates reach 30.2 in wide); CAD top 0.548 m.
+        c.frameLength = inch(25); c.frameWidth = inch(29); c.height = .55;
         c.launcher.height = .428; // over the back of the CAD's shooter wheels
         c.launcher.mounts = [1, -1].map(sign => ({ forward: .165, side: sign * .2225 }));
         c.launcher.muzzleForward = -.003;

@@ -1,4 +1,5 @@
-import { ARM_SWING_RATE, scoringSlew } from '@engine/robot/scoringReadiness';
+import { mechanismSpeeds } from '@engine/robot/mechanismSpeeds';
+import { armJoint } from '@engine/robot/scoringReadiness';
 import { additionalCrescendoTeamRobots } from './additionalTeamRobots';
 import { moreCrescendoTeamRobots } from './moreTeamRobots';
 import * as THREE from 'three';
@@ -89,6 +90,7 @@ registerRobotModel('doppler-1690', (k: ModelKit) => {
     hook(hooks, -L * 0.08, deckY + 0.02, sz * (W / 2 - 0.07), H - deckY + 0.04, black, 1, 0.007);
   }
   let arm = 0;
+  const turn = armJoint('doppler-1690');
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held,
@@ -100,7 +102,7 @@ registerRobotModel('doppler-1690', (k: ModelKit) => {
       intake.update(s);
       // Raises toward the shot elevation while holding a NOTE; straight up for the AMP / TRAP.
       const target = (s.amp ?? s.passing) || s.climb > 0.2 ? 1.5 : s.enabled && (s.aiming || s.firing > 0) ? Math.min(1.5, s.hood) : 0;
-      arm = scoringSlew(arm, target, ARM_SWING_RATE, s.dt, 7);
+      arm = turn(arm, target, s.dt);
       pv.rotation.z = arm;
       head.rotation.z = 0; // shooter is fixed to the pitching arm
       const fs = flywheelSpeed(s);
@@ -141,6 +143,7 @@ export function crescendoTeamRobots(): TeamRobot[] {
       source: 'Chief Delphi "Orbit 1690 Presents: 2024 robot reveal - Doppler"; 1690 2024 CAD release',
       config: teamConfig(1690, 'doppler-1690', { ground: true, source: true, shooter: 'pivot', aim: 'align', amp: true, climb: 1 }, (c) => {
         c.height = inch(11);
+        c.climber.secondsPerLevel = mechanismSpeeds('doppler-1690').climb!;
         c.launcher.height = inch(11);
         c.maxSpeed = 5.6;
         c.mass = lb(115); // [EST]
@@ -151,6 +154,7 @@ export function crescendoTeamRobots(): TeamRobot[] {
       description: '4522 Team SCREAM (2024 World Champions, captain). Under-bumper intake hands off to a shooter on a belt elevator: shoots up into the SPEAKER, rises and shoots down into the AMP and TRAP; winch climber with stabilizer bars.',
       source: 'Chief Delphi "Team SCREAM Open Alliance 4522/4766 build thread 2024"; Onshape "How Team SCREAM Designs Winning Robots"',
       config: teamConfig(4522, 'axl-4522', { ground: true, source: true, shooter: 'pivot', aim: 'align', amp: true, climb: 2 }, (c) => {
+        c.frameLength = inch(31.25); c.frameWidth = inch(28.5); // CD 442547 #21: frame perimeter 31.25 x 28.5, long side front to back
         c.height = inch(26); // [EST] scaled from the TBA pit photo
         c.launcher.height = inch(20);
       }),

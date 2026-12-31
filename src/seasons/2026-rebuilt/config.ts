@@ -237,7 +237,8 @@ export function normalizeRebuiltConfig(config: RobotConfig): RobotConfig {
       case 'toploader-604': bearing = 0.0254; throat = -0.02; break;
       case 'madtown-2026-1323': bearing = 0; throat = -0.002; break;
       case 'hailstorm-1778': bearing = c.frameLength * 0.27; throat = 0.011; break;
-      case 'enigma-9483': bearing = c.frameLength * 0.18; throat = 0.009; break;
+      // Front-left corner (reveal video). Always set: robots saved before 2026-12-30 carry the old centred bearing.
+      case 'enigma-9483': c.launcher.mounts = [{ forward: c.frameLength * 0.25, side: c.frameWidth * 0.25 }]; c.launcher.muzzleForward ??= 0.009; break;
       case 'motomoto-4946': bearing = (c.frameLength - c.frameWidth) / 2; throat = -0.046; break;
     }
     if (bearing !== undefined) {

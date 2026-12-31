@@ -19,6 +19,8 @@ export interface FabricStyle {
   /** Cord length over the span it is tied across (1 = drum tight). */
   slack: number;
   color?: number;
+  /** Woven cloth instead of netting: no holes. */
+  solid?: boolean;
 }
 
 /** Knotted black sports netting, tied loosely: 581, 1678 (TBA 2026 pit photos). Cell and cord sizes [EST from photos]. */
@@ -38,7 +40,7 @@ export const NET_STYLES: Record<string, FabricStyle> = {
   'madtown-2026-1323': { ...KNOTTED_NET, cell: 0.032, cord: 0.003, slack: 1.035 }, // four or five diamonds across a ball, sagging (2026 Daly Q87 video)
   'triple-threat-9128': { ...KNOTTED_NET, cell: 0.036, cord: 0.0028, slack: 1.03 }, // about four cells across a ball, loose (aQTnR2T)
   'motomoto-4946': { cell: 0.013, cord: 0.0022, diamond: false, slack: 1.16, color: 0x6f7377 }, // gray fine mesh hanging loose from the crossbar (match photo bFXYefw)
-  'simbot-tim-1114': { ...FINE_NET, cell: 0.014, cord: 0.0025, color: 0xc4281c }, // red cover bulging over the load
+  'simbot-tim-1114': { ...FINE_NET, slack: 1.02, color: 0xd6301c, solid: true }, // red-orange plush cloth bulging over the load (UrV2T0c, TBA 2026)
 };
 
 export interface FabricFrame {
@@ -103,6 +105,7 @@ function cordTexture(style: FabricStyle): THREE.DataTexture {
 
 /** Cord material; geometry `uv` must be in metres divided by `fabricTile(style)`. */
 export function fabricMaterial(style: FabricStyle): THREE.MeshStandardMaterial {
+  if (style.solid) return new THREE.MeshStandardMaterial({ color: style.color ?? 0x1b1d20, roughness: 1, metalness: 0, side: THREE.DoubleSide, name: 'hopper-cloth' });
   return new THREE.MeshStandardMaterial({
     color: style.color ?? 0x1b1d20, roughness: 0.95, metalness: 0, map: cordTexture(style),
     transparent: true, depthWrite: false, side: THREE.DoubleSide, name: 'hopper-net-cord',

@@ -6,7 +6,7 @@ import { Alliance, ALLIANCES, opponent } from '@engine/coords';
 import type { MatchResults, SeasonContext, SeasonRules } from '@engine/core/season';
 import type { PeriodChange } from '@engine/match/clock';
 import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
-import { Referee } from '@engine/match/referee';
+import { ageContacts, newContact, Referee, type ContactEpisodes } from '@engine/match/referee';
 import type { AimTarget, Robot } from '@engine/robot/robot';
 import * as C from './constants';
 import { dir, RebuiltFieldRefs, side, towerSlots } from './field';
@@ -98,21 +98,18 @@ export class RebuiltRules implements SeasonRules {
   private underRobot = new Map<number, number>();
   /** Last time each robot was commanded to FEED (pass). */
   private passingAt = new Map<number, number>();
-  /**
-   * G418: 3-count on PINS, enforced strictly: inside its own ALLIANCE ZONE a robot an opponent is touching that can't
-   * move is pinned (no need to be boxed in), and a count only clears once the robots are 6 ft apart.
-   */
-  private readonly pins = new PinTracker({ rule: 'G418', countSeconds: 3, separation: PIN_SEPARATION, strictZones: true });
+  /** G418: 3-count on PINS. */
+  private readonly pins = new PinTracker({ rule: 'G418', countSeconds: 3, separation: PIN_SEPARATION });
   private climbHintAt = -99;
   private towerAuto: Record<Alliance, number> = { red: 0, blue: 0 };
   private towerTeleop: Record<Alliance, number> = { red: 0, blue: 0 };
   /** The head referee: contact, tipping, collusion and FUEL calls shared by every season. */
   readonly ref: Referee;
   /** G420 contact episodes already called (`attackerId:victimId`), and robots awarded LEVEL 3 for one. */
-  private g420Live = new Set<string>();
+  private g420Live: ContactEpisodes = new Map();
   private readonly g420Award = new Set<number>();
   /** G403: opponent contacts already called after a robot crossed the CENTER LINE in AUTO. */
-  private g403Contacts = new Set<string>();
+  private g403Contacts: ContactEpisodes = new Map();
   /** G408: FUEL the HUB just released that nothing has touched yet, and whether it was last seen dropping into a hopper. */
   private hubDrops = new Map<number, { t: number; grounded: boolean; into?: number | null }>();
   /** G408: pool indices of FUEL the HUB released moments ago that has not yet touched the carpet (bots keep clear of it). */
@@ -249,7 +246,7 @@ export class RebuiltRules implements SeasonRules {
     return this.ctx.pool.countIn('reserve', CHUTE_TAG(a));
   }
 
-  /** Opponents this robot has an open G418 count against: it has to get 6 ft away from each to clear it. */
+  /** Opponents this robot has an open G418 count against. */
   pinnedBy(robotId: number): number[] {
     return this.pins.pinnedBy(robotId);
   }
@@ -470,7 +467,7 @@ export class RebuiltRules implements SeasonRules {
     for (const r of robots) if (r.lastCommand.pass && !r.lastCommand.shoot) this.passingAt.set(r.id, t);
     this.ref.update(dt);
     if (clock.started && clock.mode !== 'disabled') this.callFouls(dt);
-    if (clock.started && clock.mode !== 'disabled') reportPins(this.pins.updateRobots(dt, robots, this.ctx.physics, (r) => this.inAllianceZone(r)), this.ctx, t);
+    if (clock.started && clock.mode !== 'disabled') reportPins(this.pins.updateRobots(dt, robots, this.ctx.physics), this.ctx, t);
     for (const [id, cd] of this.g407Cooldown) this.g407Cooldown.set(id, cd - dt);
     for (const [idx, l] of this.launches) if (pool.state[idx] !== 'field' || t - l.t > 8) this.launches.delete(idx);
   }
@@ -494,17 +491,15 @@ export class RebuiltRules implements SeasonRules {
 
     // G403 (second half): an additional MAJOR FOUL per contact with an opponent while across the CENTER LINE.
     if (id === 'auto') {
+      ageContacts(this.g403Contacts, dt);
       for (const r of robots) {
         if (!this.g403Called.has(r.id)) continue;
         for (const o of robots) {
           if (o.alliance === r.alliance) continue;
           const k = `${r.id}:${o.id}`;
-          if (this.ref.touching(r, o)) {
-            if (!this.g403Contacts.has(k)) {
-              this.g403Contacts.add(k);
-              this.ref.call({ rule: 'G403', kind: 'major', robot: r, note: `contacted ${o.config.teamNumber} across the CENTER LINE in AUTO` });
-            }
-          } else this.g403Contacts.delete(k);
+          if (this.ref.touching(r, o) && newContact(this.g403Contacts, k)) {
+            this.ref.call({ rule: 'G403', kind: 'major', robot: r, note: `contacted ${o.config.teamNumber} across the CENTER LINE in AUTO` });
+          }
         }
       }
     }
@@ -512,20 +507,18 @@ export class RebuiltRules implements SeasonRules {
     // G420: TOWER protection, last 30 s. No contact (direct, or through a FUEL both are touching) with an opponent
     // in contact with its TOWER, whoever starts it. If that opponent is off the ground it is awarded LEVEL 3.
     if (id === 'endgame') {
-      const live = new Set<string>();
+      ageContacts(this.g420Live, dt);
       for (const v of robots) {
         if (!this.touchingOwnTower(v)) continue;
         for (const a of robots) {
           if (a.alliance === v.alliance || !this.ref.touching(a, v)) continue;
           const k = `${a.id}:${v.id}`;
-          live.add(k);
-          if (this.g420Live.has(k)) continue;
           const lifted = v.climbPhase === 'rise' || v.climbPhase === 'hanging' || v.elevation > 0.03;
           if (lifted) this.g420Award.add(v.id);
+          if (!newContact(this.g420Live, k)) continue;
           this.ref.call({ rule: 'G420', kind: 'major', robot: a, note: `contacted ${v.config.teamNumber} at its TOWER${lifted ? ` · ${v.config.teamNumber} awarded LEVEL 3` : ''}` });
         }
       }
-      this.g420Live = live;
     }
 
     // G419: two or more partners walling off the opponent's TOWER from a robot that is trying to get to it.

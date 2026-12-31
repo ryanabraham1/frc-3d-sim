@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { passThroughTarget, placeParked, type ModelKit, type RobotModel } from './models';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeCadRig';
+import { dress111 } from './dressing/wildstang111';
 
 // 111 WildStang (2025, with the ground intake added after Northern Lights). [CODE] wildstang/2025_111_robot_software
 // (SuperstructurePosition: arm and lift per pose; SuperstructureSubsystem; GroundIntake; CoralPath), [C] measured in the CAD
@@ -18,7 +19,7 @@ import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeC
 // - Floor intake on the right (+Z) [C]: two motors, a centring ramp turns the CORAL end-on as it passes through into the waiting
 //   gripper [V 1:40]. It does NOT fold as it hands over: the code keeps it DEPLOYED (INTAKING and NEUTRAL) and only raises it for
 //   L1, the station and the climb. Here it comes up once the CORAL has gone through, to stay clear of the field.
-// - L1 is really scored out of the intake [V 2:10]; the sim uses the arm (CORAL_REEF_L1, level) [EST].
+// - L1 goes back out of the floor intake, tipped up toward the trough, with that side to the REEF [V 2:10]; the tip angle is [EST].
 const SHAFT: V3 = [-.088, .6455, 0], BIND = -41 * Math.PI / 180, REACH = .34, BX = .0915;
 const CORAL: V3 = [-.0735, SHAFT[1] + REACH * Math.sin(BIND), REACH * Math.cos(BIND)];
 const ALGAE: V3 = [BX, .892, -.405];
@@ -29,6 +30,7 @@ const LEAD = Math.atan2(ALGAE[1] - SHAFT[1], ALGAE[2]) - BIND;
 const DOWN = -90 * deg, TILT = -110 * deg, CLEAR = -117 * deg, STATION = -216 * deg, INTAKE = BIND;
 
 export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  dress111(root);
   // The export merged the tall carriage that carries the arm up inside the moving stage into the frame.
   const slide = splitPieces(root, 'frame', (b) => b.min.x > -.232 && b.max.x < -.17 && Math.abs(b.min.z) < .082 && Math.abs(b.max.z) < .082 && b.min.y > .06 && b.max.y < .7 ? 'slide' : undefined).slide;
   const carriage = mount(root, 'carriage', [0, 0, 0]), arm = mount(root, 'arm', SHAFT, carriage);
@@ -73,7 +75,7 @@ export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () 
       y = lift(y, THREE.MathUtils.clamp(to, SHAFT[1], SHAFT[1] + 1.75), s.dt); turn = swing(turn, goal, s.dt);
       carriage.position.y = y - SHAFT[1]; arm.rotation.x = BIND - turn;
       if (stage) stage.position.y = (y - SHAFT[1]) / 2;
-      deploy = ease(deploy, passThroughTarget(s), s.dt, 8); intake.rotation.x = -(1 - deploy) * 1.3;
+      deploy = ease(deploy, p.trough !== undefined ? (p.trough > .3 ? .4 : 1) : passThroughTarget(s), s.dt, 8); intake.rotation.x = -(1 - deploy) * 1.3;
       climb.rotation.z = ease(climb.rotation.z, 1.25 * (1 - s.climb), s.dt);
     },
   };

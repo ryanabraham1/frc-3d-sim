@@ -237,8 +237,8 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
 
   const REST = 0.8, AMIN = 0.455, AMAX = 1.46, STOW: [number, number] = [PX - Math.sin(REST) * AMIN, PY + Math.cos(REST) * AMIN];
   const HAND = 1.3, handX = IX + CL * Math.cos(HAND), handY = IY + CL * Math.sin(HAND);
-  let lean = REST, along = AMIN, pitch = Math.PI / 2, roll = 0, leaving = 0, cAng = 0.05, aAng = 1.33, climbS = 0.06, first = true;
-  const leanJ = armJoint(), alongJ = liftJoint(), pitchJ = armJoint();
+  let lean = REST, leanTo = REST, along = AMIN, pitch = Math.PI / 2, roll = 0, leaving = 0, cAng = 0.05, aAng = 1.33, climbS = 0.06, first = true;
+  const leanJ = armJoint('madtown-1323'), alongJ = liftJoint(), pitchJ = armJoint();
   const coralAxis: [number, number, number] = [0, -1, 0], b = new THREE.Vector3(), e2 = new THREE.Vector3(), pts = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), loom = new THREE.CatmullRomCurve3(pts);
   /** Tool direction nearest `want` that leaves the elevator long enough to reach (tx, ty) with the piece `d` out. */
   const solve = (tx: number, ty: number, d: number, want: number): number => {
@@ -255,14 +255,17 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       // Holding ALGAE, the tool stays up until the lift has passed its carrying height on the way to the NET.
       const riding = !!p.algae && !p.reach && !p.algaeMode && s.fill > 0 && !p.coral && p.height < 1.3;
       // Just handed over: the tool pulls the CORAL straight out of the intake's rollers before it swings round the back.
-      leaving = handing ? 0.22 : p.coral ? Math.max(0, leaving - s.dt) : 0;
+      // The intake only folds away once the elevator has really leaned clear of it.
+      leaving = handing ? 0.22 : p.coral ? (leaving > 0 && s.dt > 0 && Math.abs(lean - leanTo) > 0.05 ? leaving : Math.max(0, leaving - s.dt)) : 0;
       const parked = !handing && (placeParked(p) || riding), back = !parked && !handing && (p.side ?? 0) === 2, dir = back ? -1 : 1;
       let tx = STOW[0], ty = STOW[1], tool0 = Math.PI / 2, rollGoal = 0;
       const out = intakeDeployTarget(s) > 0 && !p.coral, low = back && lean > 0.9;
       let cGoal = out ? Math.PI + 0.45 : leaving > 0 && !handing ? HAND : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
       // The CORAL intake swings through where the laid-back elevator rests: the elevator stands up first, the intake passes, and it lies back down.
       const crossing = !handing && leaving <= 0 && !p.coral && Math.min(cAng, cGoal) < 1.6 && Math.max(cAng, cGoal) > 0.7 && Math.abs(cAng - cGoal) > 0.15;
-      if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2; } else if (leaving > 0 || (p.coral && parked && cAng > 0.65 && cAng <= HAND + 0.05)) { // and waits there while the empty intake folds away under it
+      if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2;
+        if ((p.trough ?? 0) > 0.06) { tx += 0.17 * Math.cos(HAND); ty += 0.17 * Math.sin(HAND); } // L1: the tool has given the CORAL back and draws clear of it
+      } else if (leaving > 0 || (p.coral && parked && cAng > 0.65 && cAng <= HAND + 0.05)) { // and waits there while the empty intake folds away under it
         tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0) + 0.17 * Math.cos(HAND); ty = handY - SEAT * Math.sin(tool0) + 0.17 * Math.sin(HAND); rollGoal = Math.PI / 2;
       } else if (p.reach === 'floor') { tool0 = 3.98; tx = -0.66 - ALG * Math.cos(tool0); ty = 0.21 - ALG * Math.sin(tool0); } else if (!parked) {
         const want = p.reach === 'proc' ? 0 : p.algae ? (p.height > 1.9 ? 1.3 : 0) : p.level === 4 ? 0 : p.level === 1 ? -0.25 : Math.PI / 2 - 0.61;
@@ -271,11 +274,13 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
         tx = x - d * Math.cos(tool0); ty = p.height - d * Math.sin(tool0);
         if (!p.algae && p.level === 1) rollGoal = Math.PI / 2;
       }
+      if (p.coral && parked && !handing && Math.abs(lean - leanTo) > 0.15 && roll > 0.8) rollGoal = Math.PI / 2; // turns the CORAL only once the elevator has carried it clear of the intake
       if (crossing && parked) { tx = PX; ty = PY + AMIN; }
       if (crossing && lean > 0.12) cGoal = cAng;
       if (s.climb > 0.02) { const r = s.climb > 0.6 ? -1.05 : -0.6; tx = PX - Math.sin(r) * AMIN; ty = PY + Math.cos(r) * AMIN; tool0 = Math.PI / 2; }
       coralAxis[1] = back ? 1 : -1;
       const leanGoal = Math.atan2(-(tx - PX), ty - PY);
+      leanTo = leanGoal;
       lean = leanJ(lean, leanGoal, s.dt);
       along = alongJ(along, THREE.MathUtils.clamp(Math.hypot(tx - PX, ty - PY), AMIN, AMAX), s.dt);
       pitch = pitchJ(pitch, tool0, s.dt);

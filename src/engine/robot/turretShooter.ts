@@ -1,4 +1,4 @@
-import { HOOD_SHOT_MAX, scoringApproach, hoodLive } from './scoringReadiness';
+import { HOOD_SHOT_MAX, hoodJoint, hoodLive } from './scoringReadiness';
 import * as THREE from 'three';
 import { approach, box, flowAt, mat, pivot, roller, sidePlates, spin, type ModelKit, type RobotAnimState } from './models';
 import { belt, fasteners, motor } from './mechanicalDetail';
@@ -23,6 +23,8 @@ export interface TurretShooter {
 }
 
 export function turretShooter(turret: THREE.Object3D, o: {
+  /** Robot whose published hood speed it moves at (mechanismSpeeds.ts). */
+  model?: string;
   /** Distance between the side plates (wheel width). */
   width: number;
   wheelR?: number;
@@ -145,6 +147,7 @@ export function turretShooter(turret: THREE.Object3D, o: {
   hood.add(rack);
 
   let hoodAng = HOOD_STOW;
+  const tilt = hoodJoint(o.model);
   let flySpeed = 0;
   return {
     flywheel: fly,
@@ -154,7 +157,7 @@ export function turretShooter(turret: THREE.Object3D, o: {
       // Stowed flat when idle; up to the solved angle while aiming (and just after a shot). Steeper launches
       // (close shots) open the hood further.
       const want = hoodLive(s) ? Math.PI / 2 + THREE.MathUtils.clamp(s.hood, 0.5, 1.3) : HOOD_STOW;
-      hoodAng = scoringApproach(hoodAng, want, 10, s.dt);
+      hoodAng = tilt(hoodAng, want, s.dt);
       hood.rotation.z = hoodAng;
       flySpeed = approach(flySpeed, !s.enabled ? 0 : s.aiming || s.firing > 0 ? 70 : 20, 4, s.dt);
       spin(fly, -flySpeed, s.dt);

@@ -95,7 +95,7 @@ an opponent will reach first and piles a partner claimed; TELEOP pile choice use
 shoot at once in the zone; chassis-aimed robots (2910, 254) fill a real batch before returning to their stance; shot
 spots and stances follow where the robot already is (turrets 1.9–4.6 m from the HUB, stances 1.8–3.3 m). One robot
 defends at a time, drops defense that isn't slowing its target (6+ FUEL in 6 s), shadows shooters in their own
-ALLIANCE ZONE without touching (strict G418) and backs off 6 ft as soon as a pin count starts. Full robots with a long
+ALLIANCE ZONE without touching (G418 was called more strictly there until 2026-12-28) and backs off 6 ft as soon as a pin count starts. Full robots with a long
 wait feed the zone instead of idling. FUEL under a chassis is crushed and squeezed out, which ended bots wedging in
 the TRENCH on FUEL.
 

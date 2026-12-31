@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { approach, bar, box, decal, drivebase, flowAt, intakeDeployTarget, ledStrip, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
-import { armJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
+import { armJoint, deployJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, moduleCover, sensor, sheet, type V3 } from './teamPartKit';
 
 /**
@@ -208,7 +208,7 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
   const REST = 0.33, YMAX = 1.68, HAND = Math.PI / 2 + 2.208; // shoulder +126.5° at the handoff (team code)
   const RI = 0.14; // folds 90° up from the deployed pose
   let yc = REST, phi = Math.PI / 2, wr = 0, deploy = 0, swing = Math.PI - RI, lastDir = 1, first = true;
-  const lift = liftJoint(), joint = armJoint(), dunk = followThrough(), coralAxis: [number, number, number] = [0, -1, 0];
+  const lift = liftJoint('miss-daisy-341'), joint = armJoint('miss-daisy-341'), drop = deployJoint('miss-daisy-341', 7), dunk = followThrough(), coralAxis: [number, number, number] = [0, -1, 0];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), e2 = new THREE.Vector3(), lp = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), lc = new THREE.CatmullRomCurve3(lp);
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -233,14 +233,14 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
       if (p.coral && !p.handoff && Math.abs(phi - Math.PI / 2) > 75 * Math.PI / 180) rg = wr; // the wrist keeps still until the arm is well up [CODE]
       yc = lift(yc, py, s.dt); phi = joint(phi, goal, s.dt); wr = first ? rg : approach(wr, rg, 11, s.dt); first = false;
       const e = Math.max(0, yc - REST); stages[0].position.y = e / 3; stages[1].position.y = (2 * e) / 3; carriage.position.y = yc;
-      arm.rotation.z = phi - lastDir * 0.5 * dunk(s.firing, s.dt); roll.rotation.x = wr;
+      arm.rotation.z = phi - lastDir * 0.5 * dunk(p.algae ? 0 : s.firing, s.dt); roll.rotation.x = wr;
       chain.set(yc + 0.1);
       // Black wire loop from the carriage to the arm, the big curl in P1–P3.
       pointIn(carriage, arm, 0.08, -0.045, 0.02, b); lp[0].set(0.05, 0.07, EZ + 0.07); lp[4].copy(b); const side = b.x < -0.05 ? -1 : 1; lp[1].set(0.13 * side, 0.13, -0.1); lp[2].set(0.2 * side, 0.05, -0.05); lp[3].copy(b).lerp(lp[2], 0.5); lp[3].y -= 0.03;
       for (const q of loom) q.parts.forEach((w, i) => { lc.getPoint(i / 9, a); lc.getPoint((i + 1) / 9, e2); a.z -= q.j * 0.012; e2.z -= q.j * 0.012; w.set(a, e2); });
       const g = gripRate(s); for (const w of pinch) spin(w.g, w.s * g, s.dt);
       // Stays down until the arm has carried the CORAL clear of it.
-      deploy = approach(deploy, p.handoff || (p.coral && phi > 2.2) ? 1 : p.coral || p.ball ? 0 : intakeDeployTarget(s), 7, s.dt);
+      deploy = drop(deploy, p.handoff || (p.coral && phi > 2.2) ? 1 : p.coral || p.ball ? 0 : intakeDeployTarget(s), s.dt);
       intake.rotation.z = Math.PI / 2 + RI + deploy * Math.PI / 2;
       const run = s.enabled && ((s.intaking && deploy > 0.6) || !!p.handoff) ? 26 : 0; spin(front, run, s.dt); spin(kick, run, s.dt);
       swing = approach(swing, s.climb <= 0.02 ? Math.PI - RI : s.climb > 0.6 ? 0.55 : -0.25, 4, s.dt); climb.rotation.z = swing;

@@ -1,9 +1,10 @@
-import { armJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
+import { armJoint, deployJoint, followThrough, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
-import { approach, bar, box, decal, deployableIntake, drivebase, intakeDeployTarget, ledStrip, mat, pivot, registerRobotModel, roller, sidePlates, spin, tubeMat, type ModelKit } from '@engine/robot/models';
+import { bar, box, decal, deployableIntake, drivebase, intakeDeployTarget, ledStrip, mat, pivot, registerRobotModel, roller, sidePlates, spin, tubeMat, type ModelKit } from '@engine/robot/models';
 import { transferFold } from './transferVisual';
-import { lb, wrapAngle } from '@engine/units';
+import { inch, lb, wrapAngle } from '@engine/units';
 import { build, normalizeReefscapeConfig } from './config';
 
 /**
@@ -89,9 +90,9 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
   // Floor intake across the front: folds up and back under the arm to hand the CORAL off.
   const intake = deployableIntake(k, { reach: c.intake.reach, hingeY: bt + 0.12, rollers: 2, frame: black, stow: Math.PI - 0.45 });
   let lift = 0.97;
-  const liftAxis = liftJoint();
+  const liftAxis = liftJoint('subzero-1778'), drop = deployJoint('subzero-1778', 8);
   let swing = 0;
-  const swingJoint = armJoint(), dunk = followThrough();
+  const swingJoint = armJoint('subzero-1778'), dunk = followThrough();
   let lastSide = 1;
   let deploy = 0;
   return {
@@ -119,7 +120,7 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
       // SubZero raises its intake while the receiving arm hangs down.
       // Drive folding from transfer progress so even a short handoff reaches
       // the meeting pose before the piece leaves the roller bank.
-      deploy = handoff ? 1 - transferFold(p.handoff!) : approach(deploy, intakeDeployTarget(s), 8, s.dt);
+      deploy = handoff ? 1 - transferFold(p.handoff!) : drop(deploy, intakeDeployTarget(s), s.dt);
       intake.update(s, deploy);
       k.visual.updateMatrixWorld(true);
       const transferY = k.visual.worldToLocal(intake.tip.getWorldPosition(new THREE.Vector3())).y;
@@ -140,12 +141,13 @@ export function subZero1778(): TeamRobot {
   const config = build({ coral: 'l4', intake: 'ground', algae: 'reef', algaeScore: 'both', climb: 0, align: true });
   config.teamNumber = 1778;
   config.model = 'subzero-1778';
+  config.frameLength = config.frameWidth = inch(29); // tube faces ±14.5 in in the team's CAD; code: 36 in square over the bumpers
   config.options = { ...config.options, coralBuffer: true, coralBufferLocation: 'intake', dualPieceStorage: true };
   config.placement!.scoreSide = 'sides';
   config.placement!.toolOffset = [-0.241, 0]; // claw 9.5 in aft of center (team code CORAL_CENTER_OFFSET; supplied CAD)
   config.placement!.handoffSeconds = 0.5; // [EST] linebreak-triggered: pulled in, then the intake folds up in about 0.3 s
   config.placement!.cycleSeconds = 0.4; // [EST] "some of the fastest CORAL scoring in the world"
-  config.placement!.liftSpeed = 1.8; // [EST]
+  config.placement!.liftSpeed = liftSpeed('subzero-1778', 1.8);
   // The arm scores out of both sides, so front/back is only a label: the floor intake keeps the usual back face and
   // the A-frame brace runs to the other one.
   config.mass = lb(115); // at the weight limit

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { armJoint, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, liftJoint } from './scoringReadiness';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 import { intakeDeployTarget, placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, point, splitPieces, type V2, type V3 } from './reefscapeCadRig';
+import { dress422 } from './dressing/wisp422';
 
 // 422 Mech Tech Dragons Wisp (2025). [C] measured in public Onshape "Wisp Public" / Main Assembly, CAD release
 // https://www.chiefdelphi.com/t/501340; [CODE] github.com/team422/FRC-25 (Constants, SetpointGenerator, Intake, RobotState
@@ -35,7 +36,7 @@ export const WISP = { wrist: WRIST, arm: ARM, clamped: CLAMPED, rolled: ROLLED, 
 /** Elevator, wrist (the code's angle) and where the ball sits on the carriage, shared by the CAD rig and the simple model. */
 export function wispJoints(): (p: PlaceAnim, dt: number) => { rise: number; wrist: number; ball: V2 } {
   let rise = 0, wrist = 100 * deg;
-  const lift = liftJoint(), swing = armJoint();
+  const lift = liftJoint('wisp-422'), swing = armJoint();
   return (p, dt) => {
     let to = 0, w = 100 * deg;
     if (p.handoff) { /* waits stowed for the CORAL */ }
@@ -56,6 +57,7 @@ export function wispJoints(): (p: PlaceAnim, dt: number) => { rise: number; wris
 }
 
 export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boolean): RobotModel {
+  const chains = dress422(root);
   // The export has the whole manipulator in one node: only the wheel plates, their rollers and belts turn.
   const turning = splitPieces(root, 'effector', (b, c) => {
     const upper = c.y > .238 && b.max.y < .4 && c.x > .15, shaft = Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) < .07 && c.x > .24 && c.y > .15 && b.max.y < .4;
@@ -70,6 +72,7 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
   const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE), joints = wispJoints();
   let deploy = 0, out = 0;
+  const drop = deployJoint('wisp-422', 7);
   const nose: V3 = [Math.sin(EXPORT), -Math.cos(EXPORT), 0];
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
@@ -80,9 +83,9 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
       if (!animated()) return;
       const p = placeOf(s), { rise, wrist, ball } = joints(p, s.dt);
       head.rotation.z = wrist - EXPORT; algae.position.set(ball[0], ball[1], 0);
-      carriage.position.y = rise; stage3.position.y = Math.max(0, rise - 18 * inch); stage2.position.y = Math.max(0, rise - 45 * inch);
+      carriage.position.y = rise; stage3.position.y = Math.max(0, rise - 18 * inch); stage2.position.y = Math.max(0, rise - 45 * inch); chains(stage2.position.y);
       const goal = p.handoff ? 1 - transferFold(p.handoff) : p.station && s.intaking ? TIPPED / DEPLOY : p.coral || p.ball ? 0 : intakeDeployTarget(s);
-      deploy = p.handoff ? Math.min(deploy, goal) : ease(deploy, goal, s.dt, 7);
+      deploy = p.handoff ? Math.min(deploy, goal) : drop(deploy, goal, s.dt);
       intake.rotation.z = deploy * DEPLOY;
       out = ease(out, CLIMB_OUT * THREE.MathUtils.clamp((s.climb - .25) / .75, 0, 1), s.dt, 6);
       climber.rotation.x = out;

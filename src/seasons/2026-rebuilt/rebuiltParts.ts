@@ -1,3 +1,4 @@
+import type { Joint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import { approach, decal, flowAt, roller, type ModelKit, type RobotAnimState } from '@engine/robot/models';
 import { inch } from '@engine/units';
@@ -15,9 +16,11 @@ export const FUEL_R = inch(5.91) / 2;
 
 
 /** Intakes that latch down at the start of the match (and stay down) — 4414 and 1690 both deploy once. */
-export function latchDeploy(state: { v: number; out?: boolean }, s: RobotAnimState): number {
+/** `joint`: a team's published intake speed (`deployJoint`); without one it eases out [EST]. */
+export function latchDeploy(state: { v: number; out?: boolean; joint?: Joint }, s: RobotAnimState): number {
   if (state.v > 0.95) state.out = true;
-  state.v = approach(state.v, s.enabled || state.out ? s.out ?? 1 : 0, 4, s.dt);
+  const goal = s.enabled || state.out ? s.out ?? 1 : 0;
+  state.v = state.joint ? state.joint(state.v, goal, s.dt) : approach(state.v, goal, 4, s.dt);
   return state.v;
 }
 

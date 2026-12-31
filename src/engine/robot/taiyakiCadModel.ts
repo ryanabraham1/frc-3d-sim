@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
+import { dress5940 } from './dressing/taiyaki5940';
 
 // 5940 BREAD Taiyaki (2025). [C] measured in public Onshape "5940 BREAD 2025 - Taiyaki" (A-0000-Taiyaki), CAD release
 // https://www.chiefdelphi.com/t/501347 (#22/#23: the team on what holds what); [B] its technical binder; [CODE]
@@ -65,6 +66,7 @@ export function taiyakiJoints(): (p: PlaceAnim, dt: number) => { rise: number; t
 }
 
 export function buildTaiyakiCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  dress5940(root);
   // The export left the spear's cross shaft in the frame node; it turns with the climber arm.
   const spear = splitPieces(root, 'frame', (b, c) => c.y > .66 && b.max.y < .73 && b.min.x > -.04 && b.max.x < .05 && c.z > .3 ? 'spear' : undefined).spear;
   const front = splitPieces(root, 'intake', (b) => b.min.x < -.54 && b.max.x < -.53 && b.min.y > .09 ? 'front' : undefined).front;

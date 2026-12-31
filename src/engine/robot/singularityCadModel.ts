@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { armJoint, liftJoint } from './scoringReadiness';
 import { bar, mat, placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
+import { dress1706 } from './dressing/singularity1706';
 
 // 1706 Ratchet Rockers Singularity (2025). Source: public Onshape "RS-000 Singularity - Public Release", CAD/code
 // release https://www.chiefdelphi.com/t/510177 (code: github.com/rr1706/konshu, whose README lists the subsystems),
@@ -40,11 +41,11 @@ const RETRACT = -.7, OUT = .12, CLIMB_OUT = .7, RISE: [number, number] = [0, 1.8
 /** Channel slope for L1-L4; the export's is -42.3°. */
 const SLOPE = [-8, -29.6, -29.6, -36], SLOPE0 = -42.3;
 
-export const SINGULARITY = { pivot: PIVOT, coral: CORAL, algae: ALGAE, slope: SLOPE0 * deg, station: (): THREE.Vector3[] => [new THREE.Vector3(-.25, .61, 0), new THREE.Vector3(-.06, .54, 0), new THREE.Vector3(.09, .46, 0)] };
+export const SINGULARITY = { pivot: PIVOT, coral: CORAL, algae: ALGAE, slope: SLOPE0 * deg, station: (): THREE.Vector3[] => [new THREE.Vector3(-.38, .73, 0), new THREE.Vector3(-.25, .625, 0), new THREE.Vector3(-.06, .54, 0), new THREE.Vector3(.09, .46, 0)] };
 /** Elevator, arm and ALGAE roller motion, shared by the CAD rig and the simple model; the arm's angle is from the export's. */
 export function singularityJoints(): (p: PlaceAnim, dt: number) => { rise: number; pitch: number; deploy: number } {
   let rise = 0, pitch = 0, deploy = 0;
-  const riseJoint = liftJoint(), pitchJoint = armJoint();
+  const riseJoint = liftJoint('singularity-1706'), pitchJoint = armJoint('singularity-1706');
   return (p, dt) => {
     const floor = p.reach === 'floor', seat = (g: V3, a: number): [number, number] => {
       const x = g[0] - PIVOT[0], y = g[1] - PIVOT[1]; return [PIVOT[0] + x * Math.cos(a) - y * Math.sin(a), PIVOT[1] + x * Math.sin(a) + y * Math.cos(a)];
@@ -74,6 +75,7 @@ export function singularityJoints(): (p: PlaceAnim, dt: number) => { rise: numbe
 }
 
 export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
+  const chains = dress1706(root);
   const stage2 = mount(root, 'elevator-stage', [0, 0, 0]), stage3 = mount(root, 'elevator-stage-2', [0, 0, 0]);
   const carriage = mount(root, 'carriage', [0, 0, 0]), arm = mount(root, 'effector', PIVOT, carriage);
   const held = anchor(root, arm, CORAL), algae = anchor(root, arm, ALGAE);
@@ -92,7 +94,7 @@ export function buildSingularityCad(root: THREE.Group, _k: ModelKit, animated: (
       if (!animated()) return;
       const { rise, pitch, deploy } = joints(placeOf(s), s.dt);
       // Three-stage elevator: each stage carries an equal share of the carriage travel [EST: cascade rigging].
-      stage2.position.y = rise / 3; stage3.position.y = rise * 2 / 3; carriage.position.y = rise;
+      stage2.position.y = rise / 3; stage3.position.y = rise * 2 / 3; carriage.position.y = rise; chains(rise);
       arm.rotation.z = pitch;
       // The export has the ALGAE roller run out over the front bumper; the rack carries it back along its arc when idle.
       intake.rotation.z = (1 - deploy) * RETRACT + deploy * OUT;

@@ -1,6 +1,8 @@
-import { scoringActuator } from './scoringReadiness';
+import { armJoint, scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
 import type { ModelKit, RobotModel } from './models';
+import { face } from './crescendoCadDress';
+import { sign } from './signs';
 import { splitPieces } from './reefscapeCadRig';
 import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
 
@@ -18,9 +20,15 @@ import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
  * it folded back over the feeder). The export merged it with the shooter; it is split out here.
  * NOTE rides in the feeder and shooter, its rear edge showing between the feeder rollers (AefyOa_38F8, 178 s).
  * Bar speed is [EST].
+ * The black deck plate behind the turret lists the sponsors in white, read from the intake end (TBA NHVqg3F; names that are
+ * legible there).
  */
 const AMP_PITCH=47*Math.PI/180,AMP_BAR=140*Math.PI/180;
 export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boolean): RobotModel {
+  sign(face(root.getObjectByName('frame')!,[-.2885,.1912,0],[0,0,1],[1,0,0]),.5,.225,{x:0,y:0,z:0},[
+    {t:'2024 Emerald & Legacy Sponsors',x:0,y:.092,h:.017,w:.42},{t:'BOEING',x:-.15,y:.048,h:.026,style:'italic 800'},{t:'HAAS',x:.0,y:.048,h:.026,style:'italic 900'},{t:'onshape',x:.15,y:.048,h:.023},
+    {shape:'box',x:-.205,y:.0,h:.02,w:.02},{t:'Microsoft',x:-.135,y:.0,h:.023},{t:'GENE HAAS',x:.02,y:.006,h:.017},{t:'FOUNDATION',x:.02,y:-.012,h:.011},{t:'ptc',x:.155,y:.0,h:.028,style:'800'},
+    {shape:'bar',x:0,y:-.032,h:.0016,w:.44}]);
   const pieces=splitPieces(root,'shooter',b=>b.max.y>.45?b.max.z-b.min.z<.05?'amp-plates':'amp-rods':undefined);
   // The climber export also holds the winch's two standing plates and their bolts, which stay on the frame.
   splitPieces(root,'climber',(b,c)=>b.max.y<.15&&c.x>-.1?'winch':undefined);
@@ -36,16 +44,16 @@ export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boole
   const exit=cadAnchor(root,shooter,[-.21,.325,0],'cad-amp-exit',0,Math.PI);
   const climb=cadJoint(root,['climber'],[-.364,.204,0],'cad-climber-pivot');
   let pitch=0,yaw=Math.PI,climbAngle=0,barAngle=0;
+  const turn=armJoint('typhoon-2910');
   return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,lightAt:[0,.189,.25],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit,turret:true},
     update(s){
       if(!animated()){pitch=0;yaw=Math.PI;climbAngle=0;barAngle=0;}else{
         const target=(s.amp??s.passing)?AMP_PITCH:s.aiming||s.firing>0?THREE.MathUtils.clamp(s.hood,.14,1.25):0;
-        pitch=scoringActuator(pitch,target,3.5,s.dt);
+        pitch=turn(pitch,target,s.dt);
         barAngle=scoringActuator(barAngle,(s.amp??s.passing)?AMP_BAR:0,7,s.dt);
-        const error=Math.atan2(Math.sin(k.turret.rotation.y-yaw),Math.cos(k.turret.rotation.y-yaw));
-        yaw=scoringActuator(yaw,yaw+error,5,s.dt);yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+        yaw=k.turret.rotation.y; // already slewed at the turret's own speed (Robot.turretAxis)
         climbAngle=actuator(climbAngle,s.climb*1.8,3,s.dt);
       }
       shooter.rotation.z=pitch;bar.rotation.z=0-barAngle;turret.rotation.y=yaw;climb.rotation.z=climbAngle;

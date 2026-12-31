@@ -27,12 +27,12 @@ export function buildHeroCad(_id: string, root: THREE.Group, k: ModelKit, animat
   const stageY = stages.map(o=>o?.position.y??0);
   const contact=new THREE.Object3D(); contact.name='mantis-climb-contact'; contact.position.set(-.1423,.80,0); root.add(contact);
   const pad=get('climb-pad'); if(pad)pad.attach(contact);
-  const tip=new THREE.Object3D(); tip.position.set(0,.10,-.53);root.add(tip);left.attach(tip);
-  // Both physical side mouths collect, so mark both roller bars like the engine's orange ground intake.
+  const tip=new THREE.Object3D(); tip.position.set(0,.2245,-.474);root.add(tip);left.attach(tip);
+  // Both physical side mouths collect: an orange sleeve on each side's lowest roller (CAD shaft centers), like the engine's ground intake.
   const orange=new THREE.MeshStandardMaterial({color:0xff7a1a,roughness:.55,emissive:0xff5a00,emissiveIntensity:.25});
-  for(const [pv,sign] of [[left,-1],[right,1]] as const){
-    const bar=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.56,12),orange);
-    bar.rotation.z=Math.PI/2; bar.position.set(0,.10,sign*.53); root.add(bar); pv.attach(bar);
+  for(const [pv,y,z] of [[left,.2245,-.474],[right,.1825,.533]] as const){
+    const bar=new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,.50,16),orange);
+    bar.rotation.z=Math.PI/2; bar.position.set(0,y,z); root.add(bar); pv.attach(bar);
   }
   // Held SPEECH BUBBLES ride in the spindexer (visual only), so the driver can see the load. Shown by fill = held/capacity.
   const r=.0889, ballMat=new THREE.MeshStandardMaterial({color:k.alliance==='red'?0xe83d4f:0x337fe8,roughness:.7});
@@ -50,8 +50,9 @@ export function buildHeroCad(_id: string, root: THREE.Group, k: ModelKit, animat
       if(!animated())return;
       deploy=scoringEase(deploy,s.enabled && !s.climb?1:0,s.dt);
       folding=scoringEase(folding,s.climb>0?1:0,s.dt);
-      // The exported side four-bars are retracted. Travel is fitted to floor roller contact [EST].
-      left.rotation.x=-deploy*.82; right.rotation.x=deploy*.70;
+      // Down, each lowest roller rides at the top of a BUBBLE on the carpet, just outside the bumper (the exported pose is
+      // close to that); up, the side arms lift clear of it. The real four-bar's travel isn't in the CAD [EST].
+      left.rotation.x=.16-deploy*.35; right.rotation.x=-.32+deploy*.35;
       fold.rotation.z=folding*1.55;
       // The exported shooter exits toward -x: the flywheel (x .048) and hood roller (x .195, above it) pinch the ball
       // up and back, away from the feed at the turret axis (x .155). Turn it half a revolution so it faces the target.

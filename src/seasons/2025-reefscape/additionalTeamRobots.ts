@@ -1,3 +1,4 @@
+import { liftSpeed } from '@engine/robot/mechanismSpeeds';
 import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
 import type { TeamRobot } from '@engine/core/season';
@@ -138,7 +139,7 @@ registerRobotModel('whisper-1690', (k: ModelKit) => {
   camera(k.visual, -side * (L / 2 - 0.05), bt + 0.12, W * 0.3);
   const yMin = bt + 0.12, yMax = top + 0.75;
   let yc = yMin, phi = Math.PI / 2, deploy = 0;
-  const ycJoint = liftJoint(), phiJoint = armJoint();
+  const ycJoint = liftJoint(), phiJoint = armJoint('whisper-1690');
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis:[0,0,1], algaeAnchor: algaeHeld, algaeGripScale: [.98, .98, .98], handoffStyle:'conveyor',
@@ -234,7 +235,7 @@ registerRobotModel('firefly-118', (k: ModelKit) => {
   lattice(climb, [-0.02, 0, 0], [0, 0.38, 0], [0.04, 0, 0], { cells: 5, w: 0.012, m: gold, zig: true });
   plate(climb, [[-0.06, 0.32], [0.06, 0.32], [0.08, 0.42], [0.03, 0.4], [0, 0.36], [-0.03, 0.4], [-0.08, 0.42]], 0.01, white);
   let yc = bt + 0.2, phi = 1.2, deploy = 0;
-  const ycJoint = liftJoint(), phiJoint = armJoint();
+  const ycJoint = liftJoint('firefly-118'), phiJoint = armJoint('firefly-118');
   const yMin = bt + 0.12, yMax = top + 0.58, dir = -side; // single stage: the carriage rides to the top of the raised stage
   // Only elevator and arm motors (2025-Firefly RobotControl.lua): the end effector is rigid on the arm, so the CORAL
   // turns with it. Teleop rest is the Handoff pose, arm down over the CORAL intake.
@@ -291,10 +292,10 @@ function config(team: number, model: string, lift: number, release: number, harv
   c.options = { ...c.options, dualPieceStorage: team === 118, coralBuffer: team === 2056 };
   c.height = inch(height); c.maxSpeed = speed;
   if (frame) { c.frameLength = inch(frame[0]); c.frameWidth = inch(frame[1]); }
-  c.placement!.liftSpeed = lift; c.placement!.cycleSeconds = release; c.placement!.harvestSeconds = harvest;
+  c.placement!.liftSpeed = liftSpeed(model, lift); c.placement!.cycleSeconds = release; c.placement!.harvestSeconds = harvest;
   c.climber.secondsToClimb = climb;
   if (team === 2056) c.placement!.handoffSeconds = 0.65; // intake to cradle under the elevator [EST from match video]
-  if (team === 118) { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.53, .52, .52, .53]; } // up the ramp onto the nose [EST from the reveal]
+  if (team === 118) { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.66, .52, .52, .53]; } // up the ramp onto the nose [EST from the reveal]
   if (team === 2056) c.climber.gripOffset = [-0.1, -0.56]; // climber stands on the left side (binder p17, cover)
   return normalizeReefscapeConfig(c);
 }

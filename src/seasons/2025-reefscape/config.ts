@@ -52,6 +52,17 @@ export function reefscapeRobotDefaults() {
 }
 
 /** Rule limits come from R104/R105/G409; timing ranges are simulator tuning bounds. */
+/**
+ * How each team scored L1. `across`: the CORAL lies along the trough. 341 rolls its wrist (Behind the Bumpers
+ * youtu.be/YW43NhN5vIA 3:28); 604 runs its two gripper sides at different speeds so the CORAL turns as it leaves
+ * (youtu.be/vNXxb_Tdr4w 2:58); 2910 turns it across its wheels (youtu.be/tRGdwm2JD9c 6:32). `intake`: out of the floor intake, that side to the REEF, lying
+ * across: 1323 (youtu.be/Kdzjr_WtiFU 4:00), 111 (chiefdelphi.com/t/477716 #359), 118 (youtu.be/UQoFvZiMdpA 2:24), 1778
+ * (team code ReverseHandoff + Trough). Everyone else noses it in end-on from the end effector: 254
+ * (chiefdelphi.com/t/506115 #30), 190, 581, 1678, 422 (team code), 2056 (binder); the rest [EST].
+ */
+const L1_ACROSS = new Set(['miss-daisy-341', 'spectre-2910', 'quixilver-604-2025', 'madtown-1323', 'wildstang-111', 'firefly-118', 'subzero-1778']);
+const L1_INTAKE = new Set(['madtown-1323', 'wildstang-111', 'firefly-118', 'subzero-1778']);
+
 export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
   const c = sanitizeConfig(config, inch(42), inch(120)), d = reefscapeRobotDefaults();
   const bounded = (v: number | undefined, fallback: number, lo: number, hi: number) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v!)) : fallback;
@@ -87,9 +98,11 @@ export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
   c.launcher.enabled = false;
   c.placement = { ...d.placement!, ...c.placement };
   const p = c.placement;
+  p.trough = c.model && !L1_ACROSS.has(c.model) ? 'end' : 'across';
+  p.troughFrom = L1_INTAKE.has(c.model ?? '') ? 'intake' : 'tool';
   p.maxLevel = Math.round(bounded(p.maxLevel, 4, 1, 4));
   p.reach = bounded(p.reach, inch(18), 0, inch(18));
-  p.liftSpeed = bounded(p.liftSpeed, 1.3, 0.25, 2.5);
+  p.liftSpeed = bounded(p.liftSpeed, 1.3, 0.25, 6.5);
   p.cycleSeconds = bounded(p.cycleSeconds, 0.6, 0.2, 3);
   p.harvestSeconds = bounded(p.harvestSeconds, 0.45, 0.2, 3);
   p.scoreSide = p.scoreSide === 'sides' || p.scoreSide === 'ends' ? p.scoreSide : 'front';
@@ -214,7 +227,7 @@ export function reefscapeCardBars(config: RobotConfig) {
   const c = normalizeReefscapeConfig(config);
   const lift = c.placement!.liftSpeed / 0.0254;
   return [
-    { label: 'Lift', value: `${lift.toFixed(0)} in/s`, frac: lift / 98 },
+    { label: 'Lift', value: `${lift.toFixed(0)} in/s`, frac: Math.min(1, lift / 200) },
     { label: 'Cycle', value: `${c.placement!.cycleSeconds.toFixed(2)} s`, frac: 1 - (c.placement!.cycleSeconds - 0.2) / 1.2 },
     { label: 'Climb', value: ['Park', 'Shallow', 'Deep'][c.climber.maxLevel] + (c.climber.maxLevel ? ` · ${climbSeconds(c).toFixed(1)} s` : ''), frac: c.climber.maxLevel / 2 },
   ];

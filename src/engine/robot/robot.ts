@@ -24,6 +24,7 @@ import { mechanismGroups, type MechanismGroup } from './mechanism';
 import { GamePiecePool } from '../gamepiece/pool';
 import { mergeStatic, poseSnapshot } from '../render/mergeStatic';
 import { movedNodes } from './modelProbe';
+import { mechanismSpeeds } from './mechanismSpeeds';
 import { ProfiledAxis } from './profiledAxis';
 
 /** Field-frame drive request plus mechanism requests. Produced by input or a bot brain. */
@@ -2274,10 +2275,12 @@ export class Robot {
   private turretAxisState: ProfiledAxis | null = null;
   private pitchAxisState: ProfiledAxis | null = null;
   private get turretAxis(): ProfiledAxis {
-    return this.turretAxisState ??= new ProfiledAxis(this.turretYaw, this.config.model === 'snoopy-6036' ? 8 : 12, this.config.model === 'snoopy-6036' ? 40 : 60, true);
+    const turret = mechanismSpeeds(this.config.model).turret ?? { v: 12, a: 60 }; // [EST] without a published speed
+    return this.turretAxisState ??= new ProfiledAxis(this.turretYaw, turret.v, turret.a, true);
   }
   private get pitchAxis(): ProfiledAxis {
-    return this.pitchAxisState ??= new ProfiledAxis(this.shooterPitch, this.config.model === 'snoopy-6036' ? 5 : 3.5, this.config.model === 'snoopy-6036' ? 40 : 30);
+    const speeds = mechanismSpeeds(this.config.model), pitch = speeds.hood ?? speeds.arm ?? { v: 3.5, a: 30 }; // [EST] without a published speed
+    return this.pitchAxisState ??= new ProfiledAxis(this.shooterPitch, pitch.v, pitch.a);
   }
   /** Actual shooter elevation, advanced by simulation rather than render frames. */
   private shooterPitch = 0;

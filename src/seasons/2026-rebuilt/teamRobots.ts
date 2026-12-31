@@ -224,6 +224,8 @@ export function rebuiltTeamRobots(): TeamRobot[] {
       description: '254 Cheesy Poofs. Fixed multi-wheel shooter aimed by rotating the chassis, net hopper (about 50 FUEL under the TRENCH, about 80 with the net stretched), 23 FUEL/s (the team measured about 22–24), with a belt floor agitator and a top feeder roller; the intake retracts while shooting to push FUEL into the shooter.',
       source: 'Chief Delphi "Team 254 Presents: Overload"; team254.com/first/2026',
       config: teamConfig(254, 'overload-254', { intake: 'both', aim: 'align', dumper: true, hopper: 80, tall: false, rate: 23, climb: 0 }, (c) => {
+        c.frameLength = inch(25); c.frameWidth = inch(29); // 2026 binder p.12: 25 x 29 in frame; that the wide side is the intake's is inferred from its side plates
+        c.maxSpeed = 3.8; // binder, Drivebase: about 12.5 ft/s free speed
         c.intake.reach = .2; // side photo (BQxxojQ) shows it near the 12 in extension limit
         c.hopperCovered = true; // net hopper
         // "A net on top stretches to increase capacity from ~50 to ~80" (254 technical binder p14)

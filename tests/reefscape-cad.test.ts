@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import cadBounds from './fixtures/cad-bounds.json';
 import { beforeAll, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { SEASONS } from '../src/seasons';
 import { cloneConfig } from '../src/engine/robot/config';
 import { CAD_2025_MODEL_IDS, decodeCadModel, cadRobotModelBuilder, setCadAnimationEnabled } from '../src/engine/robot/cadModels';
@@ -9,8 +11,11 @@ import type { RobotAnimState } from '../src/engine/robot/models';
 // The 2025 top-EPA imports (5940, 422, 1706, 3005, 190) have no separate arm group: elevator-mounted heads and pivots.
 const TOP_EPA=new Set<string>(['taiyaki-5940','wisp-422','singularity-1706','relay-3005','redundancy-190']);
 const idle:RobotAnimState={dt:0,time:0,enabled:false,intaking:false,firing:0,passing:false,aiming:false,hood:.9,fill:0,climb:0,blocker:0,place:null,vx:0,vz:0,omega:0};
+const decoded=new Map<string,THREE.Box3>(); // the file as decoded: the builders add drawn parts and hide loose ones
 beforeAll(async()=>{
-  for(const id of CAD_2025_MODEL_IDS){const b=readFileSync(`public/models/robots/2025/${id}.glb`);await decodeCadModel(id,b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));}
+  for(const id of CAD_2025_MODEL_IDS){const b=readFileSync(`public/models/robots/2025/${id}.glb`);const data=b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
+    const scene=(await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data,'')).scene;scene.updateMatrixWorld(true);decoded.set(id,new THREE.Box3().setFromObject(scene,true));
+    await decodeCadModel(id,data);}
 },60000);
 for(const id of CAD_2025_MODEL_IDS)it(`${id}: decoded CAD retains its export bounds and connected moving holders`,()=>{
   const config=cloneConfig(SEASONS.find(s=>s.year===2025)!.teamRobots!.find(r=>r.id===id)!.config);
@@ -21,7 +26,7 @@ for(const id of CAD_2025_MODEL_IDS)it(`${id}: decoded CAD retains its export bou
   const recorded=(cadBounds as unknown as Record<string,{min:number[];max:number[]}>)[id];
   // Catch compression corruption against bounds measured before encoding.
   setCadAnimationEnabled(false);model.update(idle);visual.updateMatrixWorld(true);
-  const b=new THREE.Box3().setFromObject(root,true);
+  const b=decoded.get(id)!;
   b.min.toArray().forEach((v,i)=>expect(v).toBeCloseTo(recorded.min[i],4));
   b.max.toArray().forEach((v,i)=>expect(v).toBeCloseTo(recorded.max[i],4));
   for(const name of ['frame',...(TOP_EPA.has(id)?[]:['arm']),'carriage','elevator-stage',id==='wildstang-111'?'coral-head':'effector'])expect(root.getObjectByName(name)).toBeTruthy();

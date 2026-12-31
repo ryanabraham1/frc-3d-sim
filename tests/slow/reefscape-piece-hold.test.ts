@@ -11,15 +11,15 @@ import { loadHoldModels, measureHold } from '../helpers/holdOverlap';
 import { HOLD_STATES } from '../helpers/holdStates';
 
 type Limits = Record<string, Record<string, number>>;
-/** Where a piece still cuts more than 10 mm into something other than its gripper, almost all on the way in or out (mm, measured + 3). Lower these, never raise them. */
+/** Where a piece still cuts more than 10 mm into something other than its gripper, almost all on the way in or out (mm, measured + 3). Lower these, never raise them. L1 out of the floor intake is the handoff run backwards, so it may cut in as deep as that, no deeper. */
 const THROUGH: Limits = {
-  'wildstang-111': { 'handoff:coral': 51 },
+  'wildstang-111': { 'handoff:coral': 51, 'L1-raise:coral': 21, 'L1-eject:coral': 51 },
   'whisper-1690': { 'handoff:coral': 40 },
   'lightning-2056': { 'handoff:coral': 23 },
-  'firefly-118': { 'handoff:coral': 49, 'afloor:algae': 35 },
+  'firefly-118': { 'handoff:coral': 49, 'L1-eject:coral': 44, 'afloor:algae': 35 },
   'zuma-581': { 'handoff:coral': 22 },
   'sublime-1678': { 'handoff:coral': 37, 'held+intaking:coral': 26, 'proc:algae': 29, 'afloor:algae': 48 },
-  'subzero-1778': { 'handoff:coral': 19 },
+  'subzero-1778': { 'handoff:coral': 19, 'L1-eject:coral': 19 },
   'quixilver-604-2025': { 'station:coral': 28, 'stow:coral': 16, 'L1-raise:coral': 15, 'L2-raise:coral': 15, 'L3-raise:coral': 15, 'L4-raise:coral': 15, 'L4-eject:coral': 32, 'afloor:algae': 14 },
   'taiyaki-5940': { 'floor:coral': 14, 'handoff:coral': 20 },
   'singularity-1706': { 'station:coral': 19, 'afloor:algae': 17 },
@@ -28,6 +28,12 @@ const THROUGH: Limits = {
 };
 /** Where a piece is more than 30 mm from everything for a few frames: rolling off the tool to the point the game lets go of it (mm, measured + 3). */
 const AIR: Limits = {
+  // At its real 29.5 in frame it stands further from the REEF than the 26 in one these were first measured with.
+  'wildstang-111': { 'harvest0-held:algae': 35 },
+  // Rolled up out of the floor intake and over the trough's 18 in lip.
+  'firefly-118': { 'L1-eject:coral': 131 },
+  'subzero-1778': { 'L1-eject:coral': 129 },
+  'madtown-1323': { 'L1-eject:coral': 85 },
   'whisper-1690': { 'L1-eject:coral': 78, 'L4-eject:coral': 35, 'proc:algae': 67, 'afloor:algae': 35 },
   'miss-daisy-341': { 'L1-eject:coral': 82, 'L2-eject:coral': 41, 'L3-eject:coral': 41 },
   'undertow-254': { 'proc:algae': 40 },

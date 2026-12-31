@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { approach, bar, box, drivebase, link, mat, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
-import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
+import { approach, bar, box, drivebase, intakeDeployTarget, link, mat, pivot, placeParked, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
+import { armJoint, deployJoint, liftJoint } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, energyChain, flexWheel, frame, gear, gripRate, kraken, moduleCover, sheet, trussBar, type V3 } from './teamPartKit';
+import { INTAKE_FOLD, fiddlerIntake } from './fiddlerIntake971';
 
 /**
  * 971 Spartan Robotics — THE FIDDLER (2025).
@@ -11,8 +12,9 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  *  - Archetype: two-stage cascade elevator standing at the robot's right, a carriage that reaches sideways on spacer
  *    tubes to a big polycarbonate gear, a 360° arm on the centreline and a wrist with a V-shaped claw. No turret, no
  *    hopper. [B p6, p8–13]
- *  - Collecting and scoring end: the claw does both. It takes CORAL off the carpet over the front bumper [P2]; the arm
- *    swings through to score off either end. Capacity: one piece.
+ *  - Collecting end: the front. The claw took CORAL off the carpet there [P2] until the regionals were over; at the
+ *    Championship a slapdown floor intake on that end feeds it into the claw [B p16, match video: fiddlerIntake971.ts].
+ *    The arm swings through to score off either end. Capacity: one piece.
  *  - Colours: silver aluminium with rows of holes, orange 3 in compliant wheels stacked in pairs, smoky clear claw
  *    plates, red lift cord, black cable chain with red / yellow wires, two orange printed camera housings. [P1–P3]
  *  - 110T 10DP arm gear, 1 in spacer tubes, 171T wrist belt, two X60 on the elevator with #35 chain. [B p8–10]
@@ -21,7 +23,7 @@ import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cy
  *  - ALGAE sits against the outer wheels of the V, over the claw; carry pose straight up like the CORAL one [EST, no photo
  *    with ALGAE]. The clear wedge in the claw goes inside the CORAL.
  *  - [EST]: arm and claw lengths (scaled from P1 against the bumper), pivot heights, folded climber pose (the photos show
- *    it out). The floor intake added before Championship [B p16] is in no robot photo and is left out.
+ *    it out), where the claw waits behind the floor intake.
  */
 registerRobotModel('fiddler-971', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, v = k.visual;
@@ -121,7 +123,7 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   }
   kraken(claw, [-0.01, -0.025, 0.098], 'y', 1); beltLoop(plate(0.03), [0.035, -0.09, 0], [0.035, 0.09, 0], 0.012, 0.012, 0.009);
   sheet(claw, [[0.03, -0.022], [0.06, -0.022], [0.165, -0.004], [0.165, 0.004], [0.06, 0.022], [0.03, 0.022]], 0.006, clear); // CORAL spike: goes inside the tube [P1, P3]
-  const SEAT = 0.2, ALG = 0.49, /* against the outer wheels of the V */ held = pivot(claw, SEAT, 0), algaeHeld = pivot(claw, ALG, 0), tip = pivot(claw, SEAT, 0);
+  const SEAT = 0.2, ALG = 0.49, /* against the outer wheels of the V */ held = pivot(claw, SEAT, 0), algaeHeld = pivot(claw, ALG, 0);
   curve(claw, [[-0.03, -0.05, 0.1], [-0.075, -0.045, 0.085], [-0.085, 0.0, 0.06], [-0.05, 0.03, 0.07], [-0.02, 0.02, 0.095]], 0.0055, red); curve(claw, [[-0.03, -0.045, 0.09], [-0.09, -0.03, 0.075], [-0.07, 0.03, 0.055], [-0.03, 0.02, 0.085]], 0.0055, black);
   const loom = [red, black].map((m, j) => ({ j, parts: Array.from({ length: 6 }, () => link(arm, 0.005, m)) }));
 
@@ -157,6 +159,8 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   for (const y of [0.121, 0.156]) for (const s of [-1, 1]) sheet(frame(post, [0, y, 0], [1, 0, 0], [0, 0, -1]), ([[0.008, 0.0], [0.05, 0.0], [0.062, 0.12], [0.052, 0.22], [0.02, 0.245], [0.03, 0.19], [0.012, 0.13]] as [number, number][]).map(([x, z]) => [x * s, z] as [number, number]), 0.004, y > 0.13 ? clear : alu, 0, [[[s * 0.02, 0.02], [s * 0.042, 0.02], [s * 0.048, 0.09], [s * 0.025, 0.09]]]);
   const tie = [-1, 1].map((s) => ({ s, l: link(v, 0.0022, black) }));
 
+  const intake = fiddlerIntake(v, deck, L), drop = deployJoint('fiddler-971', 7);
+
   // Belly pan: battery, boards, looms.
   box(v, 0.18, 0.075, 0.17, mat(0x26282c), -0.17, deck + 0.02, -0.03); box(v, 0.15, 0.012, 0.1, green, 0.1, deck + 0.012, -0.1); box(v, 0.1, 0.03, 0.1, print, 0.25, deck + 0.02, 0.0); box(v, 0.09, 0.03, 0.12, mat(0x2c2f34), -0.05, deck + 0.02, -0.25); box(v, 0.05, 0.022, 0.05, red, 0.12, deck + 0.02, -0.03);
   const wires: [V3[], THREE.Material][] = [
@@ -166,8 +170,8 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   for (const [p, m] of wires) curve(v, p, 0.0055, m);
 
   const REST = 0.222, YMAX = 1.86;
-  let yc = REST, phi = Math.PI / 2, pitch = Math.PI / 2, swing = 1.42;
-  const lift = liftJoint(), shoulder = armJoint(), wrist = armJoint(), a = new THREE.Vector3(), b = new THREE.Vector3(), e2 = new THREE.Vector3(), lp = [0, 1, 2, 3].map(() => new THREE.Vector3()), lc = new THREE.CatmullRomCurve3(lp);
+  let yc = REST, phi = Math.PI / 2, pitch = Math.PI / 2, swing = 1.42, fold = 1;
+  const lift = liftJoint('fiddler-971'), shoulder = armJoint('fiddler-971'), wrist = armJoint('fiddler-971', 'wrist'), a = new THREE.Vector3(), b = new THREE.Vector3(), e2 = new THREE.Vector3(), lp = [0, 1, 2, 3].map(() => new THREE.Vector3()), lc = new THREE.CatmullRomCurve3(lp);
   /** Claw pitch closest to `want` for which arm and elevator reach the piece `r` out of the wrist (front of the robot). */
   const reach = (x: number, y: number, r: number, want: number): { p: number; f: number; y: number } => {
     let out = { p: want, f: 0, y: REST }, cost = Infinity;
@@ -180,13 +184,13 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   };
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [1, 0, 0], coralBore: true, handoffStyle: 'direct', algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], intakeAnchor: tip,
+    heldAnchor: held, coralAxis: [1, 0, 0], coralBore: true, handoffStyle: 'direct', algaeAnchor: algaeHeld, algaeGripScale: [0.96, 0.96, 0.96], intakeAnchor: intake.tip,
     lightAt: [-X[0], 0.7, EZ - 0.03],
     update(s) {
       const p = s.place ?? { height: 0.45, forward: 0.3, level: 1 }, parked = placeParked(p);
       const collecting = !!p.handoff || (s.enabled && s.intaking && parked && !p.ball && !p.coral);
       let g = { p: Math.PI / 2, f: Math.PI / 2, y: REST }; // arm and claw straight up, as photographed
-      if (collecting) g = reach(0.632, 0.13, SEAT, -0.55);
+      if (collecting) g = reach(0.38, 0.31, SEAT, -0.35); // behind the intake's rollers, which push the CORAL onto it
       else if (!parked) {
         g = p.algae ? reach(p.forward, p.height, ALG, p.height > 1.9 ? 1.15 : 0) : reach(p.forward, p.height, SEAT, p.level === 4 ? -1.35 : p.level === 1 ? -0.2 : -0.61);
         if ((p.side ?? 0) === 2) { g.p = Math.PI - g.p; g.f = Math.PI - g.f; } // over the top to the back
@@ -200,6 +204,10 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
       for (const q of chains) q.set(yc + 0.09);
       pointIn(arm, claw, -0.05, -0.02, 0.085, b); lp[0].set(0.2, -0.03, AZ + 0.03); lp[1].set(0.34, -0.035, AZ + 0.035); lp[3].copy(b); lp[2].copy(lp[1]).lerp(b, 0.55); lp[2].z += 0.045;
       for (const q of loom) q.parts.forEach((w, i) => { lc.getPoint(i / 6, a); lc.getPoint((i + 1) / 6, e2); a.y += q.j * 0.011; e2.y += q.j * 0.011; w.set(a, e2); });
+      // Out for collecting, until the claw has lifted the CORAL clear; lying over the bumper while the arm is low in front (it does so at the REEF); else folded.
+      const wx = LA * Math.cos(phi), wy = yc + LA * Math.sin(phi), out = Math.max(wx, wx + 0.36 * Math.cos(pitch)) > 0.14, low = out && (parked || Math.min(wy, wy + 0.3 * Math.sin(pitch)) < 0.8);
+      fold = drop(fold, parked && !p.ball && (p.coral ? low : intakeDeployTarget(s)) ? 0 : low ? 0.45 : 1, s.dt); intake.set(fold * INTAKE_FOLD);
+      intake.run(s.enabled && s.intaking && fold < 0.4 ? 24 : 0, s.dt);
       const r = gripRate(s); for (const w of pinch) spin(w.g, w.s * r, s.dt);
       // Folded upright inside the frame until the climb; out over the bumper to latch, then levered down.
       swing = approach(swing, s.climb <= 0.02 ? 1.42 : s.climb > 0.6 ? 0 : 0.5, 4, s.dt); post.rotation.x = swing;
