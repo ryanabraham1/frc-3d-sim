@@ -183,7 +183,7 @@ const cfg = (team: number, model: string, o: { lift: number; release: number; ha
   if (model === 'miss-daisy-341' || model === 'fiddler-971') c.placement!.scoreSide = 'ends';
   if (model === 'sublime-1678') { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.43, .427, .427, .508]; } // reach of the nose at the code's pivot angles
   if (model === 'miss-daisy-341') c.climber.gripOffset = [0.53, 0.125]; // harpoon at the front, right of center (match photo of the climb)
-  if (model === 'fiddler-971') c.climber.gripOffset = [0.25, -0.57]; // climber post on the front left corner (studio photos)
+  if (model === 'fiddler-971') c.climber.gripOffset = [0, -0.57]; // halfway along the left side (Galileo Final 1 video, see fiddler971.ts)
   c.placement!.liftSpeed = liftSpeed(model, o.lift); c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;
   c.climber.secondsToClimb = o.climb;
   return normalizeReefscapeConfig(c);

@@ -12,15 +12,15 @@ import { BLACK, STEEL, beltLoop, bolts, cyl, frame, gear, kraken, sheet, starWhe
  *    is on the FRONT, where the claw reached the carpet before.
  *  - Folded it stands inside the frame, star roller on top; the arms are black, the stars dark red, the sheet see-through.
  *  - It lies out over the REEF's edge while the claw places low, and stands folded under the claw for the higher levels.
- *  - The climber is at the back left corner there. Ours stays at the front left, as in the studio photos, so this
- *    intake is narrower than the real one (which spans nearly the whole frame) [EST].
+ *  - Width: seen from the front (Final 1, youtu.be/im4usQG0AH8 at 2:29) it spans about 0.68 m of the 0.91 m bumper; the stars
+ *    leave the elevator's side free. The climber stands halfway along the left side, clear of it.
  * [EST]: every length (from B's picture against 5 in stars), pivot position, fold angle.
  */
 export const INTAKE_FOLD = 1.75;
 export function fiddlerIntake(v: THREE.Object3D, deck: number, L: number): { tip: THREE.Object3D; set(angle: number): void; run(rate: number, dt: number): void } {
   const black = BLACK(), steel = STEEL(), srpp = mat(0x1b1d20, { rough: 0.7 }), alu = mat(0xc4cbd2, { metal: 0.62, rough: 0.33 });
   const clear = mat(0xdfe6ea, { opacity: 0.42, rough: 0.12 }), smoke = mat(0xa3abb2, { opacity: 0.45, rough: 0.16 }), gold = mat(0xd9a62a, { metal: 0.45, rough: 0.35 }), stars = mat(0x7a1a22, { rough: 0.6 }), orange = mat(0xd9742a, { rough: 0.5 });
-  const PX = L / 2 - 0.088, PY = 0.2, Z = [-0.145, 0.205], mid = (Z[0] + Z[1]) / 2, span = Z[1] - Z[0], KICK: [number, number] = [0.36, -0.148], STAR: [number, number] = [0.365, 0.03];
+  const PX = L / 2 - 0.088, PY = 0.2, Z = [-0.31, 0.33], mid = (Z[0] + Z[1]) / 2, span = Z[1] - Z[0], KICK: [number, number] = [0.36, -0.148], STAR: [number, number] = [0.365, 0.03];
   // Bearing plates bolted to the front frame rail.
   for (const [z, s] of [[Z[0] - 0.012, -1], [Z[1] + 0.012, 1]] as const) {
     sheet(v, [[PX - 0.035, deck - 0.03], [PX + 0.075, deck - 0.03], [PX + 0.045, PY + 0.02], [PX + 0.02, PY + 0.04], [PX - 0.02, PY + 0.04], [PX - 0.04, PY + 0.015]], 0.005, alu, z, [[[PX - 0.018, deck], [PX + 0.04, deck], [PX + 0.024, PY - 0.03], [PX - 0.018, PY - 0.03]]], [[PX, PY, 0.011]]);
@@ -50,7 +50,7 @@ export function fiddlerIntake(v: THREE.Object3D, deck: number, L: number): { tip
   const roller = (p: [number, number]): THREE.Group => pivot(arm, p[0], p[1], mid), kick = roller(KICK), star = roller(STAR);
   cyl(kick, 0.019, span - 0.006, clear, [0, 0, 0], 'z', 20); cyl(kick, 0.006, span + 0.012, steel, [0, 0, 0], 'z', 8);
   cyl(star, 0.0165, span - 0.036, gold, [0, 0, 0], 'z', 18); cyl(star, 0.006, span - 0.01, steel, [0, 0, 0], 'z', 8);
-  for (let i = 0; i < 6; i++) starWheel(star, [0, 0, (i - 2.5) * 0.047], 0.0635, 0.013, stars, black, 9);
+  for (let i = 0; i < 9; i++) starWheel(star, [0, 0, -0.06 + (i - 4) * 0.053], 0.0635, 0.013, stars, black, 9);
   const tip = pivot(arm, 0.365, -0.07, mid);
   return { tip, set: (a) => { arm.rotation.z = a; }, run: (r, dt) => { spin(star, -r, dt); spin(kick, r, dt); } };
 }

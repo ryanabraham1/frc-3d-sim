@@ -16,9 +16,13 @@ import { INTAKE_FOLD, fiddlerIntake } from './fiddlerIntake971';
  *    Championship a slapdown floor intake on that end feeds it into the claw [B p16, match video: fiddlerIntake971.ts].
  *    The arm swings through to score off either end. Capacity: one piece.
  *  - Colours: silver aluminium with rows of holes, orange 3 in compliant wheels stacked in pairs, smoky clear claw
- *    plates, red lift cord, black cable chain with red / yellow wires, two orange printed camera housings. [P1–P3]
+ *    plates, red lift cord, black cable chain with red / yellow wires. [P1–P3]
  *  - 110T 10DP arm gear, 1 in spacer tubes, 171T wrist belt, two X60 on the elevator with #35 chain. [B p8–10]
- *  - Climber: post at the front left corner, pivoting plates with wheels that latch the CAGE. [B p14–15, P1]
+ *  - Climber: pivoting plates with wheels that latch the CAGE [B p14–15, P1], halfway along the left side. The studio photos
+ *    have it at the front left corner; at the Championship the floor intake takes that room and it stands midway [V: Galileo
+ *    Final 1, youtu.be/im4usQG0AH8 at 1:40, robot square to the camera: wheels within 3 cm of the bumper's middle].
+ *  - The studio photos' orange camera housings on the front upright are not drawn: they are not on it in [V] (1:49 to 2:06),
+ *    where the folded intake stands. Where the cameras went is not visible.
  *  - Frame 29 in [B p7 "29in parallel distance", taken as the frame side].
  *  - ALGAE sits against the outer wheels of the V, over the claw; carry pose straight up like the CORAL one [EST, no photo
  *    with ALGAE]. The clear wedge in the claw goes inside the CORAL.
@@ -28,7 +32,7 @@ import { INTAKE_FOLD, fiddlerIntake } from './fiddlerIntake971';
 registerRobotModel('fiddler-971', (k: ModelKit) => {
   const c = k.config, L = c.frameLength, W = c.frameWidth, H = c.height, v = k.visual;
   const alu = mat(0xc4cbd2, { metal: 0.62, rough: 0.33 }), aluB = mat(0xaebfce, { metal: 0.6, rough: 0.32 }), black = BLACK(), steel = STEEL(), rubber = RUBBER();
-  const orange = mat(0xff5630, { rough: 0.55 }), cam = mat(0xf39a1f, { rough: 0.6 }), smoke = mat(0xa3abb2, { opacity: 0.5, metal: 0.05, rough: 0.14 }), clear = mat(0xdfe6ea, { opacity: 0.45, rough: 0.12 });
+  const orange = mat(0xff5630, { rough: 0.55 }), smoke = mat(0xa3abb2, { opacity: 0.5, metal: 0.05, rough: 0.14 }), clear = mat(0xdfe6ea, { opacity: 0.45, rough: 0.12 });
   const red = mat(0xd2202c, { rough: 0.6 }), yellow = mat(0xe8c22c, { rough: 0.6 }), print = mat(0x242629, { rough: 0.75 }), tape = mat(0x1555c0, { rough: 0.8 }), green = mat(0x2f8f52, { rough: 0.7 });
   const db = drivebase(k, { tube: alu, motorRing: 0x26282c }), deck = db.deckY;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) moduleCover(v, sx * (L / 2 - 0.075), deck + 0.07, sz * (W / 2 - 0.075), print);
@@ -42,8 +46,9 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
     // Rolled bracket feet with a second pair of holes, zip-tied looms at the bottom.
     sheet(v, [[x - 0.075, deck - 0.01], [x + 0.075, deck - 0.01], [x + 0.03, deck + 0.17], [x - 0.03, deck + 0.17]], 0.005, alu, EZ + 0.029, [[[x - 0.045, deck + 0.02], [x - 0.012, deck + 0.02], [x - 0.02, deck + 0.09]], [[x + 0.012, deck + 0.02], [x + 0.045, deck + 0.02], [x + 0.02, deck + 0.09]]]);
     trussBar(v, [x + s * 0.02, deck + 0.02, EZ - 0.08], [x + s * 0.02, deck + 0.02, EZ + 0.07], [0, 1, 0], 0.075, 0.005, alu, { rail: 0.01, web: 0.009, cells: 2 });
-    // 3/4 in side and end supports [B p8]: the bright tube leaning out to the frame in P1.
-    tube(v, [x + s * 0.016, 0.47, EZ + 0.015], [s * (L / 2 - 0.05), deck, EZ + 0.04], 0.0095, alu); cyl(v, 0.013, 0.02, black, [s * (L / 2 - 0.05), deck + 0.008, EZ + 0.04], 'y', 10);
+    // 3/4 in side and end supports [B p8]: the bright tube leaning out to the frame in P1. The front one lands on the side rail, behind the floor intake [V].
+    const foot: V3 = s === 1 ? [0.2, deck, EZ + 0.085] : [-(L / 2 - 0.05), deck, EZ + 0.04];
+    tube(v, [x + s * 0.016, 0.47, EZ + 0.015], foot, 0.0095, alu); cyl(v, 0.013, 0.02, black, [foot[0], deck + 0.008, foot[2]], 'y', 10);
     box(v, 0.05, 0.02, 0.05, alu, x + s * 0.01, 0.475, EZ);
     // Top block: idler wheel for the cord, three holes on the flange.
     box(v, 0.034, 0.03, 0.056, alu, x, top + 0.012, EZ); cyl(v, 0.021, 0.016, black, [x, top + 0.012, EZ + 0.045], 'z', 18); cyl(v, 0.007, 0.05, steel, [x, top + 0.012, EZ + 0.035], 'z', 8);
@@ -133,19 +138,8 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   bar(v, [-X[0], 0.985, EZ - 0.01], [-0.17, 0.985, 0.172], 0.018, black); box(v, 0.003, 0.75, 0.07, clear, -0.19, 0.56, 0.18); bar(v, [-X[0], 0.25, EZ - 0.02], [-0.19, 0.25, 0.18], 0.012, black);
   bar(carriage, [-0.06, 0.09, 0.18], [-0.109, 0.09, 0.172], 0.02, alu);
 
-  // ── cameras: two orange printed housings in a folded silver bracket off the front upright [P1, B p17] ──
-  const cx = X[0] + 0.045, cz = EZ + 0.052;
-  for (const x of [cx - 0.03, cx + 0.05]) sheet(frame(v, [x, 0.44, cz], [0, 0, 1], [0, 1, 0]), [[-0.06, 0.115], [0.055, 0.115], [0.055, 0.0], [0.07, -0.1], [-0.075, -0.1], [-0.06, 0.0]], 0.0035, alu, 0, [[[-0.048, 0.1], [0.02, 0.1], [-0.048, 0.04]], [[0.042, 0.1], [0.042, 0.02], [-0.035, 0.02]], [[-0.048, 0.005], [0.042, 0.005], [0.055, -0.086], [0.03, -0.088], [0.0, -0.03], [-0.03, -0.088], [-0.058, -0.086]]]);
-  for (const [y, z] of [[0.55, 0.048], [0.55, -0.05], [0.345, 0.055], [0.345, -0.06]]) tube(v, [cx - 0.035, y, cz + z], [cx + 0.055, y, cz + z], 0.0045, steel);
-  box(v, 0.05, 0.03, 0.05, alu, X[0] + 0.02, 0.45, EZ + 0.02);
-  for (const [y, rz, ry] of [[0.505, 0.25, 0.75], [0.405, -0.1, 0]] as const) {
-    const g = new THREE.Group(); g.position.set(cx + 0.012, y, cz); g.rotation.set(0, ry, rz, 'YXZ'); v.add(g);
-    box(g, 0.05, 0.062, 0.062, cam); box(g, 0.03, 0.05, 0.05, black, -0.035, 0, 0); box(g, 0.012, 0.052, 0.052, black, 0.022, 0, 0); box(g, 0.006, 0.066, 0.066, cam, 0.027, 0, 0); box(g, 0.004, 0.05, 0.05, black, 0.0295, 0, 0); cyl(g, 0.018, 0.02, mat(0x2a2d33, { rough: 0.3 }), [0.034, 0, 0], 'x', 18); cyl(g, 0.011, 0.003, mat(0x3a4c66, { metal: 0.6, rough: 0.1 }), [0.0452, 0, 0], 'x', 16);
-    if (ry) box(g, 0.045, 0.028, 0.0635, tape, -0.012, 0, 0);
-  }
-
-  // ── climber at the front left corner ──
-  const KX = L / 2 - 0.12, KZ = -(W / 2 - 0.04);
+  // ── climber halfway along the left side ──
+  const KX = 0, KZ = -(W / 2 - 0.04);
   for (const s of [-1, 1]) { boxTube(v, [KX + s * 0.055, deck - 0.01, KZ + 0.012], [KX + s * 0.055, 0.265, KZ + 0.012], [1, 0, 0], 0.05, 0.0254, alu, { holes: 0.008 }); sheet(frame(v, [KX + s * 0.083, deck, KZ + 0.012], [0, 0, 1], [0, 1, 0]), [[-0.025, 0.0], [0.16, 0.0], [0.03, 0.17], [-0.025, 0.2]], 0.004, alu, 0, [[[0.0, 0.02], [0.1, 0.02], [0.0, 0.13]]]); }
   cyl(v, 0.0095, 0.17, black, [KX, 0.25, KZ + 0.012], 'x', 14); for (const s of [-1, 1]) cyl(v, 0.024, 0.09, print, [KX + s * 0.055, deck + 0.035, KZ + 0.11], 'x', 16);
   const post = pivot(v, KX, 0.25, KZ + 0.012); // rotation.x: 0 = leaning out as photographed
@@ -162,7 +156,7 @@ registerRobotModel('fiddler-971', (k: ModelKit) => {
   const intake = fiddlerIntake(v, deck, L), drop = deployJoint('fiddler-971', 7);
 
   // Belly pan: battery, boards, looms.
-  box(v, 0.18, 0.075, 0.17, mat(0x26282c), -0.17, deck + 0.02, -0.03); box(v, 0.15, 0.012, 0.1, green, 0.1, deck + 0.012, -0.1); box(v, 0.1, 0.03, 0.1, print, 0.25, deck + 0.02, 0.0); box(v, 0.09, 0.03, 0.12, mat(0x2c2f34), -0.05, deck + 0.02, -0.25); box(v, 0.05, 0.022, 0.05, red, 0.12, deck + 0.02, -0.03);
+  box(v, 0.18, 0.075, 0.17, mat(0x26282c), -0.17, deck + 0.02, -0.03); box(v, 0.15, 0.012, 0.1, green, 0.1, deck + 0.012, -0.1); box(v, 0.1, 0.03, 0.1, print, 0.25, deck + 0.02, 0.0); box(v, 0.09, 0.03, 0.12, mat(0x2c2f34), -0.2, deck + 0.02, -0.25); box(v, 0.05, 0.022, 0.05, red, 0.12, deck + 0.02, -0.03);
   const wires: [V3[], THREE.Material][] = [
     [[[-0.17, deck + 0.055, 0.03], [-0.05, deck + 0.08, 0.08], [0.06, deck + 0.05, 0.05], [0.12, deck + 0.03, -0.03]], red], [[[-0.17, deck + 0.055, -0.06], [-0.04, deck + 0.075, -0.09], [0.08, deck + 0.04, -0.06]], black],
     [[[X[0] - 0.03, 0.28, EZ - 0.045], [0.2, 0.2, 0.18], [0.24, deck + 0.05, 0.08], [0.25, deck + 0.035, 0.0]], black], [[[X[0] - 0.02, 0.3, EZ - 0.045], [0.23, 0.19, 0.2], [0.29, deck + 0.05, 0.12], [0.2, deck + 0.02, -0.08]], black],
