@@ -46,8 +46,11 @@ describe('a full hopper', () => {
     // Chance leaves a ball or two perched on top of a heap; the heap itself stays within two balls of the rim.
     const perched = new Set([...pile].sort((a, b) => b.p.y - a.p.y).slice(0, 2).map(b => b.i));
     for (const { i, p } of pile) {
-      expect(p.x).toBeGreaterThan(cavity.min.x + radius - 0.02); expect(p.x).toBeLessThan(cavity.max.x - radius + 0.02);
-      expect(p.z).toBeGreaterThan(cavity.min.z + radius - 0.02); expect(p.z).toBeLessThan(cavity.max.z - radius + 0.02);
+      // An open hopper's walls end at the rim: a heap ball whose centre is above it leans on the wall's top edge, so it may
+      // stand as far out as a ball touching that edge does (1987: about 1 start in 40 leaves one there).
+      const over = r.openHopper ? Math.max(0, p.y - cavity.max.y) : 0, reach = Math.sqrt(Math.max(0, radius ** 2 - over ** 2)) - 0.02;
+      expect(p.x).toBeGreaterThan(cavity.min.x + reach); expect(p.x).toBeLessThan(cavity.max.x - reach);
+      expect(p.z).toBeGreaterThan(cavity.min.z + reach); expect(p.z).toBeLessThan(cavity.max.z - reach);
       expect(p.y + radius, `height over the rim`).toBeLessThan(cavity.max.y + 0.35 + (perched.has(i) ? 2 * radius : 0)); // the peak of the heap: 9483's 80 FUEL top out two balls over the rim
       for (const k of cavity.keepouts ?? []) if (p.y > k.bottom && p.y < k.top) expect(Math.hypot(p.x - k.x, p.z - k.z), 'inside the column').toBeGreaterThan(Math.min(k.radius, k.radiusTop ?? k.radius));
       for (const q of pile) if (q.i < i && q.p.distanceTo(p) < radius * 1.5) squashed++;
