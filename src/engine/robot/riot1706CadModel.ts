@@ -1,5 +1,6 @@
 import { scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { box, mat, type ModelKit, type RobotModel } from './models';
 import { face, near, repaint, wide } from './crescendoCadDress';
 import { sign } from './signs';
@@ -51,7 +52,8 @@ export function buildRiotCad(root: THREE.Group, k: ModelKit, animated: () => boo
   let pitch = 0, lift = 0, reach = 0;
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.33), // [CAD] clear width between the throat's plates
+    
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.09,.305,0),new THREE.Vector3(-.2,.275,0),new THREE.Vector3(-.24,.34,0),new THREE.Vector3(-.28,.45,0)]},lightAt:[0,.3,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.12,.1,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {

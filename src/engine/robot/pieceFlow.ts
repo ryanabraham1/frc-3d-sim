@@ -205,6 +205,9 @@ export class PieceFlow {
     return n;
   }
 
+  /** The one flat piece riding in right now, for a season that draws it itself; null while several do. */
+  get flatInTransit(): THREE.Object3D | null { return !this.roll && this.live.length === 1 ? this.live[0].obj : null; }
+
   /** Held pieces lined up in the indexer lanes (drawn by the flow, not by the hopper visual). */
   get staged(): number {
     let n = 0;

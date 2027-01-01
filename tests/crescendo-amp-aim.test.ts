@@ -94,8 +94,9 @@ describe('2024 AMP', () => {
     }
   });
 
-  it('a robot that is not lined up misses: the NOTE stays in play', async () => {
+  it('a robot that is not lined up (AMP auto-align off) misses: the NOTE stays in play', async () => {
     const cfg = cloneConfig(season.robotPresets!.find((p) => p.id === 'kitbot')!.config);
+    cfg.options = { ...cfg.options, ampAlign: false };
     for (const o of [{ dx: 0.45 }, { off: 0.9, gap: 0.2 }]) {
       const s = await atAmp('kitbot', cfg, o);
       for (let i = 0; i < 360 && s.robot.held.length; i++) s.step(PASS);

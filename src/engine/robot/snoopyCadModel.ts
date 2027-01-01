@@ -1,5 +1,6 @@
 import { armJoint } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { hose } from './crescendoCadDress';
 import { ledStrip } from './signs';
@@ -38,7 +39,8 @@ export function buildSnoopyCad(root: THREE.Group, k: ModelKit, animated: () => b
   const turn = armJoint('snoopy-6036'), slew = armJoint('snoopy-6036', 'turret');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,amp:{exit:shot,turret:true,yaw:Math.PI,trapYaw:Math.PI},lightAt:[0,.25,.3],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.338), // [CAD] clear width between the throat's plates
+    amp:{exit:shot,turret:true,yaw:Math.PI,trapYaw:Math.PI},lightAt:[0,.25,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {
       const active = animated(), amp = s.amp ?? s.passing;

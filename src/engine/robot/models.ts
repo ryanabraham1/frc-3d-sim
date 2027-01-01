@@ -1,6 +1,7 @@
 import { dumperFeed, isCadDumper } from './dumperLane';
 import { clearFuelKeepouts,type FuelKeepout } from './fuelKeepouts';
 import * as THREE from 'three';
+import type { RingGuide } from '../gamepiece/softRing';
 import { FuelPile } from './fuelPile';
 import { buildClearance, buildMovingClearance, clearanceSources } from './fuelClearance';
 import { FuelContacts } from './fuelContacts';
@@ -202,6 +203,8 @@ export interface RobotModel {
   update(s: RobotAnimState): void;
   /** Where the robot's held game piece is drawn (seasons parent their held-piece mesh here). */
   heldAnchor?: THREE.Object3D;
+  /** Curved or tight path of a foam NOTE through the shooter (2024), so it bends and squeezes instead of sticking out. */
+  noteGuide?: RingGuide;
   /** The mechanism that scores a NOTE in the AMP (2024). Unset: straight out of the held anchor, off the robot's front. */
   amp?: AmpMechanism;
   /** Tube axis in the held anchor's local frame, measured from the actual tool. */

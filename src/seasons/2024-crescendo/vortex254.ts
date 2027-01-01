@@ -112,7 +112,7 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
     for (let i = 0; i < 9; i++) { const b = box(head, 0.105 - i * 0.004, 0.0026, 0.0018, NYLON, 0.012 + i * 0.0068, 0.137 - i * 0.0056, z + s * 0.0045); b.rotation.z = 0.835; }
   }
   // Curved back sheet and sector gear, both concentric with the hood pivot.
-  const sheet = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.158, (half - 0.02) * 2, 26, 1, true, -Math.PI / 2 - 2.55, 1.35), BLACK.clone());
+  const sheet = new THREE.Mesh(new THREE.CylinderGeometry(0.161, 0.161, (half - 0.02) * 2, 26, 1, true, Math.PI / 2 + 1.8, 1.15), BLACK.clone());
   (sheet.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; sheet.rotation.x = Math.PI / 2; head.add(sheet);
   for (const s of [-1, 1]) { arcRib(head, 0, 0, 0.158, 0.014, 1.6, 2.95, 0.006, BLACK, s * (half - 0.022)); for (let i = 0; i < 26; i++) { const a = 1.62 + i * 0.05; box(head, 0.006, 0.0035, 0.006, NYLON, Math.cos(a) * 0.167, Math.sin(a) * 0.167, s * (half - 0.022)).rotation.z = a; } }
   for (const [x, y] of [[-0.022, 0.088], [0.142, 0.238], [0.1, -0.03], [0.222, 0.012]] as const) disc(head, x, y, 0, 0.0065, (half - 0.012) * 2, BLACK, 10);
@@ -209,17 +209,24 @@ registerRobotModel('vortex-254', (k: ModelKit) => {
   disc(r, jx, bt + 0.004, 0, 0.0065, 2 * az, BLACK, 6); kraken(r, jx - 0.035, bt + 0.012, az - 0.09); gear(r, jx, bt + 0.004, az - 0.035, 0.03, 42, 0.008, BLACK, 5);
   const ropes = arms.map(({ s }) => wire(r, [[jx, bt + 0.004, s * az], [jx, bt + 0.05, s * az], [jx, armY - 0.03, s * az]], 0x69c7d8, 0.0018));
 
+  // The channel a NOTE takes through the head: up inside the curved back sheet, over the feed rollers and between the
+  // flywheels. Foam, 14 in long in a channel that turns ~90 deg and 0.7 in narrower than it: it bends round the sheet and is
+  // squeezed by the plates and wheels. Held with its front edge just short of the flywheels.
+  const hug = 0.158 - inch(1) - 0.001, channel: P2[] = [];
+  for (let i = 0; i <= 12; i++) { const a = 3.5 - (i / 12) * 1.75; channel.push([Math.cos(a) * hug, Math.sin(a) * hug]); }
+  channel.push([0.035, 0.146], [0.08, 0.1555], [0.13, 0.1575], [0.26, 0.1575]);
+  const noteGuide = { frame: head, line: channel, width: 2 * (half - 0.012) - 0.0075, rollers: [[wx, wy[0], 0.045], [wx, wy[1], 0.045], [...feedAt[0], 0.0355], [...feedAt[1], 0.0355]] as [number, number, number][] };
   // The NOTE rides in shooter stage 1; `ampHold` is where the amplifier has it, `ampExit` where its upper rollers let it go.
-  const out = side < 0 ? Math.PI : 0, seat = pivot(head, -0.012, 0.157); seat.name = 'vortex-note';
+  const out = side < 0 ? Math.PI : 0, seatA = 1.95, seat = pivot(head, Math.cos(seatA) * hug, Math.sin(seatA) * hug); seat.rotation.z = seatA - Math.PI / 2; seat.name = 'vortex-note';
   const ampHold = pivot(carriage, fx(0.079), topY - 0.13); ampHold.rotation.z = Math.PI / 2;
   const ampExit = pivot(carriage, fx(0.035), topY + 0.0); ampExit.rotation.z = out - side * -0.21;
-  const inlet = (): THREE.Vector3[] => [pointIn(r, t, -0.075, floorY + 0.03 - deckY, 0), pointIn(r, head, -0.115, -0.04, 0), pointIn(r, head, -0.11, 0.075, 0)];
+  const inlet = (): THREE.Vector3[] => [pointIn(r, t, -0.075, floorY + 0.03 - deckY, 0), pointIn(r, head, -0.122, -0.05, 0), pointIn(r, head, -0.126, 0.035, 0), pointIn(r, head, -0.095, 0.09, 0)];
   let pitch = 0.35, lift = 0, swing = 0;
   const turnHood = hoodJoint('vortex-254'), rise = liftJoint('vortex-254');
   head.rotation.z = pitch;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: seat,
+    heldAnchor: seat, noteGuide,
     amp: {
       exit: ampExit, yaw: out, hold: ampHold, handoffYaw: out, trap: true,
       path: () => [...inlet().reverse(), new THREE.Vector3(tx + side * 0.075, floorY + 0.03, 0), new THREE.Vector3(fx(0.16), floorY + 0.022, 0), new THREE.Vector3(fx(0.055), bt + 0.03, 0), new THREE.Vector3(fx(0.045), bt + 0.09, 0), new THREE.Vector3(fx(0.07), bt + 0.17, 0)],

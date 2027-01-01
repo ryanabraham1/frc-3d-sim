@@ -266,3 +266,6 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - 2026-12-28: `tests/slow/floating-parts.test.ts` checks every 2024 and 2026 team robot (real CAD loaded) for parts hanging in the air, like the 2025 check.
 - 2026-12-31: **Faster loads and steps.** The simulation worker builds its match alongside the page, hopper collision meshes are simplified to 4 mm, and
   search trees and see-through shaders are ready before the match starts. Numbers, and what was tried and rejected: docs/PERFORMANCE.md.
+- 2027-01-01: **Foam NOTEs and AMP auto-align (2024).** A held NOTE bends, narrows and flattens to fit the robot's own channel (`RobotModel.noteGuide`,
+  `SoftRing`) instead of sticking out as a rigid ring. Holding G near the AMP drives the robot onto its scoring spot (robot option "AMP auto-align");
+  254's chassis now squares up too (its amplifier was wrongly treated as riding on the turret). Notes: docs/CRESCENDO.md.

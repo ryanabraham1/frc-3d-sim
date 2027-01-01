@@ -93,6 +93,9 @@ holes), `lattice` (truss beams and panels: give it an origin, a direction along 
   pieces visibly ride through **this** robot's mechanism: under / over the real rollers, onto the pile
   (`hopperStow`), along the floor or up the tower into the shooter (`overBumperIntake`, `columnFeed`, a dye rotor's
   `feed`). Paths must stay inside the robot's parts, never through a wall. Anything omitted uses a generic path.
+- NOTES (2024) are foam. If the path through the shooter curves, or its plates are less than 14 in apart, return a
+  `noteGuide` (`straightChannel(held, width)` for a straight throat; 254's `vortex254.ts` for a curved one) so the held NOTE
+  bends round it instead of sticking out. Measure the width in the CAD; the gallery's Loaded and Piece flow poses show it.
 - If the real robot can do something the rules don't support (WHISPER scoring off both ends), add it to the rules
   as a config option with a test (`placement.scoreSide = 'ends'`). Don't fake it in the model.
 

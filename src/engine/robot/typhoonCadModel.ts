@@ -1,5 +1,6 @@
 import { armJoint, scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import type { ModelKit, RobotModel } from './models';
 import { face } from './crescendoCadDress';
 import { sign } from './signs';
@@ -45,7 +46,8 @@ export function buildTyphoonCad(root: THREE.Group,k: ModelKit,animated:()=>boole
   const climb=cadJoint(root,['climber'],[-.364,.204,0],'cad-climber-pivot');
   let pitch=0,yaw=Math.PI,climbAngle=0,barAngle=0;
   const turn=armJoint('typhoon-2910');
-  return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,lightAt:[0,.189,.25],
+  return {replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.32,0.003), // [CAD] clear width between the throat's plates
+    lightAt:[0,.189,.25],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit,turret:true},
     update(s){

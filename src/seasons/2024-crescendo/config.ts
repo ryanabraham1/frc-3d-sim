@@ -145,6 +145,8 @@ export const crescendoRobotOptions: RobotOption[] = [
     (c) => (c.launcher.turret ? 'turret' : c.autoAlign ? 'align' : 'driver'),
     (c, v) => { c.launcher.turret = v === 'turret' && c.options?.shooter !== 'fixed'; c.autoAlign = v === 'align'; }),
   opt('amp', 'AMP scoring', [['yes', 'Yes'], ['no', 'No']], (c) => (c.options?.amp === false ? 'no' : 'yes'), (c, v) => { c.options = { ...c.options, amp: v === 'yes' }; }),
+  opt('ampAlign', 'AMP auto-align', [['on', 'On', 'Holding G near your AMP drives the robot in front of it, squares it up and scores'], ['off', 'Driver lines up']],
+    (c) => (c.options?.ampAlign === false ? 'off' : 'on'), (c, v) => { c.options = { ...c.options, ampAlign: v === 'on' }; }),
   opt('climb', 'Climber', [['0', 'None'], ['1', 'Chain'], ['2', 'Chain + TRAP']], (c) => String(c.climber.maxLevel), (c, v) => { c.climber.maxLevel = Number(v); },
     'ONSTAGE 3 (SPOTLIT 4) · HARMONY +2 · TRAP 5.'),
 ];

@@ -24,9 +24,10 @@ export interface CrescendoFieldRefs {
   ampNotes: Record<Alliance, THREE.Mesh>;
 }
 
-export function noteMesh(highNote = false): THREE.Mesh {
+/** `fine`: enough vertices to bend (the NOTE a robot carries). */
+export function noteMesh(highNote = false, fine = false): THREE.Mesh {
   const tube = (C.NOTE_OUTER_RADIUS - C.NOTE_INNER_RADIUS) / 2;
-  const geo = new THREE.TorusGeometry(C.NOTE_INNER_RADIUS + tube, tube, 10, 32);
+  const geo = new THREE.TorusGeometry(C.NOTE_INNER_RADIUS + tube, tube, fine ? 12 : 10, fine ? 64 : 32);
   geo.scale(1, 1, C.NOTE_THICKNESS / 2 / tube);
   const mat = new THREE.MeshStandardMaterial({ color: C.COLORS.note, roughness: 0.65 });
   const mesh = new THREE.Mesh(geo, mat);

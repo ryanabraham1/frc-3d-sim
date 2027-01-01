@@ -1,5 +1,6 @@
 import { armJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import type { ModelKit, RobotModel } from './models';
 import { ledStrip } from './signs';
 import { cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
@@ -22,7 +23,7 @@ export function buildRotiCad(root: THREE.Group, k: ModelKit, animated: () => boo
   for (const s of [-1,1]) ledStrip(root.getObjectByName('frame')!,[[.283,.125,s*.124],[.237,.288,s*.243]],0x8b3dff,{ pitch: .012, tape: 0x141416 });
   const shooter = cadJoint(root,['shooter'],[.0889,.705518,0],'cad-shooter-pivot',carriage);
   const intake = cadAnchor(root,root,[-.455,.10,0],'cad-intake-mouth');
-  const held = cadAnchor(root,shooter,[-.161,1.059,0],'cad-held-note',POD);
+  const held = cadAnchor(root,shooter,[-.082,.998,0],'cad-held-note',POD);
   const shot = cadAnchor(root,shooter,[.165,.81,0],'cad-shot-mouth',POD);
   const reverseFeed = cadAnchor(root,shooter,[-.32,1.18,0],'cad-reverse-feed-mouth');
   const stageY=stage.position.y,carriageY=carriage.position.y;
@@ -30,7 +31,8 @@ export function buildRotiCad(root: THREE.Group, k: ModelKit, animated: () => boo
   const turn=armJoint('roti-5940'),rise=liftJoint('roti-5940');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.35,.3],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.318), // [CAD] clear width between the throat's plates
+    lightAt:[0,.35,.3],
     amp:{exit:shot,trapYaw:Math.PI,feedSeconds:.25},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.16,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,reverse?reverseFeed:shot)]},
     update(s) {

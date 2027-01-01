@@ -1,5 +1,6 @@
 import { armJoint, scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { repaint, sidePanel } from './crescendoCadDress';
 import { actuator, cadAnchor, cadJoint, cadPoint } from './crescendoCadJoints';
@@ -66,7 +67,8 @@ export function buildSurgeCad(root: THREE.Group, k: ModelKit, animated: () => bo
   const turn = armJoint('surge-3005');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,.3],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.304,0.004), // [CAD] clear width between the throat's plates
+    lightAt:[0,.3,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.15,.12,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit,yaw:Math.PI,path:()=>[cadPoint(k,nip),cadPoint(k,over)]},
     update(s) {

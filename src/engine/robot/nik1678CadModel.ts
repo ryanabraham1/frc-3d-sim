@@ -1,5 +1,6 @@
 import { deployJoint, hoodJoint, liftJoint } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { box, mat, type ModelKit, type RobotModel } from './models';
 import { near, poly, repaint, wide } from './crescendoCadDress';
 import { hardware } from '../../seasons/2026-rebuilt/photoParts';
@@ -71,7 +72,8 @@ export function buildNikCad(root: THREE.Group, k: ModelKit, animated: () => bool
   const tilt = hoodJoint('nik-1678'), drop = deployJoint('nik-1678', 7), rise = liftJoint('nik-1678');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.318,0.01), // [CAD] clear width between the throat's plates
+    
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.09,.215,0),new THREE.Vector3(-.112,.3,0),new THREE.Vector3(-.125,.4,0)]},lightAt:[-.1,.35,.25],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.3,.17,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {

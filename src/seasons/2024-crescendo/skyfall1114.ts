@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { straightChannel } from '@engine/gamepiece/softRing';
 import { box, drivebase, flowAt, ledStrip, mat, pivot, registerRobotModel, spin, tubeMat, underBumperEntry, wire, type ModelKit } from '@engine/robot/models';
 import { armJoint } from '@engine/robot/scoringReadiness';
 import { arcRib, beam, bearing, bellyElectronics, beltRun, BLACK, chainRun, cogBadge, cutPlate, disc, floorIntake, flywheels, gear, gripTube, harness, kraken, limelight, NYLON, prepareParts, RUBBER, sideText, sign, STEEL, trussPlate, type P2 } from './crescendoParts';
@@ -118,7 +119,7 @@ registerRobotModel('skyfall-1114', (k: ModelKit) => {
   let ang = stow, amping = false; arm.rotation.z = ang;
   return {
     replaces: ['chassis', 'launcher', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held,
+    heldAnchor: held, noteGuide: straightChannel(held, 0.304), // clear width between the arm's plates
     climbAnchor,
     amp: { exit: ampExit, yaw: Math.PI, trapYaw: 0, path: () => [flowAt(k, arm, -0.26, path, 0), flowAt(k, arm, -0.4, 0.065, 0)] },
     lightAt: [f * (fx - 0.028), bt + 0.135, f * -0.13],

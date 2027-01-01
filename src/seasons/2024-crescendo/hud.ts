@@ -43,7 +43,7 @@ export class CrescendoHud implements SeasonHud {
       const c = r.config;
       const shoot = !c.launcher.enabled ? 'No SPEAKER shooter' : c.launcher.turret ? 'Space: shoot SPEAKER (turret)' : c.autoAlign ? 'Hold Space: auto-align + shoot SPEAKER' : 'Face the SPEAKER · Space: shoot';
       const amp = c.options?.amp === false ? 'no AMP mechanism' : 'G: score at your AMP';
-      hint = rules.nearAmp(r) && c.options?.amp !== false ? `<b class="ok">G: score in the AMP</b> · ${shoot}` : `${shoot} · ${amp}${c.launcher.enabled ? ' / pass' : ''}`;
+      hint = rules.atAmp(r) && c.options?.amp !== false ? `<b class="ok">${rules.ampAssist(r) ? 'Hold G: auto-align + score in the AMP' : 'G: score in the AMP'}</b> · ${shoot}` : `${shoot} · ${amp}${c.launcher.enabled ? ' / pass' : ''}`;
     } else {
       const i = r.config.intake;
       hint = i.ground && i.station ? 'Back the orange INTAKE over a NOTE, or back it up to your SOURCE (opponent end) to catch one from the CHUTE'

@@ -1,5 +1,6 @@
 import { liftJoint, scoringActuator } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { face, near, repaint, wide } from './crescendoCadDress';
 import { ledStrip, sign } from './signs';
@@ -64,7 +65,8 @@ export function buildUltravioletCad(root: THREE.Group, k: ModelKit, animated: ()
   const rise = liftJoint('ultraviolet-3847');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.33), // [CAD] clear width between the throat's plates
+    
     amp:{exit:ampExit,yaw:Math.PI,hold:ampHold,trap:true,path:()=>[new THREE.Vector3(-.04,.285,0),new THREE.Vector3(-.12,.215,0),new THREE.Vector3(-.165,.27,0)]},lightAt:[0,.3,.3],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.2,.12,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {

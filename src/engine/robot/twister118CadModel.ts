@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { face, near, repaint } from './crescendoCadDress';
 import { sign } from './signs';
@@ -54,7 +55,8 @@ export function buildTwisterCad(root: THREE.Group, k: ModelKit, animated: () => 
   const divert = armJoint('twister-118', 'wrist');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.3,k.config.frameWidth*.35],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.236), // [CAD] clear width between the throat's plates
+    lightAt:[0,.3,k.config.frameWidth*.35],
     amp:{exit,turret:true,feedSeconds:.35,path:()=>[cadPoint(k,shot),cadPoint(k,entry)]},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.03,.1,0),new THREE.Vector3(0,.2,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {

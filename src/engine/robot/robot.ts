@@ -875,6 +875,9 @@ export class Robot {
   /** The team model's AMP mechanism (2024), if it says how the robot scores there. */
   get modelAmp(): AmpMechanism | undefined { return this.model?.amp; }
 
+  /** The curved or tight path a foam NOTE takes through the team model's shooter, if it has one. */
+  get modelNoteGuide(): RobotModel['noteGuide'] { return this.model?.noteGuide; }
+
   get modelHeldAnchor(): THREE.Object3D | undefined {
     return this.model?.heldAnchor;
   }
@@ -3341,6 +3344,8 @@ export class Robot {
   get piecesInTransit(): number {
     return (this.flow?.inTransit ?? 0) + (this.flow?.staged ?? 0);
   }
+  /** The one flat piece riding into the robot right now (a ring, hole along its y axis), for a season that draws it itself. */
+  get flatPieceInTransit(): THREE.Object3D | null { return this.flow?.flatInTransit ?? null; }
   get fuelTransportAudit(): { arrivals: number; blocked: number } | undefined { return this.flow?.transportAudit; }
 
   /** Hide the generic hopper fill (seasons that draw their own held game piece). */

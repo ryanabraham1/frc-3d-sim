@@ -76,11 +76,22 @@ should be dynamic (`src/engine/field/hanging.ts`); converting the chains is a fo
 
 - **Feed stroke:** the rollers take 0.1 s to drive the stowed NOTE into the shooter wheels; the shot leaves then. It is
   part of the shot cycle, so the fire rate is unchanged.
+- **Foam:** a carried NOTE bends and squeezes (`src/engine/gamepiece/softRing.ts`). A model whose shooter path is curved or
+  narrower than 14 in returns a `noteGuide`: the path's centre line, the clear width between its plates and its rollers.
+  The ring follows the line, is narrowed (and gets as much longer) between the plates and flattens under the rollers. It is a
+  shape fitted to the path, not a soft-body solve; how far foam presses flat is estimated.
 - **Flight:** a shot NOTE leaves in the plane of its flight and stays edge-on to it as the arc flattens (turned at up to
   6 rad/s; real NOTES depend on spin and air, which aren't modelled).
 - **SPEAKER:** the points count at the opening as before; the NOTE then flies on up to 0.45 m inside before it is removed.
 - **AMP, TRAP, MICROPHONE:** scoring is immediate, the NOTE is drawn travelling to its resting place (0.64 s, 0.4 s, and a
   fall down the pipe). These `slides` are in `netState()`, so every client sees the same motion.
+
+### AMP auto-align
+
+With G held within 1.5 m of its AMP spot, a robot drives itself in front of the opening, turns the end its mechanism scores
+from toward the wall (backing off first if it has to swing round), and lets go only once it is within 5 cm and square. If
+another robot keeps it off the spot for 4 s it lets go anyway. Robot option "AMP auto-align" turns it off; the driver then
+lines up. A robot whose AMP exit stands on the chassis (254's amplifier) squares the chassis even though it has a turret.
 
 ## Robot archetypes
 
@@ -120,7 +131,7 @@ thick edge, a 2 in NOTE on the 50° CHUTE would have under 2½ in of perpendicul
 | Key | Action |
 |---|---|
 | Space | Shoot at the SPEAKER (chassis auto-align turns you onto it first) · while ONSTAGE: place the NOTE in the TRAP |
-| G | At your AMP: score in the AMP · elsewhere: pass |
+| G | Within 1.5 m of your AMP spot: auto-align (drives in front of it, squares up) and score · elsewhere: pass |
 | C / X | Climb the chain you're under (TELEOP) / descend |
 | H | SOURCE human player: drop a NOTE down the CHUTE toward your robot (TELEOP) |
 | B / N / M | AMP human player: AMPLIFY / Coopertition / throw a HIGH NOTE (last 20 s) |

@@ -1,5 +1,6 @@
 import { armJoint } from '@engine/robot/scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { face, repaint } from './crescendoCadDress';
 import { sign } from './signs';
@@ -53,7 +54,8 @@ export function buildDopplerCad(root: THREE.Group, k: ModelKit, animated: () => 
   const turn = armJoint('doppler-1690');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[.02,.116,.24],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.268,0.003), // [CAD] clear width between the throat's plates
+    lightAt:[.02,.116,.24],
     amp:{exit:shot,yaw:Math.PI,feedSeconds:.3},
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.23,.115,0)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     update(s) {

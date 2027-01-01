@@ -1,5 +1,6 @@
 import { armJoint } from './scoringReadiness';
 import * as THREE from 'three';
+import { straightChannel } from '../gamepiece/softRing';
 import { mat, type ModelKit, type RobotModel } from './models';
 import { face, near, poly, repaint, wide } from './crescendoCadDress';
 import { sign } from './signs';
@@ -60,7 +61,8 @@ export function buildNocturneCad(root: THREE.Group, k: ModelKit, animated: () =>
   const turn = armJoint('nocturne-3467');
   return {
     replaces:['chassis','launcher','hopper','intakeRollers','climber','funnel'],
-    intakeAnchor:intake,heldAnchor:held,lightAt:[0,.262,.215],
+    intakeAnchor:intake,heldAnchor:held,noteGuide:straightChannel(held,0.354,0.017), // [CAD] clear width between the throat's plates
+    lightAt:[0,.262,.215],
     flow:{intake:()=>[cadPoint(k,intake),new THREE.Vector3(-.36,.2,0),cadPoint(k,held)],stow:()=>cadPoint(k,held),feed:()=>[cadPoint(k,held),cadPoint(k,shot)]},
     amp:{exit:amp},
     update(s) {
