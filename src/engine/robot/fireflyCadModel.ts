@@ -52,7 +52,7 @@ export function buildFireflyCad(root: THREE.Group, k: ModelKit, animated: () => 
   const lift = liftJoint('firefly-118'), swing = armJoint('firefly-118');
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: NOSE, coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .96, .94], intakeAnchor: tip, troughSeat: seat, climbAnchor: cage,
+    heldAnchor: held, coralAxis: NOSE, coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .96, .94], algaeSeated: true, intakeAnchor: tip, troughSeat: seat, climbAnchor: cage,
     handoffStyle: 'conveyor', lightAt: [SHOULDER[0], 1.04, .15],
     // Under the front roller, up between the rollers and the backer, over the bumper onto the ramp, up it to the nose.
     flow: {

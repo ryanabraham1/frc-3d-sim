@@ -52,7 +52,7 @@ export function buildRedundancyCad(root: THREE.Group, _k: ModelKit, animated: ()
   const EDGE: [number, number, number] = [.437, .165, 0], way = [[.69, .206], [.62, .222], [.558, .262], [.505, .35]].map(([x, y]) => new THREE.Vector3(x, y, 0));
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8],
+    heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.8, .96, .8], algaeSeated: true,
     intakeAnchor: funnel, flow: { station: () => [new THREE.Vector3(-.36, .86, 0), new THREE.Vector3(-.24, .78, 0), new THREE.Vector3(0, .67, 0)],
       algaeFloor: () => ({ route: way, press: [[.34 + slide * SLIDE, .365, .0125], EDGE] }) }, climbAnchor: cage, handoffStyle: 'direct', lightAt: [.07, 1.07, .2],
     update(s) {

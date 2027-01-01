@@ -77,7 +77,7 @@ export function buildQuixilverCad(root: THREE.Group, _k: ModelKit, animated: () 
   const nest = held.position.clone(), out = new THREE.Vector3(Math.cos(GRIP0), Math.sin(GRIP0), 0), joints = quixilverJoints();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [Math.cos(GRIP0), Math.sin(GRIP0), 0], algaeAnchor: algae, algaeGripScale: [.94, 1, .94],
+    heldAnchor: held, coralAxis: [Math.cos(GRIP0), Math.sin(GRIP0), 0], algaeAnchor: algae, algaeGripScale: [.94, 1, .94], algaeSeated: true,
     intakeAnchor: mouth, climbAnchor: cage, handoffStyle: 'direct', lightAt: [0, 1.065, .15],
     flow: { station: () => [new THREE.Vector3(-.42, .8, 0), new THREE.Vector3(-.25, .7, 0), new THREE.Vector3(-.12, .545, 0), new THREE.Vector3(.03, .466, 0)] },
     update(s) {

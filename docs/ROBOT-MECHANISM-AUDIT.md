@@ -67,12 +67,13 @@ pitch the animation follows) and has HUB deep-shot and close-lob options.
 
 ## Held ALGAE, CORAL axes and 2026 launch points (2026-11-18)
 
-- **Held ALGAE deforms against its holder** (`2025-reefscape/algaeVisual.ts`). Rays from the ball's centre find where the
-  holder's meshes reach into it; each contact presses a smooth dent (full depth at the contact, fading over ~40 degrees)
-  and the free surface swells slightly. A ball seated deeper than about a quarter of its radius is eased back out of the
-  holder (up to 9 cm) first, so it reads as squeezed in a claw. The earlier per-vertex carve plus throat pinch left
-  notches and pear shapes; `algaeGripScale` is now only a gentle squeeze for holders that do not touch the ball.
-  Known leftover: 111's claws still pass through the ball.
+- **Held ALGAE deforms against its holder** (`2025-reefscape/algaeVisual.ts`, reworked 2027-01-01). The ball is an inflated
+  skin: a claw that only grazes it pulls it in (up to 4 cm), one drawn too deep lets it out (up to 9 cm), and the skin then
+  lies against the holder's triangles, flattens along the squeeze and bulges where it is free. It squeezes in as it reaches
+  its seat and springs back as it leaves. Stiffness and bulge are `[EST]`. Every mesh under the anchor's parent counts; until
+  then parts on plain `Object3D` nodes (most CAD) were skipped and seven robots held a perfectly round ball.
+  Set `algaeSeated` where frame or bumper is close round the ball (118, 190, 604, 3005): it then gets smaller instead of bulging.
+  The shape is measured once per robot, at its first grab; parts outside the gripper do not press on it.
 - **Taiyaki (5940) and Wisp (422) CAD rigs** drew CORAL across the robot (`coralAxis [0,0,1]`), so their wrist setpoints
   could never aim it at a BRANCH. It now runs lengthwise through the tool (`[1,0,0]`): about 45 / 30 degrees off vertical
   at L4 and 31-45 degrees nose-down at L2/L3, as their published setpoints describe.

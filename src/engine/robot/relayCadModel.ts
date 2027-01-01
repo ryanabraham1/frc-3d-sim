@@ -57,7 +57,7 @@ export function buildRelayCad(root: THREE.Group, _k: ModelKit, animated: () => b
   const riseJoint = liftJoint('relay-3005'), tiltJoint = armJoint('relay-3005', 'wrist'), slideJoint = liftJoint();
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
-    heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.96, .96, .76],
+    heldAnchor: held, coralAxis: [AXIS[0], AXIS[1], AXIS[2]], algaeAnchor: algae, algaeGripScale: [.96, .96, .76], algaeSeated: true,
     intakeAnchor: chute, flow: { station: () => [new THREE.Vector3(-.3, .54, 0), new THREE.Vector3(-.02, .388, 0), new THREE.Vector3(.1, .34, 0)] }, climbAnchor: cage, handoffStyle: 'direct', lightAt: [-.19, 1.02, .29],
     update(s) {
       if (!animated()) return;

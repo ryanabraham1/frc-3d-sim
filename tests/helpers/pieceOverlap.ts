@@ -5,7 +5,7 @@ import { MeshBVH } from 'three-mesh-bvh';
  * How deep drawn robot parts reach into a drawn game piece, against the triangles themselves (not bounding boxes).
  * `depth` (m) is how far the deepest point of a part lies under the piece's skin; `gap` is how far a part is from touching it.
  */
-export type PieceShape = { kind: 'ball'; radius: number } | { kind: 'tube'; radius: number; half: number; /** Inner radius: parts inside the bore are fine, ones cutting the wall count by how far from the tube's end. */ bore?: number } | { kind: 'ring'; radius: number; tube: number };
+export type PieceShape = { kind: 'ball'; radius: number; /** A squeezed ball: its skin's distance from the centre toward `p` (never over `radius`). */ skin?: (p: THREE.Vector3) => number } | { kind: 'tube'; radius: number; half: number; /** Inner radius: parts inside the bore are fine, ones cutting the wall count by how far from the tube's end. */ bore?: number } | { kind: 'ring'; radius: number; tube: number };
 export interface Reach { mesh: THREE.Mesh; depth: number; at: THREE.Vector3 }
 
 const bvhs = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, MeshBVH>();
@@ -22,7 +22,7 @@ const shown = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p;
 
 /** Signed depth of a point (piece frame, tube / ring axis +Y / +Z) under the piece's skin. */
 function under(s: PieceShape, p: THREE.Vector3): number {
-  if (s.kind === 'ball') return s.radius - p.length();
+  if (s.kind === 'ball') return s.skin && p.length() < s.radius ? s.skin(p) - p.length() : s.radius - p.length();
   if (s.kind === 'tube' && s.bore) { const r = Math.hypot(p.x, p.z); return r < s.bore + 0.0055 ? 0 : s.half - Math.abs(p.y); }
   if (s.kind === 'tube') return Math.min(s.radius - Math.hypot(p.x, p.z), s.half - Math.abs(p.y));
   return s.tube - Math.hypot(Math.hypot(p.x, p.y) - s.radius, p.z);
@@ -79,7 +79,7 @@ export function reaches(parts: THREE.Mesh[], matrix: THREE.Matrix4, shape: Piece
         intersectsBounds: (b) => { bounds.copy(b).applyMatrix4(toPiece); return bounds.min.x < e.x && bounds.max.x > -e.x && bounds.min.y < e.y && bounds.max.y > -e.y && bounds.min.z < e.z && bounds.max.z > -e.z; },
         intersectsTriangle: (t) => {
           tri[0].copy(t.a).applyMatrix4(toPiece); tri[1].copy(t.b).applyMatrix4(toPiece); tri[2].copy(t.c).applyMatrix4(toPiece);
-          if (shape.kind === 'ball') { new THREE.Triangle(...tri).closestPointToPoint(p.set(0, 0, 0), p); const d = under(shape, p); if (d > depth) { depth = d; best.copy(p); } return false; }
+          if (shape.kind === 'ball' && !shape.skin) { new THREE.Triangle(...tri).closestPointToPoint(p.set(0, 0, 0), p); const d = under(shape, p); if (d > depth) { depth = d; best.copy(p); } return false; }
           const poly = clip(clip(clip(tri.map((v) => v.clone()), 'x', e.x), 'y', e.y), 'z', e.z);
           for (let i = 1; i + 1 < poly.length; i++) {
             const a = poly[0], b = poly[i], c = poly[i + 1], n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)) / step));

@@ -1,31 +1,56 @@
 import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const target = new THREE.Vector3();
-const raycaster = new THREE.Raycaster();
-// Robot parts drawn by a RenderBatch sit on a layer no camera shows.
-raycaster.layers.enableAll();
-const origin = new THREE.Vector3(), dir = new THREE.Vector3(), local = new THREE.Vector3();
-const clearanceMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const origin = new THREE.Vector3(), local = new THREE.Vector3(), ray = new THREE.Ray();
 
-/** Probe rays cast from the ball's centre (evenly spread, about 10° apart). */
+/** Probe rays that find how the ball seats in its holder (evenly spread, about 10° apart). */
 const PROBES = 320;
 /** Deepest a contact presses the ball in, as a fraction of its radius: past that the part is simply inside the ball. */
 const MAX_DENT = 0.42;
 /**
- * A holder drawn reaching deeper than this into the ball has the ball seated too far into it: the ball is eased back out
- * (up to `MAX_SHIFT` m) until the holder presses in only this far, so it reads as a ball squeezed in a claw rather than a
- * ball with a crater bitten out of it.
+ * How deep the holder presses into the seated ball, as a fraction of its radius (about 1.3 to 2.3 in): a claw that only
+ * grazes it pulls it in until it is squeezed (up to `MAX_PULL` m), one drawn far inside it lets it out (up to `MAX_SHIFT` m). [EST]
  */
-const SEAT_DENT = 0.24, MAX_SHIFT = 0.09;
-/**
- * A dent is full depth within `CORE` of a contact (one probe spacing, so no surface between two probes is left proud of
- * the part) and fades out smoothly by `SHOULDER` (rad), like a pressed inflated ball.
- */
-const CORE = 0.2, SHOULDER = 0.75;
-/** Free surface swells by up to this fraction as the pressed-in volume goes somewhere. */
-const MAX_BULGE = 0.045;
+const GRIP_DENT = 0.16, SEAT_DENT = 0.28, MAX_PULL = 0.04, MAX_SHIFT = 0.09;
+/** How far round the ball (rad) its skin takes to come back to its free shape beside a contact. [EST] */
+const REACH = 0.3;
+/** The whole ball flattens along the squeeze and widens across it: share of the deepest dent, and its most. [EST] */
+const FLATTEN = 0.4, MAX_FLATTEN = 0.08;
+/** Share of the pressed-in volume that swells the free surface (the rest is the air getting denser), and the most it swells. [EST] */
+const SWELL = 0.6, MAX_SWELL = 0.05;
+/** How much smaller all round the ball is where the robot leaves it no room to bulge (`RobotModel.algaeSeated`). [EST] */
+const TIGHT = 0.07;
 /** Gap left between the ball's skin and the part pressing on it (m). */
-const SKIN = 0.004;
+const SKIN = 0.003;
+/** Farther than this from its seat (m) the ball is out of the holder and round again. */
+const FREE_AT = 0.16;
+
+/** A held ALGAE's own mesh: evenly spaced vertices and no seam, so it can be pressed in anywhere without creases. */
+export function heldAlgaeGeometry(radius: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(radius, 12);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  const merged = mergeVertices(g, radius * 1e-4);
+  merged.computeVertexNormals();
+  g.dispose();
+  return merged;
+}
+
+/** Each vertex's neighbours, per vertex count (every held ball has the same mesh). */
+const neighbourCache = new Map<number, number[][]>();
+function neighbours(geometry: THREE.BufferGeometry): number[][] {
+  const n = geometry.getAttribute('position').count, had = neighbourCache.get(n);
+  if (had) return had;
+  const sets = Array.from({ length: n }, () => new Set<number>()), index = geometry.getIndex()!;
+  for (let i = 0; i < index.count; i += 3) for (let e = 0; e < 3; e++) {
+    const a = index.getX(i + e), b = index.getX(i + (e + 1) % 3);
+    sets[a].add(b); sets[b].add(a);
+  }
+  const out = sets.map((s) => [...s]);
+  neighbourCache.set(n, out);
+  return out;
+}
 
 const PROBE_DIRS: THREE.Vector3[] = (() => {
   const out: THREE.Vector3[] = [], golden = Math.PI * (3 - Math.sqrt(5));
@@ -37,83 +62,119 @@ const PROBE_DIRS: THREE.Vector3[] = (() => {
 })();
 
 /**
- * How far each vertex of the held ball is pressed in (0 = untouched, as a fraction of its radius), from the parts of the
- * holder that reach into it. Measured once per grab in the ball's own frame: the holder and the ball move together.
- *
- * Rays from the centre find where the holder's surfaces sit inside the ball; each contact then presses a smooth dent
- * (full depth at the contact, fading over `SHOULDER`), so a roller leaves a rounded dimple and a plate a flat face with
- * soft edges, instead of the surface being cut off vertex by vertex at whatever each ray happened to hit.
+ * The holder's triangles within `range` of the ball's centre, in the ball's frame. CAD grippers run to hundreds of
+ * thousands of triangles; searching only these keeps the measurement (once per robot) to tens of milliseconds.
  */
-function gripDents(mesh: THREE.Mesh, radius: number, shift: THREE.Vector3): Float32Array | undefined {
-  const anchor = mesh.parent, mouth = anchor?.parent;
-  if (!anchor || !mouth) return;
-  mouth.updateWorldMatrix(true, true);
-  const solids: THREE.Mesh[] = [];
-  mouth.traverse(o => {
-    if (o instanceof THREE.Mesh && o !== mesh && !o.userData.heldGamePiece && !o.userData.flowToken && o.parent?.type !== 'Object3D') {
-      const proxy = new THREE.Mesh(o.geometry, clearanceMaterial); // both faces, without touching the robot's materials
-      proxy.matrixAutoUpdate = false; proxy.matrixWorld.copy(o.matrixWorld); solids.push(proxy);
+function holderNear(mouth: THREE.Object3D, mesh: THREE.Mesh, range: number): MeshBVH | null {
+  const out: number[] = [], toBall = mesh.matrixWorld.clone().invert(), m = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  const add = (o: THREE.Object3D): void => {
+    if (o === mesh || o.userData.heldGamePiece || o.userData.flowToken) return;
+    for (const child of o.children) add(child);
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = o.geometry as THREE.BufferGeometry, p = g.getAttribute('position'), index = g.getIndex();
+    if (!p) return;
+    m.multiplyMatrices(toBall, o.matrixWorld);
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    sphere.copy(g.boundingSphere!).applyMatrix4(m);
+    if (sphere.center.length() > sphere.radius + range) return;
+    const at = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) local.fromBufferAttribute(p, i).applyMatrix4(m).toArray(at, i * 3);
+    for (let i = 0, n = index ? index.count : p.count; i + 2 < n; i += 3) {
+      const a = 3 * (index ? index.getX(i) : i), b = 3 * (index ? index.getX(i + 1) : i + 1), c = 3 * (index ? index.getX(i + 2) : i + 2);
+      let near = true;
+      for (let k = 0; k < 3 && near; k++) near = Math.min(at[a + k], at[b + k], at[c + k]) < range && Math.max(at[a + k], at[b + k], at[c + k]) > -range;
+      if (near) out.push(at[a], at[a + 1], at[a + 2], at[b], at[b + 1], at[b + 2], at[c], at[c + 1], at[c + 2]);
     }
-  });
-  if (!solids.length) return;
-  // World length of the ball's radius (the robot is never scaled, but stay correct if it is).
-  const worldRadius = local.set(radius, 0, 0).applyMatrix4(mesh.matrixWorld).distanceTo(origin.set(0, 0, 0).applyMatrix4(mesh.matrixWorld));
-  const depth = new Float32Array(PROBES), push = new THREE.Vector3();
-  let any = false;
-  shift.set(0, 0, 0);
-  for (let pass = 0; pass < 4; pass++) {
-    origin.copy(shift).applyMatrix4(mesh.matrixWorld);
-    any = false; push.set(0, 0, 0);
-    let deepest = 0;
-    for (let i = 0; i < PROBES; i++) {
-      depth[i] = 0;
-      dir.copy(PROBE_DIRS[i]).transformDirection(mesh.matrixWorld);
-      raycaster.set(origin, dir); raycaster.near = 0; raycaster.far = worldRadius;
-      const hit = raycaster.intersectObjects(solids, false)[0];
-      if (!hit) continue;
-      const raw = Math.max(0, 1 - (hit.distance - SKIN) / worldRadius);
-      depth[i] = Math.min(MAX_DENT, raw);
-      any ||= raw > 0; deepest = Math.max(deepest, raw);
-      push.addScaledVector(PROBE_DIRS[i], -raw * raw); // away from where the holder reaches in, deepest contacts first
-    }
-    // Seated too deep: back the ball out of the holder and measure again.
-    if (pass === 3 || deepest <= SEAT_DENT || push.lengthSq() < 1e-9) break;
-    shift.addScaledVector(push.normalize(), Math.min(0.045, (deepest - SEAT_DENT) * radius + 0.004));
-    if (shift.length() > MAX_SHIFT) { shift.setLength(MAX_SHIFT); }
-  }
-  if (!any) return;
-  const positions = mesh.geometry.getAttribute('position'), dents = new Float32Array(positions.count);
-  const cosCore = Math.cos(CORE), cosShoulder = Math.cos(SHOULDER);
-  const free = new Float32Array(positions.count);
-  let mean = 0;
-  for (let v = 0; v < positions.count; v++) {
-    local.fromBufferAttribute(positions, v).normalize();
-    let d = 0, near = 0;
-    for (let i = 0; i < PROBES; i++) {
-      if (depth[i] <= 0) continue;
-      const c = local.dot(PROBE_DIRS[i]);
-      if (c <= cosShoulder) continue;
-      const t = c >= cosCore ? 1 : (c - cosShoulder) / (cosCore - cosShoulder), w = t * t * (3 - 2 * t);
-      d = Math.max(d, depth[i] * w); near = Math.max(near, w);
-    }
-    dents[v] = d; free[v] = 1 - near; mean += d;
-  }
-  mean /= Math.max(1, positions.count);
-  // The air pressed out of the dents swells the surface a little, only well away from anything touching the ball.
-  const bulge = Math.min(MAX_BULGE, mean * 0.6);
-  for (let v = 0; v < dents.length; v++) dents[v] -= bulge * free[v];
-  return dents;
+  };
+  add(mouth);
+  if (!out.length) return null;
+  return new MeshBVH(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3)));
 }
 
 /**
- * Held ALGAE deforms against its holder like the inflated ball it is: pressed in where rollers, plates and claws reach
- * into it, swelling slightly elsewhere, eased in as it is grabbed. Visual only: the field ball and its collision radius
- * are unchanged, and the shared sphere geometry is never edited (the held mesh gets its own copy).
+ * How far each vertex of the held ball is pressed in (negative: swollen out), as a fraction of its radius, from the parts
+ * of the holder that reach into it. Measured once per holder in the ball's own frame: the holder and the ball move together.
  *
- * `scale` (the model's grip squeeze, in the holder's axes) is only used, gently, when nothing presses on the ball: a
- * vacuum cup or an anchor with no drawn holder.
+ * The ball is an inflated skin: it lies against whatever it is pulled into, is stretched smoothly between and beside the
+ * contacts, flattens as a whole along the squeeze, and the air pushed out of the dents swells the free surface.
  */
-export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [number, number, number], dt: number, _throat = false): void {
+function gripDents(mesh: THREE.Mesh, radius: number, shift: THREE.Vector3, seated: boolean): Float32Array | undefined {
+  const anchor = mesh.parent, mouth = anchor?.parent;
+  if (!anchor || !mouth) return;
+  mouth.updateWorldMatrix(true, true);
+  const tree = holderNear(mouth, mesh, radius * (1 + MAX_SWELL + MAX_FLATTEN) + MAX_SHIFT);
+  if (!tree) return;
+  /** Distance from the (shifted) centre to the holder along `d`, as a fraction of the radius. */
+  const reach = (d: THREE.Vector3, far: number): number => {
+    ray.origin.copy(origin); ray.direction.copy(d);
+    const hit = tree.raycastFirst(ray, THREE.DoubleSide, 0, radius * far);
+    return hit ? (hit.distance - SKIN) / radius : Infinity;
+  };
+  const push = new THREE.Vector3(), best = new THREE.Vector3();
+  let error = Infinity;
+  shift.set(0, 0, 0);
+  for (let pass = 0; pass < (seated ? 0 : 6); pass++) {
+    origin.copy(shift);
+    push.set(0, 0, 0);
+    let deepest = 0;
+    for (const d of PROBE_DIRS) {
+      const raw = Math.max(0, 1 - reach(d, pass ? 1 : 1.12) + (pass ? 0 : 0.12)); // a holder just short of the ball counts as its grip too
+      deepest = Math.max(deepest, pass ? raw : raw - 0.12);
+      push.addScaledVector(d, -raw * raw); // away from where the holder reaches in, deepest contacts first
+    }
+    const off = deepest > SEAT_DENT ? deepest - SEAT_DENT : deepest < GRIP_DENT ? deepest - GRIP_DENT : 0;
+    if (Math.abs(off) < error) { error = Math.abs(off); best.copy(shift); }
+    if (!off || push.lengthSq() < 1e-9) break;
+    const out = off > 0;
+    shift.addScaledVector(push.normalize(), out ? Math.min(0.045, off * radius + 0.004) : Math.max(-0.02, off * radius - 0.002));
+    shift.clampLength(0, out ? MAX_SHIFT : MAX_PULL);
+  }
+  shift.copy(best);
+
+  // How far out the skin may be at each vertex before it meets the holder.
+  origin.copy(shift);
+  const positions = mesh.geometry.getAttribute('position'), n = positions.count, near = neighbours(mesh.geometry);
+  const dirs = Array.from({ length: n }, (_, v) => new THREE.Vector3().fromBufferAttribute(positions, v).normalize());
+  const hits = dirs.map((d) => Math.max(-MAX_DENT, reach(d, 1 + MAX_SWELL + MAX_FLATTEN) - 1));
+  let deepest = 0;
+  for (const h of hits) deepest = Math.max(deepest, -h);
+  if (deepest <= 0) { shift.set(0, 0, 0); return; }
+  const limit = hits.map((h, v) => near[v].reduce((m, w) => Math.min(m, hits[w]), h)); // parts thinner than the mesh stay outside too
+
+  // The direction of the squeeze: contacts weighted by how deep they press.
+  const q = [0, 0, 0, 0, 0, 0]; let trace = 0;
+  for (let v = 0; v < n; v++) if (hits[v] < 0) {
+    const d = dirs[v], w = -hits[v];
+    q[0] += w * d.x * d.x; q[1] += w * d.y * d.y; q[2] += w * d.z * d.z; q[3] += w * d.x * d.y; q[4] += w * d.y * d.z; q[5] += w * d.z * d.x; trace += w;
+  }
+  const flat = Math.min(MAX_FLATTEN, deepest * FLATTEN);
+  const rest = dirs.map((d) => -flat * ((q[0] * d.x * d.x + q[1] * d.y * d.y + q[2] * d.z * d.z + 2 * (q[3] * d.x * d.y + q[4] * d.y * d.z + q[5] * d.z * d.x)) / trace - 1 / 3) - (seated ? TIGHT : 0));
+
+  // The skin at rest under tension and air pressure, held back where it touches.
+  const u = rest.map((r, v) => Math.min(r, limit[v])), edge = dirs[0].angleTo(dirs[near[0][0]]), k = (edge / REACH) ** 2 / 4;
+  let swell = 0;
+  for (let round = 0; round < 5; round++) {
+    for (let it = 0; it < 40; it++) for (let v = 0; v < n; v++) {
+      let sum = 0; for (const w of near[v]) sum += u[w] - rest[w];
+      u[v] = Math.min(limit[v], rest[v] + (sum / near[v].length + k * swell) / (1 + k));
+    }
+    let pressed = 0, lost = 0;
+    for (let v = 0; v < n; v++) { lost += 1 - (1 + u[v]) ** 3; pressed += Math.max(0, rest[v] + swell - u[v]); }
+    swell = THREE.MathUtils.clamp(swell + (lost - (1 - SWELL) * 3 * pressed) / (3 * n), 0, seated ? 0 : MAX_SWELL);
+  }
+  return Float32Array.from(u, (x) => -x);
+}
+
+/**
+ * Held ALGAE deforms against its holder like the inflated ball it is (`gripDents`), squeezed in as it reaches its seat and
+ * springing back as it leaves. Visual only: the field ball and its collision radius are unchanged, and the shared sphere
+ * geometry is never edited (the held mesh gets its own copy).
+ *
+ * `scale` (the model's grip squeeze, in the holder's axes) is only used, gently, when nothing presses on the ball: an
+ * anchor with no drawn holder. `away`: how far the ball was drawn from its seat (m). `seated`: there is
+ * no room round it to settle further into the holder than its anchor, or to bulge.
+ */
+export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [number, number, number], dt: number, away = 0, seated = false): void {
   if (!visible) {
     if (mesh.userData.gripActive && mesh.userData.gripOriginal) restore(mesh);
     mesh.scale.setScalar(1); mesh.userData.gripActive = false; mesh.userData.gripBlend = 0; return;
@@ -129,11 +190,12 @@ export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [num
     mesh.userData.gripAnchor = mesh.parent; mesh.userData.gripChecked = false; mesh.userData.gripDents = undefined; mesh.userData.gripBlend = 0;
     restore(mesh); mesh.scale.setScalar(1);
   }
-  if (mesh.userData.gripPressed) { restore(mesh); mesh.userData.gripPressed = false; mesh.userData.gripBlend = Math.min(0.99, mesh.userData.gripBlend ?? 0); }
+  const pressed = !!mesh.userData.gripPressed;
+  if (pressed) { restore(mesh); mesh.userData.gripPressed = false; }
   const original = mesh.userData.gripOriginal as Float32Array;
   if (!mesh.userData.gripChecked) {
     mesh.userData.gripShift ??= new THREE.Vector3();
-    mesh.userData.gripDents = gripDents(mesh, Math.hypot(original[0], original[1], original[2]), mesh.userData.gripShift);
+    mesh.userData.gripDents = gripDents(mesh, Math.hypot(original[0], original[1], original[2]), mesh.userData.gripShift, seated);
     mesh.userData.gripChecked = !!mesh.parent?.parent;
   }
   const ease = 1 - Math.exp(-14 * Math.max(0, dt));
@@ -143,9 +205,9 @@ export function animateAlgaeGrip(mesh: THREE.Mesh, visible: boolean, scale: [num
     return;
   }
   mesh.scale.setScalar(1);
-  const blend = mesh.userData.gripBlend ?? 0;
-  if (blend >= 0.999) return; // settled: nothing to upload
-  const next = dt > 0 ? Math.min(1, blend + (1 - blend) * ease + 1e-3) : 1;
+  const blend = mesh.userData.gripBlend ?? 0, want = seated ? 1 : 1 - THREE.MathUtils.smoothstep(away, 0.02, FREE_AT); // no room: squeezed all the way through
+  if (!pressed && Math.abs(want - blend) < 1e-3) return; // settled: nothing to upload
+  const step = (want - blend) * ease, next = dt <= 0 || Math.abs(want - blend) < 5e-3 ? want : blend + step;
   mesh.userData.gripBlend = next;
   const positions = mesh.geometry.getAttribute('position'), shift = mesh.userData.gripShift as THREE.Vector3;
   const sx = shift.x * next, sy = shift.y * next, sz = shift.z * next;

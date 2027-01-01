@@ -10,7 +10,7 @@ import { PIN_SEPARATION, PinTracker, reportPins } from '@engine/match/pinning';
 import { ageContacts, newContact, Referee, type ContactEpisodes } from '@engine/match/referee';
 import { throwVelocity } from '@engine/gamepiece/pool';
 import { groundSideSign, stationFace, toolLateral } from '@engine/robot/config';
-import { animateAlgaeGrip, pressAlgae } from './algaeVisual';
+import { animateAlgaeGrip, heldAlgaeGeometry, pressAlgae } from './algaeVisual';
 import type { PlaceAnim } from '@engine/robot/models';
 import { reachSpeed } from '@engine/robot/mechanismSpeeds';
 import { handoffPoint, overBumper } from '@engine/robot/handoff';
@@ -166,7 +166,9 @@ export class ReefscapeRules implements SeasonRules {
   private readonly tmpQ = new THREE.Quaternion();
   private readonly tmpQ2 = new THREE.Quaternion();
   private readonly tmpV = new THREE.Vector3();
-  private readonly algaeGeo = new THREE.SphereGeometry(C.ALGAE_RADIUS, 32, 22); // held ALGAE (a handful of meshes): round up close
+  /** How far each robot's ALGAE was last drawn from its seat (m): riding in, or on its way out. */
+  private readonly algaeAway = new Map<number, number>();
+  private readonly algaeGeo = heldAlgaeGeometry(C.ALGAE_RADIUS); // held ALGAE (a handful of meshes): round up close, and it deforms
   private readonly coralMat = new THREE.MeshStandardMaterial({ color: C.COLORS.coral, roughness: 0.65, side: THREE.DoubleSide });
   private readonly algaeMat = new THREE.MeshStandardMaterial({ color: C.COLORS.algae, roughness: 0.7 });
 
@@ -1572,7 +1574,8 @@ export class ReefscapeRules implements SeasonRules {
       const seat = m.inIntake ? robot.modelTroughSeat : undefined;
       if (seat) this.seatInIntake(robot, held.coral, seat);
       if (!anchor) held.algae.position.set(0.36, -0.24, 0);
-      animateAlgaeGrip(held.algae, held.algae.visible, robot.modelAlgaeGripScale, dt, robot.modelAlgaeGripThroat);
+      animateAlgaeGrip(held.algae, held.algae.visible, robot.modelAlgaeGripScale, dt, this.algaeAway.get(robot.id) ?? 0, robot.modelAlgaeSeated);
+      const algaeSeat = held.algae.position.clone();
       const ejecting = (m.eject ?? 0) > 0;
       if (m.handoff > 0 && held.coral.visible) this.animateHandoff(robot, held.coral, this.handoffProgress(robot, m.handoff));
       if (ejecting && !m.out && held.coral.visible) this.animateEject(robot, held.coral, m);
@@ -1580,6 +1583,7 @@ export class ReefscapeRules implements SeasonRules {
       if (ejecting && (m.out === 'net' || m.out === 'proc') && held.algae.visible) this.animateAlgaeOut(robot, held.algae, m);
       this.glide(robot, held.coral, false, seat ? 'intake' : buffered ? 'buffer' : m.handoff > 0 ? 'handoff' : 'tool', dt);
       this.glide(robot, held.algae, true, 'tool', dt);
+      this.algaeAway.set(robot.id, held.algae.visible ? held.algae.position.distanceTo(algaeSeat) : 1);
     }
     this.pulled.clear();
   }

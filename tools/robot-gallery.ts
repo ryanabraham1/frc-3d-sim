@@ -11,7 +11,7 @@ import { overBumper } from '../src/engine/robot/handoff';
 import { CORAL_RADIUS } from '../src/seasons/2025-reefscape/constants';
 import { blendCoralPose, coralReleasePose, coralTransferPose, ejectTravel } from '../src/seasons/2025-reefscape/transferVisual';
 import { EJECT_SECONDS } from '../src/seasons/2025-reefscape/rules';
-import { animateAlgaeGrip } from '../src/seasons/2025-reefscape/algaeVisual';
+import { animateAlgaeGrip, heldAlgaeGeometry } from '../src/seasons/2025-reefscape/algaeVisual';
 import { coralGeometry } from '../src/seasons/2025-reefscape/field';
 import { setRobotEnvironment } from '../src/engine/robot/models';
 import { prepareCadModels, setCadModelsEnabled, setCadAnimationEnabled, CAD_MODEL_IDS, CAD_2024_MODEL_IDS, CAD_2025_MODEL_IDS, ADAPTED_CAD_MODEL_IDS, HERO_CAD_MODEL_IDS } from '../src/engine/robot/cadModels';
@@ -110,7 +110,7 @@ function build() {
     const coral = s.gamePiece.shape === 'tube' ? new THREE.Mesh(coralGeometry(),new THREE.MeshStandardMaterial({ color:s.gamePiece.color,roughness:.6 })) : undefined;
     if (coral) { coral.visible=false; robot.visual.add(coral); }
     if(coral)coral.userData.heldGamePiece=true;
-    const algae = coral ? new THREE.Mesh(new THREE.SphereGeometry(.206,32,22),new THREE.MeshStandardMaterial({color:0x54cbbb,roughness:.7})) : undefined;
+    const algae = coral ? new THREE.Mesh(heldAlgaeGeometry(.206),new THREE.MeshStandardMaterial({color:0x54cbbb,roughness:.7})) : undefined;
     if (algae) { algae.visible=false; robot.visual.add(algae); }
     items.push({scene,robot,physics,el,camera,t:0,next:0,coral,algae,note});
   }
@@ -239,7 +239,7 @@ function frame(now: number) {
         const anchor=r.modelAlgaeAnchor ?? r.modelHeldAnchor;
         if (anchor) { if (i.algae.parent!==anchor) anchor.add(i.algae); i.algae.position.set(0,0,0); }
       }
-      animateAlgaeGrip(i.algae,i.algae.visible,r.modelAlgaeGripScale,dt,r.modelAlgaeGripThroat);
+      animateAlgaeGrip(i.algae,i.algae.visible,r.modelAlgaeGripScale,dt,0,r.modelAlgaeSeated);
 
     }
     // Gallery uses the exact built model, animated through Robot; climb preview is driven by its replicated state.

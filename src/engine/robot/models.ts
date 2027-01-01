@@ -217,8 +217,8 @@ export interface RobotModel {
   algaeAnchor?: THREE.Object3D;
   /** Visual ALGAE compression in the local axes of its holder. */
   algaeGripScale?: [number, number, number];
-  /** A round ball with localized compression at the claw throat. */
-  algaeGripThroat?: boolean;
+  /** The frame or bumper is close round the held ALGAE: it stays exactly on `algaeAnchor` and is squeezed smaller instead of bulging out. */
+  algaeSeated?: boolean;
   /** Where a piece rides on the ground intake (its roller), so seasons can animate the handoff to `heldAnchor`. */
   intakeAnchor?: THREE.Object3D;
   /** Where the floor intake holds a CORAL it keeps for L1, when that isn't `intakeAnchor` (a pass-through's is under its front roller). */

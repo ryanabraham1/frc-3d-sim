@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { animateAlgaeGrip } from '../src/seasons/2025-reefscape/algaeVisual';
+import { animateAlgaeGrip, heldAlgaeGeometry } from '../src/seasons/2025-reefscape/algaeVisual';
 
 const R = .206;
-const ball = () => new THREE.Mesh(new THREE.SphereGeometry(R, 32, 22), new THREE.MeshBasicMaterial());
+const ball = () => { const m = new THREE.Mesh(heldAlgaeGeometry(R), new THREE.MeshBasicMaterial()); m.userData.heldGamePiece = true; return m; };
 function gripped(plateX: number) {
   const mouth = new THREE.Group(), anchor = new THREE.Object3D(); mouth.add(anchor);
   const plate = new THREE.Mesh(new THREE.BoxGeometry(.03, .5, .5), new THREE.MeshBasicMaterial()); plate.position.x = plateX; mouth.add(plate);
@@ -18,12 +18,12 @@ it('held ALGAE is pressed flat against the part reaching into it instead of clip
   // The plate's face is at x = .135: the skin stops just short of it, and the free side only swells slightly.
   expect(box.max.x).toBeLessThan(.135);
   expect(box.max.x).toBeGreaterThan(.115);
-  // Seated that deep, the ball backs a little out of the holder rather than caving in, and its free side only swells slightly.
+  // Seated that deep, the ball backs a little out of the holder rather than caving in, and as a whole it only flattens slightly.
   const shift = (held.userData.gripShift as THREE.Vector3).x;
   expect(shift).toBeLessThan(0);
   expect(shift).toBeGreaterThan(-.09);
-  expect(box.min.x - shift).toBeLessThan(-R + 1e-4);
-  expect(box.min.x - shift).toBeGreaterThan(-R * 1.05);
+  expect(box.min.x - shift).toBeLessThan(-R * .94);
+  expect(box.min.x - shift).toBeGreaterThan(-R * 1.06);
   expect(held.scale.toArray()).toEqual([1, 1, 1]);
   // The shared sphere every other ball uses is untouched.
   expect(held.geometry).not.toBe(source);
@@ -58,7 +58,60 @@ it('springs back round when released or handed to a holder that does not touch i
   expect(Array.from(held.geometry.getAttribute('position').array)).toEqual(round);
   const { anchor, plate } = gripped(.6); plate.position.x = .6; anchor.add(held);
   const box = settle(held);
-  expect(box.max.x).toBeCloseTo(R, 4);
+  expect(box.max.x).toBeCloseTo(R, 3);
   // Nothing presses on it: only the model's (gentle) squeeze shows.
   expect(held.scale.x).toBeCloseTo(.92, 3);
+});
+
+const volume = (m: THREE.Mesh) => {
+  const p = m.geometry.getAttribute('position'), ix = m.geometry.getIndex()!, [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let v = 0;
+  for (let i = 0; i < ix.count; i += 3) v += a.fromBufferAttribute(p, ix.getX(i)).dot(b.fromBufferAttribute(p, ix.getX(i + 1)).cross(c.fromBufferAttribute(p, ix.getX(i + 2)))) / 6;
+  return v;
+};
+
+it('a claw that only grazes the ball pulls it in until it is squeezed', () => {
+  const { held } = gripped(R + .013), box = settle(held), shift = (held.userData.gripShift as THREE.Vector3).x; // the plate's face just short of the skin
+  expect(shift).toBeGreaterThan(.02);
+  expect(shift).toBeLessThan(.0401);
+  expect(box.max.x).toBeLessThan(R - .002);
+  expect(shift + R - box.max.x).toBeGreaterThan(.025); // flattened by more than an inch
+});
+
+it('squeezed between two wheels it narrows there, bulges elsewhere and keeps nearly all its air', () => {
+  const { mouth, held, plate } = gripped(R), free = volume(held);
+  const other = plate.clone(); other.position.x = -R; mouth.add(other); plate.position.x = R; // 30 mm plates: 191 mm each side
+  plate.position.x -= .02; other.position.x += .02;
+  const box = settle(held);
+  expect(box.max.x - box.min.x).toBeLessThan(2 * R - .06);
+  expect(box.max.y).toBeGreaterThan(R * 1.03);
+  expect(box.max.y).toBeLessThan(R * 1.12);
+  expect(volume(held) / free).toBeGreaterThan(.95);
+  expect(volume(held) / free).toBeLessThan(1.01);
+});
+
+it('is round on the way in, squeezed on its seat and round again once it has left', () => {
+  const { held } = gripped(.15), width = (away: number) => { for (let i = 0; i < 60; i++) animateAlgaeGrip(held, true, [1, 1, 1], .03, away); held.geometry.computeBoundingBox(); const b = held.geometry.boundingBox!; return b.max.x - b.min.x; };
+  expect(width(.3)).toBeCloseTo(2 * R, 3);
+  const seated = width(0);
+  expect(seated).toBeLessThan(2 * R - .03);
+  const leaving = width(.09);
+  expect(leaving).toBeGreaterThan(seated); expect(leaving).toBeLessThan(2 * R - .003);
+  expect(width(.3)).toBeCloseTo(2 * R, 3);
+});
+
+it('where the robot leaves no room it is squeezed smaller instead of bulging or moving', () => {
+  const { held } = gripped(.17);
+  for (let i = 0; i < 60; i++) animateAlgaeGrip(held, true, [1, 1, 1], .03, 0, true);
+  const p = held.geometry.getAttribute('position'), v = new THREE.Vector3(); let most = 0;
+  for (let i = 0; i < p.count; i++) most = Math.max(most, v.fromBufferAttribute(p, i).length());
+  expect(most).toBeLessThan(R * .98);
+  expect((held.userData.gripShift as THREE.Vector3).length()).toBe(0);
+});
+
+it('sees holders loaded from CAD, whose parts hang on plain Object3D nodes, but not other held pieces', () => {
+  const { mouth, held, plate } = gripped(.15), node = new THREE.Object3D(); mouth.add(node); node.add(plate);
+  settle(held); expect(held.userData.gripDents).toBeDefined();
+  const b = gripped(.15); b.plate.userData.heldGamePiece = true;
+  settle(b.held); expect(b.held.userData.gripDents).toBeUndefined();
 });

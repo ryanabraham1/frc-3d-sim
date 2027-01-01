@@ -38,7 +38,7 @@ export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () =>
   // The export leaves out what holds the two small boards behind the front rail: a post on the belly pan [EST].
   const post = new THREE.Group(); root.add(post); bar(post, [.2325, .018, -.045], [.2325, .066, -.045], .016, mat(0x2a2c30));
   const stage = root.getObjectByName('elevator-stage');
-  const held = anchor(root, head, CORAL), algae = anchor(root, head, ALGAE);
+  const held = anchor(root, head, CORAL), algae = anchor(root, arm, ALGAE); // on the arm: its four wheels carry the ball
   root.traverse((o) => { if (/^mesh_(50|69)/.test(o.name)) o.userData.spins = true; }); // the claw's four wheels, the intake's rollers
   const intake = mount(root, 'intake', HINGE), cup = anchor(root, intake, CUP);
   let y = REST, turn = Math.PI, deploy = 0, last = 1;

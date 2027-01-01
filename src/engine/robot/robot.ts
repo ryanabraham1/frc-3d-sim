@@ -868,7 +868,7 @@ export class Robot {
   /** Where the team model holds a game piece (seasons parent their held-piece mesh here), if it has one. */
   get modelAlgaeGripScale(): [number, number, number] { return this.model?.algaeGripScale ?? [.94, 1.04, .68]; }
 
-  get modelAlgaeGripThroat(): boolean { return this.model?.algaeGripThroat ?? false; }
+  get modelAlgaeSeated(): boolean { return this.model?.algaeSeated ?? false; }
   get modelAlgaeAnchor(): THREE.Object3D | undefined { return this.model?.algaeAnchor; }
 
   get modelCoralAxis(): [number,number,number] | undefined { return this.model?.coralAxis; }
