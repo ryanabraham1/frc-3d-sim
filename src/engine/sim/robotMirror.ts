@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { refreshNormals } from '../render/normals';
 import type { Robot } from '../robot/robot';
 
 /**
@@ -37,6 +38,11 @@ export interface RobotVisualFrame {
 }
 
 type LookMaterial = THREE.Material & { color?: THREE.Color; emissive?: THREE.Color; emissiveIntensity?: number };
+
+/** Most parts never turn: setting a quaternion also works out its Euler angles, so leave those that are already there. */
+function turn(q: THREE.Quaternion, from: Float32Array, at: number): void {
+  if (q.x !== from[at] || q.y !== from[at + 1] || q.z !== from[at + 2] || q.w !== from[at + 3]) q.set(from[at], from[at + 1], from[at + 2], from[at + 3]);
+}
 
 export class RobotMirror {
   /** Every node under the robot's root at build time, depth first (the root itself first). */
@@ -159,7 +165,7 @@ export class RobotMirror {
       p.needsUpdate = true;
       const cells = mesh.geometry.index;
       if (index && cells && cells.array.length === index.length) { cells.array.set(index); cells.needsUpdate = true; }
-      if (mesh instanceof THREE.Mesh) mesh.geometry.computeVertexNormals();
+      if (mesh instanceof THREE.Mesh) refreshNormals(mesh.geometry);
       mesh.geometry.computeBoundingSphere();
     }
     for (const { k, count, matrices } of f.inst) {
@@ -207,16 +213,19 @@ export class RobotMirror {
         o.scale.set(a[j + 7], a[j + 8], a[j + 9]);
       } else if (k >= 1 || a === b || (reparented && !previousParents)) {
         o.position.set(b[j], b[j + 1], b[j + 2]);
-        o.quaternion.set(b[j + 3], b[j + 4], b[j + 5], b[j + 6]);
+        turn(o.quaternion, b, j + 3);
         o.scale.set(b[j + 7], b[j + 8], b[j + 9]);
       } else {
         // A node that jumped (a robot reset, a mechanism snapping to a new pose) is drawn where it is.
         const dx = b[j] - a[j], dy = b[j + 1] - a[j + 1], dz = b[j + 2] - a[j + 2];
         const t = dx * dx + dy * dy + dz * dz < 1 ? k : 1;
         o.position.set(a[j] + dx * t, a[j + 1] + dy * t, a[j + 2] + dz * t);
-        this.qa.set(a[j + 3], a[j + 4], a[j + 5], a[j + 6]);
-        this.qb.set(b[j + 3], b[j + 4], b[j + 5], b[j + 6]);
-        o.quaternion.slerpQuaternions(this.qa, this.qb, t);
+        if (a[j + 3] === b[j + 3] && a[j + 4] === b[j + 4] && a[j + 5] === b[j + 5] && a[j + 6] === b[j + 6]) turn(o.quaternion, b, j + 3);
+        else {
+          this.qa.set(a[j + 3], a[j + 4], a[j + 5], a[j + 6]);
+          this.qb.set(b[j + 3], b[j + 4], b[j + 5], b[j + 6]);
+          o.quaternion.slerpQuaternions(this.qa, this.qb, t);
+        }
         o.scale.set(a[j + 7] + (b[j + 7] - a[j + 7]) * t, a[j + 8] + (b[j + 8] - a[j + 8]) * t, a[j + 9] + (b[j + 9] - a[j + 9]) * t);
       }
       o.visible = (k < 1 ? a : b)[j + 10] > 0.5;

@@ -4,6 +4,7 @@ import { arenaEnvironment, disposeEnvironment } from './arenaEnvironment';
 import { getRobotEnvironment, setRobotEnvironment } from '../robot/models';
 import { disposeScene, releaseRenderer } from './disposeScene';
 import { mergeStatic } from './mergeStatic';
+import { fadedSamples } from './occlusionFader';
 import { SceneBatcher } from './batch/sceneBatcher';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -339,8 +340,9 @@ export class Renderer {
    * Compile every shader the match will use, then draw one frame, all behind the loading screen. WebGL otherwise
    * compiles each one the first time it's drawn: a 300-500 ms freeze on the first frame and 50-100 ms hitches later (on a
    * host, those also held up every guest's snapshots). Waits for the driver (parallel compile) at most `timeoutMs`.
+   * `fading`: what may turn see-through during the match (see OcclusionFader).
    */
-  async prewarm(timeoutMs = 4000): Promise<void> {
+  async prewarm(fading?: THREE.Object3D, timeoutMs = 4000): Promise<void> {
     // Game pieces are instanced on the field but drawn one by one while they move through a robot: a separate shader.
     const singles = new THREE.Group();
     const seen = new Set<THREE.Material>();
@@ -354,6 +356,7 @@ export class Renderer {
       single.scale.setScalar(1e-6);
       singles.add(single);
     });
+    if (fading) singles.add(...this.fadedKinds = fadedSamples(fading));
     this.scene.add(singles);
     this.scene.updateMatrixWorld();
     if (this.batcher) this.syncBatches(this.batcher);
@@ -370,6 +373,8 @@ export class Renderer {
     this.scene.remove(singles);
   }
 
+  /** Kept so their shaders are: one nothing uses any more is thrown away. */
+  private fadedKinds: THREE.Mesh[] = [];
   private disposed = false;
 
   dispose(): void {
@@ -378,6 +383,8 @@ export class Renderer {
     this.batcher?.dispose();
     this.batcher = null;
     this.rebatch = () => {};
+    for (const m of this.fadedKinds) (m.material as THREE.Material).dispose();
+    this.fadedKinds = [];
     disposeScene(this.scene);
     if (getRobotEnvironment() === this.environment.texture) setRobotEnvironment(null);
     this.environment.dispose();

@@ -1,14 +1,23 @@
 /**
- * The few DOM calls robot models and field builders make (canvas textures for bumper numbers, AprilTags, labels) get an
- * OffscreenCanvas in the simulation worker. Nothing there is rendered; the textures only need to exist.
+ * The few DOM calls robot models and field builders make (canvas textures for bumper numbers, AprilTags, labels) get a
+ * stand-in in the simulation worker. Nothing there is rendered; the textures only need to exist. Not an OffscreenCanvas:
+ * looking up a font for one waits for the page's thread, which is busy building its own copy of the match (2-4 s a load).
  * Imported first by worker.ts, before any module that touches `document` at load time.
  */
+const nothing = () => undefined;
+/** Takes every drawing call and setting, and draws nothing. */
+const pen = (canvas: object) => new Proxy({ canvas } as Record<string | symbol, unknown>, {
+  get: (known, key) => key in known ? known[key]
+    : key === 'measureText' ? (text: string) => ({ width: text.length * 120, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * 120, actualBoundingBoxAscent: 140, actualBoundingBoxDescent: 2 })
+      : /^create.*(Gradient|Pattern)$/.test(String(key)) ? () => ({ addColorStop: nothing, setTransform: nothing }) : nothing,
+});
 const g = globalThis as unknown as Record<string, unknown>;
 if (typeof g.document === 'undefined') {
   const make = (tag: string) => {
     if (tag.toLowerCase() === 'canvas') {
-      const c = new OffscreenCanvas(1, 1) as unknown as Record<string, unknown>;
-      c.style = {};
+      const c: Record<string, unknown> = { width: 300, height: 150, style: {}, addEventListener: nothing, removeEventListener: nothing };
+      const context = pen(c);
+      c.getContext = () => context;
       return c;
     }
     return { style: {}, setAttribute() {}, appendChild() {}, addEventListener() {}, removeEventListener() {} };

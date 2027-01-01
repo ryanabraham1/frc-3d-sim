@@ -47,21 +47,37 @@ function regroup(mesh: THREE.Mesh, node: string, swapOf: (tri: number) => Swap):
   if (kept.length || whole) mesh.geometry = subset(mesh.geometry, kept); else mesh.visible = false;
 }
 
+/** A mesh's connected pieces: the piece of each vertex (ask `find(id[vertex])`) and every piece's bounds (robot frame). */
+interface Pieces { id: Int32Array; boxes: THREE.Box3[]; find(i: number): number }
+/** Worked out once per CAD part: every robot of a model, and the copy its moving parts are found with, share the geometry. */
+const known = new WeakMap<THREE.BufferGeometry, { key: string; pieces: Pieces }>();
+function piecesOf(geometry: THREE.BufferGeometry, to: THREE.Matrix4): Pieces {
+  const pos = geometry.getAttribute('position'), idx = geometry.index, n = idx ? idx.count : pos.count;
+  const key = `${(pos as THREE.BufferAttribute).version}/${pos.count}/${n}/${to.elements.join()}`, before = known.get(geometry);
+  if (before?.key === key) return before.pieces;
+  const at = (i: number) => idx ? idx.getX(i) : i, seen = new Map<number, number>(), up: number[] = [], boxes: THREE.Box3[] = [], id = new Int32Array(pos.count), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(to);
+    // To 0.1 mm, as one number (good to +-6.5 m).
+    const spot = ((Math.round(v.x * 1e4) + 65536) * 131072 + Math.round(v.y * 1e4) + 65536) * 131072 + Math.round(v.z * 1e4) + 65536;
+    let k = seen.get(spot);
+    if (k === undefined) { seen.set(spot, k = up.length); up.push(k); boxes.push(new THREE.Box3(v.clone(), v.clone())); }
+    id[i] = k;
+  }
+  const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i += 3) for (let c = 1; c < 3; c++) { const a = find(id[at(i)]), b = find(id[at(i + c)]); if (a !== b) { up[b] = a; boxes[a].union(boxes[b]); } }
+  const pieces = { id, boxes, find };
+  known.set(geometry, { key, pieces });
+  return pieces;
+}
+
 /** Repaints whole connected pieces, chosen by their bounds and centre in the robot frame. */
 export function repaint(root: THREE.Object3D, node: string, swatch: string, choose: (box: THREE.Box3, centre: THREE.Vector3) => Swap): void {
   root.updateMatrixWorld(true);
-  const inv = root.matrixWorld.clone().invert(), v = new THREE.Vector3();
+  const inv = root.matrixWorld.clone().invert();
   for (const mesh of targets(root, node, swatch)) {
-    const to = inv.clone().multiply(mesh.matrixWorld), pos = mesh.geometry.getAttribute('position'), idx = mesh.geometry.index, n = idx ? idx.count : pos.count;
-    const at = (i: number) => idx ? idx.getX(i) : i, seen = new Map<string, number>(), up: number[] = [], boxes: THREE.Box3[] = [], id = new Int32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(to);
-      const key = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`; let k = seen.get(key);
-      if (k === undefined) { seen.set(key, k = up.length); up.push(k); boxes.push(new THREE.Box3(v.clone(), v.clone())); }
-      id[i] = k;
-    }
-    const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-    for (let i = 0; i < n; i += 3) for (let c = 1; c < 3; c++) { const a = find(id[at(i)]), b = find(id[at(i + c)]); if (a !== b) { up[b] = a; boxes[a].union(boxes[b]); } }
+    const idx = mesh.geometry.index, at = (i: number) => idx ? idx.getX(i) : i;
+    const { id, boxes, find } = piecesOf(mesh.geometry, inv.clone().multiply(mesh.matrixWorld));
     const chosen = new Map<number, Swap>();
     regroup(mesh, node, (i) => { const r = find(id[at(i)]); if (!chosen.has(r)) chosen.set(r, choose(boxes[r], boxes[r].getCenter(new THREE.Vector3()))); return chosen.get(r); });
   }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { discardSimulationWorker, warmSimulationWorker } from '../src/engine/sim/workerBoot';
+import { beginSimulation, discardSimulationWorker, warmSimulationWorker } from '../src/engine/sim/workerBoot';
 import { WorkerSim, type WorkerSimInit } from '../src/engine/sim/workerSim';
 import type { MatchWorld } from '../src/engine/core/matchWorld';
 
@@ -71,4 +71,24 @@ it('a newly released field piece appears on the same render boundary as the held
     expect(draw.mock.calls.at(-1)![1]).toBeInstanceOf(Object);
     expect(draw.mock.calls.at(-1)![1].y).toBeCloseTo(1.95);
   } finally { clock.mockRestore(); sim.dispose(); }
+});
+
+it('the worker starts building its match before the page has built its own, and is told only once', async () => {
+  browser();
+  warmSimulationWorker([]);
+  const init = { speed: 1 } as WorkerSimInit, worker = FakeWorker.instances[0];
+  beginSimulation(init);
+  expect(worker.messages.at(-1)).toEqual({ t: 'init', speed: 1 });
+  const sim = new WorkerSim({ robots: [] } as unknown as MatchWorld, init, () => {}, () => {});
+  try {
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.messages.filter((m) => (m as { t: string }).t === 'init')).toHaveLength(1);
+    worker.onmessage!({ data: { t: 'ready', shapes: [] } });
+    await sim.started;
+  } finally { sim.dispose(); }
+  // The next match gets a worker of its own.
+  const next = new WorkerSim({ robots: [] } as unknown as MatchWorld, init, () => {}, () => {});
+  expect(FakeWorker.instances).toHaveLength(2);
+  expect(FakeWorker.instances[1].messages).toEqual([{ t: 'init', speed: 1 }]);
+  next.dispose();
 });

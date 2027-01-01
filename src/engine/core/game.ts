@@ -37,7 +37,8 @@ import { MatchWorld } from './matchWorld';
 import { MatchSim, PRE_MATCH_COUNTDOWN, botSettings, type SimRecovery } from './matchSim';
 import { FrameHealth } from '../render/frameHealth';
 import { IDLE_SNAPSHOT_MS, SNAPSHOT_EVERY_STEPS } from '../sim/hostStream';
-import { WorkerSim } from '../sim/workerSim';
+import { beginSimulation } from '../sim/workerBoot';
+import { WorkerSim, type WorkerSimInit } from '../sim/workerSim';
 import type { SimEvent } from '../sim/protocol';
 import { Mesh } from 'three';
 import type { GhostRun } from '../ghost/format';
@@ -285,6 +286,7 @@ export class Game {
     const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
     const self = this;
     const worker = this.role !== 'client' && workerAllowed();
+    if (worker) beginSimulation(this.workerInit(mine?.id ?? null));
     this.world = new MatchWorld(R, season, this.setup, {
       scene: this.renderer.scene,
       playerId: mine?.id ?? null,
@@ -473,6 +475,14 @@ export class Game {
     if (this.logging) installConsoleHelpers();
   }
 
+  private workerInit(playerId: number | null): WorkerSimInit {
+    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers (StowBay).
+    const asked = new URLSearchParams(location.search).get('hopper');
+    const host = this.role === 'host';
+    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
+    return { settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed };
+  }
+
   /**
    * Run the match in the simulation worker; this page's world becomes a replica posed from its frames. If the worker
    * can't start (no module workers, a model that differs), the match runs on this page as before. A multiplayer host
@@ -481,13 +491,8 @@ export class Game {
   private startWorker(R: RapierModule): void {
     for (const r of this.robots) r.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
     const piece = this.pool.mesh;
-    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers (StowBay).
-    const asked = new URLSearchParams(location.search).get('hopper');
     const host = this.role === 'host';
-    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
-    this.remote = new WorkerSim(this.world, {
-      settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId: this.player?.id ?? null, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed,
-    }, (e) => this.onSimEvent(e), (reason) => {
+    this.remote = new WorkerSim(this.world, this.workerInit(this.player?.id ?? null), (e) => this.onSimEvent(e), (reason) => {
       if (this.disposed) return;
       console.warn('[sim] worker unavailable, simulating on the page:', reason);
       workerBroken = true;
@@ -611,7 +616,7 @@ export class Game {
     const began = performance.now();
     if (new URLSearchParams(location.search).get('batch') !== '0') this.renderer.batch(this.builder.root, this.robots.map((r) => r.visual));
     // Worker loads overlap the page's assets. Keep setup outside the visible countdown.
-    await Promise.all([this.renderer.prewarm(), this.remote?.started.catch(() => {})]);
+    await Promise.all([this.renderer.prewarm(this.builder.root), this.remote?.started.catch(() => {})]);
     if (this.disposed) return;
     // Let the browser present the first frame before starting the clock.
     // A hidden tab gets no animation frames: waiting for one kept everybody's match from starting (or resuming).

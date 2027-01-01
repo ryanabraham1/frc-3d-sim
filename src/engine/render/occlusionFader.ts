@@ -15,6 +15,39 @@ interface Faded {
   blocking: boolean;
 }
 
+/** The see-through copy of a material a faded mesh is drawn with. */
+function seeThrough(m: THREE.Material): THREE.Material {
+  const c = m.clone();
+  c.transparent = true;
+  c.depthWrite = false;
+  // Two passes for a see-through double-sided panel make three rebuild the material twice a frame.
+  c.forceSinglePass = true;
+  return c;
+}
+
+/**
+ * One tiny mesh for every kind of see-through material the fader can come to need under `root`. Compile these behind the
+ * loading screen and keep their materials: see-through is a shader of its own, built (100-300 ms, the picture stands still)
+ * the first time something fades, and again after every fade, as the copy is thrown away when the part is solid again.
+ */
+export function fadedSamples(root: THREE.Object3D): THREE.Mesh[] {
+  const kinds = new Map<string, THREE.Mesh>(), dot = new THREE.PlaneGeometry(1e-6, 1e-6);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const s = m as THREE.MeshStandardMaterial;
+      const key = [m.type, m.side, s.flatShading, m.vertexColors, m.alphaTest > 0, s.fog, s.envMap?.uuid, m.customProgramCacheKey(),
+        ...[s.map, s.bumpMap, s.normalMap, s.roughnessMap, s.metalnessMap, s.emissiveMap, s.alphaMap].map((t) => t ? `${t.channel}${t.colorSpace}` : '')].join();
+      if (kinds.has(key)) continue;
+      const sample = new THREE.Mesh(dot, seeThrough(m));
+      sample.receiveShadow = mesh.receiveShadow;
+      kinds.set(key, sample);
+    }
+  });
+  return [...kinds.values()];
+}
+
 /**
  * Makes field elements see-through while they sit between the camera and the robot, so a third-person camera
  * can stay put behind trusses and walls instead of zooming in. Meshes right around the camera (the SPEAKER hood it sits
@@ -104,14 +137,7 @@ export class OcclusionFader {
     let f = this.faded.get(mesh);
     if (!f) {
       const original = mesh.material;
-      const faded = (Array.isArray(original) ? original : [original]).map((m) => {
-        const c = m.clone();
-        c.transparent = true;
-        c.depthWrite = false;
-        // Two passes for a see-through double-sided panel make three rebuild the material twice a frame.
-        c.forceSinglePass = true;
-        return c;
-      });
+      const faded = (Array.isArray(original) ? original : [original]).map(seeThrough);
       mesh.material = Array.isArray(original) ? faded : faded[0];
       f = { mesh, original, faded, opacity: 1, blocking: true };
       this.faded.set(mesh, f);

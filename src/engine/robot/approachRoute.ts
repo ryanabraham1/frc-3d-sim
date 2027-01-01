@@ -33,12 +33,24 @@ function partsIn(visual: THREE.Object3D, region: THREE.Box3): Part[] {
 }
 
 const local = new THREE.Vector3(), hit: HitPointInfo = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
+function treeOf(geometry: THREE.BufferGeometry): MeshBVH {
+  let tree = trees.get(geometry);
+  if (!tree) trees.set(geometry, tree = new MeshBVH(geometry, { indirect: true }));
+  return tree;
+}
+
+/**
+ * Prepare the parts a route inside `region` (robot frame) can pass. Sorting a CAD part's triangles takes up to 60 ms: done
+ * for the first ball that came near it, that froze the match as the robot started to shoot.
+ */
+export function prepareRoutes(visual: THREE.Object3D, region: THREE.Box3, clear: number): void {
+  for (const part of partsIn(visual, region.clone().expandByScalar(MARGIN + clear))) treeOf(part.geometry);
+}
+
 function blocked(parts: Part[], p: THREE.Vector3, clear: number): boolean {
   for (const part of parts) {
     if (part.box.distanceToPoint(p) >= clear) continue;
-    let tree = trees.get(part.geometry);
-    if (!tree) trees.set(part.geometry, tree = new MeshBVH(part.geometry, { indirect: true }));
-    if (tree.closestPointToPoint(local.copy(p).applyMatrix4(part.from), hit, 0, clear / part.scale) && hit.point.applyMatrix4(part.to).distanceTo(p) < clear) return true;
+    if (treeOf(part.geometry).closestPointToPoint(local.copy(p).applyMatrix4(part.from), hit, 0, clear / part.scale) && hit.point.applyMatrix4(part.to).distanceTo(p) < clear) return true;
   }
   return false;
 }

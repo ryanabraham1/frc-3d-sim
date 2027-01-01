@@ -80,28 +80,11 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
     const indexed = g.meshes.every((m) => !!m.geometry.index);
     for (const { m, matrix } of g.meshes.flatMap(placements)) {
       rel.multiplyMatrices(inv, matrix);
-      let geo = !indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-      for (const name of Object.keys(geo.attributes)) {
-        if (name !== 'position' && name !== 'normal' && !(needUv && name === 'uv')) geo.deleteAttribute(name);
-      }
-      if (!geo.attributes.normal) geo.computeVertexNormals();
-      // glTF meshopt assets can store positions/normals in normalized integer attributes. Baking a metre-space
-      // transform into those buffers wraps/clamps values outside their encoded range. Expand before transforming.
-      for (const name of ['position', 'normal']) {
-        const attr = geo.getAttribute(name);
-        if (!attr || (!attr.normalized && attr.array instanceof Float32Array)) continue;
-        const values = new Float32Array(attr.count * attr.itemSize);
-        for (let i = 0; i < attr.count; i++) {
-          for (let k = 0; k < attr.itemSize; k++) values[i * attr.itemSize + k] = attr.getComponent(i, k);
-        }
-        geo.setAttribute(name, new THREE.BufferAttribute(values, attr.itemSize));
-      }
-      if (needUv && !geo.attributes.uv) {
+      if (needUv && !m.geometry.attributes.uv) {
         geos.length = 0;
         break;
       }
-      geo.clearGroups();
-      geo.applyMatrix4(rel);
+      let geo = placedCopy(!indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, rel, needUv);
       // A mirrored part flips its triangle winding: swap two corners so front faces stay front.
       if (rel.determinant() < 0) geo = flipWinding(geo);
       geos.push(geo);
@@ -133,6 +116,51 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
     }
   }
   for (const sub of subAnchors) mergeCluster(sub, dynamic);
+}
+
+/**
+ * A geometry's surface (position, normal, index, and uv if asked) moved by `matrix`. Works on the arrays: a match's CAD
+ * robots have millions of corners, and three's accessor and vector per corner were a third of the time it took to load.
+ */
+function placedCopy(source: THREE.BufferGeometry, matrix: THREE.Matrix4, needUv: boolean): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  if (source.index) geo.setIndex(source.index.clone());
+  const p = floats(source.getAttribute('position'));
+  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const own = source.getAttribute('normal');
+  if (own) geo.setAttribute('normal', new THREE.BufferAttribute(floats(own), 3));
+  else geo.computeVertexNormals();
+  if (needUv) geo.setAttribute('uv', source.getAttribute('uv').clone());
+  const e = matrix.elements;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    p[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+    p[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+    p[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+  }
+  const n = geo.getAttribute('normal').array as Float32Array, k = new THREE.Matrix3().getNormalMatrix(matrix).elements;
+  for (let i = 0; i < n.length; i += 3) {
+    const x = n[i], y = n[i + 1], z = n[i + 2];
+    const a = k[0] * x + k[3] * y + k[6] * z, b = k[1] * x + k[4] * y + k[7] * z, c = k[2] * x + k[5] * y + k[8] * z;
+    const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+    n[i] = a * s; n[i + 1] = b * s; n[i + 2] = c * s;
+  }
+  return geo;
+}
+
+/**
+ * An attribute's x, y, z as a new float array. glTF meshopt assets store positions and normals as normalized integers:
+ * baking a metre-space transform into those would wrap or clamp values outside their encoded range.
+ */
+function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
+  const interleaved = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? a as THREE.InterleavedBufferAttribute : null;
+  const from = a.array, n = a.count, stride = interleaved ? interleaved.data.stride : a.itemSize, at = interleaved?.offset ?? 0;
+  if (!a.normalized && from instanceof Float32Array && stride === 3) return from.slice(0, n * 3);
+  const out = new Float32Array(n * 3);
+  const unit = !a.normalized ? 1 : from instanceof Int16Array ? 32767 : from instanceof Int8Array ? 127 : 0;
+  if (!unit) for (let i = 0; i < n; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); }
+  else for (let i = 0, j = at; i < n; i++, j += stride) for (let k = 0; k < 3; k++) out[i * 3 + k] = a.normalized ? Math.max(from[j + k] / unit, -1) : from[j + k];
+  return out;
 }
 
 const isInstanced = (m: THREE.Mesh): m is THREE.InstancedMesh => !!(m as THREE.InstancedMesh).isInstancedMesh;

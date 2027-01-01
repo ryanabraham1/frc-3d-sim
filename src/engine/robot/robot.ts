@@ -536,7 +536,7 @@ export class Robot {
         mesh.userData.netStretch = 1;
       }
     }
-    this.visual.updateMatrixWorld(true);
+    if (!this.bay) this.visual.updateMatrixWorld(true); // the particle piles are read in world space; a real hopper's balls aren't
     // Balls the cloth can touch: buried layers are left out.
     const R = Robot.NET_FUEL_R, low = Math.min(this.hopperNet ? rim : Infinity, ...this.tiedNets.map(t => this.netLow(t))) - 0.09 - R;
     let highest = rim, count = 0;
@@ -1373,7 +1373,7 @@ export class Robot {
    */
   optimizeVisual(): { before: number; after: number } {
     const dynamic = this.movingParts();
-    if (this.fuelPiles.length && !this.lightweight) this.mechanism(); // needs the parts as the model built them
+    if (this.bay) this.mechanism(); // needs the parts as the model built them
     // Small parts don't need to cast shadows (bolts, wires, decals): the shadow pass is a second draw of everything.
     this.visual.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -1384,6 +1384,7 @@ export class Robot {
     });
     const result = mergeStatic(this.visual, dynamic);
     this.wireFuelPiles(); // Contact surfaces must refer to the final merged render geometry.
+    this.bay?.prepare();
     return result;
   }
   private moving: Set<THREE.Object3D> | null = null;

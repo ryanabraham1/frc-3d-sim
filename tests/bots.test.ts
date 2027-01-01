@@ -105,7 +105,7 @@ it('a beached robot calls for help, a teammate pushes, then backs off if it will
   const season = SEASONS.find((s) => s.id === '2026-rebuilt')!;
   const config = season.botRobotConfig!();
   const sim = new HeadlessSim(season, R, { robot: config, alliance: 'blue', station: 2, pose: { x: 2.5, y: 4.5, yaw: 0 },
-    extraRobots: [{ config, alliance: 'blue', station: 1, pose: { x: 2.5, y: 6.8, yaw: 0 }, id: 1 }] });
+    extraRobots: [{ config, alliance: 'blue', station: 1, pose: { x: 2.53, y: 6.78, yaw: 0 }, id: 1 }] });
   try {
     sim.rules.stage();
     sim.rules.onPeriodChange(sim.ctx.clock.start());

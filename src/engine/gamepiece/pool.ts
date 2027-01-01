@@ -70,6 +70,8 @@ const HAND_BACK_MAX_S = 0.8;
 const HAND_BACK_MAX = 4;
 /** Flat staves around the bore of a hollow tube's collider. */
 const STAVES = 10;
+/** Farther than any piece moves in one physics step (m): 45 m/s at 90 Hz. */
+const ROUGH_SLACK = 0.5;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Sea-level air density (kg/m³) at ≈ 20 °C. */
@@ -393,6 +395,7 @@ export class GamePiecePool {
   /** Put piece i on the field at a WORLD position with optional WORLD velocity. */
   placeWorld(i: number, pos: THREE.Vector3, vel?: THREE.Vector3, rot?: { x: number; y: number; z: number; w: number }): void {
     this.leaveBay(i);
+    this.rough[i * 2] = NaN;
     if (this.ghost.delete(i)) this.setIgnoreRobots(i, false);
     const b = this.bodies[i];
     b.setEnabled(true);
@@ -445,6 +448,7 @@ export class GamePiecePool {
     if (owner >= 0) this.bays.get(owner)?.forget(i);
     if (!this.stowed[i]) return;
     this.stowed[i] = false;
+    this.rough[i * 2] = NaN;
     this.setGroups(i, GROUPS.piece);
     this.setColliderRadius(i, this.colliderRadius);
     this.setColliderMass(i, this.specs[i].mass);
@@ -561,6 +565,7 @@ export class GamePiecePool {
       const b = this.bodies[i];
       if (parked.has(b) && !body.enabled) { b.setTranslation(body.p, false); b.setRotation(body.q, false); b.setLinvel(body.v, false); b.setAngvel(body.w, false); }
       else restoreBody(b, body);
+      this.rough[i * 2] = NaN;
       // Held bodies from a previous host's real hopper become logical inventory on the new host.
       if (this.state[i] !== 'field') this.bodies[i].setEnabled(false);
       this.shown[i] = 0; this.prevOk[i] = 0; this.changed.add(i);
@@ -700,8 +705,9 @@ export class GamePiecePool {
   updateDampingOf(i: number): void {
     const b = this.bodies[i];
     if (b.isSleeping()) return;
-    const s = this.specs[i];
-    const inAir = b.translation().y > restHeightOf(s) + 0.03;
+    const s = this.specs[i], at = b.translation();
+    this.rough[i * 2] = at.x; this.rough[i * 2 + 1] = at.z;
+    const inAir = at.y > restHeightOf(s) + 0.03;
     if (inAir !== this.airborne[i]) {
       this.airborne[i] = inAir;
       b.setLinearDamping(inAir ? (s.airDamping ?? 0.02) : (s.groundDamping ?? 0.5));
@@ -758,6 +764,17 @@ export class GamePiecePool {
     return n;
   }
 
+  /** Where each field piece was before the latest physics step (x, z), NaN when it has come into play since. */
+  private rough = new Float32Array(0);
+  /**
+   * Could field piece i be within `reach` of (x, z) along each axis? Answered from its position one step ago with room for
+   * the fastest shot, so a loop looking for the few pieces near a robot doesn't read hundreds of poses out of Rapier.
+   */
+  readonly near = (i: number, x: number, z: number, reach: number): boolean => {
+    const k = i * 2, r = this.rough, far = reach + ROUGH_SLACK;
+    return !(Math.abs(r[k] - x) > far || Math.abs(r[k + 1] - z) > far);
+  };
+
   /** World position of a field piece (live reference from Rapier). */
   position(i: number): { x: number; y: number; z: number } {
     return this.bodies[i].translation();
@@ -777,7 +794,12 @@ export class GamePiecePool {
         if (g.t <= 0 || g.clear()) { this.ghost.delete(i); this.setIgnoreRobots(i, false); }
       }
     }
-    for (let i = 0; i < this.bodies.length; i++) if (this.state[i] === 'field') this.updateDampingOf(i);
+    const n = this.bodies.length;
+    if (this.rough.length !== n * 2) this.rough = new Float32Array(n * 2).fill(NaN);
+    for (let i = 0; i < n; i++) {
+      if (this.state[i] === 'field') this.updateDampingOf(i);
+      else this.rough[i * 2] = NaN;
+    }
   }
 
   /** Before each physics step: remember where every moving piece is (sleeping pieces are drawn where they are). */

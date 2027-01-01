@@ -134,8 +134,10 @@ export class RenderBatch {
       const plain = !(p as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !p.normalized && p.array instanceof Float32Array && p.itemSize === 3;
       if (plain) position.set((p.array as Float32Array).subarray(0, n * 3), v0 * 3);
       else for (let i = 0; i < n; i++) { const j = (v0 + i) * 3; position[j] = p.getX(i); position[j + 1] = p.getY(i); position[j + 2] = p.getZ(i); }
+      const flat = !(nrm as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !nrm.normalized && nrm.itemSize === 3 ? nrm.array : null;
       for (let i = 0, j = v0 * 4; i < n; i++, j += 4) {
-        const x = nrm.getX(i), y = nrm.getY(i), z = nrm.getZ(i), l = Math.hypot(x, y, z) || 1;
+        const x = flat ? flat[i * 3] : nrm.getX(i), y = flat ? flat[i * 3 + 1] : nrm.getY(i), z = flat ? flat[i * 3 + 2] : nrm.getZ(i);
+        const l = Math.sqrt(x * x + y * y + z * z) || 1;
         normal[j] = (x / l) * 32767; normal[j + 1] = (y / l) * 32767; normal[j + 2] = (z / l) * 32767; normal[j + 3] = node;
       }
       if (uv) {
@@ -146,9 +148,10 @@ export class RenderBatch {
       m.updateWorldMatrix(true, false);
       // A mirrored part draws with reversed winding, which three flips per draw; here it is baked in.
       const flip = m.matrixWorld.determinant() < 0;
+      const corners = g.index?.array;
       for (let i = 0; i < count; i++) {
         const k = flip ? i - (i % 3) + (2 - (i % 3)) : i;
-        index[i0 + i] = v0 + (g.index ? g.index.getX(k) : k);
+        index[i0 + i] = v0 + (corners ? corners[k] : k);
       }
       m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
       this.nodes.push({ start: i0, count, scale: Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z), 1e-6), cast: m.castShadow });
@@ -259,10 +262,9 @@ export class RenderBatch {
       }
       s.shown = true;
       const e = mesh.matrixWorld.elements;
-      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-        const v = Math.fround(e[c * 4 + r]), k = j + r * 4 + c;
-        if (d[k] !== v) { d[k] = v; dirty = true; }
-      }
+      dirty = this.put(j, e[0], e[4], e[8], e[12]) || dirty;
+      dirty = this.put(j + 4, e[1], e[5], e[9], e[13]) || dirty;
+      dirty = this.put(j + 8, e[2], e[6], e[10], e[14]) || dirty;
       const c = mat.color, em = mat.emissive ?? BLACK, ei = mat.emissiveIntensity ?? 0;
       dirty = this.put(j + 12, c.r, c.g, c.b, mat.roughness ?? 1) || dirty;
       dirty = this.put(j + 16, em.r * ei, em.g * ei, em.b * ei, mat.metalness ?? 0) || dirty;

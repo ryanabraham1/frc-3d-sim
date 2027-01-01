@@ -26,7 +26,7 @@ it('a level robot, filled to its rim, keeps its FUEL when just driving', async (
   try {
     const n = sim.robot.held.length;
     run(sim, 90, i => sim.robot.body.setLinvel({ x: 2 * Math.sin(i / 10), y: 0, z: 0 }, true));
-    expect(sim.robot.held.length).toBeGreaterThanOrEqual(n - 1); // nearly 1 g to and fro: one may hop out
+    expect(sim.robot.held.length).toBeGreaterThanOrEqual(n - 3); // nearly 1 g to and fro: 0-3 hop out over 30 runs a hair apart, 1-2 as a rule
   } finally { sim.dispose(); }
 });
 

@@ -1,3 +1,4 @@
+import { refreshNormals } from '../../engine/render/normals';
 import * as THREE from 'three';
 import { FieldBuilder } from '@engine/field/builder';
 import type { GamePiecePool } from '@engine/gamepiece/pool';
@@ -44,12 +45,13 @@ function knitTexture(): THREE.DataTexture {
 
 /** Height of the cloth at (dx from the centre line, y) with `balls` (field frame centres) in the NET. */
 export function sagUnder(dx: number, y: number, balls: readonly { dx: number; y: number; z: number }[]): number {
-  const rest = C.netSurface(dx);
+  const rest = C.netSurface(dx), reach = C.ALGAE_RADIUS + DENT;
   let z = rest;
   for (const b of balls) {
-    const press = C.netSurface(b.dx) - (b.z - C.ALGAE_RADIUS);
+    if (Math.abs(dx - b.dx) > reach || Math.abs(y - b.y) > reach) continue;
     const d = Math.hypot(dx - b.dx, y - b.y);
-    if (d > C.ALGAE_RADIUS + DENT) continue;
+    if (d > reach) continue;
+    const press = C.netSurface(b.dx) - (b.z - C.ALGAE_RADIUS);
     // The cloth stays pinned at the rims and gives most in the middle.
     const give = 1 - (Math.abs(dx) / C.NET_RIM.x) ** 4;
     if (press > 0) z = Math.min(z, rest - press * give * Math.cos((d / (C.ALGAE_RADIUS + DENT)) * Math.PI / 2) ** 2);
@@ -95,7 +97,7 @@ export function buildNet(b: FieldBuilder, a: Alliance, pool: GamePiecePool): THR
       pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
     });
     position.needsUpdate = true;
-    geo.computeVertexNormals();
+    refreshNormals(geo);
   };
   shape([]);
   geo.computeBoundingBox();

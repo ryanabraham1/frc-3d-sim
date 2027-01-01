@@ -594,7 +594,7 @@ export class RebuiltRules implements SeasonRules {
       if (r.isClimbing || r.tippedOver) continue;
       const t = r.body.translation(), reach = Math.hypot(r.footprint.length, r.footprint.width) / 2 + 0.3;
       for (let i = 0; i < pool.count; i++) {
-        if (pool.state[i] !== 'field' || this.inHub.has(i) || !pool.specAt(i).crushedUnderRobots) continue;
+        if (pool.state[i] !== 'field' || !pool.near(i, t.x, t.z, reach) || this.inHub.has(i) || !pool.specAt(i).crushedUnderRobots) continue;
         const p = pool.position(i);
         if (Math.abs(p.x - t.x) > reach || Math.abs(p.z - t.z) > reach) continue;
         const local = this.underChassis(r, p, r0);

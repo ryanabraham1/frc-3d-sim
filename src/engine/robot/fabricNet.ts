@@ -1,3 +1,4 @@
+import { refreshNormals } from '../render/normals';
 import * as THREE from 'three';
 
 /**
@@ -60,6 +61,8 @@ export interface FabricFrame {
   chamfer?: { hx: number; hz: number; cut: number; fixedSide: number };
 }
 
+/** Is there a page to draw on? (The simulation worker has a stand-in `document`, see sim/workerShim.ts.) */
+const ON_SCREEN = typeof document !== 'undefined' && !('importScripts' in globalThis);
 const STEP = 1 / 90, ITERATIONS = 5;
 const DAMPING = 0.955;       // velocity kept per step: air drag on a light net
 const STIFFNESS = 0.75;      // share of a cord's overstretch removed per iteration
@@ -232,6 +235,7 @@ export class FabricNet {
       this.layout = layout;
       const before = this.started ? anchor.slice() : null;
       this.tie(f);
+      this.ties++;
       if (before) for (let k = 0; k < pos.length; k++) { const d = anchor[k] - before[k]; pos[k] += d; old[k] += d; } // cloth rides its ties
     }
     if (!this.started) { pos.set(anchor); old.set(anchor); this.started = true; this.calm = 0; }
@@ -255,11 +259,11 @@ export class FabricNet {
     for (let n = 0; n < tied.length; n++) if (tied[n]) for (let c = 0; c < 3; c++) pos[n * 3 + c] = old[n * 3 + c] = anchor[n * 3 + c];
     this.attribute.needsUpdate = true;
     // The worker only ships positions: the screen derives normals itself.
-    if (typeof document !== 'undefined') this.mesh.geometry.computeVertexNormals();
+    if (ON_SCREEN) refreshNormals(this.mesh.geometry);
   }
 
   private step(f: FabricFrame): void {
-    const { nx, nz, pos, old, tied } = this, row = nx + 1;
+    const { pos, old, tied } = this;
     const gx = f.gravity.x * STEP * STEP, gy = f.gravity.y * STEP * STEP, gz = f.gravity.z * STEP * STEP;
     for (let n = 0, k = 0; n < tied.length; n++, k += 3) {
       if (tied[n]) continue;
@@ -269,28 +273,47 @@ export class FabricNet {
         pos[k + c] = p + v + (c === 0 ? gx : c === 1 ? gy : gz);
       }
     }
-    // Cut to the shape it is tied to: longer where the tie line climbs.
-    const lx = 2 * f.sx / nx, lz = 2 * f.sz / nz, { anchor } = this, slack = this.style.slack;
-    const rest = (flat: number, a: number, b: number) => { const rise = anchor[b * 3 + 1] - anchor[a * 3 + 1]; return (rise ? Math.hypot(flat, rise) : flat) * slack; };
+    this.cutCords(f);
+    const { cords, rests } = this, count = rests.length;
     for (let it = 0; it < ITERATIONS; it++) {
-      for (let j = 0, n = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, n++) {
-        if (i < nx) this.cord(n, n + 1, rest(lx, n, n + 1));
-        if (j < nz) this.cord(n, n + row, rest(lz, n, n + row));
+      // A cord pulls its two ends together once it is longer than it was cut; slack, it does nothing.
+      for (let c = 0; c < count; c++) {
+        const i = cords[c * 2], j = cords[c * 2 + 1], rest = rests[c];
+        const dx = pos[j] - pos[i], dy = pos[j + 1] - pos[i + 1], dz = pos[j + 2] - pos[i + 2];
+        const l2 = dx * dx + dy * dy + dz * dz;
+        if (l2 <= rest * rest) continue;
+        const wa = tied[i / 3] ? 0 : 1, wb = tied[j / 3] ? 0 : 1;
+        const l = Math.sqrt(l2), s = STIFFNESS * (l - rest) / l / (wa + wb);
+        if (wa) { pos[i] += dx * s; pos[i + 1] += dy * s; pos[i + 2] += dz * s; }
+        if (wb) { pos[j] -= dx * s; pos[j + 1] -= dy * s; pos[j + 2] -= dz * s; }
       }
       this.collide(f, it === ITERATIONS - 1);
     }
   }
 
-  /** A cord pulls its two ends together once it is longer than it was cut; slack, it does nothing. */
-  private cord(a: number, b: number, rest: number): void {
-    const { pos, tied } = this, wa = tied[a] ? 0 : 1, wb = tied[b] ? 0 : 1;
-    if (wa + wb === 0) return;
-    const i = a * 3, j = b * 3, dx = pos[j] - pos[i], dy = pos[j + 1] - pos[i + 1], dz = pos[j + 2] - pos[i + 2];
-    const l2 = dx * dx + dy * dy + dz * dz;
-    if (l2 <= rest * rest) return;
-    const l = Math.sqrt(l2), s = STIFFNESS * (l - rest) / l / (wa + wb);
-    if (wa) { pos[i] += dx * s; pos[i + 1] += dy * s; pos[i + 2] += dz * s; }
-    if (wb) { pos[j] -= dx * s; pos[j + 1] -= dy * s; pos[j + 2] -= dz * s; }
+  /** Cords with a free end (offsets of their two points in `pos`) and the length each was cut to. */
+  private cords = new Uint32Array(0);
+  private rests = new Float64Array(0);
+  private cutFor = '';
+  private ties = 0;
+  /** Cut the cords to the shape the net is tied to: longer where the tie line climbs. Only redone when that changes. */
+  private cutCords(f: FabricFrame): void {
+    const key = `${f.sx},${f.sz},${this.ties}`;
+    if (key === this.cutFor) return;
+    this.cutFor = key;
+    const { nx, nz, anchor, tied } = this, row = nx + 1, lx = 2 * f.sx / nx, lz = 2 * f.sz / nz, slack = this.style.slack;
+    const cords: number[] = [], rests: number[] = [];
+    const add = (a: number, b: number, flat: number) => {
+      if (tied[a] && tied[b]) return;
+      const rise = anchor[b * 3 + 1] - anchor[a * 3 + 1];
+      cords.push(a * 3, b * 3); rests.push((rise ? Math.hypot(flat, rise) : flat) * slack);
+    };
+    for (let j = 0, n = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, n++) {
+      if (i < nx) add(n, n + 1, lx);
+      if (j < nz) add(n, n + row, lz);
+    }
+    this.cords = new Uint32Array(cords);
+    this.rests = new Float64Array(rests);
   }
 
   /** Points inside a ball come out of its top; the net is always over the load, never through it. */

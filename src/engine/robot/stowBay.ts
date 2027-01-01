@@ -5,11 +5,37 @@ import { GamePiecePool } from '../gamepiece/pool';
 import type { Robot } from './robot';
 import { FUEL_PACK_RADIUS } from './config';
 import { spawnClearance } from './spawnClearance';
-import { approachRoute } from './approachRoute';
+import { approachRoute, prepareRoutes } from './approachRoute';
 import { beyondFuelOutline, clearFuelOutline, clearFuelKeepouts, clearHopperChamfer, throatFloor, throatLip, throatWall, type HopperChamfer, type FuelKeepout, type HopperThroat } from './fuelKeepouts';
 
 /** Box (robot frame: x forward, y up, z right) a FUEL hopper holds its balls in. */
 export interface Cavity { min: THREE.Vector3; max: THREE.Vector3; open: boolean; keepouts?: readonly FuelKeepout[]; chamfer?:HopperChamfer; outline?:readonly [number,number][]; throat?:HopperThroat }
+
+/** Tells whether nested plain data changed since it was last looked at, without building a string of it in every step. */
+class Signature {
+  private readonly seen: unknown[] = [];
+  private n = 0;
+  private known = -1;
+  private differs = false;
+  begin(): this { this.n = 0; this.differs = false; return this; }
+  /** Numbers count in steps of 1 / `per`. */
+  add(v: unknown, per: number): void {
+    if (v && typeof v === 'object') {
+      for (const k in v) { this.note(k); this.add((v as Record<string, unknown>)[k], per); }
+      this.note('end');
+    } else this.note(typeof v === 'number' ? Math.round(v * per) : v);
+  }
+  private note(v: unknown): void {
+    if (this.seen[this.n] !== v) { this.seen[this.n] = v; this.differs = true; }
+    this.n++;
+  }
+  changed(): boolean {
+    const yes = this.differs || this.n !== this.known;
+    this.known = this.n;
+    return yes;
+  }
+  reset(): void { this.known = -1; }
+}
 
 const WALL = 0.08; // thickness of each wall slab (outside the cavity): thick, so a sloshing load can't punch through a step
 /** Damping (1/s) of a held ball's horizontal motion relative to the chassis. */
@@ -315,7 +341,8 @@ export class StowBay {
     this.walls = [];
     for (const c of this.solids) this.robot.physics.world.removeCollider(c, false);
     this.solids = [];
-    this.key = this.solidKey = '';
+    this.key = '';
+    this.solidShape.reset();
     if (this.cad) for (const c of this.cad) { if (c.body) this.robot.physics.world.removeRigidBody(c.body); else this.robot.physics.world.removeCollider(c.collider, false); }
     this.cad = null;
   }
@@ -479,6 +506,18 @@ export class StowBay {
       best = i; near = d;
     }
     return best;
+  }
+
+  /** Load-time work for the finished (merged) model: everything `wayIn` can ask about, from any ball in the hopper to where each lane begins. */
+  prepare(): void {
+    const cav = this.robot.fuelCavity();
+    if (!cav) return;
+    const region = new THREE.Box3(cav.min.clone(), cav.max.clone()), c = this.robot.config.launcher;
+    for (let l = 0; l < Math.max(1, c?.mounts?.length ?? 1, Math.round(c?.exits ?? 1)); l++) {
+      const start = this.robot.feedPath(l)[0];
+      if (start) region.expandByPoint(start);
+    }
+    prepareRoutes(this.robot.visual, region, this.radius * 0.75);
   }
 
   /** From where a ball lies to the lane, round the robot's parts. */
@@ -862,14 +901,16 @@ export class StowBay {
     const rollers = robot.intakeRollers().filter(k => k.capture && k.on);
     if (!rollers.length) return;
     const t = robot.body.translation(), r = this.radius, p = new THREE.Vector3();
-    for (let i = 0; i < this.pool.count && robot.intakeRoom > 0; i++) {
-      if (this.pool.state[i] !== 'field' || robot.justLaunched(i)) continue;
+    const reach = 1.2, field = this.pool.near;
+    for (let i = 0; i < this.pool.count; i++) {
+      if (this.pool.state[i] !== 'field' || !field(i, t.x, t.z, reach) || robot.justLaunched(i)) continue;
       const b = this.pool.bodies[i].translation();
-      if (Math.abs(b.x - t.x) > 1.2 || Math.abs(b.z - t.z) > 1.2) continue;
+      if (Math.abs(b.x - t.x) > reach || Math.abs(b.z - t.z) > reach) continue;
       if (!this.touchesRoller(this.toLocal(b, p), rollers, r)) continue;
       robot.noteCapture(b);
       this.pool.hold(i, robot.id);
       robot.held.push(i);
+      if (robot.intakeRoom <= 0) return;
     }
   }
 
@@ -1088,16 +1129,17 @@ export class StowBay {
   }
 
   private solids: RAPIER.Collider[] = [];
-  private solidKey = '';
+  private readonly solidShape = new Signature();
   /**
    * Turret columns, chamfered corners and curved walls as solid colliders: FUEL rests on and rolls off them.
    * (`contain` only catches what a hard hit pushed through.)
    */
   private syncSolids(cav: Cavity): void {
-    const key = JSON.stringify([cav.keepouts, cav.outline, cav.chamfer, cav.throat], (_, v) => typeof v === 'number' ? Math.round(v * 200) / 200 : v)
-      + [cav.min.x, cav.max.x, cav.min.y, cav.max.y].map(n => n.toFixed(2)).join();
-    if (key === this.solidKey) return;
-    this.solidKey = key;
+    // To 5 mm, and 1 cm for the bounds: a pose that only trembles doesn't rebuild them.
+    const shape = this.solidShape.begin();
+    shape.add(cav.keepouts, 200); shape.add(cav.outline, 200); shape.add(cav.chamfer, 200); shape.add(cav.throat, 200);
+    shape.add(cav.min.x, 100); shape.add(cav.max.x, 100); shape.add(cav.min.y, 100); shape.add(cav.max.y, 100);
+    if (!shape.changed()) return;
     const R = this.robot.physics.R, world = this.robot.physics.world;
     for (const c of this.solids) world.removeCollider(c, false);
     this.solids = [];

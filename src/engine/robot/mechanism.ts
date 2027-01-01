@@ -1,3 +1,4 @@
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
 import { poseKey, staticInstances } from '../render/mergeStatic';
 
@@ -19,6 +20,15 @@ export interface MechanismGroup {
 const WELD = 0.009;
 /** Parts thinner than this in two directions (wires, bolts, decals) are left out (m). */
 const FINE = 0.007;
+
+/**
+ * How far simplifying may move a surface (m). A CAD robot's parts come to 20 000+ triangles, and every ball in the hopper is
+ * tested against all those near it in every step: that was half the time of a 2026 step, for detail far below what a
+ * 15 cm foam ball can feel. Checked at 4 mm against the full meshes over 12-24 starts each: net bulge, BUMP crossings and first shots are alike.
+ */
+const SIMPLIFY = 0.004;
+// `mechanismGroups` is called in the middle of a step, so the simplifier's WASM has to be there before this module is.
+await MeshoptSimplifier.ready;
 
 /** True for things a ball passes through or that the hopper cavity already handles (nets, FUEL itself, guides). */
 function soft(o: THREE.Object3D, root: THREE.Object3D): boolean {
@@ -117,9 +127,12 @@ export function mechanismGroups(visual: THREE.Object3D, dynamic: ReadonlySet<THR
   const out: MechanismGroup[] = [];
   for (const [node, g] of build) {
     if (!g.idx.length) continue;
+    const vertices = new Float32Array(g.v);
+    const [indices] = MeshoptSimplifier.simplify(new Uint32Array(g.idx), vertices, 3, 0, SIMPLIFY, ['ErrorAbsolute', 'Prune']);
+    if (!indices.length) continue; // nothing in it is bigger than the tolerance
     let reach = 0;
     for (let i = 0; i < g.v.length; i += 3) reach = Math.max(reach, Math.hypot(g.v[i], g.v[i + 1], g.v[i + 2]));
-    out.push({ node, vertices: new Float32Array(g.v), indices: new Uint32Array(g.idx), reach });
+    out.push({ node, vertices, indices, reach });
   }
   return out;
 }

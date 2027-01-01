@@ -108,7 +108,7 @@ for(const team of [4414,1690])it(`${team}: a full hopper leaves the shooter enve
   const envelopes=r.visual.userData.fuelKeepouts as {x:number;z:number;radius:number;bottom:number;top:number}[];
   const check=(x:number,y:number,z:number,radius:number)=>{
     for(const e of envelopes)if(y+radius>e.bottom+.002&&y-radius<e.top-.002)
-      expect(Math.hypot(x-e.x,z-e.z)).toBeGreaterThanOrEqual(e.radius+radius-.003);
+      expect(Math.hypot(x-e.x,z-e.z)).toBeGreaterThanOrEqual(e.radius+radius-.005); // the drawn parts are solid to 4 mm (SIMPLIFY in mechanism.ts)
   };
   r.bay!.forEachLocal((x,y,z)=>check(x,y,z,r.bay!.ballRadius));
   expect(r.held.length).toBe(r.config.hopperCapacity);

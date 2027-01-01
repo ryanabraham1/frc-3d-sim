@@ -62,3 +62,28 @@ Six real-team CAD robots, solo match, 1600x900 at pixel ratio 1.25 on a Radeon 7
 | Match load (ms) | 1443 | 1739 | 1885 | 2222 |
 
 What is left of the GPU time is mostly see-through panels and per-pixel lighting, which follow the resolution. Loading takes longer because the merged copies are built then. Comparing the two pictures from 9-11 cameras in each of the four games, at most 0.13% of pixels differ by more than 32/255, all of them on antialiased edges.
+
+## Step cost and match load (December 2026)
+
+Measured on an i9-11900K / RTX 3060 in headless Chrome, 1600x900 at pixel ratio 1.25, six real-team robots, on a machine that was also running other work; compare the columns with each other, not with other tables.
+
+| | Before | After |
+|---|---|---|
+| Match load 2026 / 2025 / 2024 (s) | 6.2 / 8.7 / 3.0 | 3.8 / 4.7 / 2.5 |
+| Match load Hero Heist (s) | 1.5 | 1.6 |
+| Rapier per step, 2026, every hopper real (ms, 30 s of AUTO and TELEOP, two seeds) | 5.5-5.7 | 2.8-3.5 |
+| Longest step after the first, 2026 (ms, two seeds) | 311 / 298 | 54 / 63 |
+| Page CPU per frame, 2026 / 2025 / 2024 (ms) | 7.3 / 8.5 / 6.7 | 6.9 / 7.3 / 5.4 |
+| Frame rate | 60 (the cap) | 60 (the cap) |
+
+What changed:
+
+- **Hopper collision meshes are simplified to 4 mm** (`SIMPLIFY` in `mechanism.ts`). Held FUEL was tested against up to 20 000 CAD triangles per robot in every step. Single matches come out differently, so it was checked over 10-30 starts each: BUMP crossings, first shots, net bulge, spills and shooter clearance are like those with the full meshes.
+- **The worker builds its world while the page builds its own** (`beginSimulation`), not after it. The worker's canvas is a stand-in that draws nothing: looking up a font for bumper numbers waited 2-4 s for the busy page.
+- **Merging and batching work on arrays** (`placedCopy` in `mergeStatic.ts`), a repainted CAD part's connected pieces are found once per part, and the page no longer works out collision meshes only the worker uses.
+- **Nothing expensive is left for the middle of a match**: the search trees for feed routes are built with the robot (`StowBay.prepare`), and the see-through shaders the occlusion fader needs are compiled behind the loading screen and kept (`fadedSamples`).
+- Cloth nets, squashed FUEL, intake captures, mirrored poses and net normals do the same work with fewer reads and allocations. These leave the simulation bit for bit as it was.
+
+Tried and rejected: **turning off continuous collision detection for slow held FUEL.** The chassis is swept too, and it stops short at every ball that isn't: a loaded robot showed 4.6 m/s and travelled 0.6 m/s. With the chassis not swept either it saves only about 0.4 ms. Culling CAD triangles no ball can reach cost 130-580 ms per model for little.
+
+What is left of a 2026 step is mostly Rapier's narrow phase on 100-170 held balls. Going much further needs fewer real balls or a coarser hopper, which is a choice about realism, not an optimization.
