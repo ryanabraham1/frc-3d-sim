@@ -160,6 +160,8 @@ export function createHeroBot(ctx: SeasonContext, rules: HeroHeistRules, r: Robo
   const loading = () => !auto && cap.bubbles > 1 && rules.canTake(r, 'bubble') && r.held.length < cap.bubbles && stock() > 0 && dist(r.pose, chute) < 2;
 
   const strategy = {
+    // Stepping aside for partners measured 8-16 points a match worse here (docs/AI-STRATEGY.md).
+    makesRoom: false,
     batch: Math.max(1, cap.bubbles),
     wantsScore: () => {
       if (panels() === 0 && loading()) return false;

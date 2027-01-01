@@ -2,6 +2,7 @@ import type { FieldPoint, FieldPose } from '../coords';
 import type { AutoPilot, SeasonContext } from '../core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
 import { clamp, wrapAngle } from '../units';
+import { NEED, passRadius, type SpaceClaim } from './space';
 import { arrive, avoid, bumpersTouch, dist, dodge, turnToward, type Circle } from './steering';
 import { RETARGET_S, TeamBrain } from './team';
 
@@ -24,6 +25,8 @@ export function driverMotion(o: Robot): { vx: number; vy: number; speed: number 
 }
 
 export interface BotStrategy {
+  /** False = never step aside for a partner that needs the room (see docs/AI-STRATEGY.md for where that cost points). */
+  makesRoom?: boolean;
   /** Give the human driver a wider, predicted path through traffic. Opt in per season. */
   yieldToDriver?: boolean;
   score(): RobotCommand;
@@ -74,6 +77,9 @@ export class CycleBot implements AutoPilot {
   private previous: FieldPoint;
   /** What the bot is doing right now, for tests and match traces. */
   note = '';
+  /** How much this bot needs the exact spot it is driving to (NEED) and its name on the radio. Set by the season every tick. */
+  need: number = NEED.normal;
+  needs = '';
   /** Shared alliance brain: roles, plan blackboard, rescues and radio. */
   readonly team: TeamBrain;
 
@@ -96,6 +102,8 @@ export class CycleBot implements AutoPilot {
     // Left over from the last drive they made a planted shooter "escape" mid-volley.
     this.intent = 0;
     this.distanceToGoal = 0;
+    this.need = NEED.normal;
+    this.needs = '';
     if (r.isClimbing) return { ...IDLE_COMMAND, descend: !!this.strategy.release?.(), ...(this.strategy.climbing?.() ?? {}) };
     if (r.tippedOver) return { ...IDLE_COMMAND };
     const rescue = this.rescue();
@@ -263,8 +271,89 @@ export class CycleBot implements AutoPilot {
     return cmd;
   }
 
+  /** Drive to a pose for a scripted routine (AUTO), no faster than `speed`, with the same manners: round partners, out of their way, out of a stall. */
+  go(goal: FieldPoint, yaw: number, speed: number, dt: number, need: number = NEED.normal, slowRadius?: number): RobotCommand {
+    this.team.tick();
+    this.note = this.needs = '';
+    this.need = need;
+    const cmd = this.driveTo(goal, yaw, undefined, slowRadius), v = Math.hypot(cmd.vx, cmd.vy);
+    if (v > speed) { cmd.vx *= speed / v; cmd.vy *= speed / v; }
+    return this.recover(cmd, dt);
+  }
+
+  /** The teammate we are letting through, which side of its lane we move to (+1 left), and for how long so far. */
+  private yielding: { to: number; side: number; since: number; until: number } | null = null;
+
+  /**
+   * Get out of the way of a teammate that goes first (team.space): off its lane to the side with room, and stay off it
+   * until it is through. A robot firing finishes its shot: it will have gone a moment later.
+   */
+  private makeRoom(cmd: RobotCommand): RobotCommand {
+    const r = this.robot, p = r.pose, now = this.ctx.clock.elapsed;
+    if (this.strategy.makesRoom === false || cmd.shoot || cmd.pass || r.midShot || this.strategy.confined?.()) return cmd;
+    for (const o of this.ctx.robots) {
+      if (o === r || o.alliance !== r.alliance || o.isClimbing || o.tippedOver) continue;
+      // A human says nothing on the radio: where their stick points is where they are going (clearDriverLane where a season uses it).
+      const human = o.controller === 'player';
+      if (human) {
+        const m = driverMotion(o);
+        if (this.strategy.yieldToDriver || m.speed < 0.5) continue;
+        const to = { x: o.pose.x + m.vx * 0.9, y: o.pose.y + m.vy * 0.9 };
+        this.team.space.claim(o, to, to, NEED.driver, '', now);
+      }
+      const c: SpaceClaim | null = this.team.space.of(o, now);
+      if (!c) continue;
+      const q = o.pose, dx = p.x - q.x, dy = p.y - q.y, room = passRadius(r) + passRadius(o) + 0.1;
+      const reach = room + 0.5 + o.speed * 0.6;
+      if (dx * dx + dy * dy > reach * reach) continue;
+      const len = Math.hypot(c.via.x - q.x, c.via.y - q.y);
+      // It has arrived: it is an obstacle like any other.
+      if (len < 0.3) continue;
+      // Two robots on the move pass each other (dodge). Room is for when one of them is standing in the way or held up.
+      if (!human && r.speed > 0.8 && o.speed > 0.8) continue;
+      const own = this.team.space.of(r, now), need = own?.need ?? NEED.flexible;
+      if (!human) {
+        // Its spot matters no more than ours: only step aside if we are parked and it is held up.
+        if (c.need < need + 0.5 && (r.speed > 0.3 || o.speed > 0.8)) continue;
+        // At our own spot and busy there (loading, placing): finish, unless theirs matters more.
+        if (own && need >= NEED.normal && own.left < 0.7 && c.need < need + 1) continue;
+      }
+      const ux = (c.via.x - q.x) / len, uy = (c.via.y - q.y) / len;
+      const along = dx * ux + dy * uy, off = ux * dy - uy * dx;
+      // Beside or behind it, past where it is going, or clear of its lane and staying so.
+      if (along < 0.15 || along > len + room || Math.abs(off) > room + 0.2 || !this.team.space.first(o, r, now)) continue;
+      const mine = this.yielding?.to === o.id && now < this.yielding.until ? this.yielding : null;
+      let side = mine?.side ?? 0;
+      if (!side) {
+        // The side we are on, or the one our own goal is on when we are dead ahead; the other if a wall leaves no room there.
+        side = Math.abs(off) > 0.2 || !own ? (off >= 0 ? 1 : -1) : ux * (own.goal.y - q.y) - uy * (own.goal.x - q.x) >= 0 ? 1 : -1;
+        const fits = (s: number) => { const spot = { x: q.x + ux * along - uy * s * room, y: q.y + uy * along + ux * s * room }; return dist(spot, this.onField(spot)) < 0.05; };
+        if (!fits(side) && fits(-side)) side = -side;
+      }
+      const nx = -uy * side, ny = ux * side, gap = room - off * side;
+      let out = cmd.vx * nx + cmd.vy * ny, on = cmd.vx * ux + cmd.vy * uy;
+      if (gap > 0) { out = Math.max(out, r.config.maxSpeed * 0.7 * clamp(gap / 0.45, 0.25, 1)); this.callForRoom(o, c, side); }
+      else out = Math.max(out, 0);
+      // Never head back at it; moving on ahead of it is fine.
+      if (gap > 0) on = Math.max(on, 0);
+      this.yielding = { to: o.id, side, since: mine?.since ?? now, until: now + 0.4 };
+      this.note += ' yield';
+      // Waiting for it to pass is not a stall, unless we can't get out of its way either.
+      if (now - this.yielding.since < 2) { this.distanceToGoal = 0; this.intent = 0; }
+      return { ...cmd, vx: nx * out + ux * on, vy: ny * out + uy * on };
+    }
+    return cmd;
+  }
+
+  /** The radio call behind a real yield: who needs the room, and who is giving it. */
+  private callForRoom(o: Robot, c: SpaceClaim, side: number): void {
+    if (!c.what || c.need <= this.need || o.speed > 1.5) return;
+    const way = side > 0 ? 'left' : 'right', me = this.team.label(this.robot);
+    if (this.team.say(o, `Need ${c.what}, ${me} slide ${way}`, `room:${o.id}`, 12)) this.team.say(this.robot, 'Copy, moving', `copy:${this.robot.id}`, 12);
+  }
+
   private recover(cmd: RobotCommand, dt: number): RobotCommand {
-    cmd = this.clearDriverLane(this.antiPin(cmd, dt));
+    cmd = this.clearDriverLane(this.makeRoom(this.antiPin(cmd, dt)));
     const r = this.robot, now = this.ctx.clock.elapsed;
     if (this.escape && now < this.escape.until) {
       this.note += ' escape';
@@ -349,6 +438,10 @@ export class CycleBot implements AutoPilot {
       if (detour !== waypoint) waypoint = this.strategy.route?.(detour) ?? detour;
     }
     this.distanceToGoal = dist(p, goal);
+    const space = this.team.space, clock = this.ctx.clock.elapsed;
+    space.claim(r, goal, waypoint, this.need + (clock < this.pennedUntil ? 0.5 : 0), this.needs, clock);
+    // Bots of ours that let us through: hold our line past them, they are the ones moving.
+    const yields = (o: Robot) => o.controller === 'bot' && o.alliance === r.alliance && !o.isClimbing && this.need >= NEED.exact && dist(o.pose, p) < 2.5 && space.first(r, o, clock);
     // Lane entries and detours are pass-through points: brake only for the real goal.
     const v = arrive(p, waypoint, r.config.maxSpeed, waypoint === goal ? slowRadius : 0.45);
     // Read the traffic: steer clear of robots whose path crosses ours before we get there. The repulsion below only
@@ -370,7 +463,7 @@ export class CycleBot implements AutoPilot {
     const chasing = (o: Robot) => o.alliance !== r.alliance && !this.strategy.cautious?.(o) &&
       (breakOut || dist(p, goal) < 0.5 || o.speed > 0.4 && (o === byPass || (o.pose.x - p.x) * (waypoint.x - p.x) + (o.pose.y - p.y) * (waypoint.y - p.y) < 0.35 * dist(o.pose, p) * dist(waypoint, p)));
     const obstacles = this.ctx.robots.filter((o) => o !== r && o !== engage && !settled(o) && !chasing(o)).map((o) => ({ ...o.pose,
-      r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (driverMotion(o).speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
+      r: yields(o) ? passRadius(o) + passRadius(r) - 0.3 : (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (this.strategy.yieldToDriver && o.alliance === r.alliance && o.controller === 'player' ? (driverMotion(o).speed < 0.4 ? 0.12 : 0.3) : o.alliance !== r.alliance && this.strategy.cautious?.(o) ? 0.75 : 0.08) }));
     const repulsion = avoid(p, obstacles, 0.45, r.config.maxSpeed * 0.55);
     // Our driver gets room to turn and swerve, not a bumper's width: start easing off well before contact.
     if (this.strategy.yieldToDriver) for (const o of this.ctx.robots) {
@@ -382,7 +475,7 @@ export class CycleBot implements AutoPilot {
     // Circulate clockwise around an approaching teammate. Radial repulsion alone leaves two robots
     // nose-to-nose with cancelling commands; the shared passing convention gives both a way out.
     for (const other of this.ctx.robots) {
-      if (other === r || other === engage || other.alliance !== r.alliance || other.isClimbing) continue;
+      if (other === r || other === engage || other.alliance !== r.alliance || other.isClimbing || yields(other)) continue;
       // A driver standing still takes no part in the passing convention: the detour and repulsion above go round them.
       // Circling them as well set the two fighting and the bot dithered beside the driver instead of getting by.
       if (other.controller === 'player' && (this.strategy.yieldToDriver ? driverMotion(other).speed : other.speed) < 0.4) continue;
@@ -427,6 +520,8 @@ export class CycleBot implements AutoPilot {
   /** Where we were last blocked and how many times in a row; until when we push our way out of it. */
   private blockedAt: { x: number; y: number; at: number; times: number } | null = null;
   private breakOutUntil = -1;
+  /** A partner has us shut in: until when that outranks partners with the same need. */
+  private pennedUntil = -1;
   /** The robot we are going round, and which way (+1 counter-clockwise, -1 clockwise). */
   private around: { id: number; turn: number; until: number } | null = null;
 
@@ -453,7 +548,8 @@ export class CycleBot implements AutoPilot {
       return;
     }
     // Two bots of one alliance have the passing convention in driveTo; both detouring as well had them circle each other.
-    if (by.controller === 'bot' && by.alliance === r.alliance) return;
+    // Say so instead: a partner that only happens to stand there has the room to step aside.
+    if (by.controller === 'bot' && by.alliance === r.alliance) { this.pennedUntil = now + 1.5; return; }
     // A defender sliding across to cover one side leaves the other open; round a parked robot take the shorter way, and
     // the other way if that didn't work.
     const o = by.fieldVelocity, across = ux * o.vy - uy * o.vx, again = this.around?.id === by.id && now < this.around.until + 1;

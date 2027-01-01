@@ -1,7 +1,10 @@
-import { arrive, turnToward } from '@engine/ai/steering';
+import { aroundCircles, CycleBot } from '@engine/ai/cycleBot';
+import { NEED } from '@engine/ai/space';
+import { dist, turnToward } from '@engine/ai/steering';
 import type { AutoPilot, AutoRoutine, SeasonContext } from '@engine/core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
 import * as C from './constants';
+import { stageObstacles } from './obstacles';
 import type { CrescendoRules } from './rules';
 
 export const AUTO_ROUTINES: AutoRoutine[] = [
@@ -22,10 +25,15 @@ export class CrescendoAutoPilot implements AutoPilot {
   private readonly visited = new Set<number>();
   private shots = 0;
   private readonly startY: number;
+  /** Does the driving: round the STAGE legs and partners, and out of a partner's way. */
+  private readonly driver: CycleBot;
+  private dt = 0;
 
   constructor(private readonly ctx: SeasonContext, private readonly rules: CrescendoRules, private readonly robot: Robot, private readonly routine: string) {
     this.phase = routine === 'none' ? 'idle' : routine === 'leave' ? 'leave' : routine === 'amp-2' ? 'amp' : 'shoot';
     this.startY = robot.pose.y;
+    const legs = stageObstacles(robot);
+    this.driver = new CycleBot(ctx, robot, { accepts: () => false, supply: () => robot.pose, score: () => ({ ...IDLE_COMMAND }), route: (goal) => aroundCircles(robot.pose, goal, legs) });
   }
 
   private faceSpeaker(): number {
@@ -34,13 +42,12 @@ export class CrescendoAutoPilot implements AutoPilot {
     return Math.atan2(s.y - r.pose.y, s.x - r.pose.x);
   }
 
-  private steer(cmd: RobotCommand, to: { x: number; y: number }, yaw: number, speed = 3.2): number {
-    const r = this.robot;
-    const d = arrive(r.pose, to, Math.min(speed, r.config.maxSpeed), 0.9);
+  private steer(cmd: RobotCommand, to: { x: number; y: number }, yaw: number, speed = 3.2, need: number = NEED.normal): number {
+    const d = this.driver.go(to, yaw, speed, this.dt, need, 0.9);
     cmd.vx = d.vx;
     cmd.vy = d.vy;
-    cmd.omega = turnToward(r.pose.yaw, yaw, r.config.maxOmega);
-    return d.dist;
+    cmd.omega = d.omega;
+    return dist(this.robot.pose, to);
   }
 
   private nextNote(): number | null {
@@ -65,6 +72,7 @@ export class CrescendoAutoPilot implements AutoPilot {
   update(dt: number): RobotCommand {
     const r = this.robot;
     const cmd: RobotCommand = { ...IDLE_COMMAND };
+    this.dt = dt;
     if (this.phase === 'idle' || r.isClimbing) return cmd;
     const a = r.alliance;
 
@@ -88,7 +96,7 @@ export class CrescendoAutoPilot implements AutoPilot {
     }
 
     if (this.phase === 'amp') {
-      const spot = this.rules.ampPose(r), d = this.steer(cmd, spot, spot.yaw, 2.4);
+      const spot = this.rules.ampPose(r), d = this.steer(cmd, spot, spot.yaw, 2.4, NEED.exact);
       if (d < 0.12 && this.rules.nearAmp(r)) cmd.pass = true;
       if (this.rules.heldNote(r) === undefined) this.phase = 'collect';
       return cmd;

@@ -1,6 +1,7 @@
 import type { Alliance, FieldPoint } from '../coords';
 import type { GameSettings, SeasonContext } from '../core/season';
 import type { Robot } from '../robot/robot';
+import { SpaceBoard } from './space';
 import { dist } from './steering';
 
 /** Orders for one AI alliance after defaults are applied. */
@@ -142,6 +143,8 @@ export class TeamBrain {
   readonly orders: ResolvedOrders;
   readonly radio: Radio;
   readonly health = new Map<number, Health>();
+  /** Who is going where on the carpet, and who goes first where two want the same space. */
+  readonly space = new SpaceBoard();
   private readonly roles = new Map<number, string>();
   private readonly data = new Map<string, unknown>();
   private planner: RolePlanner | null = null;
@@ -214,8 +217,8 @@ export class TeamBrain {
     return r === this.ctx.playerRobot ? 'You' : `${r.alliance === 'blue' ? 'Blue' : 'Red'} ${r.station}`;
   }
 
-  say(r: Robot | null, text: string, key?: string, every = 6): void {
-    this.radio.say(this.now, this.alliance, r ? this.label(r) : `${this.alliance === 'blue' ? 'Blue' : 'Red'} coach`, text, key ? `${this.alliance}:${key}` : undefined, every);
+  say(r: Robot | null, text: string, key?: string, every = 6): boolean {
+    return this.radio.say(this.now, this.alliance, r ? this.label(r) : `${this.alliance === 'blue' ? 'Blue' : 'Red'} coach`, text, key ? `${this.alliance}:${key}` : undefined, every);
   }
 
   /** This robot is pushing on purpose (defense, a rescue): don't treat its stall as being stuck. */
