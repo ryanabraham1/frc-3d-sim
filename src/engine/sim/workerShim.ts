@@ -30,9 +30,17 @@ if (typeof g.document === 'undefined') {
     body: { appendChild() {} },
   };
 }
+/**
+ * Messages that arrive while the worker's modules are still loading. A module that awaits at its top level (the mesh
+ * simplifier's WASM) lets the browser deliver them before worker.ts has set its handler, and it drops what nobody handles:
+ * the match never started building and the page gave up on the worker after 60 s.
+ */
+const held: MessageEvent[] = [];
+if (typeof g.window === 'undefined') g.onmessage = (e: MessageEvent) => { held.push(e); };
+/** Take over from the stand-in handler: what has arrived so far, oldest first. */
+export function heldMessages(): MessageEvent[] { return held.splice(0); }
 if (typeof g.window === 'undefined') g.window = globalThis;
 if (typeof g.localStorage === 'undefined') {
   const store = new Map<string, string>();
   g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 }
-export {};

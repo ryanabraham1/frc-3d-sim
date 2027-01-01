@@ -84,7 +84,8 @@ export interface SeasonContext {
   readonly clock: MatchClock;
   readonly score: Scoreboard;
   readonly rng: Rng;
-  readonly hud: Hud;
+  /** Set when a Game takes the world over; absent in the worker. */
+  hud: Hud;
   readonly settings: GameSettings;
   /** The robot driven on THIS screen (null for a multiplayer spectator). */
   readonly playerRobot: Robot | null;

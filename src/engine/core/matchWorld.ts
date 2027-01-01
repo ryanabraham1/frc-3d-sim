@@ -37,6 +37,8 @@ export interface WorldOptions {
   hud?: Hud | null;
   /** Settings the AI reads (a lobby's bot difficulty applied). */
   aiSettings: GameSettings;
+  /** Build only the empty world now, and the rest one `buildSlice` at a time (a page that must stay responsive). */
+  sliced?: boolean;
 }
 
 /**
@@ -53,9 +55,10 @@ export class MatchWorld {
   readonly clock: MatchClock;
   readonly score: Scoreboard;
   readonly rng: Rng;
-  readonly ctx: SeasonContext;
-  readonly rules: SeasonRules;
-  readonly player: Robot | null;
+  ctx!: SeasonContext;
+  rules!: SeasonRules;
+  player: Robot | null = null;
+  private readonly slices: Generator<void, void>;
 
   constructor(R: RapierModule, readonly season: SeasonDefinition, readonly setup: MatchSetup, opts: WorldOptions, hooks: WorldHooks) {
     const scene = opts.scene;
@@ -67,6 +70,17 @@ export class MatchWorld {
     this.score = new Scoreboard(season.foulValues);
     this.pool = new GamePiecePool(this.physics, scene, this.frame, season.gamePiece);
 
+    this.slices = this.assemble(opts, hooks);
+    if (!opts.sliced) while (this.buildSlice()) { /* all of it */ }
+  }
+
+  /** How many slices a world of this many robots takes. */
+  static slices(robots: number): number { return robots * 2 + 2; }
+  /** Build the next part (`sliced`): false when the world is complete. */
+  buildSlice(): boolean { return !this.slices.next().done; }
+
+  private *assemble(opts: WorldOptions, hooks: WorldHooks): Generator<void, void> {
+    const { season, setup } = this, { scene } = opts;
     for (const rs of setup.robots) {
       const cfg = season.normalizeRobotConfig?.(rs.config) ?? sanitizeConfig(rs.config, season.maxRobotHeight, season.maxRobotPerimeter);
       const robot = new Robot(this.physics, scene, this.frame, cfg, rs.alliance, rs.id, rs.station, rs.start ?? season.startPose(rs.alliance, rs.station));
@@ -89,9 +103,13 @@ export class MatchWorld {
         }, round);
       }
       // Bake each robot's static parts into a few meshes (draw calls dominate the frame cost).
-      if (opts.optimize) robot.optimizeVisual();
+      if (opts.optimize) {
+        yield;
+        robot.optimizeVisual();
+      }
       this.robots.push(robot);
       this.robotSetups.set(rs.id, rs);
+      yield;
     }
     this.player = opts.playerId === null ? null : this.robots.find((r) => r.id === opts.playerId) ?? null;
 
@@ -113,6 +131,7 @@ export class MatchWorld {
       humanPlayerIsAuto: (a: Alliance) => hooks.humanPlayerIsAuto(a),
     };
     season.buildField(this.ctx);
+    yield;
     this.rules = season.createRules(this.ctx);
   }
 

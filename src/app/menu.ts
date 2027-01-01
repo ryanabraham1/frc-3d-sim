@@ -719,7 +719,8 @@ export function showMenu(container: HTMLElement, onStart: (s: GameSettings, ghos
     sanitizeSpot();
     rememberRobot();
     if (lobby) lobby.settings = s;
-    if (page === 'solo' || lobby?.lobby) opts.onPlan?.(s, page === 'solo');
+    // The home page's Quick match starts these same settings.
+    if (page === 'solo' || page === 'home' || lobby?.lobby) opts.onPlan?.(s, !lobby?.lobby);
     // A relay wake/status update can arrive while the user is typing. Keep the form draft and focus.
     const online = page === 'multiplayer' || page === 'ranked';
     const draft = online ? {

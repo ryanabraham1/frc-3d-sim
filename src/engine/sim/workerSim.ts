@@ -77,7 +77,8 @@ export class WorkerSim implements HostSimLink {
     if (host) this.state = 'waiting';
     this.mirrors = world.robots.map((r) => new RobotMirror(r, makeToken));
     this.clock = new FrameClock(init.speed);
-    this.worker = takeSimulationWorker(init);
+    const { worker, replay } = takeSimulationWorker(init);
+    this.worker = worker;
     this.ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('simulation worker did not start in 60 s')), 60000);
       this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -94,6 +95,7 @@ export class WorkerSim implements HostSimLink {
         } else this.receive(m);
       };
       this.worker.onerror = (e) => { clearTimeout(timer); reject(new Error(e.message || 'worker error')); };
+      replay();
     });
     this.ready.then(() => {
       this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data);

@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { CameraRig } from '../camera/cameras';
 import { SPECTATOR_VIEWS, SPECTATOR_LABELS, type SpectatorView } from '../camera/spectator';
 import { Alliance, FieldFrame } from '../coords';
+import { LoadingScreen } from '../hud/loadingScreen';
 import { Hud } from '../hud/hud';
 import { cueFor, Sfx } from '../audio/sfx';
 import { TouchControls, isTouchDevice } from '../input/touchControls';
@@ -20,10 +21,10 @@ import { Ticker } from '../net/ticker';
 import { downloadText, installConsoleHelpers, logFileName, saveLog } from '../telemetry/store';
 import type { PhysicsWorld, RapierModule } from '../physics/world';
 import { OcclusionFader } from '../render/occlusionFader';
-import { Renderer } from '../render/renderer';
+import type { Renderer } from '../render/renderer';
 import { footprint } from '../robot/config';
 import { StowBay } from '../robot/stowBay';
-import { QUALITY, multiplayerQuality, QualityGovernor, resolveTier, type QualityProfile } from './quality';
+import { QualityGovernor, type QualityProfile } from './quality';
 import { IDLE_COMMAND, Robot, RobotCommand } from '../robot/robot';
 import { resolveStartPose } from '../startPose';
 import { clamp, formatClock } from '../units';
@@ -33,12 +34,12 @@ import { fillBotStations } from '../ai/matchSetup';
 import type { GameSettings, MatchResults, SeasonContext, SeasonDefinition, SeasonHud, SeasonRules, ToastKind } from './season';
 import type { FieldBuilder } from '../field/builder';
 import type { GamePiecePool as Pool } from '../gamepiece/pool';
-import { MatchWorld } from './matchWorld';
-import { MatchSim, PRE_MATCH_COUNTDOWN, botSettings, type SimRecovery } from './matchSim';
+import type { MatchWorld } from './matchWorld';
+import { giveUpOnWorker, soloSpeed, type MatchView } from './matchView';
+import { MatchSim, PRE_MATCH_COUNTDOWN, type SimRecovery } from './matchSim';
 import { FrameHealth } from '../render/frameHealth';
 import { IDLE_SNAPSHOT_MS, SNAPSHOT_EVERY_STEPS } from '../sim/hostStream';
-import { beginSimulation } from '../sim/workerBoot';
-import { WorkerSim, type WorkerSimInit } from '../sim/workerSim';
+import { WorkerSim } from '../sim/workerSim';
 import type { SimEvent } from '../sim/protocol';
 import { Mesh } from 'three';
 import type { GhostRun } from '../ghost/format';
@@ -68,6 +69,8 @@ export interface GameCallbacks {
   onExit: () => void;
   /** Singleplayer restart. */
   onRestart: (settings: GameSettings) => void;
+  /** Singleplayer: the match is over, and this is what Play again would start. */
+  onNext?: (settings: GameSettings) => void;
   /** Multiplayer host: restart with the same lobby. */
   onPlayAgain?: () => void;
   /** Multiplayer host: everyone back to the lobby. */
@@ -144,6 +147,8 @@ const TOUCH_CHASE_RANGE = 4;
 
 export class Game {
   readonly role: GameRole;
+  readonly season: SeasonDefinition;
+  readonly settings: GameSettings;
   readonly setup: MatchSetup;
   readonly renderer: Renderer;
   readonly world: MatchWorld;
@@ -257,53 +262,31 @@ export class Game {
 
   constructor(
     container: HTMLElement,
-    R: RapierModule,
-    readonly season: SeasonDefinition,
-    readonly settings: GameSettings,
+    /** The built world and renderer (`view.hurry` has resolved). */
+    private readonly view: MatchView,
     private readonly callbacks: GameCallbacks,
     net?: GameNet,
     private readonly solo?: SoloRun,
   ) {
+    const { R, season, settings, quality } = view;
+    this.season = season;
+    this.settings = settings;
     this.net = net ?? null;
-    this.role = net?.role ?? 'local';
-    if (this.role === 'local') this.simSpeed = clamp(Number(new URLSearchParams(location.search).get('speed')) || 1, 0.25, 3);
-    this.setup = net?.setup ?? localSetup(settings, season);
-    const profile = QUALITY[resolveTier()];
-    this.quality = this.role === 'local' ? profile : multiplayerQuality(profile);
-    StowBay.ACTIVE_MAX = this.quality.activeMax;
-    this.renderer = new Renderer(container, season.fieldLength, season.fieldWidth, {
-      shadows: settings.shadows && this.quality.shadows,
-      shadowMapSize: this.quality.shadowMapSize,
-      lighting: settings.lighting,
-      brightness: settings.brightness,
-      pixelRatioCap: this.quality.pixelRatioCap,
-      minPixelRatio: this.quality.minPixelRatio,
-    });
+    this.role = view.role;
+    if (this.role === 'local') this.simSpeed = soloSpeed();
+    this.setup = view.setup;
+    this.quality = quality;
+    StowBay.ACTIVE_MAX = quality.activeMax;
+    view.adopt(container);
+    this.renderer = view.renderer;
     this.hud = new Hud(container, season.controlsHelp ?? DEFAULT_CONTROLS_HELP);
     this.autoIntake = settings.autoIntake;
-
-    // Local AI fills the other stations; network matches retain their human drivers.
-    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
-    const self = this;
-    const worker = this.role !== 'client' && workerAllowed();
-    if (worker) beginSimulation(this.workerInit(mine?.id ?? null));
-    this.world = new MatchWorld(R, season, this.setup, {
-      scene: this.renderer.scene,
-      playerId: mine?.id ?? null,
-      realHopper: (rs) => !worker && this.wantsRealHopper(rs, net),
-      pieceFlow: true,
-      lightweight: this.role !== 'local',
-      optimize: true,
-      hud: this.hud,
-      aiSettings: botSettings(this.setup, settings),
-    }, {
-      toast: (msg, kind, alliance, robot) => self.toast(msg, kind, alliance, robot),
-      cue: (robot, text, cls) => self.cue(robot, text, cls),
-      humanPlayerIsAuto(a: Alliance) {
-        if (self.role === 'local') return !self.player || a !== self.player.alliance || self.settings.autoHumanPlayer;
-        return self.setup.autoHumanPlayer || !self.setup.robots.some((r) => r.alliance === a && !r.bot);
-      },
-    });
+    this.world = view.world;
+    this.world.ctx.hud = this.hud;
+    view.hooks = {
+      toast: (msg, kind, alliance, robot) => this.toast(msg, kind, alliance, robot),
+      cue: (robot, text, cls) => this.cue(robot, text, cls),
+    };
     this.player = this.world.player;
     if (this.player && solo?.ghosts.length) this.ghosts = new GhostLayer(R, this.renderer.scene, season, this.frame, this.player.config, solo.ghosts, this.player.alliance, this.hud.root);
     if (this.player && isTouchDevice()) {
@@ -316,7 +299,6 @@ export class Game {
         algae: () => this.season.id === '2025-reefscape' && !!this.player?.config.options?.algaeGround,
       });
     }
-    this.player?.showIntakeGuide(true);
     this.scoringLevel = Math.min(this.scoringLevel, this.player?.config.placement?.maxLevel ?? this.scoringLevel);
     this.climbLevel = Math.min(season.maxClimbLevel, this.player?.config.climber.maxLevel ?? season.maxClimbLevel);
 
@@ -349,7 +331,7 @@ export class Game {
           if (m?.t === 'notice') this.hud.toast(m.message, 'warn');
         }),
       );
-    } else if (worker) {
+    } else if (view.worker) {
       this.startWorker(R);
     } else this.startSim();
 
@@ -475,14 +457,6 @@ export class Game {
     if (this.logging) installConsoleHelpers();
   }
 
-  private workerInit(playerId: number | null): WorkerSimInit {
-    // `?hopper=all|player|none` overrides the device tier's choice of real-body hoppers (StowBay).
-    const asked = new URLSearchParams(location.search).get('hopper');
-    const host = this.role === 'host';
-    const hopper = host ? 'none' : asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.quality.hopperWorker;
-    return { settings: this.settings, setup: this.setup, role: host ? 'host' : 'local', playerId, hopper, activeMax: this.quality.activeMax, log: this.logging, ghost: this.recording, speed: this.simSpeed };
-  }
-
   /**
    * Run the match in the simulation worker; this page's world becomes a replica posed from its frames. If the worker
    * can't start (no module workers, a model that differs), the match runs on this page as before. A multiplayer host
@@ -492,10 +466,10 @@ export class Game {
     for (const r of this.robots) r.body.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
     const piece = this.pool.mesh;
     const host = this.role === 'host';
-    this.remote = new WorkerSim(this.world, this.workerInit(this.player?.id ?? null), (e) => this.onSimEvent(e), (reason) => {
+    this.remote = new WorkerSim(this.world, this.view.init(), (e) => this.onSimEvent(e), (reason) => {
       if (this.disposed) return;
       console.warn('[sim] worker unavailable, simulating on the page:', reason);
-      workerBroken = true;
+      giveUpOnWorker();
       if (this.remote && this.remote.frames > 0) {
         // Mid-match: this page's world is a replica of the worker's by now, so start the match again on the page.
         // A host carries on from its last checkpoint (the stopped worker stays in place until the new Game replaces this one).
@@ -585,18 +559,15 @@ export class Game {
 
   // ─────────────────────────── loop ───────────────────────────
 
-  start(): void {
+  /** `loading`: the screen the match was loaded behind, kept up until the first frame is ready. */
+  start(loading = new LoadingScreen(this.renderer.container, this.season.id)): void {
     if (this.perfPanel) {
       this.perfPanel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:1000;pointer-events:none;background:#000c;color:#fff;padding:8px;font:11px monospace';
       this.renderer.container.appendChild(this.perfPanel);
     }
-    const loading = document.createElement('div');
-    loading.className = 'loading';
-    loading.style.cssText = 'position:absolute;inset:0;z-index:1001;background:#080d17';
-    loading.textContent = 'PREPARING MATCH…';
-    this.renderer.container.appendChild(loading);
+    loading.begin('finish', 'PREPARING MATCH…');
     void this.prepareStart().then(() => {
-      loading.remove();
+      loading.done();
       if (this.disposed) return;
       if (this.state === 'waiting') this.hud.showBanner('WAITING FOR PLAYERS…', 60);
       else this.hud.showBanner('ROBOTS READY', PRE_MATCH_COUNTDOWN);
@@ -614,9 +585,8 @@ export class Game {
 
   private async prepareStart(): Promise<void> {
     const began = performance.now();
-    if (new URLSearchParams(location.search).get('batch') !== '0') this.renderer.batch(this.builder.root, this.robots.map((r) => r.visual));
-    // Worker loads overlap the page's assets. Keep setup outside the visible countdown.
-    await Promise.all([this.renderer.prewarm(this.builder.root), this.remote?.started.catch(() => {})]);
+    // The view is compiled and uploaded; this adds what the Game did (leaderboard ghosts). Keep setup outside the visible countdown.
+    await Promise.all([this.renderer.prewarm(), this.remote?.started.catch(() => {})]);
     if (this.disposed) return;
     // Let the browser present the first frame before starting the clock.
     // A hidden tab gets no animation frames: waiting for one kept everybody's match from starting (or resuming).
@@ -661,20 +631,6 @@ export class Game {
   /** Device quality tier in effect (set once; the governor only sheds work from it). */
   readonly quality: QualityProfile;
   private readonly governor = new QualityGovernor();
-
-  /**
-   * Real-body hopper for this robot? Never on a client (the host sends a count, not the balls). On a host, never for a
-   * remote driver's robot: its hopper is invisible to the physics that matter, so it is drawn, not simulated.
-   */
-  private wantsRealHopper(rs: RobotSetup, net?: GameNet): boolean {
-    if (this.role === 'client' || net?.recovering) return false;
-    const mine = net ? this.setup.robots.find((r) => r.peerId === net.client.peerId) : this.setup.robots[0];
-    const asked = this.role === 'local' ? new URLSearchParams(location.search).get('hopper') : null;
-    const mode = asked === 'all' || asked === 'player' || asked === 'none' ? asked : this.role === 'host' ? this.quality.hopperHost : this.quality.hopperSolo;
-    if (mode === 'none') return false;
-    if (this.role === 'host' && rs.peerId && rs.peerId !== net!.client.peerId) return false;
-    return mode === 'all' || rs.id === mine?.id;
-  }
 
   /** Input + simulation (host/local) or input + command send (client). */
   private tick(now: number): void {
@@ -1299,9 +1255,10 @@ export class Game {
       ] : [{ label: 'Leave', primary: true, onClick: () => this.callbacks.onExit() }, ...this.logButton()]);
       return;
     }
-    const run = this.ghostRun;
+    const run = this.ghostRun, next = { ...this.settings, seed: this.settings.seed + 1 };
+    this.callbacks.onNext?.(next);
     this.hud.showModal('Match Results', (run ? '<div class="solo-run" data-solo-run></div>' : '') + html, [
-      { label: 'Play again', primary: true, onClick: () => this.callbacks.onRestart({ ...this.settings, seed: this.settings.seed + 1 }) },
+      { label: 'Play again', primary: true, onClick: () => this.callbacks.onRestart(next) },
       { label: 'Main menu', onClick: () => this.callbacks.onExit() },
       ...this.logButton(),
     ]);
@@ -1401,11 +1358,3 @@ export class Game {
 
 /** Data transferred once to the new host when authority changes. */
 export type GameRecovery = SimRecovery;
-
-/** Set once the worker has failed in this session: later matches run on the page straight away. */
-let workerBroken = false;
-
-/** Single player runs the match in a worker unless the browser can't, or `?worker=0` asks not to. */
-function workerAllowed(): boolean {
-  return !workerBroken && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && new URLSearchParams(location.search).get('worker') !== '0';
-}

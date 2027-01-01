@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { beginSimulation, discardSimulationWorker, warmSimulationWorker } from '../src/engine/sim/workerBoot';
+import { beginSimulation, discardSimulationWorker, planSimulation, simulationPlanned, simulationReady, warmSimulationWorker } from '../src/engine/sim/workerBoot';
+import { movingPartsOf } from '../src/engine/robot/movingParts';
+import { stageStarts } from '../src/engine/hud/loadingScreen';
 import { WorkerSim, type WorkerSimInit } from '../src/engine/sim/workerSim';
 import type { MatchWorld } from '../src/engine/core/matchWorld';
 
@@ -91,4 +93,55 @@ it('the worker starts building its match before the page has built its own, and 
   expect(FakeWorker.instances).toHaveLength(2);
   expect(FakeWorker.instances[1].messages).toEqual([{ t: 'init', speed: 1 }]);
   next.dispose();
+});
+
+it('a match built while the player was in the menu is taken over as it is, its answer included', async () => {
+  browser();
+  const init = { speed: 1, settings: { seed: 4 } } as WorkerSimInit;
+  planSimulation(init);
+  planSimulation({ ...init }); // the menu asks again on every redraw
+  expect(FakeWorker.instances).toHaveLength(1);
+  const worker = FakeWorker.instances[0];
+  expect(worker.messages).toHaveLength(1);
+  expect(simulationReady()).toBe(false);
+  worker.onmessage!({ data: { t: 'ready', shapes: [], moving: [['robot', [2, 5]]] } }); // nobody has pressed Start yet
+  expect(simulationReady()).toBe(true);
+  expect(movingPartsOf('robot')).toEqual([2, 5]);
+  const fail = vi.fn(), sim = new WorkerSim({ robots: [] } as unknown as MatchWorld, init, () => {}, fail);
+  try {
+    await sim.started;
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.messages).toHaveLength(1);
+    expect(fail).not.toHaveBeenCalled();
+  } finally { sim.dispose(); }
+});
+
+it('a planned match whose settings changed is thrown away', () => {
+  browser();
+  const init = { speed: 1, settings: { seed: 4 } } as WorkerSimInit, other = { speed: 1, settings: { seed: 5 } } as WorkerSimInit;
+  planSimulation(init);
+  expect(simulationPlanned(init)).toBe(true);
+  expect(simulationPlanned(other)).toBe(false);
+  beginSimulation(other);
+  expect(FakeWorker.instances[0].terminated).toBe(true);
+  expect(FakeWorker.instances[1].messages).toEqual([{ t: 'init', ...other }]);
+});
+
+it('the worker keeps messages that arrive before its modules have loaded', async () => {
+  // As in a worker: no document, no window.
+  for (const k of ['document', 'window', 'localStorage', 'onmessage']) vi.stubGlobal(k, undefined);
+  vi.resetModules();
+  const { heldMessages } = await import('../src/engine/sim/workerShim');
+  const scope = globalThis as unknown as { onmessage(e: unknown): void };
+  scope.onmessage({ data: { t: 'warm' } });
+  scope.onmessage({ data: { t: 'init' } });
+  expect(heldMessages().map((e) => (e.data as { t: string }).t)).toEqual(['warm', 'init']);
+  expect(heldMessages()).toEqual([]);
+});
+
+it('the loading bar gives each stage the share of the time it took before', () => {
+  const at = stageStarts({ engine: 100, assets: 300, build: 500, finish: 100 });
+  [0, 0.1, 0.4, 0.9, 1].forEach((x, i) => expect(at[i]).toBeCloseTo(x));
+  const quick = stageStarts({ engine: 0, assets: 0, build: NaN, finish: 0 });
+  expect(quick).toEqual([0, 0.25, 0.5, 0.75, 1]);
 });

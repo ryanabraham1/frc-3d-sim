@@ -1,5 +1,7 @@
 import './app/styles.css';
 import type { Game, GameRecovery, SoloRun } from '@engine/core/game';
+import type { MatchView } from '@engine/core/matchView';
+import { resolveTier } from '@engine/core/quality';
 import type { GhostRace } from '@engine/ghost/ghostLayer';
 import { boardRobotForMatch } from '@engine/ghost/board';
 import type { GameSettings } from '@engine/core/season';
@@ -12,7 +14,8 @@ import { MatchChat } from './app/matchChat';
 import { autoBestGhost, localGhost, recordRun } from './app/soloScores';
 import { showRunOutcome } from './app/leaderboard';
 import { prefetchCadModels, prepareCadModels } from '@engine/robot/cadModels';
-import { discardSimulationWorker, warmSimulationWorker } from '@engine/sim/workerBoot';
+import { LoadingScreen } from '@engine/hud/loadingScreen';
+import { discardSimulationWorker, planSimulation, simulationPlanned, warmSimulationWorker } from '@engine/sim/workerBoot';
 import { startUpdateCheck } from './app/updateCheck';
 import { inject } from '@vercel/analytics';
 
@@ -30,6 +33,7 @@ let game: Game | null = null;
 let matchChat: MatchChat | null = null;
 /** Bumped on every start/stop so a slow load can't install a stale match. */
 let generation = 0;
+let planTimer: ReturnType<typeof setTimeout> | undefined;
 /** The multiplayer lobby lives across menu ↔ match. */
 const lobby = new LobbyController();
 startPresence({
@@ -49,10 +53,20 @@ startUpdateCheck(() => !!game || !!lobby.lobby);
 /** Seed of the networked match loaded, or loading, on this page. */
 let liveSeed: number | null = null;
 
-function stopGame(): void {
+/** The match the menu is set to, being built before the player asks for it (see `warmMatch`). */
+let plan: { match: string; view: MatchView } | null = null;
+function discardPlan(): void {
+  plan?.view.dispose();
+  plan = null;
+  discardSimulationWorker();
+}
+
+/** `keepPlan`: a match is about to start, maybe the one the menu has had built (see `warmMatch`). */
+function stopGame(keepPlan = false): void {
   generation++;
   liveSeed = null;
-  discardSimulationWorker();
+  clearTimeout(planTimer);
+  if (!keepPlan) discardPlan();
   matchChat?.dispose();
   matchChat = null;
   game?.dispose();
@@ -61,15 +75,16 @@ function stopGame(): void {
 }
 
 /** Rapier (WASM), the renderer/game and the season registry: the heavy chunks a match needs, fetched once and shared. */
-type EngineModules = { R: Awaited<ReturnType<typeof import('@engine/physics/world').loadRapier>>; Game: typeof import('@engine/core/game').Game; localSetup: typeof import('@engine/core/game').localSetup; getSeason: typeof import('@seasons/index').getSeason };
+type EngineModules = { MatchView: typeof import('@engine/core/matchView').MatchView; workerInit: typeof import('@engine/core/matchView').workerInit; R: Awaited<ReturnType<typeof import('@engine/physics/world').loadRapier>>; Game: typeof import('@engine/core/game').Game; localSetup: typeof import('@engine/core/game').localSetup; getSeason: typeof import('@seasons/index').getSeason };
 let engineModules: Promise<EngineModules> | null = null;
 function loadEngineModules(): Promise<EngineModules> {
   if (engineModules) return engineModules;
   const p: Promise<EngineModules> = Promise.all([
     import('@engine/physics/world'),
     import('@engine/core/game'),
+    import('@engine/core/matchView'),
     import('@seasons/index'),
-  ]).then(async ([world, game, seasons]) => ({ R: await world.loadRapier(), Game: game.Game, localSetup: game.localSetup, getSeason: seasons.getSeason }));
+  ]).then(async ([world, game, view, seasons]) => ({ R: await world.loadRapier(), Game: game.Game, MatchView: view.MatchView, workerInit: view.workerInit, localSetup: game.localSetup, getSeason: seasons.getSeason }));
   engineModules ??= p;
   p.catch(() => { if (engineModules === p) engineModules = null; });
   return engineModules;
@@ -85,15 +100,40 @@ function warmEngine(): void {
   else setTimeout(run, 1500);
 }
 
-let planTimer: ReturnType<typeof setTimeout> | undefined;
-/** The player is setting up a match: fetch its field and robots now (in a room, only their own robot is certain). */
+/**
+ * The player is setting up a match: fetch its field and robots now (in a room, only their own robot is certain). A solo match
+ * is known completely, so its simulation worker builds it in the background too, and then, on a machine with the memory for
+ * it, the page builds its side whenever the player leaves it alone for a moment. Start then has next to nothing to wait for.
+ */
+let planTurn = 0;
+function soloWorkerInit(s: GameSettings, { getSeason, localSetup, workerInit }: EngineModules) {
+  const season = getSeason(s.seasonId);
+  return workerInit(s, localSetup(s, season), 'local', 0, !!boardRobotForMatch(season, s));
+}
 function warmMatch(s: GameSettings, solo: boolean): void {
+  if (!solo) discardPlan(); // a room's match is only known when it starts
   if (savesData()) return;
   clearTimeout(planTimer);
-  planTimer = setTimeout(() => void loadEngineModules().then(async ({ localSetup, getSeason }) => {
-    const season = getSeason(s.seasonId);
+  const gen = generation, turn = ++planTurn;
+  const current = () => gen === generation && turn === planTurn;
+  planTimer = setTimeout(() => void loadEngineModules().then(async (engine) => {
+    const season = engine.getSeason(s.seasonId);
     await season.prepareAssets?.();
-    if (!game) await prefetchCadModels(solo ? localSetup(s, season).robots.map((r) => r.config.model) : [s.robot.model]);
+    if (!current()) return;
+    const models = (solo ? engine.localSetup(s, season).robots.map((r) => r.config) : [s.robot]).map((c) => c.model);
+    await prefetchCadModels(models);
+    if (!solo || !current()) return;
+    const init = soloWorkerInit(s, engine), match = JSON.stringify(init);
+    if (plan?.match === match) return;
+    plan?.view.dispose();
+    plan = null;
+    planSimulation(init);
+    await prepareCadModels(models);
+    if (!current() || resolveTier() !== 'high' || !simulationPlanned(init)) return;
+    // Its own copy of the settings: the menu goes on editing these.
+    const own = structuredClone(s), view = new engine.MatchView(engine.R, season, own, engine.localSetup(own, season), undefined, init.ghost);
+    plan = { match, view };
+    void view.build().catch(() => { if (plan?.view === view) plan = null; });
   }).catch(() => {}), 700);
 }
 
@@ -108,13 +148,9 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
-function showLoading(text: string): HTMLElement {
+function showLoading(seasonId: string): LoadingScreen {
   app.innerHTML = '';
-  const el = document.createElement('div');
-  el.className = 'loading';
-  el.textContent = text;
-  app.appendChild(el);
-  return el;
+  return new LoadingScreen(app, seasonId);
 }
 
 function showLoadError(err: unknown, retry: () => void): void {
@@ -139,28 +175,55 @@ function showLoadError(err: unknown, retry: () => void): void {
 }
 
 /** `setup` is the match's robot lineup when known (network); otherwise it is derived from the settings. */
-async function loadEngine(settings: GameSettings, setup: MatchSetup | undefined, status: (text: string) => void, simulates = !setup) {
+async function loadEngine(settings: GameSettings, setup: MatchSetup | undefined, loading: LoadingScreen, simulates = !setup) {
   // Physics (Rapier WASM) and the renderer load on demand so the menu appears instantly.
-  status('LOADING PHYSICS\u2026');
-  const { R, Game, localSetup, getSeason } = await withTimeout(loadEngineModules(), ENGINE_LOAD_TIMEOUT_MS, 'Engine load');
+  loading.begin('engine', 'LOADING PHYSICS\u2026');
+  const engine = await withTimeout(loadEngineModules(), ENGINE_LOAD_TIMEOUT_MS, 'Engine load');
+  const { localSetup, getSeason } = engine;
   // Only fetch/decode the CAD models of robots actually in this match (the full set is ~130 MB).
   const lineup = setup ?? localSetup(settings, getSeason(settings.seasonId));
-  if (simulates) warmSimulationWorker(lineup.robots.map((r) => r.config.model));
-  status('LOADING FIELD\u2026');
+  if (simulates && (setup || !simulationPlanned(soloWorkerInit(settings, engine)))) warmSimulationWorker(lineup.robots.map((r) => r.config.model));
+  loading.begin('assets', 'LOADING FIELD\u2026');
   await withTimeout(getSeason(settings.seasonId).prepareAssets?.() ?? Promise.resolve(), CAD_LOAD_TIMEOUT_MS, 'Field load').catch(() => undefined);
-  status('LOADING ROBOTS\u2026');
+  loading.text('LOADING ROBOTS\u2026');
   await prepareCadModels(lineup.robots.map((r) => r.config.model), {
     timeoutMs: CAD_LOAD_TIMEOUT_MS,
-    onProgress: (done, total) => { if (total > 1) status(`LOADING ROBOTS ${done}/${total}\u2026`); },
+    onProgress: (done, total) => {
+      if (total > 1) loading.text(`LOADING ROBOTS ${done}/${total}\u2026`);
+      if (total) loading.progress(done / total);
+    },
   });
-  return { R, Game, getSeason };
+  return engine;
 }
 
+/** The match's world and renderer: the one built in the menu if it is this match, else a new one, finished behind the loading screen. */
+async function loadView(engine: EngineModules, settings: GameSettings, loading: LoadingScreen, net?: { role: 'host' | 'client'; setup: MatchSetup; recovering: boolean }): Promise<MatchView> {
+  const season = engine.getSeason(settings.seasonId);
+  loading.begin('build', 'BUILDING ROBOTS + FIELD\u2026');
+  await loading.painted();
+  const ready = plan;
+  plan = null;
+  if (ready && !net && ready.match === JSON.stringify(soloWorkerInit(settings, engine))) {
+    try {
+      await ready.view.hurry((done) => loading.progress(done));
+      return ready.view;
+    } catch (err) {
+      console.warn('The match prepared in the menu failed; building it again', err);
+    }
+  }
+  ready?.view.dispose();
+  const view = net
+    ? new engine.MatchView(engine.R, season, settings, net.setup, { role: net.role, client: lobby.client, recovering: net.recovering })
+    : new engine.MatchView(engine.R, season, settings, engine.localSetup(settings, season), undefined, !!boardRobotForMatch(season, settings));
+  await view.hurry((done) => loading.progress(done));
+  return view;
+}
+
+/** The match goes in under its loading screen. */
 function mountStage(): HTMLElement {
-  app.innerHTML = '';
   const stage = document.createElement('div');
   stage.className = 'stage';
-  app.appendChild(stage);
+  app.prepend(stage);
   return stage;
 }
 
@@ -177,26 +240,33 @@ async function soloRun(settings: GameSettings, season: ReturnType<EngineModules[
 }
 
 async function startGame(settings: GameSettings, ghosts?: GhostRace[]): Promise<void> {
-  stopGame();
+  stopGame(true);
   if (lobby.client.connected) lobby.leave();
   const gen = generation;
-  const loading = showLoading('LOADING FIELD + PHYSICS\u2026');
+  const loading = showLoading(settings.seasonId);
   let engine: Awaited<ReturnType<typeof loadEngine>>;
   try {
-    engine = await loadEngine(settings, undefined, (t) => { loading.textContent = t; });
+    engine = await loadEngine(settings, undefined, loading);
   } catch (err) {
     if (gen === generation) showLoadError(err, () => void startGame(settings, ghosts));
     return;
   }
   if (gen !== generation) return;
-  const { R, Game, getSeason } = engine;
-  const solo = await soloRun(settings, getSeason(settings.seasonId), ghosts);
-  if (gen !== generation) return;
-  game = new Game(mountStage(), R, getSeason(settings.seasonId), settings, {
+  const { Game, getSeason } = engine;
+  let solo: SoloRun | undefined, view: MatchView;
+  try {
+    [solo, view] = await Promise.all([soloRun(settings, getSeason(settings.seasonId), ghosts), loadView(engine, settings, loading)]);
+  } catch (err) {
+    if (gen === generation) showLoadError(err, () => void startGame(settings, ghosts));
+    return;
+  }
+  if (gen !== generation) return view.dispose();
+  game = new Game(mountStage(), view, {
     onExit: () => menu(),
     onRestart: (s) => void startGame(s, ghosts),
+    onNext: (s) => warmMatch(s, true),
   }, undefined, solo);
-  game.start();
+  game.start(loading);
   // Handy for debugging in the console.
   (window as unknown as { game: Game }).game = game;
 }
@@ -205,12 +275,12 @@ async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery
   stopGame();
   liveSeed = setup.seed;
   const gen = generation;
-  const loading = showLoading('LOADING FIELD + PHYSICS\u2026');
+  const loading = showLoading(setup.seasonId);
   const settings = { ...lobby.settings!, seasonId: setup.seasonId, seed: setup.seed };
   const ranked = !!lobby.lobby?.ranked;
   let engine: Awaited<ReturnType<typeof loadEngine>>;
   try {
-    engine = await loadEngine(settings, setup, (t) => { loading.textContent = t; }, role === 'host');
+    engine = await loadEngine(settings, setup, loading, role === 'host');
   } catch (err) {
     if (gen !== generation) return;
     liveSeed = null;
@@ -218,14 +288,22 @@ async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery
     return;
   }
   if (gen !== generation) return;
-  const { R, Game, getSeason } = engine;
   // A relay drop while loading is being resumed: only a lost room ends here.
   if (!lobby.client.room) return menu('multiplayer');
-  game = new Game(
+  let view: MatchView;
+  try {
+    view = await loadView(engine, settings, loading, { role, setup, recovering: !!recovery });
+  } catch (err) {
+    if (gen !== generation) return;
+    liveSeed = null;
+    showLoadError(err, () => void startNetGame(setup, role, recovery));
+    return;
+  }
+  if (gen !== generation) return view.dispose();
+  if (!lobby.client.room) { view.dispose(); return menu('multiplayer'); }
+  game = new engine.Game(
     mountStage(),
-    R,
-    getSeason(setup.seasonId),
-    settings,
+    view,
     {
       onExit: () => {
         lobby.leave();
@@ -240,7 +318,7 @@ async function startNetGame(setup: MatchSetup, role: 'host' | 'client', recovery
   );
   if (recovery) game.restoreRecovery(recovery);
   matchChat = new MatchChat(game.hud.root, lobby, game.input);
-  game.start();
+  game.start(loading);
   (window as unknown as { game: Game }).game = game;
 }
 

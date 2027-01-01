@@ -1,3 +1,5 @@
+import { computeBounds } from '../render/vertices';
+import { movingPartsOf, setMovingParts } from './movingParts';
 import { throatFloor, type FuelKeepout, type HopperChamfer, type HopperThroat } from './fuelKeepouts';
 import { contactShadow } from '../render/contactShadow';
 import { captureFields, restoreFields, type RecoveryFields } from '../net/recovery';
@@ -28,7 +30,6 @@ import { mechanismSpeeds } from './mechanismSpeeds';
 import { ProfiledAxis } from './profiledAxis';
 
 /** Worked-out geometry of robots built before: which parts of a model move (by node order), and its collision shapes. */
-const MOVING_PARTS = new ModelCache<number[]>(200);
 const MECHANISMS = new ModelCache<(Omit<MechanismGroup, 'node'> & { at: number })[]>();
 
 /** Field-frame drive request plus mechanism requests. Produced by input or a bot brain. */
@@ -1381,7 +1382,7 @@ export class Robot {
     this.visual.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.castShadow) return;
-      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      if (!m.geometry.boundingSphere) computeBounds(m.geometry);
       const sc = m.getWorldScale(this.flowScale);
       if (m.geometry.boundingSphere!.radius * Math.max(sc.x, sc.y, sc.z) < 0.035) m.castShadow = false;
     });
@@ -1439,13 +1440,13 @@ export class Robot {
     const parts: THREE.Object3D[] = [];
     for (const o of own) o.traverse((n) => parts.push(n));
     const key = JSON.stringify([c, this.alliance]) + modelDigest(parts, false);
-    let moved = MOVING_PARTS.get(key);
+    let moved = movingPartsOf(key);
     if (!moved) {
       // Its own random numbers, so a robot behaves the same whether or not this was worked out before.
       const found = withPrivateRandom(() => this.probeMovedParts(build));
       if (!found) return false;
       moved = parts.flatMap((o, i) => found.has(o) ? [i] : []);
-      MOVING_PARTS.set(key, moved);
+      setMovingParts(key, moved);
     }
     for (const i of moved) dynamic.add(parts[i]);
     return true;

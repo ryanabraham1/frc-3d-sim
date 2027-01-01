@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { connectedPieces, pickTriangles, points } from '../render/vertices';
 import type { ModelKit, PlaceAnim, RobotAnimState } from './models';
 
 /** Small helpers shared by the per-robot REEFSCAPE CAD rigs (taiyaki, wisp, singularity, relay, redundancy). */
@@ -43,19 +44,6 @@ export function fourBar(A: V2, B: V2, P: V2, Q: V2): (t: number) => { lower: num
   };
 }
 
-/** The triangles `index` of a geometry with only the vertices they use, so its bounds are those of what is drawn. */
-function pick(from: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry {
-  const used = new Map<number, number>(), to = index.map((i) => { let n = used.get(i); if (n === undefined) used.set(i, n = used.size); return n; });
-  const g = new THREE.BufferGeometry(); g.setIndex(to);
-  for (const [name, a] of Object.entries(from.attributes)) {
-    const size = a.itemSize, out = new Float32Array(used.size * size);
-    for (const [i, n] of used) for (let c = 0; c < size; c++) out[n * size + c] = a.getComponent(i, c); // denormalised by three
-    g.setAttribute(name, new THREE.BufferAttribute(out, size));
-  }
-  g.computeBoundingBox(); g.computeBoundingSphere();
-  return g;
-}
-
 /**
  * Sorts the connected pieces of a merged CAD node into new groups (robot-local, exported pose), so the links of a mechanism
  * the export merged can each turn on their own. `pick` names a piece's group from its bounds and colour; undefined = it stays.
@@ -63,32 +51,23 @@ function pick(from: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry
 export function splitPieces(root: THREE.Object3D, name: string, sort: (box: THREE.Box3, center: THREE.Vector3, color: number) => string | undefined): Record<string, THREE.Group> {
   const out: Record<string, THREE.Group> = {}; root.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = []; root.getObjectByName(name)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-  const toRoot = root.matrixWorld.clone().invert(), v = new THREE.Vector3();
+  const toRoot = root.matrixWorld.clone().invert();
   for (const m of meshes) {
     const pos = m.geometry.getAttribute('position'), idx = m.geometry.index, n = idx ? idx.count : pos.count;
-    const to = toRoot.clone().multiply(m.matrixWorld), seen = new Map<string, number>(), up: number[] = [], boxes: THREE.Box3[] = [], id = new Int32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(to);
-      const key = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`; let k = seen.get(key);
-      if (k === undefined) { seen.set(key, k = up.length); up.push(k); boxes.push(new THREE.Box3(v.clone(), v.clone())); }
-      id[i] = k;
-    }
-    const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-    const at = (i: number) => idx ? idx.getX(i) : i;
-    for (let i = 0; i < n; i += 3) for (let c = 1; c < 3; c++) { const a = find(id[at(i)]), b = find(id[at(i + c)]); if (a !== b) { up[b] = a; boxes[a].union(boxes[b]); } }
+    const to = toRoot.clone().multiply(m.matrixWorld), pieces = connectedPieces(m.geometry, to), at = (i: number) => idx ? idx.getX(i) : i;
     const color = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).color?.getHex() ?? 0;
     const group = new Map<number, string>(), lists: Record<string, number[]> = {}, kept: number[] = [];
     for (let i = 0; i < n; i += 3) {
-      const r = find(id[at(i)]); let g = group.get(r);
-      if (g === undefined) group.set(r, g = sort(boxes[r], boxes[r].getCenter(new THREE.Vector3()), color) ?? '');
+      const r = pieces.of(at(i)); let g = group.get(r);
+      if (g === undefined) { const box = pieces.box(r); group.set(r, g = sort(box, box.getCenter(new THREE.Vector3()), color) ?? ''); }
       (g ? lists[g] ??= [] : kept).push(at(i), at(i + 1), at(i + 2));
     }
     for (const [g, list] of Object.entries(lists)) {
       if (!out[g]) { out[g] = new THREE.Group(); out[g].name = `${name}-${g}`; root.add(out[g]); }
-      const part = new THREE.Mesh(pick(m.geometry, list), m.material); part.name = `${m.name}-${g}`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
+      const part = new THREE.Mesh(pickTriangles(m.geometry, list), m.material); part.name = `${m.name}-${g}`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
       part.applyMatrix4(to); out[g].add(part);
     }
-    if (kept.length < n) m.geometry = pick(m.geometry, kept);
+    if (kept.length < n) m.geometry = pickTriangles(m.geometry, kept);
   }
   return out;
 }
@@ -100,18 +79,19 @@ export function splitPieces(root: THREE.Object3D, name: string, sort: (box: THRE
 export function splitPart(root: THREE.Object3D, name: string, take: (p: THREE.Vector3) => boolean): THREE.Group {
   const out = new THREE.Group(); out.name = `${name}-moving`; root.add(out); root.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = []; root.getObjectByName(name)?.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-  const toRoot = root.matrixWorld.clone().invert(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const toRoot = root.matrixWorld.clone().invert(), mid = new THREE.Vector3();
   for (const m of meshes) {
     const pos = m.geometry.getAttribute('position'), idx = m.geometry.index, n = idx ? idx.count : pos.count, at = (i: number) => idx ? idx.getX(i) : i;
-    const to = toRoot.clone().multiply(m.matrixWorld), moved: number[] = [], kept: number[] = [];
+    const to = toRoot.clone().multiply(m.matrixWorld), moved: number[] = [], kept: number[] = [], p = points(pos);
     for (let i = 0; i < n; i += 3) {
-      a.fromBufferAttribute(pos, at(i)); b.fromBufferAttribute(pos, at(i + 1)); c.fromBufferAttribute(pos, at(i + 2));
-      (take(a.add(b).add(c).divideScalar(3).applyMatrix4(to)) ? moved : kept).push(at(i), at(i + 1), at(i + 2));
+      const a = at(i), b = at(i + 1), c = at(i + 2), j = a * 3, k = b * 3, l = c * 3;
+      mid.set(p[j] + p[k] + p[l], p[j + 1] + p[k + 1] + p[l + 1], p[j + 2] + p[k + 2] + p[l + 2]).divideScalar(3).applyMatrix4(to);
+      (take(mid) ? moved : kept).push(a, b, c);
     }
     if (!moved.length) continue;
-    const part = new THREE.Mesh(pick(m.geometry, moved), m.material); part.name = `${m.name}-moving`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
+    const part = new THREE.Mesh(pickTriangles(m.geometry, moved), m.material); part.name = `${m.name}-moving`; part.castShadow = m.castShadow; part.receiveShadow = m.receiveShadow;
     part.applyMatrix4(to); out.add(part);
-    m.geometry = pick(m.geometry, kept);
+    m.geometry = pickTriangles(m.geometry, kept);
   }
   return out;
 }

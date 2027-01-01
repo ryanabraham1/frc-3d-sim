@@ -20,6 +20,13 @@ export interface RendererOptions {
   minPixelRatio?: number;
 }
 
+/** Awaited between slices of long work, so whoever is building can let the page breathe. */
+export type Pace = () => Promise<void>;
+/** While `prewarm` draws the scene in parts, the parts waiting their turn sit on this layer, which nothing shows. */
+const WAITING_LAYER = 29;
+/** Most a part may hold: meshes, and corners to upload. */
+const PART_MESHES = 24, PART_CORNERS = 400_000;
+
 /** Owns the Three.js renderer, scene, main camera, lights and a generic arena backdrop. */
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -35,7 +42,7 @@ export class Renderer {
   private environment: THREE.WebGLRenderTarget;
 
   constructor(
-    readonly container: HTMLElement,
+    public container: HTMLElement,
     fieldLength: number,
     fieldWidth: number,
     opts: RendererOptions = {},
@@ -235,6 +242,13 @@ export class Renderer {
     this.scene.add(venue);
   }
 
+  /** Move the picture into another element. */
+  attach(container: HTMLElement): void {
+    this.container = container;
+    container.appendChild(this.renderer.domElement);
+    this.resize();
+  }
+
   resize(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -315,6 +329,11 @@ export class Renderer {
 
   /** Batch this field and these robots. Call once they are built, before `prewarm`. */
   batch(field: THREE.Object3D, robots: readonly THREE.Object3D[]): void {
+    for (const slice of this.batchSlices(field, robots)) void slice;
+  }
+
+  /** `batch`, in slices. */
+  *batchSlices(field: THREE.Object3D, robots: readonly THREE.Object3D[]): Generator<void, void> {
     this.batcher?.dispose();
     // By default three draws a see-through double-sided material in two passes and marks it changed twice every frame,
     // looking its program up again each time. The field and robots have over a hundred, all thin panels.
@@ -322,7 +341,8 @@ export class Renderer {
       const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
     });
-    this.batcher = new SceneBatcher(this.scene, field, robots);
+    this.batcher = new SceneBatcher(this.scene);
+    yield* this.batcher.build(field, robots);
     this.rebatch = () => this.batch(field, robots);
   }
 
@@ -340,9 +360,10 @@ export class Renderer {
    * Compile every shader the match will use, then draw one frame, all behind the loading screen. WebGL otherwise
    * compiles each one the first time it's drawn: a 300-500 ms freeze on the first frame and 50-100 ms hitches later (on a
    * host, those also held up every guest's snapshots). Waits for the driver (parallel compile) at most `timeoutMs`.
-   * `fading`: what may turn see-through during the match (see OcclusionFader).
+   * `fading`: what may turn see-through during the match (see OcclusionFader). With `pace` the first frame is drawn in
+   * parts. Calling it again only costs what is new since.
    */
-  async prewarm(fading?: THREE.Object3D, timeoutMs = 4000): Promise<void> {
+  async prewarm(fading?: THREE.Object3D, pace?: Pace, timeoutMs = 4000): Promise<void> {
     // Game pieces are instanced on the field but drawn one by one while they move through a robot: a separate shader.
     const singles = new THREE.Group();
     const seen = new Set<THREE.Material>();
@@ -356,7 +377,8 @@ export class Renderer {
       single.scale.setScalar(1e-6);
       singles.add(single);
     });
-    if (fading) singles.add(...this.fadedKinds = fadedSamples(fading));
+    if (fading && !this.fadedKinds.length) this.fadedKinds = fadedSamples(fading);
+    if (this.fadedKinds.length) singles.add(...this.fadedKinds);
     this.scene.add(singles);
     this.scene.updateMatrixWorld();
     if (this.batcher) this.syncBatches(this.batcher);
@@ -366,11 +388,39 @@ export class Renderer {
     // compileAsync doesn't upload geometry and textures or prepare the shadow pass: draw everything once, in view or not.
     const culled: THREE.Object3D[] = [];
     this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    this.render();
+    if (pace) await this.drawInParts(pace);
+    else this.render();
     for (const o of culled) o.frustumCulled = true;
     // The first use of a shader reads its variables back from the driver, which waits for it.
     for (const p of this.renderer.info.programs ?? []) p.getUniforms();
     this.scene.remove(singles);
+  }
+
+  /** Draw (and so upload) everything once, a few meshes at a time. */
+  private async drawInParts(pace: Pace): Promise<void> {
+    const parts: { o: THREE.Object3D; mask: number }[][] = [[]];
+    let corners = 0;
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.geometry || !o.layers.test(this.camera.layers)) return;
+      const n = m.geometry.getAttribute('position')?.count ?? 0, last = parts[parts.length - 1];
+      if (last.length >= PART_MESHES || (last.length && corners + n > PART_CORNERS)) { parts.push([]); corners = 0; }
+      corners += n;
+      parts[parts.length - 1].push({ o, mask: o.layers.mask });
+    });
+    const all = parts.flat();
+    for (const { o } of all) o.layers.set(WAITING_LAYER);
+    try {
+      for (const part of parts) {
+        for (const { o, mask } of part) o.layers.mask = mask;
+        if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = true;
+        this.renderer.render(this.scene, this.camera);
+        for (const { o } of part) o.layers.set(WAITING_LAYER);
+        await pace();
+      }
+    } finally {
+      for (const { o, mask } of all) o.layers.mask = mask;
+    }
   }
 
   /** Kept so their shaders are: one nothing uses any more is thrown away. */

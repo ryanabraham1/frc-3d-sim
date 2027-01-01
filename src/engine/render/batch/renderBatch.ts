@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { batchMaterials, NODE_TEXELS, TEX_WIDTH } from './batchMaterial';
+import { computeBounds, points, values } from '../vertices';
 import { pickLod, type LodNode, type LodRange } from './lod';
 
 /**
@@ -131,12 +132,10 @@ export class RenderBatch {
       const p = g.getAttribute('position');
       if (!g.getAttribute('normal')) g.computeVertexNormals();
       const nrm = g.getAttribute('normal'), n = p.count;
-      const plain = !(p as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !p.normalized && p.array instanceof Float32Array && p.itemSize === 3;
-      if (plain) position.set((p.array as Float32Array).subarray(0, n * 3), v0 * 3);
-      else for (let i = 0; i < n; i++) { const j = (v0 + i) * 3; position[j] = p.getX(i); position[j + 1] = p.getY(i); position[j + 2] = p.getZ(i); }
-      const flat = !(nrm as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !nrm.normalized && nrm.itemSize === 3 ? nrm.array : null;
+      position.set(points(p).subarray(0, n * 3), v0 * 3);
+      const flat = nrm.normalized || (nrm as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute || nrm.itemSize !== 3 ? values(nrm, 3) : nrm.array;
       for (let i = 0, j = v0 * 4; i < n; i++, j += 4) {
-        const x = flat ? flat[i * 3] : nrm.getX(i), y = flat ? flat[i * 3 + 1] : nrm.getY(i), z = flat ? flat[i * 3 + 2] : nrm.getZ(i);
+        const x = flat[i * 3], y = flat[i * 3 + 1], z = flat[i * 3 + 2];
         const l = Math.sqrt(x * x + y * y + z * z) || 1;
         normal[j] = (x / l) * 32767; normal[j + 1] = (y / l) * 32767; normal[j + 2] = (z / l) * 32767; normal[j + 3] = node;
       }
@@ -155,7 +154,7 @@ export class RenderBatch {
       }
       m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
       this.nodes.push({ start: i0, count, scale: Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z), 1e-6), cast: m.castShadow });
-      if (!g.boundingBox) g.computeBoundingBox();
+      if (!g.boundingBox) computeBounds(g);
       all.union(box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld));
       this.sources.push({ mesh: m, geometry: g, position: p, positionVersion: versionOf(p), layers: m.layers.mask, material: null, matches: false, batched: false, shown: false });
       v0 += n; i0 += count;

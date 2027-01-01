@@ -4,11 +4,12 @@
  * score, rules state and HUD events. See WorkerSim for the page side. A multiplayer host's match runs here too: remote
  * drivers' commands come in through the page, encoded snapshots go out through it (HostStream).
  */
-import './workerShim';
+import { heldMessages } from './workerShim';
 import * as THREE from 'three';
 import { loadRapier } from '../physics/world';
 import { getSeason } from '../../seasons';
 import { prepareCadModels } from '../robot/cadModels';
+import { knownMovingParts } from '../robot/movingParts';
 import { StowBay } from '../robot/stowBay';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '../robot/robot';
 import { MatchWorld } from '../core/matchWorld';
@@ -60,8 +61,6 @@ function stepsPerFrame(): number {
 const governor = new QualityGovernor(0.92);
 /** Sent while the world was still loading: the page doesn't wait for `ready` before it talks. */
 let early: ToWorker[] | null = [];
-
-scope.onmessage = (e: MessageEvent<ToWorker>) => handle(e.data);
 
 function handle(m: ToWorker): void {
   try {
@@ -163,7 +162,7 @@ async function init(m: Extract<ToWorker, { t: 'init' }>): Promise<void> {
       }, (buf) => post({ t: 'snapshot', buf }, [buf]));
     }
     mirrors = world.robots.map((r) => new RobotMirror(r));
-    post({ t: 'ready', shapes: mirrors.map((x) => x.shape) });
+    post({ t: 'ready', shapes: mirrors.map((x) => x.shape), moving: knownMovingParts() });
     // The view starts the countdown after its shaders and first GPU upload are ready.
     sendFrame(0, performance.now());
     const waiting = early ?? [];
@@ -311,3 +310,7 @@ function sendFrame(stepped: number, now: number): void {
   post(frame, transfer);
   frameMs += (performance.now() - f0 - frameMs) * 0.05;
 }
+
+// Last, when everything above exists: take what came in while the modules loaded, then listen.
+for (const e of heldMessages()) handle(e.data as ToWorker);
+scope.onmessage = (e: MessageEvent<ToWorker>) => handle(e.data);

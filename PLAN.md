@@ -269,3 +269,5 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - 2027-01-01: **Foam NOTEs and AMP auto-align (2024).** A held NOTE bends, narrows and flattens to fit the robot's own channel (`RobotModel.noteGuide`,
   `SoftRing`) instead of sticking out as a rigid ring. Holding G near the AMP drives the robot onto its scoring spot (robot option "AMP auto-align");
   254's chassis now squares up too (its amplifier was wrongly treated as riding on the turret). Notes: docs/CRESCENDO.md.
+- 2027-01-01: **Match loads.** The occasional 60 s load is fixed (messages to a simulation worker that was still loading were lost). The menu builds
+  the match it is set to, so Start is near instant after a few seconds there; the spinner is now a progress bar. docs/PERFORMANCE.md.

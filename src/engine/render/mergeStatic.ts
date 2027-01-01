@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { computeBounds, points, values } from './vertices';
 
 /**
  * Draw-call reduction for rigid assemblies (robot models, the venue): every mesh that never moves relative to its
@@ -71,29 +71,12 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
   };
   walk(anchor);
 
-  const rel = new THREE.Matrix4();
   for (const g of groups.values()) {
     if (g.meshes.length < 2 && !isInstanced(g.meshes[0])) continue;
     const textured = g.mat as THREE.MeshStandardMaterial;
     const needUv = !!(textured.map || textured.normalMap || textured.bumpMap || textured.roughnessMap || textured.metalnessMap || textured.alphaMap || textured.emissiveMap);
-    const geos: THREE.BufferGeometry[] = [];
-    const indexed = g.meshes.every((m) => !!m.geometry.index);
-    for (const { m, matrix } of g.meshes.flatMap(placements)) {
-      rel.multiplyMatrices(inv, matrix);
-      if (needUv && !m.geometry.attributes.uv) {
-        geos.length = 0;
-        break;
-      }
-      let geo = placedCopy(!indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, rel, needUv);
-      // A mirrored part flips its triangle winding: swap two corners so front faces stay front.
-      if (rel.determinant() < 0) geo = flipWinding(geo);
-      geos.push(geo);
-    }
-    if (geos.length < 2) continue;
-    const merged = mergeGeometries(geos, false);
-    for (const geo of geos) geo.dispose();
+    const merged = mergeParts(g.meshes, inv, needUv);
     if (!merged) continue;
-    merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, g.mat);
     if (g.mat.transparent) {
       // Transparent draws sort by the mesh's origin: put it in the middle of the panels.
@@ -119,48 +102,78 @@ function mergeCluster(anchor: THREE.Object3D, dynamic: Set<THREE.Object3D>): voi
 }
 
 /**
- * A geometry's surface (position, normal, index, and uv if asked) moved by `matrix`. Works on the arrays: a match's CAD
- * robots have millions of corners, and three's accessor and vector per corner were a third of the time it took to load.
+ * The surfaces (position, normal, index, and uv if asked) of `meshes`, every placement of an instanced one included, in the frame
+ * `inv` leads to. Written straight into the merged arrays. Null when they can't be one geometry.
  */
-function placedCopy(source: THREE.BufferGeometry, matrix: THREE.Matrix4, needUv: boolean): THREE.BufferGeometry {
-  const geo = new THREE.BufferGeometry();
-  if (source.index) geo.setIndex(source.index.clone());
-  const p = floats(source.getAttribute('position'));
-  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const own = source.getAttribute('normal');
-  if (own) geo.setAttribute('normal', new THREE.BufferAttribute(floats(own), 3));
-  else geo.computeVertexNormals();
-  if (needUv) geo.setAttribute('uv', source.getAttribute('uv').clone());
-  const e = matrix.elements;
-  for (let i = 0; i < p.length; i += 3) {
-    const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
-    p[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
-    p[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
-    p[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+function mergeParts(meshes: THREE.Mesh[], inv: THREE.Matrix4, needUv: boolean): THREE.BufferGeometry | null {
+  const indexed = meshes.every((m) => !!m.geometry.index), parts = meshes.flatMap(placements);
+  if (parts.length < 2 || (needUv && !uvsAlike(meshes))) return null;
+  // Read each geometry once, however often it is placed.
+  const read = new Map<THREE.BufferGeometry, { p: Float32Array; n: Float32Array; uv: THREE.TypedArray | null; index: ArrayLike<number> | null; count: number }>();
+  let vertices = 0, corners = 0;
+  for (const { m } of parts) {
+    let r = read.get(m.geometry);
+    if (!r) {
+      let geo = !indexed && m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+      const position = geo.getAttribute('position');
+      if (!geo.getAttribute('normal')) { // three's smooth normals, worked out on a copy
+        const copy = new THREE.BufferGeometry();
+        copy.setIndex(geo.index);
+        copy.setAttribute('position', new THREE.BufferAttribute(values(position, 3), 3));
+        if (needUv) copy.setAttribute('uv', geo.getAttribute('uv'));
+        copy.computeVertexNormals();
+        geo = copy;
+      }
+      read.set(m.geometry, r = { p: points(geo.getAttribute('position')), n: points(geo.getAttribute('normal')), uv: needUv ? (geo.getAttribute('uv').clone() as THREE.BufferAttribute).array : null,
+        index: geo.index?.array ?? null, count: position.count });
+    }
+    vertices += r.count;
+    corners += r.index?.length ?? 0;
   }
-  const n = geo.getAttribute('normal').array as Float32Array, k = new THREE.Matrix3().getNormalMatrix(matrix).elements;
-  for (let i = 0; i < n.length; i += 3) {
-    const x = n[i], y = n[i + 1], z = n[i + 2];
-    const a = k[0] * x + k[3] * y + k[6] * z, b = k[1] * x + k[4] * y + k[7] * z, c = k[2] * x + k[5] * y + k[8] * z;
-    const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
-    n[i] = a * s; n[i + 1] = b * s; n[i + 2] = c * s;
+  const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), index = new Uint32Array(corners), rel = new THREE.Matrix4(), turn = new THREE.Matrix3();
+  const like = needUv ? meshes[0].geometry.getAttribute('uv') as THREE.BufferAttribute : null;
+  const uv = like ? new (like.array.constructor as new (n: number) => THREE.TypedArray)(vertices * like.itemSize) : null;
+  let v0 = 0, i0 = 0;
+  for (const { m, matrix } of parts) {
+    const { p, n, uv: t, index: from, count } = read.get(m.geometry)!;
+    rel.multiplyMatrices(inv, matrix);
+    // A mirrored part flips its triangle winding: swap two corners so front faces stay front.
+    const mirrored = rel.determinant() < 0, e = rel.elements, k = turn.getNormalMatrix(rel).elements;
+    for (let v = 0; v < count; v++) {
+      const at = mirrored && !indexed && v < count - (count % 3) ? v + [0, 1, -1][v % 3] : v, i = at * 3, o = (v0 + v) * 3;
+      const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      position[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      position[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      position[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      const nx = n[i], ny = n[i + 1], nz = n[i + 2];
+      const a = k[0] * nx + k[3] * ny + k[6] * nz, b = k[1] * nx + k[4] * ny + k[7] * nz, c = k[2] * nx + k[5] * ny + k[8] * nz;
+      const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+      normal[o] = a * s; normal[o + 1] = b * s; normal[o + 2] = c * s;
+      if (uv && t) for (let q = 0, size = like!.itemSize; q < size; q++) uv[(v0 + v) * size + q] = t[at * size + q];
+    }
+    if (from) {
+      for (let i = 0; i < from.length; i++) index[i0 + i] = v0 + from[i];
+      if (mirrored) for (let i = i0; i + 2 < i0 + from.length; i += 3) { const second = index[i + 1]; index[i + 1] = index[i + 2]; index[i + 2] = second; }
+      i0 += from.length;
+    }
+    v0 += count;
   }
-  return geo;
+  const merged = new THREE.BufferGeometry();
+  if (indexed) merged.setIndex(new THREE.BufferAttribute(vertices > 65535 ? index : Uint16Array.from(index), 1));
+  merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, like!.itemSize, like!.normalized));
+  computeBounds(merged);
+  return merged;
 }
 
-/**
- * An attribute's x, y, z as a new float array. glTF meshopt assets store positions and normals as normalized integers:
- * baking a metre-space transform into those would wrap or clamp values outside their encoded range.
- */
-function floats(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
-  const interleaved = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? a as THREE.InterleavedBufferAttribute : null;
-  const from = a.array, n = a.count, stride = interleaved ? interleaved.data.stride : a.itemSize, at = interleaved?.offset ?? 0;
-  if (!a.normalized && from instanceof Float32Array && stride === 3) return from.slice(0, n * 3);
-  const out = new Float32Array(n * 3);
-  const unit = !a.normalized ? 1 : from instanceof Int16Array ? 32767 : from instanceof Int8Array ? 127 : 0;
-  if (!unit) for (let i = 0; i < n; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); }
-  else for (let i = 0, j = at; i < n; i++, j += stride) for (let k = 0; k < 3; k++) out[i * 3 + k] = a.normalized ? Math.max(from[j + k] / unit, -1) : from[j + k];
-  return out;
+/** Texture coordinates can only be joined when every mesh has them, stored the same way. */
+function uvsAlike(meshes: THREE.Mesh[]): boolean {
+  const first = meshes[0].geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  return !!first && meshes.every((m) => {
+    const a = m.geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    return !!a && a.itemSize === first.itemSize && a.normalized === first.normalized && a.array.constructor === first.array.constructor;
+  });
 }
 
 const isInstanced = (m: THREE.Mesh): m is THREE.InstancedMesh => !!(m as THREE.InstancedMesh).isInstancedMesh;
@@ -190,34 +203,6 @@ function materialKey(m: THREE.Material): string {
     (m as THREE.MeshStandardMaterial).roughnessMap?.uuid, (m as THREE.MeshStandardMaterial).bumpMap?.uuid, (m as THREE.MeshStandardMaterial).bumpScale,
     s.envMapIntensity, m.side, s.flatShading, m.polygonOffset, m.polygonOffsetFactor, m.vertexColors, m.depthWrite,
     m.alphaTest, s.wireframe, m.transparent, m.opacity].join(',');
-}
-
-function flipWinding(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (geo.index) {
-    const index = geo.index;
-    for (let i = 0; i + 2 < index.count; i += 3) {
-      const second = index.getX(i + 1);
-      index.setX(i + 1, index.getX(i + 2));
-      index.setX(i + 2, second);
-    }
-    index.needsUpdate = true;
-    return geo;
-  }
-  for (const name of Object.keys(geo.attributes)) {
-    const a = geo.attributes[name] as THREE.BufferAttribute;
-    const n = a.itemSize;
-    for (let t = 0; t + 2 < a.count; t += 3) {
-      for (let k = 0; k < n; k++) {
-        const i1 = (t + 1) * n + k;
-        const i2 = (t + 2) * n + k;
-        const tmp = a.array[i1];
-        (a.array as Float32Array)[i1] = a.array[i2];
-        (a.array as Float32Array)[i2] = tmp;
-      }
-    }
-    a.needsUpdate = true;
-  }
-  return geo;
 }
 
 /** Snapshot of every node's local transform + visibility, for detecting which parts an animation moves. */

@@ -100,7 +100,8 @@ export interface SimFrame {
 }
 
 export type FromWorker =
-  | { t: 'ready'; shapes: string[] }
+  /** The world is built. `moving`: which parts of each robot model move (see knownMovingParts), so the page needn't measure it too. */
+  | { t: 'ready'; shapes: string[]; moving?: [string, number[]][] }
   | SimFrame
   /** Host: an encoded snapshot for the page to send (the buffer is transferred). */
   | { t: 'snapshot'; buf: ArrayBuffer }

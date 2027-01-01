@@ -17,15 +17,25 @@ export class SceneBatcher {
   private pending: RenderBatch[] = [];
   private disposed = false;
 
-  constructor(private readonly scene: THREE.Scene, field: THREE.Object3D, robots: readonly THREE.Object3D[]) {
-    scene.updateMatrixWorld(true);
+  /** With `field` and `robots`, batches them right away; otherwise run `build`. */
+  constructor(private readonly scene: THREE.Scene, field?: THREE.Object3D, robots: readonly THREE.Object3D[] = []) {
+    if (field) for (const slice of this.build(field, robots)) void slice;
+  }
+
+  /** Make the batches, pausing after each object's. Nothing is drawn by a batch before the next `sync`. */
+  *build(field: THREE.Object3D, robots: readonly THREE.Object3D[]): Generator<void, void> {
+    this.scene.updateMatrixWorld(true);
     const center = new THREE.Vector3();
     this.collect(field, null, (m) => {
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       m.geometry.boundingBox!.getCenter(center).applyMatrix4(m.matrixWorld);
       return `${Math.floor(center.x / FIELD_CELL)},${Math.floor(center.z / FIELD_CELL)}|`;
     });
-    for (const r of robots) this.collect(r, r, () => '');
+    yield;
+    for (const r of robots) {
+      this.collect(r, r, () => '');
+      yield;
+    }
     this.simplify();
   }
 

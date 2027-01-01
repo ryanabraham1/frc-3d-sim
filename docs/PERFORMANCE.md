@@ -87,3 +87,18 @@ What changed:
 Tried and rejected: **turning off continuous collision detection for slow held FUEL.** The chassis is swept too, and it stops short at every ball that isn't: a loaded robot showed 4.6 m/s and travelled 0.6 m/s. With the chassis not swept either it saves only about 0.4 ms. Culling CAD triangles no ball can reach cost 130-580 ms per model for little.
 
 What is left of a 2026 step is mostly Rapier's narrow phase on 100-170 held balls. Going much further needs fewer real balls or a coarser hopper, which is a choice about realism, not an optimization.
+
+## Match load: built before Start (January 2027)
+
+Click on Start to the first playable frame, same PC as above, in ms (the machine was busy with other work, so compare the columns):
+
+| | Before | Start at once | Menu left alone for ~4 s |
+|---|---|---|---|
+| 2026 / 2025 | 3300-5700 | 2600-3800 | 50-105 |
+| 2024 / Hero Heist | 1800 / 650 | 1300 / 620 | 50-80 |
+| First match in a fresh browser (2024, Hero Heist) | often 60 000 | as above | as above |
+
+- **The 60 s loads**: `mechanism.ts` awaits the mesh simplifier's WASM at its top level. While a worker's modules wait on that, the browser already delivers messages, and `warm`/`init` were dropped because worker.ts had not set its handler yet. The page waited out its timeout and then simulated the match itself. `workerShim.ts` (imported first) now keeps early messages and worker.ts takes them over when it is ready. Anything that is posted to a worker needs this as soon as any module in it has a top-level await.
+- **`MatchView`** (`src/engine/core/matchView.ts`) holds everything of a match that is slow to make: the page's world, the renderer with its shaders compiled, the batches, and the worker's world. It is built in slices. On the home and Solo pages (and behind a solo match's results, for Play again) `warmMatch` in `main.ts` has the worker build the match the menu is set to, then the page builds its half only while nobody has touched mouse or keyboard for 0.5 s (slices up to ~230 ms). Start takes it over if its settings are exactly the ones started; otherwise it is dropped. Start pressed halfway finishes the rest behind the loading screen. Only the `high` quality tier builds the page's half ahead (it holds a second WebGL context and the world's memory); the others still get the worker's. Rooms build when the match starts, as their lineup isn't known before.
+- **Robot building takes half the CPU** (73 team robots headless: 20.6 s to 9.3 s). Vertex loops work on arrays (`src/engine/render/vertices.ts`). Every mesh, index and bounding sphere of all 73 is bit for bit what it was. The page also takes the list of moving parts from the worker instead of measuring it again when the worker is done first.
+- **Loading screen** (`src/engine/hud/loadingScreen.ts`): a progress bar. Each stage gets the share of the bar it took last time on this device, and finished slices push it on. It is a CSS transform transition, so it keeps moving while the page is busy.
