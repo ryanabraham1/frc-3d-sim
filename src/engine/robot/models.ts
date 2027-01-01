@@ -35,7 +35,7 @@ export interface PlaceAnim { height: number; forward: number; level: number; sid
   reach?: 'floor' | 'proc';
   /** The driver is collecting ALGAE (floor or REEF), not CORAL: the CORAL floor intake stays in. */
   algaeMode?: boolean;
-  /** L1 CORAL leaving through the floor intake (0-1): the intake tips up to the REEF trough. */
+  /** An L1 CORAL is staying in the floor intake (then `coral` is off: the tool is empty): 0 = carried, 1 = tipped out to the REEF trough. */
   trough?: number;
   /** Carrying ALGAE with nothing to score or collect: straight to the carry pose, whatever `height` still reads. */
   carry?: boolean;
@@ -221,6 +221,8 @@ export interface RobotModel {
   algaeGripThroat?: boolean;
   /** Where a piece rides on the ground intake (its roller), so seasons can animate the handoff to `heldAnchor`. */
   intakeAnchor?: THREE.Object3D;
+  /** Where the floor intake holds a CORAL it keeps for L1, when that isn't `intakeAnchor` (a pass-through's is under its front roller). */
+  troughSeat?: THREE.Object3D;
   /** A folding intake carries CORAL until the rollers meet the receiving tool. */
   handoffStyle?: 'fold' | 'conveyor' | 'direct' | 'toss';
   /** Status light position (robot frame), on top of the model's structure. */
@@ -875,7 +877,7 @@ export function underBumperIntake(kit: ModelKit, o: { n?: number; width?: number
  */
 /** Ground intake deploy target: out while the driver intakes, folding back in (carrying the piece) during a handoff. */
 export function intakeDeployTarget(s: RobotAnimState): number {
-  return s.intaking && s.enabled && !(s.place?.handoff ?? 0) && !s.place?.algaeMode ? 1 : 0;
+  return s.intaking && s.enabled && !(s.place?.handoff ?? 0) && !s.place?.algaeMode && s.place?.trough === undefined ? 1 : 0;
 }
 
 /**
@@ -884,7 +886,7 @@ export function intakeDeployTarget(s: RobotAnimState): number {
  */
 export function passThroughTarget(s: RobotAnimState, clear = 0.6): number {
   const handoff = s.place?.handoff ?? 0;
-  return s.enabled && ((s.intaking && !s.place?.algaeMode) || (handoff > 0 && handoff < clear)) ? 1 : 0;
+  return s.enabled && s.place?.trough === undefined && ((s.intaking && !s.place?.algaeMode) || (handoff > 0 && handoff < clear)) ? 1 : 0;
 }
 
 export function deployableIntake(kit: ModelKit, o: { reach: number; hingeY?: number; width?: number; rollers?: number; frame?: THREE.Material; stow?: number; rollerMaterial?: THREE.Material }): { update(s: RobotAnimState, deploy: number): void; hinge: THREE.Group; tip: THREE.Group } {

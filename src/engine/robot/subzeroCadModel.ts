@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bar, intakeDeployTarget, mat, placeParked, type ModelKit, type RobotModel } from './models';
-import { armJoint, deployJoint, followThrough, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, followThrough, liftJoint, troughTip } from './scoringReadiness';
 import { anchor, mount, placeOf, type V3 } from './reefscapeCadRig';
 import { dress1778 } from './dressing/subzero1778';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
@@ -20,15 +20,17 @@ import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 //   (taped, fixed) roller would touch the carpet and the plate's notch sits over the bumper [C].
 // - Handoff: the claw waits clear above the rollers (Handoff, 33.25 in) and the intake spits the CORAL up into it [CODE, T47].
 // - With ALGAE on the arm a CORAL waits in the folded intake until the ball is gone [CODE].
-// - L1: the claw gives the CORAL back to the folded intake, which sends it into the trough [CODE ReverseHandoff, Trough]. Not modelled: its
+// - L1: with the trough selected the CORAL never leaves the folded intake, which opens 25.6° from Up and rolls it out while the
+//   claw waits above it (Trough, 38 in) [CODE]. A CORAL already in the claw goes in from the claw instead of the code's
+//   ReverseHandoff (owner's decision). Not modelled: its
 //   code can take ALGAE off the carpet with the arm out to the left (AlgaeGroundIntake).
 const SHAFT: V3 = [-.05, .222, 0], CORAL: V3 = [-.243, .756, .006], ALGAE: V3 = [-.243, .956, .006];
 const TUBE = CORAL[1] - SHAFT[1], BALL = ALGAE[1] - SHAFT[1];
 const HINGE: V3 = [-.33, .17, 0], CUP: V3 = [-.56, .214, 0], UP = -99 * Math.PI / 180, DOWN = 27 * Math.PI / 180;
+/** Intake opening for the trough: 25.6° of the 126° from Up to Down [CODE]. */
+const L1_TIP = 25.64 / 126;
 /** Arm-shaft heights: waiting for a CORAL, taking it, holding CORAL and holding ALGAE (elevator inches from the code). */
-/** L1: the intake swings out with the CORAL to the code's Trough position; how far is [EST]. */
-const L1_TIP = .34;
-const REST = SHAFT[1] + .914, HANDOFF = SHAFT[1] + .845, PRESCORE = SHAFT[1] + .508, ALGAE_REST = SHAFT[1] + .381, TOP = SHAFT[1] + 1.397;
+const REST = SHAFT[1] + .914, HANDOFF = SHAFT[1] + .845, TROUGH = SHAFT[1] + .965, PRESCORE = SHAFT[1] + .508, ALGAE_REST = SHAFT[1] + .381, TOP = SHAFT[1] + 1.397;
 
 export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
   dress1778(root);
@@ -51,9 +53,9 @@ export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () =>
       const p = placeOf(s), r = p.algae ? BALL : TUBE;
       // `turn` = the arm's angle from straight up, + toward the robot's right (+z).
       let goal = Math.PI, to = REST;
-      if (p.handoff) to = (p.trough ?? 0) > .06 ? TOP : HANDOFF; // L1: the claw lets go and rises clear of the CORAL's way out
+      if (p.handoff) to = HANDOFF;
       else if (placeParked(p) || (p.algae && p.ball && !p.reach && p.height < 1.4)) { // the ball rides up on the raised arm, then leans out at the NET
-        if (p.ball) { goal = 0; to = ALGAE_REST; } else if (p.coral) { goal = 0; to = PRESCORE; }
+        if (p.ball) { goal = 0; to = ALGAE_REST; } else if (p.coral) { goal = 0; to = PRESCORE; } else if (p.trough !== undefined) to = TROUGH;
       } else {
         last = p.side === -1 ? 1 : -1;
         let e = p.reach === 'proc' ? -20 * Math.PI / 180 : Math.acos(THREE.MathUtils.clamp(p.forward / r, .3, .995)); // above level
@@ -67,8 +69,8 @@ export function buildSubzeroCad(root: THREE.Group, _k: ModelKit, animated: () =>
       if (low && s.dt > 0) to = Math.max(to, HANDOFF);
       y = lift(y, THREE.MathUtils.clamp(to, SHAFT[1], TOP), s.dt); turn = swing(turn, goal, s.dt);
       carriage.position.y = y - SHAFT[1]; if (stage) stage.position.y = carriage.position.y / 2;
-      arm.rotation.x = turn + last * .44 * dunk(p.level === 4 && p.coral && (p.eject ?? 0) > .5 ? 1 : p.algae || p.coral ? 0 : s.firing, s.dt);
-      deploy = (p.trough ?? 0) > .3 ? drop(deploy, L1_TIP, s.dt) : p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : drop(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt);
+      arm.rotation.x = turn + last * .44 * dunk(p.level === 4 && p.coral && (p.eject ?? 0) > .5 ? 1 : p.algae || p.coral || p.level === 1 ? 0 : s.firing, s.dt);
+      deploy = p.trough !== undefined ? troughTip(drop(deploy, p.trough * L1_TIP, s.dt), L1_TIP, p.trough) : p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : drop(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt);
       intake.rotation.z = UP + (DOWN - UP) * deploy;
     },
   };

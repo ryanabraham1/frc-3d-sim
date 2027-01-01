@@ -233,7 +233,7 @@ registerRobotModel('miss-daisy-341', (k: ModelKit) => {
       if (p.coral && !p.handoff && Math.abs(phi - Math.PI / 2) > 75 * Math.PI / 180) rg = wr; // the wrist keeps still until the arm is well up [CODE]
       yc = lift(yc, py, s.dt); phi = joint(phi, goal, s.dt); wr = first ? rg : approach(wr, rg, 11, s.dt); first = false;
       const e = Math.max(0, yc - REST); stages[0].position.y = e / 3; stages[1].position.y = (2 * e) / 3; carriage.position.y = yc;
-      arm.rotation.z = phi - lastDir * 0.5 * dunk(p.algae ? 0 : s.firing, s.dt); roll.rotation.x = wr;
+      arm.rotation.z = phi - lastDir * 0.5 * dunk(p.algae || p.level === 1 ? 0 : s.firing, s.dt); roll.rotation.x = wr;
       chain.set(yc + 0.1);
       // Black wire loop from the carriage to the arm, the big curl in P1–P3.
       pointIn(carriage, arm, 0.08, -0.045, 0.02, b); lp[0].set(0.05, 0.07, EZ + 0.07); lp[4].copy(b); const side = b.x < -0.05 ? -1 : 1; lp[1].set(0.13 * side, 0.13, -0.1); lp[2].set(0.2 * side, 0.05, -0.05); lp[3].copy(b).lerp(lp[2], 0.5); lp[3].y -= 0.03;

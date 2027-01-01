@@ -55,13 +55,25 @@ export function reefscapeRobotDefaults() {
 /**
  * How each team scored L1. `across`: the CORAL lies along the trough. 341 rolls its wrist (Behind the Bumpers
  * youtu.be/YW43NhN5vIA 3:28); 604 runs its two gripper sides at different speeds so the CORAL turns as it leaves
- * (youtu.be/vNXxb_Tdr4w 2:58); 2910 turns it across its wheels (youtu.be/tRGdwm2JD9c 6:32). `intake`: out of the floor intake, that side to the REEF, lying
- * across: 1323 (youtu.be/Kdzjr_WtiFU 4:00), 111 (chiefdelphi.com/t/477716 #359), 118 (youtu.be/UQoFvZiMdpA 2:24), 1778
- * (team code ReverseHandoff + Trough). Everyone else noses it in end-on from the end effector: 254
- * (chiefdelphi.com/t/506115 #30), 190, 581, 1678, 422 (team code), 2056 (binder); the rest [EST].
+ * (youtu.be/vNXxb_Tdr4w 2:58); 2910 turns it across its wheels (youtu.be/tRGdwm2JD9c 6:32); 1323 rolls its wrist.
+ * Everyone else noses it in end-on from the end effector: 254 (chiefdelphi.com/t/506115 #30), 190, 1678 (team code), 2056
+ * (binder); the rest [EST].
  */
-const L1_ACROSS = new Set(['miss-daisy-341', 'spectre-2910', 'quixilver-604-2025', 'madtown-1323', 'wildstang-111', 'firefly-118', 'subzero-1778']);
-const L1_INTAKE = new Set(['madtown-1323', 'wildstang-111', 'firefly-118', 'subzero-1778']);
+const L1_ACROSS = new Set(['miss-daisy-341', 'spectre-2910', 'quixilver-604-2025', 'madtown-1323']);
+/**
+ * Teams that keep an L1 CORAL in the floor intake, lying across, and score it from there with that side to the REEF. A
+ * CORAL that is already in the end effector (collected for another level, or from the station) is scored from the end
+ * effector instead. Value: bumper to REEF (m), room for an intake that hangs out over the bumper even when folded [CAD].
+ *  - 1323 youtu.be/Kdzjr_WtiFU 4:00; 118 youtu.be/UQoFvZiMdpA 2:24
+ *  - 111 chiefdelphi.com/t/477716 #359 and team code (GroundIntake.java INTAKING_L1, PRE_L1, SCORE_L1)
+ *  - 1778 team code (Intake.kt Trough; no handoff while TROUGH is the wanted level)
+ *  - 581 team code (GroundManager.java L1_WAIT, L1_SCORE); 422 team code (Intake.java kCoralHold, kOuttaking)
+ *  - 5940 team code (Intake.java L1_INTAKE_HOLD, L1_SPIT) and team5940.org/2025: a bar blocks the intake for L1
+ */
+const L1_INTAKE: Record<string, number> = { 'madtown-1323': 0.03, 'wildstang-111': 0.225, 'firefly-118': 0.135, 'subzero-1778': 0.03, 'zuma-581': 0.03, 'wisp-422': 0.03, 'taiyaki-5940': 0.03 };
+
+/** Tools that swing through the trough or the BRANCHES on their way up when the robot already stands against the REEF [CAD]. */
+const RAISE_FIRST = new Set(['undertow-254', 'spectre-2910', 'quixilver-604-2025', 'miss-daisy-341', 'fiddler-971', 'zuma-581', 'taiyaki-5940', 'relay-3005', 'redundancy-190']);
 
 export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
   const c = sanitizeConfig(config, inch(42), inch(120)), d = reefscapeRobotDefaults();
@@ -99,7 +111,9 @@ export function normalizeReefscapeConfig(config: RobotConfig): RobotConfig {
   c.placement = { ...d.placement!, ...c.placement };
   const p = c.placement;
   p.trough = c.model && !L1_ACROSS.has(c.model) ? 'end' : 'across';
-  p.troughFrom = L1_INTAKE.has(c.model ?? '') ? 'intake' : 'tool';
+  p.troughGap = L1_INTAKE[c.model ?? ''];
+  p.raiseGap = RAISE_FIRST.has(c.model ?? '') ? 0.3 : undefined;
+  p.troughFrom = p.troughGap !== undefined ? 'intake' : 'tool';
   p.maxLevel = Math.round(bounded(p.maxLevel, 4, 1, 4));
   p.reach = bounded(p.reach, inch(18), 0, inch(18));
   p.liftSpeed = bounded(p.liftSpeed, 1.3, 0.25, 6.5);

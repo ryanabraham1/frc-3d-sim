@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { intakeDeployTarget, placeParked, type ModelKit, type RobotModel } from './models';
-import { armJoint, deployJoint, followThrough, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, followThrough, liftJoint, troughTip } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, type V3 } from './reefscapeCadRig';
 import { dress581 } from './dressing/zuma581';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
@@ -19,12 +19,16 @@ import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 // - Floor intake at the back: down only while collecting, folds up 147° as soon as it has the CORAL and passes it to the waiting
 //   claw (GroundManager, DeployState FLOOR_INTAKE -34° / HANDOFF 113°) [CODE], so it does NOT stay down. 150° here lines the CORAL
 //   up with the claw. A CORAL waits in it while the claw has ALGAE.
+// - L1: the CORAL stays in the folded intake, which opens from HANDOFF 113° to L1_SCORE 70° and rolls it out (GroundManager
+//   L1_WAIT, L1_SCORE) [CODE]; the claw waits higher, clear of it [EST].
 // - Floor ALGAE: the arm reaches down over the right side, -43° at 22.5 in (ALGAE_INTAKE_FLOOR) [CODE].
 const SHAFT: V3 = [.175, 1.828, 0], BIND = -140 * Math.PI / 180, X = -.1685, TUBE = .694, BALL = .94;
 const along = (r: number): V3 => [X, SHAFT[1] + r * Math.cos(BIND), r * Math.sin(BIND)];
 const HINGE: V3 = [-.311, .235, 0], CUP: V3 = [-.53, .085, 0], UP = -150 * Math.PI / 180;
 const FULL = 1.562, LOW = SHAFT[1] - FULL, STAGE = .7874;
-const REST = LOW + 1.048, HANDOFF = LOW + 1.022, FLOOR = LOW + .5715;
+const REST = LOW + 1.048, HANDOFF = LOW + 1.022, FLOOR = LOW + .5715, L1_CLEAR = LOW + 1.15;
+/** Intake opening for the trough: 43° of the 147° from HANDOFF to FLOOR_INTAKE [CODE]. */
+const L1_TIP = 43 / 147;
 
 export function buildZumaCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
   const chain = dress581(root);
@@ -47,7 +51,7 @@ export function buildZumaCad(root: THREE.Group, _k: ModelKit, animated: () => bo
       let goal = Math.PI, to = REST;
       if (p.handoff) to = HANDOFF;
       else if (p.reach === 'floor') { goal = 133 * Math.PI / 180; to = FLOOR; }
-      else if (placeParked(p) || (p.algae && p.ball && !p.reach && p.height < 1.4)) { if (p.ball) { goal = 0; to = LOW; } }
+      else if (placeParked(p) || (p.algae && p.ball && !p.reach && p.height < 1.4)) { if (p.ball) { goal = 0; to = LOW; } else if (p.trough !== undefined) to = L1_CLEAR; }
       else {
         last = p.side === -1 ? 1 : -1;
         let e = p.reach === 'proc' ? -Math.acos(Math.max(.68, p.forward) / r) : Math.acos(THREE.MathUtils.clamp(p.forward / r, .3, .995)); // above level
@@ -62,8 +66,8 @@ export function buildZumaCad(root: THREE.Group, _k: ModelKit, animated: () => bo
       y = lift(y, THREE.MathUtils.clamp(to, LOW, LOW + FULL), s.dt); turn = swing(turn, goal, s.dt);
       const down = SHAFT[1] - y;
       carriage.position.y = -down; chain(-down); if (stage) stage.position.y = -down / FULL * STAGE;
-      arm.rotation.x = turn - BIND + last * .44 * dunk(p.algae || p.coral ? 0 : s.firing, s.dt);
-      deploy = p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : drop(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt);
+      arm.rotation.x = turn - BIND + last * .44 * dunk(p.algae || p.coral || p.level === 1 ? 0 : s.firing, s.dt);
+      deploy = p.trough !== undefined ? troughTip(drop(deploy, p.trough * L1_TIP, s.dt), L1_TIP, p.trough) : p.handoff ? Math.min(deploy, 1 - transferFold(p.handoff)) : drop(deploy, p.coral && !p.ball ? 0 : intakeDeployTarget(s), s.dt);
       intake.rotation.z = UP * (1 - deploy);
       climb.rotation.x = ease(climb.rotation.x, -1.1 * (1 - s.climb), s.dt);
     },

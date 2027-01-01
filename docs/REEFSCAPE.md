@@ -114,11 +114,18 @@ Keys **1–4** select the level. Drive to your REEF and hold **Space**:
 - **Without auto-align**, *you* line up; the HUD shows how far left/right the BRANCH is. Space releases
   as soon as the mechanism is in position — wherever the robot is.
 - **L1** is laid in the trough the way each robot does it: nosed in end-on (`placement.trough: 'end'`) or lying across
-  (`'across'`), from the end effector or back out of the floor intake (`placement.troughFrom: 'intake'`: 111, 118, 1323,
-  1778). Auto-align picks the emptiest place on the face (`TROUGH_SLOTS`). Lying across, two CORAL fit side by side and
+  (`'across'`). Teams that scored L1 with their floor intake (`placement.troughFrom: 'intake'`: 111, 118, 422, 581, 1323, 1778,
+  5940; sources in `config.ts` `L1_INTAKE`) keep a CORAL there when it is collected with L1 selected, and score it from there.
+  A CORAL already in the end effector (collected for another level, or from the station) never goes back: it is scored with
+  the end effector. Selecting another level hands it over after all. Everyone else uses the end effector. Auto-align picks the emptiest place on the face (`TROUGH_SLOTS`). Lying across, two CORAL fit side by side and
   two rows deep; the first is dropped gently against the lip and the next is pushed over it into the back row. The usual
-  method of 971, 5940, 422 and 581 is not confirmed, and exit speeds are [EST]. `tests/slow/reefscape-l1.test.ts` fills a
+  method of 971 is not confirmed, and exit speeds are [EST]. `tests/slow/reefscape-l1.test.ts` fills a
   face with every team robot.
+- **Mechanisms stay out of the REEF.** With auto-align, a robot whose tool swings through the trough or the BRANCHES on its
+  way up waits 0.3 m off the REEF until the tool is in place (`placement.raiseGap`), for CORAL and REEF ALGAE alike. Every
+  robot keeps its tool up after scoring until it has backed away, and a floor intake stays folded where it would land in a
+  REEF. `tests/slow/reefscape-reef-clearance.test.ts` measures the drawn parts against the REEF. Mechanisms have no collider
+  there, so a robot driven without auto-align can still raise into it.
 - The released CORAL is a free, hollow rigid body (a tube of collider staves) launched along the
   BRANCH's axis (down onto L4, 35° down onto L2/L3, sideways into the L1 trough). It scores only if the
   real BRANCH pipe ends up inside its bore (§6.5.1) and it stays there 0.3 s. From testing: L2/L3 score

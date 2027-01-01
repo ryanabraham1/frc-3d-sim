@@ -154,7 +154,7 @@ registerRobotModel('zuma-581', (k: ModelKit) => {
       yc = ycJoint(yc, goal.yc, s.dt); phi = phiJoint(phi, goal.phi, s.dt);
       const ext = Math.max(0, yc - top + 0.1);
       carriage.position.y = yc; stage.position.y = ext / 2; stage2.position.y = ext;
-      arm.rotation.z = phi - lastDir * 0.45 * dunk(s.firing, s.dt);
+      arm.rotation.z = phi - lastDir * 0.45 * dunk(s.place?.level === 1 ? 0 : s.firing, s.dt);
       followRelease(coralAxis, p, phi, dir);
       deploy = drop(deploy, intakeDeployTarget(s), s.dt); intake.update(s, deploy);
       spin(stars, s.enabled && s.intaking ? -side * 25 : 0, s.dt);
@@ -177,11 +177,12 @@ const cfg = (team: number, model: string, o: { lift: number; release: number; ha
   if(model==='zuma-581')c.placement!.toolOffset=[-0.168,0];
   // Its arm lines up 35° (L1), 30° (L2/L3) and 21° (L4) above level (ArmState), so it stands that far off the REEF.
   if(model==='zuma-581')c.placement!.standoff=[.62,.60,.60,.645];
+  if (model === 'fiddler-971') c.placement!.standoff = [.73, undefined, undefined, undefined]; // L1 over the lowered floor intake, which stays clear of the REEF
   if (model === 'fiddler-971') c.placement!.handoffSeconds = 0; // the floor intake's rollers push the CORAL straight onto the claw
   if (model === 'fiddler-971') c.placement!.processorSide = 'back'; // the floor intake stands in the way in front [EST]
   // Both score off either end, mirroring their setpoints (341 Superstructure.poseAdjust, 971 superstructure_goal).
   if (model === 'miss-daisy-341' || model === 'fiddler-971') c.placement!.scoreSide = 'ends';
-  if (model === 'sublime-1678') { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.43, .427, .427, .508]; } // reach of the nose at the code's pivot angles
+  if (model === 'sublime-1678') { c.placement!.handoffSeconds = 0.65; c.placement!.standoff = [.615, .427, .427, .508]; } // reach of the nose at the code's pivot angles; L1 from where its lowered pads clear the REEF
   if (model === 'miss-daisy-341') c.climber.gripOffset = [0.53, 0.125]; // harpoon at the front, right of center (match photo of the climb)
   if (model === 'fiddler-971') c.climber.gripOffset = [0, -0.57]; // halfway along the left side (Galileo Final 1 video, see fiddler971.ts)
   c.placement!.liftSpeed = liftSpeed(model, o.lift); c.placement!.cycleSeconds = o.release; c.placement!.harvestSeconds = o.harvest;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { approach, bar, placeParked, box, decal, drivebase, intakeDeployTarget, link, mat, pivot, pointIn, registerRobotModel, spin, tube, type ModelKit } from '@engine/robot/models';
-import { armJoint, liftJoint } from '@engine/robot/scoringReadiness';
+import { armJoint, liftJoint, troughTip } from '@engine/robot/scoringReadiness';
 import { BLACK, RUBBER, STEEL, bearingBlock, beltLoop, bolts, boxTube, curve, cyl, drum, energyChain, flexWheel, frame, gear, gripRate, kraken, limelight, moduleCover, sensor, sheet, trussBar, type V3 } from './teamPartKit';
 import { transferFold } from './transferVisual';
 
@@ -13,6 +13,8 @@ import { transferFold } from './transferVisual';
  *    for CORAL and ALGAE. No turret. [B p2, p6, p10–13]
  *  - Collecting end: back. CORAL roller intake and ALGAE roller arm share one shaft at the back corners; the CORAL
  *    intake folds up and hands off straight into the tool. [B p7–9, P2]
+ *  - L1: the CORAL stays in the intake, which stands just outside the bumper and rolls it into the trough (youtu.be/Kdzjr_WtiFU
+ *    4:00); its angle is [EST]. A CORAL already in the tool goes in from the tool.
  *  - Scoring: front, or back over the intakes (team posts, CD 500435).
  *  - Colours: blue anodized perforated tubes (A-frame, elevator, climber plates); everything else black; tan aluminium
  *    gears; light-gray 2 in flex wheels on the CORAL roller; white sponsor print. [P1, P2]
@@ -236,7 +238,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
   const roller = drum(algae, [AL, 0, 0], 0.0254, 2 * ahw, clear, black); cyl(roller, 0.0262, 1.35 * ahw, grip, [0, 0, 0], 'z', 22);
 
   const REST = 0.8, AMIN = 0.455, AMAX = 1.46, STOW: [number, number] = [PX - Math.sin(REST) * AMIN, PY + Math.cos(REST) * AMIN];
-  const HAND = 1.3, handX = IX + CL * Math.cos(HAND), handY = IY + CL * Math.sin(HAND);
+  const L1_TIP = 2.1, HAND = 1.3, handX = IX + CL * Math.cos(HAND), handY = IY + CL * Math.sin(HAND);
   let lean = REST, leanTo = REST, along = AMIN, pitch = Math.PI / 2, roll = 0, leaving = 0, cAng = 0.05, aAng = 1.33, climbS = 0.06, first = true;
   const leanJ = armJoint('madtown-1323'), alongJ = liftJoint(), pitchJ = armJoint();
   const coralAxis: [number, number, number] = [0, -1, 0], b = new THREE.Vector3(), e2 = new THREE.Vector3(), pts = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), loom = new THREE.CatmullRomCurve3(pts);
@@ -260,11 +262,10 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       const parked = !handing && (placeParked(p) || riding), back = !parked && !handing && (p.side ?? 0) === 2, dir = back ? -1 : 1;
       let tx = STOW[0], ty = STOW[1], tool0 = Math.PI / 2, rollGoal = 0;
       const out = intakeDeployTarget(s) > 0 && !p.coral, low = back && lean > 0.9;
-      let cGoal = out ? Math.PI + 0.45 : leaving > 0 && !handing ? HAND : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
+      let cGoal = p.trough !== undefined ? L1_TIP : out ? Math.PI + 0.45 : leaving > 0 && !handing ? HAND : handing ? HAND + (1 - transferFold(p.handoff!)) * (Math.PI + 0.45 - HAND) : parked || back || s.climb > 0 ? 0.05 : 0.6;
       // The CORAL intake swings through where the laid-back elevator rests: the elevator stands up first, the intake passes, and it lies back down.
       const crossing = !handing && leaving <= 0 && !p.coral && Math.min(cAng, cGoal) < 1.6 && Math.max(cAng, cGoal) > 0.7 && Math.abs(cAng - cGoal) > 0.15;
       if (handing) { tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0); ty = handY - SEAT * Math.sin(tool0); rollGoal = Math.PI / 2;
-        if ((p.trough ?? 0) > 0.06) { tx += 0.17 * Math.cos(HAND); ty += 0.17 * Math.sin(HAND); } // L1: the tool has given the CORAL back and draws clear of it
       } else if (leaving > 0 || (p.coral && parked && cAng > 0.65 && cAng <= HAND + 0.05)) { // and waits there while the empty intake folds away under it
         tool0 = 2 * Math.PI - 1.75; tx = handX - SEAT * Math.cos(tool0) + 0.17 * Math.cos(HAND); ty = handY - SEAT * Math.sin(tool0) + 0.17 * Math.sin(HAND); rollGoal = Math.PI / 2;
       } else if (p.reach === 'floor') { tool0 = 3.98; tx = -0.66 - ALG * Math.cos(tool0); ty = 0.21 - ALG * Math.sin(tool0); } else if (!parked) {
@@ -295,7 +296,7 @@ registerRobotModel('madtown-1323', (k: ModelKit) => {
       cable.forEach((q, i) => q.set(loom.getPoint(i / 11, b), loom.getPoint((i + 1) / 11, e2)));
       const g = gripRate(s); for (const w of pinch) spin(w.g, w.s * g, s.dt); throat.forEach((t, i) => spin(t, (i ? 1 : -1) * g, s.dt));
 
-      cAng = approach(cAng, cGoal, handing ? 25 : 8, s.dt); coral.rotation.z = cAng;
+      cAng = approach(cAng, cGoal, handing ? 25 : 8, s.dt); coral.rotation.z = troughTip(cAng, L1_TIP, p.trough);
       aAng = approach(aAng, p.reach === 'floor' ? 2.57 : p.reach === 'proc' ? Math.PI + 0.12 : out || handing ? 2.45 : low ? 2.75 : s.climb > 0.02 ? 1.2 : 1.33, p.reach === 'proc' ? 16 : 7, s.dt); algae.rotation.z = aAng;
       const run = s.enabled && (s.intaking || handing || p.reach === 'floor') ? 26 : 0; spin(top, run, s.dt); spin(bottom, -run, s.dt); spin(roller, run, s.dt);
       climbS = approach(climbS, s.climb <= 0.02 ? 0.02 : s.climb > 0.6 ? 0.33 : 0.12, 4, s.dt); slider.position.y = climbS;

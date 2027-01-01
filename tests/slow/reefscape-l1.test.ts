@@ -11,7 +11,7 @@ beforeAll(loadHoldModels, 240000);
 
 /** Every 2025 team robot, as players see it (imported CAD where there is one), fills a REEF trough by physics. */
 describe('2025 team robots score L1', () => {
-  const run = (team: number, auto: boolean, face: number, shots: number): number => {
+  const run = (team: number, auto: boolean, face: number, shots: number, intake = false): number => {
     const robot = season.teamRobots!.find((t) => t.team === team)!, config = cloneConfig(robot.config); config.autoAlign = auto;
     const sim = new HeadlessSim(season, RAPIER, { robot: config, alliance: 'blue', pose: season.testing!.scoringSpots('blue')[face], station: 2, optimize: true });
     sim.rules.onPeriodChange(sim.ctx.clock.start()); for (const c of sim.ctx.clock.advance(18)) sim.rules.onPeriodChange(c);
@@ -20,8 +20,9 @@ describe('2025 team robots score L1', () => {
     const tick = (cmd: RobotCommand) => { for (const c of sim.ctx.clock.advance(sim.physics.dt)) sim.rules.onPeriodChange(c); sim.step(cmd); sim.robot.syncVisual(sim.physics.dt); sim.rules.updateVisuals!(sim.physics.dt, 0); };
     for (let n = 0; n < shots; n++) {
       // A driver without auto-align lines up a few degrees off.
-      if (!auto) { const p = rules.alignPose(sim.robot, 1); sim.robot.resetTo({ x: p.x, y: p.y, yaw: p.yaw + (n % 3 - 1) * 0.05 }); }
+      if (!auto && !intake) { const p = rules.alignPose(sim.robot, 1); sim.robot.resetTo({ x: p.x, y: p.y, yaw: p.yaw + (n % 3 - 1) * 0.05 }); }
       sim.pool.hold(n, 0); sim.robot.held.push(n);
+      if (intake) { const m = (sim.rules as any).mechanisms.get(0); m.inIntake = true; } // collected with L1 selected
       for (let k = 0; k < 90 * 5 && sim.robot.held.length; k++) tick({ ...IDLE_COMMAND, shoot: true, scoringLevel: 1 });
       expect(sim.robot.held, `${team} releases CORAL ${n + 1}`).toHaveLength(0);
       for (let k = 0; k < 108; k++) tick(IDLE_COMMAND);
@@ -36,6 +37,8 @@ describe('2025 team robots score L1', () => {
   it.each(season.teamRobots!.map((t) => t.team))('%i', (team) => {
     // Nosed in end-on there are five places side by side; a sixth on top of the heap may roll off.
     const fill = season.teamRobots!.find((t) => t.team === team)!.config.placement!.trough === 'end' ? 5 : 6;
+    // Kept in the floor intake it goes in lying across the face.
+    if (season.teamRobots!.find((t) => t.team === team)!.config.placement!.troughFrom === 'intake') expect(run(team, true, 2, 6, true), 'out of the floor intake, face 2').toBe(6);
     expect(run(team, true, 0, fill), 'auto-align, face 0').toBe(fill);
     expect(run(team, true, 4, 4), 'auto-align, face 4').toBe(4);
     expect(run(team, false, 1, 4), 'lined up by hand, face 1').toBe(4);

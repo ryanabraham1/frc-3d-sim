@@ -93,8 +93,8 @@ export function buildSublimeCad(root: THREE.Group, k: ModelKit, animated: () => 
       upper.rotation.z = -t; lower.rotation.z = -link.lower; head.rotation.z = -link.head; head.position.set(-link.p[0], link.p[1], 0);
       for (const w of rollers) { w.userData.spins = true; if (deploy > .5 && s.enabled) spin(w, 30, s.dt); }
       // Down for a floor ALGAE, and out of the ball's way whenever it is low. For L1 the code drops them to 55° (Superstructure.java
-      // L1_SCORE), so the CORAL rolls out over them; upright (90°) in the export [EST: that zero, so set where the CORAL clears them].
-      const low = p.reach === 'proc' ? -86 : p.reach === 'floor' ? (p.algae ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : p.level === 1 && !p.algae && !placeParked(p) ? -48 : 0;
+      // L1_SCORE), so the CORAL rolls out over them; upright (90°) in the export [EST: that zero].
+      const low = p.reach === 'proc' ? -86 : p.reach === 'floor' ? (p.algae ? -22 : -52) : p.carry && y < HOLD_ALGAE - .02 ? -60 : p.level === 1 && !p.algae && !placeParked(p) ? -35 : 0;
       // They rise only as fast as the ball clears them [EST].
       pad = low && low * DEG < pad ? padLow(pad, low * DEG, s.dt) : approach(pad, low * DEG, low ? 10 : 5, s.dt); pads.rotation.z = pad;
       fold = ease(fold, FOLDED * (1 - s.climb), s.dt); climb.rotation.x = fold;

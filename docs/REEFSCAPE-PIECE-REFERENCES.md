@@ -82,7 +82,7 @@ FRC3005/Reefscape-2025, Team-190/2k25-Robot-Code, Team341/FRC2025-Public, frc167
 FIRST1778, frc604/2025-public, frc971 y2025 (all on GitHub).
 
 111's arm scores sideways by the owner's decision, although its code swings fore-aft; keep it that way.
-Still approximate: L1 from the intake (1323, 1778, 111, 5940) and NET flicks (118, 341, 604, 1678) are not drawn; fixed
+Still approximate: NET flicks (118, 341, 604, 1678) are not drawn; fixed
 ejectors (422, 1706, 190) release 17–39 cm ahead of their rollers because they shoot the tube.
 
 ## Every held state measured (December 27, 2026)

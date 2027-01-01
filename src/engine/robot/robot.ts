@@ -888,6 +888,11 @@ export class Robot {
     return this.model?.intakeAnchor;
   }
 
+  /** Where the floor intake holds a CORAL it keeps for L1. */
+  get modelTroughSeat(): THREE.Object3D | undefined { return this.model?.troughSeat ?? this.model?.intakeAnchor; }
+  /** A field element is in the way of the lowered floor intake (set by the season): it stays folded. */
+  intakeBlocked = false;
+
   /** Model-specific floor-to-gripper path, in the robot frame. */
   get modelHandoffPath(): THREE.Vector3[] | undefined {
     return this.model?.flow?.handoff?.();
@@ -1562,7 +1567,7 @@ export class Robot {
     a.deployed = this.everEnabled;
     const act = this.netAct ?? this.actBits();
     if (this.netAct !== null && this.manualHopper) this.hopperRaised = (act & 4) !== 0;
-    a.intaking = (act & 1) !== 0 && this.blockerDeploy === 0;
+    a.intaking = (act & 1) !== 0 && this.blockerDeploy === 0 && !this.intakeBlocked;
     a.passing = (act & 2) !== 0;
     a.amp = this.enabled ? (this.netAct !== null ? (act & 16) !== 0 : this.ampDeploy ?? undefined) : false;
     a.ampLoad = this.ampLoad;

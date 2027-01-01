@@ -83,7 +83,7 @@ describe('real team robots', () => {
         r.syncVisual(0.05);
         const idle = pose(r.visual);
         r.enabled = true;
-        r.lastCommand = { ...IDLE_COMMAND, intake: true };
+        r.lastCommand = { ...IDLE_COMMAND, intake: true }; r.intakeBlocked = false; // as if away from the REEF
         for (let k = 0; k < 20; k++) { r.advanceScoringMechanisms(0.05); r.syncVisual(0.05); }
         const moving = pose(r.visual);
         expect(moving.every(Number.isFinite), 'finite transforms').toBe(true);

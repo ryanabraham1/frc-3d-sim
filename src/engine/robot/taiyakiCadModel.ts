@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { armJoint, liftJoint } from './scoringReadiness';
+import { armJoint, liftJoint, troughTip } from './scoringReadiness';
 import { placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, splitPieces, type V2, type V3 } from './reefscapeCadRig';
 import { dress5940 } from './dressing/taiyaki5940';
@@ -20,7 +20,10 @@ import { dress5940 } from './dressing/taiyaki5940';
 // - Intake end: full-width over-bumper floor intake on the back (source -Y -> robot -X), chain-deployed about the 48T sprocket shaft [B];
 //   it stays down while the CORAL goes through. Star wheels turn the CORAL lengthwise into the lane [B]. No station funnel.
 // - Climber: torsion-spring arm on the right side (+Z) unfolds outward about bushings at (x .3429, z .437 source); 25:1 winch,
-//   1.5 s to lift [B]. Deep cage. L1 bar on the intake [not animated].
+//   1.5 s to lift [B]. Deep cage. 
+// - L1: a bar on the intake stops the CORAL there, still lying across; the raised intake spits it back out (L1_INTAKE_HOLD, L1_SPIT,
+//   77° from down) [CODE, team5940.org/2025]. The bar isn't in the export. 77° here would rest the side plates on the REEF's lip with the
+//   bumpers up to it, so it stands at 90° [EST].
 // - Colours: CAD finishes (silver structure, black plates/wheels) match the match photos. Cycle/harvest times [EST].
 // Axes: source (Y, Z, X) -> robot (X, Y, Z), meters. Joints measured from concentric CAD hardware (robot-local):
 const PIVOT: V3 = [.1905, .2476, -.0953];   // X-contact bearing / 60T sprocket on the carriage
@@ -31,7 +34,7 @@ const MOUTH: V3 = [-.62, .0575, 0];         // under the front roller, against t
 const CLIMB: V3 = [.0254, .437, .3429];     // climber arm bushings, axis +X
 const CAGE: V3 = [-.16, .72, .343];         // 1 in tube / fly-swatter contact on the arm
 const FLAP: V3 = [-.586, .276, 0];          // star roller shaft: the front roller hangs from it and is free to swing up [B]
-const STOW = -1.9, LIFTED = -.95, CLIMB_OUT = 1.15, TOP = 1.62, LANE = .205; // LANE: CORAL on the indexer's tray (.147)
+const STOW = -1.9, L1_UP = .17, LIFTED = -.95, CLIMB_OUT = 1.15, TOP = 1.62, LANE = .205; // LANE: CORAL on the indexer's tray (.147)
 const deg = Math.PI / 180, inch = .0254;
 const NOSE = Math.atan2(HIGH[1] - LOW[1], HIGH[0] - LOW[0]) - Math.PI / 2; // tube axis in the export, about -22°
 /** Tube centre: pushed on until its end meets the finger plates. */
@@ -74,7 +77,7 @@ export function buildTaiyakiCad(root: THREE.Group, _k: ModelKit, animated: () =>
   const carriage = mount(root, 'carriage', [0, 0, 0]);
   const head = mount(root, 'effector', PIVOT, carriage);
   const held = anchor(root, head, CORAL), algae = anchor(root, head, ALGAE);
-  const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH);
+  const intake = mount(root, 'intake', INTAKE), tip = anchor(root, intake, MOUTH), seat = anchor(root, intake, [-.56, .125, 0]);
   const climber = mount(root, 'climber', CLIMB), cage = anchor(root, climber, CAGE), joints = taiyakiJoints();
   if (spear) climber.attach(spear);
   const flap = mount(root, front?.name ?? 'intake-front', FLAP, intake);
@@ -83,7 +86,7 @@ export function buildTaiyakiCad(root: THREE.Group, _k: ModelKit, animated: () =>
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [Math.cos(NOSE), Math.sin(NOSE), 0], coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .98, .96],
-    intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [.19, 1.06, -.18],
+    intakeAnchor: tip, troughSeat: seat, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [.19, 1.06, -.18],
     flow: { handoff: TAIYAKI.route, handoffAxis: [1, 0, 0], handoffTurn: [.28, .7], bufferAt: .7 },
     update(s) {
       if (!animated()) return;
@@ -92,7 +95,7 @@ export function buildTaiyakiCad(root: THREE.Group, _k: ModelKit, animated: () =>
       if (stage) stage.position.y = rise / 2; // cascade: stage 1 moves half the carriage travel
       head.rotation.z = turn;
       // The indexer carries floor CORAL forward, so the intake stays down through the handoff.
-      deploy = p.handoff ? deploy : ease(deploy, s.intaking ? 1 : 0, s.dt, 7);
+      deploy = p.trough !== undefined ? troughTip(ease(deploy, L1_UP, s.dt, 9), L1_UP, p.trough) : p.handoff ? p.handoff < .05 ? ease(deploy, 1, s.dt, 9) : deploy : ease(deploy, s.intaking ? 1 : 0, s.dt, 7);
       intake.rotation.z = (1 - deploy) * STOW;
       // A CORAL lifts the front roller on its way in, then it drops back.
       lifted = ease(lifted, p.handoff && p.handoff < .48 ? 1 : 0, s.dt, 40);

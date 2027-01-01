@@ -194,6 +194,7 @@ export function reefscapeTeamRobots(): TeamRobot[] {
         c.mass = lb(115);
         // 2025 binder: two 4 in flex wheels grab a vertical CAGE pipe into a latch, then a 1:224 winch pivots the claw to
         // pull the robot under the CAGE. Targets: engage in <1 s, winch climb in <1 s.
+        c.placement!.standoff = [undefined, .45, .45, undefined]; // its claw stays short of the pipe's tip [CAD]
         c.placement!.netSide = 'back'; // thrown over the top, funnel toward the NET (code, match video)
         c.placement!.handoffSeconds = 0.6; // intake to end effector [EST; binder: indexer to end effector < 0.5 s]
         c.climber.gripOffset = [0.015, -0.56]; // claw on the left side (binder p17)

@@ -116,7 +116,7 @@ registerRobotModel('subzero-1778', (k: ModelKit) => {
         lastSide = side;
       }
       swing = swingJoint(swing, swing + wrapAngle(theta - swing), s.dt);
-      arm.rotation.x = swing - lastSide * 0.45 * dunk(s.firing, s.dt);
+      arm.rotation.x = swing - lastSide * 0.45 * dunk(s.place?.level === 1 ? 0 : s.firing, s.dt);
       // SubZero raises its intake while the receiving arm hangs down.
       // Drive folding from transfer progress so even a short handoff reaches
       // the meeting pose before the piece leaves the roller bank.

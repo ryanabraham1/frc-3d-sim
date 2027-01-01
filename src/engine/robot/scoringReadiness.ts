@@ -14,6 +14,10 @@ export function scoringPosition(current: number, target: number, tolerance = .02
   if (collecting && (!Number.isFinite(current) || Math.abs(current-target) > tolerance)) ready = false;
   return current;
 }
+/** A floor intake that scores L1 itself: the CORAL isn't let go before the intake is at its trough angle. */
+export function troughTip(deploy: number, target: number, trough: number | undefined): number {
+  return trough ? scoringPosition(deploy, target, .03) : deploy;
+}
 /** Scoring joints settle promptly while retaining continuous actuator motion. */
 export function scoringApproach(from: number, to: number, rate: number, dt: number): number {
   return scoringPosition(dt > 0 ? to+(from-to)*Math.exp(-Math.max(10,rate)*dt) : to, to);

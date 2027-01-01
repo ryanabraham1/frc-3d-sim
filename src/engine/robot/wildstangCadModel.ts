@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { passThroughTarget, placeParked, type ModelKit, type RobotModel } from './models';
-import { armJoint, liftJoint } from './scoringReadiness';
+import { armJoint, liftJoint, troughTip } from './scoringReadiness';
 import { anchor, ease, mount, placeOf, splitPieces, type V3 } from './reefscapeCadRig';
 import { dress111 } from './dressing/wildstang111';
 
@@ -19,7 +19,9 @@ import { dress111 } from './dressing/wildstang111';
 // - Floor intake on the right (+Z) [C]: two motors, a centring ramp turns the CORAL end-on as it passes through into the waiting
 //   gripper [V 1:40]. It does NOT fold as it hands over: the code keeps it DEPLOYED (INTAKING and NEUTRAL) and only raises it for
 //   L1, the station and the climb. Here it comes up once the CORAL has gone through, to stay clear of the field.
-// - L1 goes back out of the floor intake, tipped up toward the trough, with that side to the REEF [V 2:10]; the tip angle is [EST].
+// - L1 stays in the floor intake and goes out of it, that side to the REEF [V 2:10]: raised as soon as it has the CORAL (L1 = -20 of
+//   -21.1 motor turns), dropped a little (-15) as it scores (GroundIntake.java INTAKING_L1, PRE_L1, SCORE_L1) [CODE]. The export's
+//   intake hangs out over the bumper even when up, so the robot stands off and it drops only half that far, clear of the REEF [EST].
 const SHAFT: V3 = [-.088, .6455, 0], BIND = -41 * Math.PI / 180, REACH = .34, BX = .0915;
 const CORAL: V3 = [-.0735, SHAFT[1] + REACH * Math.sin(BIND), REACH * Math.cos(BIND)];
 const ALGAE: V3 = [BX, .892, -.405];
@@ -28,6 +30,8 @@ const deg = Math.PI / 180, LIFT = .0201, BALL = Math.hypot(ALGAE[2], ALGAE[1] - 
 /** The ball's direction runs this far ahead of the CORAL end's (seen from the front, + = up from +Z). */
 const LEAD = Math.atan2(ALGAE[1] - SHAFT[1], ALGAE[2]) - BIND;
 const DOWN = -90 * deg, TILT = -110 * deg, CLEAR = -117 * deg, STATION = -216 * deg, INTAKE = BIND;
+/** How far down the intake is (1 = on the carpet) with an L1 CORAL in it, and as it scores. */
+const L1_HOLD = 1.1 / 21.1, L1_SCORE = .15;
 
 export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () => boolean): RobotModel {
   dress111(root);
@@ -38,7 +42,7 @@ export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () 
   const stage = root.getObjectByName('elevator-stage');
   const held = anchor(root, gripper, CORAL), algae = anchor(root, hook, ALGAE);
   root.traverse((o) => { if (/^mesh_(88|89|110)$/.test(o.name)) o.userData.spins = true; }); // the hook's wheels and the intake's star rollers
-  const intake = mount(root, 'intake', HINGE), tip = anchor(root, intake, TIP);
+  const intake = mount(root, 'intake', HINGE), tip = anchor(root, intake, TIP), seat = anchor(root, intake, [.05, .12, .645]);
   const climb = mount(root, 'climber', CLIMB), cage = anchor(root, climb, CAGE);
   if (slide) carriage.attach(slide);
   let y = SHAFT[1], turn = DOWN, deploy = 0;
@@ -46,7 +50,7 @@ export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () 
   return {
     replaces: ['chassis', 'mast', 'hopper', 'intakeRollers', 'climber', 'funnel'],
     heldAnchor: held, coralAxis: [0, Math.sin(BIND), Math.cos(BIND)], coralBore: true, algaeAnchor: algae, algaeGripScale: [.94, .94, .9],
-    intakeAnchor: tip, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [-.2, 1.081, .11],
+    intakeAnchor: tip, troughSeat: seat, climbAnchor: cage, handoffStyle: 'conveyor', lightAt: [-.2, 1.081, .11],
     // Under the star rollers and up the ramp, whose edges swing the tube end-on into the hood.
     flow: {
       handoff: () => ([[.06, .0575, .76], [.05, .1, .67], [.0, .185, .56], [-.05, .285, .435], [-.0735, .345, .35]] as V3[]).map((v) => new THREE.Vector3(...v)),
@@ -75,7 +79,7 @@ export function buildWildstangCad(root: THREE.Group, _k: ModelKit, animated: () 
       y = lift(y, THREE.MathUtils.clamp(to, SHAFT[1], SHAFT[1] + 1.75), s.dt); turn = swing(turn, goal, s.dt);
       carriage.position.y = y - SHAFT[1]; arm.rotation.x = BIND - turn;
       if (stage) stage.position.y = (y - SHAFT[1]) / 2;
-      deploy = ease(deploy, p.trough !== undefined ? (p.trough > .3 ? .4 : 1) : passThroughTarget(s), s.dt, 8); intake.rotation.x = -(1 - deploy) * 1.3;
+      deploy = troughTip(ease(deploy, p.trough !== undefined ? (p.trough ? L1_SCORE : L1_HOLD) : passThroughTarget(s), s.dt, 8), L1_SCORE, p.trough); intake.rotation.x = -(1 - deploy) * 1.3;
       climb.rotation.z = ease(climb.rotation.z, 1.25 * (1 - s.climb), s.dt);
     },
   };

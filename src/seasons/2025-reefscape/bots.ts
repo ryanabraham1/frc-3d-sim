@@ -173,7 +173,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     if (!target) return bot.driveTo(supplyPose());
     plan.faces.set(r.id, { face: target.face, until: now() + 1.5 });
     heading = `face:${target.face}`;
-    if (C.nearestFace(r.alliance, r.pose) !== target.face || dist(r.pose, center) > reef.r + 0.8) return bot.driveTo(approach(target.face), C.sideYaw(r.alliance, target.face * Math.PI / 3) + Math.PI);
+    if (C.nearestFace(r.alliance, r.pose) !== target.face || dist(r.pose, center) > reef.r + 0.8) return { scoringLevel: target.level, ...bot.driveTo(approach(target.face), C.sideYaw(r.alliance, target.face * Math.PI / 3) + Math.PI) };
     if (target.clear && rules.blocked(r.alliance, target.level, target.face)) {
       // Raise the elevator into the ALGAE until it falls (or is taken, with an ALGAE intake).
       const pose = rules.alignPose(r, target.level === 3 ? 4 : Math.min(maxLevel, 3)) ?? { ...approach(target.face, 0), yaw: C.sideYaw(r.alliance, target.face * Math.PI / 3) + Math.PI };
@@ -194,7 +194,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
     }
     const cmd = bot.driveTo(pose, pose.yaw);
     cmd.scoringLevel = level;
-    cmd.shoot = dist(r.pose, pose) < 0.25 && (r.config.autoAlign || (dist(r.pose, pose) < 0.04 && Math.abs(wrapAngle(pose.yaw - r.pose.yaw)) < 0.03));
+    cmd.shoot = dist(r.pose, pose) < (r.config.autoAlign ? 0.25 + (r.config.placement!.raiseGap ?? 0) : 0.25) && (r.config.autoAlign || (dist(r.pose, pose) < 0.04 && Math.abs(wrapAngle(pose.yaw - r.pose.yaw)) < 0.03));
     return cmd;
   };
 
@@ -349,6 +349,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       const yaw = Math.atan2(loose.y - r.pose.y, loose.x - r.pose.x) + r.intakeYawOffset;
       const cmd = bot.driveTo(loose, dist(r.pose, loose) < 2.5 ? yaw : undefined, undefined, 0.3);
       cmd.intake = true;
+      // A floor intake that scores L1 itself keeps the CORAL when that is where it is going.
+      cmd.scoringLevel = chooseTarget()?.level ?? maxLevel;
       return cmd;
     }
     const pose = supplyPose();
@@ -368,6 +370,7 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       const wait = { x: st.x + Math.cos(st.yaw) * back, y: st.y + Math.sin(st.yaw) * back };
       const cmd = bot.driveTo(wait, st.yaw + Math.PI + r.intakeYawOffset);
       cmd.intake = true;
+      cmd.scoringLevel = chooseTarget()?.level ?? maxLevel;
       return cmd;
     }
     const cmd = bot.driveTo(pose, pose.yaw);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { armJoint, deployJoint, liftJoint } from './scoringReadiness';
+import { armJoint, deployJoint, liftJoint, troughTip } from './scoringReadiness';
 import { transferFold } from '../../seasons/2025-reefscape/transferVisual';
 import { intakeDeployTarget, placeParked, type ModelKit, type PlaceAnim, type RobotModel } from './models';
 import { anchor, ease, mount, placeOf, point, splitPieces, type V2, type V3 } from './reefscapeCadRig';
@@ -19,6 +19,8 @@ import { dress422 } from './dressing/wisp422';
 // - Intake end: back (source -Y -> robot -X). Station funnel, a V that turns the CORAL lengthwise, a star wheel at its mouth. The floor intake
 //   (star rollers and a scoop) picks up CORAL lying across, folds up over the funnel and only then runs it in (kCoralRunThrough at the
 //   stow angle) [CODE], so it is a fold handoff; over which side of its roller the CORAL drops is [EST]. For the station it tips 34° back.
+// - L1: the intake keeps the CORAL at its hold angle (30°) and rolls it out at 48°, 18° of the 109° down to the carpet (kCoralHold,
+//   kOuttaking; the LEDs call this mode L1) [CODE].
 // - Climber: right side (+Z). Spring-loaded L plates with hooks; the winch pulls the robot up [EST: unfold angle].
 // - Colours: CAD finishes; green printed parts and clear polycarbonate match the pit photos. Rates: simulator estimates.
 // Axes: source (Y, Z, X) -> robot (X, Y, Z), meters.
@@ -29,7 +31,7 @@ const CORAL: V3 = [WRIST[0] + UPPER[0] / 2, WRIST[1] + UPPER[1] / 2, 0];
 const CLAMPED: V2 = [.447, .503], ROLLED: V2 = [.535, .405];
 const INTAKE: V3 = [-.1956, .3023, 0], MOUTH: V3 = [-.284, .704, 0]; // CORAL on the scoop against the star rollers, stowed
 const CLIMB: V3 = [-.051, .4056, .337], CAGE: V3 = [-.05, .545, .13];
-const DEPLOY = 2.0, TIPPED = 34 * deg, CLIMB_OUT = 1.5, TOP = 73.5 * inch;
+const DEPLOY = 2.0, TIPPED = 34 * deg, L1_TIP = 18 / 109, CLIMB_OUT = 1.5, TOP = 73.5 * inch;
 
 export const WISP = { wrist: WRIST, arm: ARM, clamped: CLAMPED, rolled: ROLLED, intake: INTAKE, mouth: MOUTH,
   station: (): THREE.Vector3[] => [new THREE.Vector3(-.42, .745, 0), new THREE.Vector3(-.3, .67, 0), new THREE.Vector3(-.13, .48, 0), new THREE.Vector3(-.01, .345, 0), new THREE.Vector3(.07, .29, 0)] };
@@ -85,7 +87,7 @@ export function buildWispCad(root: THREE.Group, k: ModelKit, animated: () => boo
       head.rotation.z = wrist - EXPORT; algae.position.set(ball[0], ball[1], 0);
       carriage.position.y = rise; stage3.position.y = Math.max(0, rise - 18 * inch); stage2.position.y = Math.max(0, rise - 45 * inch); chains(stage2.position.y);
       const goal = p.handoff ? 1 - transferFold(p.handoff) : p.station && s.intaking ? TIPPED / DEPLOY : p.coral || p.ball ? 0 : intakeDeployTarget(s);
-      deploy = p.handoff ? Math.min(deploy, goal) : drop(deploy, goal, s.dt);
+      deploy = p.trough !== undefined ? troughTip(drop(deploy, p.trough * L1_TIP, s.dt), L1_TIP, p.trough) : p.handoff ? Math.min(deploy, goal) : drop(deploy, goal, s.dt);
       intake.rotation.z = deploy * DEPLOY;
       out = ease(out, CLIMB_OUT * THREE.MathUtils.clamp((s.climb - .25) / .75, 0, 1), s.dt, 6);
       climber.rotation.x = out;

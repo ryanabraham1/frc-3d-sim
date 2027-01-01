@@ -271,3 +271,6 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   254's chassis now squares up too (its amplifier was wrongly treated as riding on the turret). Notes: docs/CRESCENDO.md.
 - 2027-01-01: **Match loads.** The occasional 60 s load is fixed (messages to a simulation worker that was still loading were lost). The menu builds
   the match it is set to, so Start is near instant after a few seconds there; the spinner is now a progress bar. docs/PERFORMANCE.md.
+- 2027-01-01: **2025 L1 and REEF clearance.** Robots that scored L1 with their floor intake keep the CORAL there when L1 is selected while collecting;
+  a CORAL in the end effector is never handed back. Tools rise before the robot rolls in and come down after it backs away, and floor intakes stay
+  folded at the REEF. `tests/reefscape-l1-intake.test.ts`, `tests/slow/reefscape-reef-clearance.test.ts` (604 still brushes a pipe by 14 mm).

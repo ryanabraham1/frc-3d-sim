@@ -287,10 +287,14 @@ export interface RobotConfig {
     algaeToolOffset?: [number, number];
     /** For a `sides` scorer that only ever places off one side (2025 111: its floor intake is on the other). */
     onlySide?: 'left' | 'right';
-    /** How CORAL lies when this robot sets it in the L1 trough: across the face, or end-on (its tool can't turn it). Unset = across. */
+    /** How CORAL lies when this robot's tool sets it in the L1 trough: across the face, or end-on (the tool can't turn it). Unset = across. */
     trough?: 'across' | 'end';
-    /** L1 CORAL goes out of the end effector (default), or back through the floor intake with that side to the REEF. */
+    /** `intake`: with L1 selected, CORAL collected off the carpet stays in the floor intake, which scores it with that side to the REEF. */
     troughFrom?: 'tool' | 'intake';
+    /** Auto-align keeps the bumper this far (m) from the REEF until the mechanism is in place: an arm that swings out past the bumper on its way up. */
+    raiseGap?: number;
+    /** Bumper to REEF (m) while the floor intake scores L1: room for an intake that hangs out over the bumper. */
+    troughGap?: number;
     /** Per level (index 0 = L1): how far out from its center the robot holds the CORAL to score, so auto-align stands that far off. Unset = as close as the bumpers allow. */
     standoff?: readonly (number | undefined)[];
     /** The end that feeds the PROCESSOR, for a mechanism that only gets that low on one end (`scoreSide` `ends`). */
