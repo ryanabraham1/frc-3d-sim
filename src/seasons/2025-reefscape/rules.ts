@@ -73,6 +73,10 @@ const OUT_SECONDS: Record<OutKind, number> = { net: 0.2, proc: 0.3, spit: 0.25 }
 const REVERSE_SECONDS = 0.5;
 /** L1 out of the floor intake: how long its rollers take to send the CORAL into the trough. [EST] */
 const TROUGH_SECONDS = 0.35;
+/** How far before its release point a CORAL is clear of everything on the REEF (m). */
+const RELEASE_IN = 0.25;
+/** The way a CORAL leaves the tool: straight down onto L4, along the BRANCH onto L2/L3, level into the trough. */
+const releaseTravel = (level: number, dir: number) => level === 4 ? { x: 0, y: 0, z: -1 } : C.dir3(dir, level === 1 ? 0 : -C.BRANCH_ANGLE);
 /** A CORAL kept in the floor intake for L1, and another level selected: the intake and the tool get into place before the handoff (s). [EST] */
 const REHAND_SECONDS = 0.3;
 /** How long a pass-through intake stays down after it picks up a CORAL it keeps (s). [EST] */
@@ -309,10 +313,11 @@ export class ReefscapeRules implements SeasonRules {
     const lat = this.fromIntake(robot, level) ? 0 : this.toolLateral(robot, side);
     const ee = { x: p.x + Math.cos(dir) * f - Math.sin(dir) * lat, y: p.y + Math.sin(dir) * f + Math.cos(dir) * lat };
     if (level === 1) {
+      // The middle is for the second layer: two fit side by side between the pipes, and the next one lies in the notch on top of them.
       // The emptiest place along the trough for the way this robot lays CORAL down; nearest the tool when several are free.
       const lie = this.lie(robot), room = lie === 'end' ? 0.13 : 0.31, load = this.troughLoad(a, face);
       const best = C.TROUGH_SLOTS[lie].filter((t) => !selected || t === 0 || (t < 0 ? 0 : 1) === selected.branch)
-        .map((t) => { const approach = C.coralApproach(a, face, t < 0 ? 0 : 1, 1, t); return { t, approach, bad: load.reduce((s, q) => s + Math.max(0, 1 - Math.abs(q.along - t) / room), 0), d: Math.hypot(approach.pos.x - ee.x, approach.pos.y - ee.y) }; })
+        .map((t) => { const approach = C.coralApproach(a, face, t < 0 ? 0 : 1, 1, t); return { t, approach, bad: load.reduce((s, q) => s + Math.max(0, 1 - Math.abs(q.along - t) / room), lie === 'end' && t === 0 ? (load.some((q) => q.along < 0 && q.along > -room) && load.some((q) => q.along > 0 && q.along < room) ? -0.3 : 0.5) : 0), d: Math.hypot(approach.pos.x - ee.x, approach.pos.y - ee.y) }; })
         .sort((x, y) => (Math.abs(x.bad - y.bad) < 0.15 ? 0 : x.bad - y.bad) || (Math.abs(x.d - y.d) < 0.01 ? 0 : x.d - y.d))[0];
       // Over CORAL already lying there it is let go higher and further in, so it drops into the second row or on top
       // instead of shoving into it. Not a whole tube higher: the L2 BRANCHES are right above.
@@ -733,8 +738,8 @@ export class ReefscapeRules implements SeasonRules {
     const m = this.mechanisms.get(robot.id)!;
     const p = robot.pose, v = robot.fieldVelocity, dir = p.yaw + m.side * Math.PI / 2;
     const lat = this.fromIntake(robot, level) ? 0 : this.toolLateral(robot, m.side);
-    const pos = { x: p.x + Math.cos(dir) * m.forward - Math.sin(dir) * lat, y: p.y + Math.sin(dir) * m.forward + Math.cos(dir) * lat, z: m.height };
-    const travel = level === 4 ? { x: 0, y: 0, z: -1 } : level === 1 ? C.dir3(dir, 0) : C.dir3(dir, -C.BRANCH_ANGLE);
+    const travel = releaseTravel(level, dir), stop = this.releaseStop(robot, m, level);
+    const pos = { x: p.x + Math.cos(dir) * m.forward - Math.sin(dir) * lat - travel.x * stop, y: p.y + Math.sin(dir) * m.forward + Math.cos(dir) * lat - travel.y * stop, z: m.height - travel.z * stop };
     const endOn = level === 1 ? this.troughLie(robot, m.side) : null;
     const axis = level === 1 ? C.dir3(dir + Math.PI / 2, 0) : travel;
     // Rollers spit CORAL out fast enough that it barely drops before the BRANCH tip is inside it.
@@ -745,8 +750,8 @@ export class ReefscapeRules implements SeasonRules {
     // Body +X is the tube axis.
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), endOn ? endOn.applyQuaternion(this.bodyMatrix(robot).q) : this.ctx.frame.velToWorld(axis.x, axis.y, axis.z).normalize());
     this.ctx.pool.bodies[i].setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
-    this.ctx.pool.setIgnoreRobots(i, true);
-    this.passThrough.set(i, this.simTime + 0.5);
+    // It leaves from inside some robots' collision box. One let go clear of it can drop onto the bumper.
+    if (level !== 1 || this.inRobot(i)) { this.ctx.pool.setIgnoreRobots(i, true); this.passThrough.set(i, this.simTime + 0.5); }
     this.launchedBy.set(i, { robotId: robot.id, at: this.ctx.clock.elapsed });
     this.ctx.score.tally(robot.id, 'shots');
     robot.fireCooldown = robot.config.placement!.cycleSeconds;
@@ -766,6 +771,35 @@ export class ReefscapeRules implements SeasonRules {
     this.ctx.pool.placeWorld(i, from);
     this.dislodging.set(i, { t: 0, from: from.toArray(), to: to.toArray(), v: v.toArray() });
     this.launchedBy.set(i, { robotId: robot.id, at: this.ctx.clock.elapsed });
+  }
+
+  /** Does this loose CORAL overlap a robot's collision box where it is now? */
+  private inRobot(i: number): boolean {
+    const { physics, pool, robots } = this.ctx, b = pool.bodies[i], r = b.rotation(), own = new Set(robots.map((o) => o.body.handle));
+    // Body +X is the tube axis, the cylinder's is +Y.
+    const q = new THREE.Quaternion(r.x, r.y, r.z, r.w).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2));
+    return physics.world.intersectionWithShape(b.translation(), q, new physics.R.Cylinder(C.CORAL_LENGTH / 2, C.CORAL_RADIUS), undefined, undefined, undefined, b, (c) => own.has(c.parent()?.handle ?? -1)) !== null;
+  }
+
+  /**
+   * How far short of its release point (m) the CORAL meets one that is already there: it comes in the way it leaves the
+   * tool and stops at the first CORAL (for L1 also pipes and deck) in its way. Let go inside another one the two would lock
+   * together; stopped short, physics decides, and where there is no room left it falls off.
+   */
+  private releaseStop(robot: Robot, m: MechanismState, level: number): number {
+    const { physics, frame, pool } = this.ctx, i = this.held(robot, false), p = robot.pose, dir = p.yaw + m.side * Math.PI / 2;
+    const lat = this.fromIntake(robot, level) ? 0 : this.toolLateral(robot, m.side), travel = releaseTravel(level, dir), endOn = level === 1 ? this.troughLie(robot, m.side) : null, along = level === 1 ? C.dir3(dir + Math.PI / 2, 0) : travel;
+    const axis = endOn ? endOn.applyQuaternion(this.bodyMatrix(robot).q) : frame.velToWorld(along.x, along.y, along.z).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    const robots = new Set(this.ctx.robots.map((r) => r.body.handle)), pieces = new Set<number>(pool.bodies.flatMap((b, k) => k !== i && pool.state[k] === 'field' ? [b.handle] : []));
+    const shape = new physics.R.Cylinder(C.CORAL_LENGTH / 2 - 0.002, C.CORAL_RADIUS - 0.002);
+    const blocked = (back: number): boolean => {
+      const at = frame.toWorld(p.x + Math.cos(dir) * m.forward - Math.sin(dir) * lat - travel.x * back, p.y + Math.sin(dir) * m.forward + Math.cos(dir) * lat - travel.y * back, m.height - travel.z * back);
+      return physics.world.intersectionWithShape(at, turn, shape, undefined, undefined, undefined, i === undefined ? undefined : pool.bodies[i], (c) => { const h = c.parent()?.handle ?? -1; return level === 1 ? !robots.has(h) : pieces.has(h); }) !== null;
+    };
+    let back = RELEASE_IN;
+    while (back > 0 && !blocked(back - 0.005)) back -= 0.005;
+    return Math.max(0, back);
   }
 
   /** L1 exit speed (m/s) [EST]: a push for a tube nosed in or going over one at the lip, a gentle drop otherwise so it settles against the lip. */
@@ -1651,7 +1685,7 @@ export class ReefscapeRules implements SeasonRules {
     if (this.fromIntake(robot, m.level)) {
       // The rollers throw it out of the mouth (upwards, folded) and over the lip: it climbs first, then carries on over the trough.
       const from = this.coralInRobotFrame(robot, coral), off = ejectTravel(m.eject ?? 0);
-      coralReleasePose(m.height, m.forward, m.side, 1, to, toQ);
+      coralReleasePose(m.height, m.forward - this.releaseStop(robot, m, 1), m.side, 1, to, toQ);
       const mouth = robot.modelTroughSeat !== robot.modelIntakeAnchor && robot.modelIntakeAnchor ? robot.visual.worldToLocal(robot.modelIntakeAnchor.getWorldPosition(new THREE.Vector3())) : null;
       const at = from.position.clone(), y = THREE.MathUtils.lerp(at.y, to.y, 1 - (1 - off) ** 2);
       blendCoralPose(from.position, from.quaternion, to, toQ, off); from.position.y = y;
@@ -1660,7 +1694,8 @@ export class ReefscapeRules implements SeasonRules {
       return;
     }
     const pose = this.coralInRobotFrame(robot, coral);
-    coralReleasePose(m.height, m.forward, m.side, m.level, to, toQ, this.toolLateral(robot, m.side), m.level === 1 ? this.troughLie(robot, m.side) : null);
+    const stop = this.releaseStop(robot, m, m.level), way = releaseTravel(m.level, 0);
+    coralReleasePose(m.height - way.z * stop, m.forward - way.x * stop, m.side, m.level, to, toQ, this.toolLateral(robot, m.side), m.level === 1 ? this.troughLie(robot, m.side) : null);
     blendCoralPose(pose.position, pose.quaternion, to, toQ, ejectTravel(m.eject ?? 0));
     coral.position.copy(pose.position); coral.quaternion.copy(pose.quaternion);
   }

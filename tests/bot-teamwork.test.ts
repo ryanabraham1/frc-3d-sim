@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { AutoPilot } from '../src/engine/core/season';
 import { collectPieces, driveRobot, stepPhysics } from '../src/engine/core/robotStep';
+import { aroundCircles } from '../src/engine/ai/cycleBot';
 import { bumpersTouch } from '../src/engine/ai/steering';
 import { TeamBrain } from '../src/engine/ai/team';
 import type { FieldPose } from '../src/engine/coords';
@@ -12,7 +13,7 @@ import { HeadlessSim } from '../src/engine/testing/headless';
 import { SEASONS } from '../src/seasons';
 import type { CrescendoRules } from '../src/seasons/2024-crescendo/rules';
 import { storage } from '../src/seasons/wcp-hero-heist/config';
-import { reefCenter } from '../src/seasons/2025-reefscape/constants';
+import { reefCenter, stations } from '../src/seasons/2025-reefscape/constants';
 import type { ReefscapeRules } from '../src/seasons/2025-reefscape/rules';
 
 let R: RapierModule;
@@ -169,6 +170,38 @@ describe('a robot in the way', () => {
     expect(standoffs[1]).toBeLessThan(8);
     expect(standoffs[2]).toBeLessThan(20);
   });
+
+  // The wide berth 2025 bots gave their driver (`yieldToDriver`) left them waiting at the STATION or circling for most of a match.
+  it('a driver who drives straight through traffic does not stop the bots cycling', () => {
+    const sim = alliance('2025-reefscape', undefined, true);
+    try {
+      toTeleop(sim);
+      sim.ctx.humanPlayerIsAuto = () => true;
+      const c = reefCenter('blue'), bots = sim.ctx.robots.slice(1);
+      for (const r of bots) sim.pool.reserve(r.held.splice(0)[0], 'station:blue');
+      // STATION to a REEF face and back in straight lines, leaning on whoever is in the way.
+      let leg = 0, pause = 0;
+      const driver: AutoPilot = { update: (dt) => {
+        const p = sim.robot.pose, a = (leg * 2 % 6) * Math.PI / 3, s = stations('blue')[(leg >> 1) % 2];
+        const goal = leg % 2 ? { x: s.x + Math.cos(s.yaw) * 0.5, y: s.y + Math.sin(s.yaw) * 0.5 } : { x: c.x + Math.cos(a) * 1.35, y: c.y + Math.sin(a) * 1.35 };
+        if (Math.hypot(goal.x - p.x, goal.y - p.y) < 0.25 && (pause += dt) > 1) { leg++; pause = 0; }
+        const w = aroundCircles(p, goal, [{ ...c, r: 1.3 }]), d = Math.hypot(w.x - p.x, w.y - p.y) || 1, v = w === goal ? Math.min(4, d * 3) : 4;
+        return { ...IDLE_COMMAND, vx: (w.x - p.x) / d * v, vy: (w.y - p.y) / d * v };
+      } };
+      const last = bots.map((r) => ({ x: r.pose.x, y: r.pose.y, held: '', t: 0 }));
+      const pilots = new Map<Robot, AutoPilot>(bots.map((r) => [r, season('2025-reefscape').createBotPilot!(sim.ctx, sim.rules, r)]));
+      pilots.set(sim.robot, driver);
+      let t = 0, frozen = 0;
+      run(sim, pilots, 75, () => {
+        t += sim.physics.dt;
+        bots.forEach((r, k) => { const held = r.held.join(); if (Math.hypot(r.pose.x - last[k].x, r.pose.y - last[k].y) > 0.5 || held !== last[k].held) last[k] = { x: r.pose.x, y: r.pose.y, held, t }; frozen = Math.max(frozen, t - last[k].t); });
+        return false;
+      });
+      const placed = (sim.rules as ReefscapeRules).placements.filter((p) => p.alliance === 'blue').length;
+      expect(placed).toBeGreaterThanOrEqual(7);
+      expect(frozen).toBeLessThan(10);
+    } finally { sim.dispose(); }
+  }, 60000);
 
   it('a driver holding the stick against something is not shoved by a teammate', () => {
     const sim = alliance('2025-reefscape', undefined, true);

@@ -276,3 +276,5 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - 2027-01-01: **2025 L1 and REEF clearance.** Robots that scored L1 with their floor intake keep the CORAL there when L1 is selected while collecting;
   a CORAL in the end effector is never handed back. Tools rise before the robot rolls in and come down after it backs away, and floor intakes stay
   folded at the REEF. `tests/reefscape-l1-intake.test.ts`, `tests/slow/reefscape-reef-clearance.test.ts` (604 still brushes a pipe by 14 mm).
+- 2027-01-01: **2025 CORAL fit and bolder bots.** CORAL sent to a taken BRANCH or a full trough is no longer let go inside the one there: it falls off.
+  2025 bots no longer keep a wide berth from the driver, which froze them (docs/AI-STRATEGY.md, "Bots around the driver in REEFSCAPE").

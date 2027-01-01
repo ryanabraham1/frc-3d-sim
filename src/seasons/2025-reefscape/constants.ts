@@ -155,9 +155,9 @@ export const stagedAlgaeLevel = (face: number): 2 | 3 => (face % 2 === 0 ? 2 : 3
 
 /**
  * Places along a face (m from its middle) to set down L1 CORAL. End-on, a tube reaches past the pipes' feet, so it goes
- * between them or outside them; lying across, two fit side by side, two rows deep, and more stack on top.
+ * between them or outside them (not so far out that it overhangs the corner); lying across, two fit side by side, two rows deep, and more stack on top.
  */
-export const TROUGH_SLOTS = { end: [0, -0.3, 0.3, -0.08, 0.08], across: [-0.175, 0.175] } as const;
+export const TROUGH_SLOTS = { end: [0, -0.265, 0.265, -0.08, 0.08], across: [-0.175, 0.175] } as const;
 
 /**
  * CORAL STATION CHUTE: point on the chute floor `up` meters (along the floor) above the opening's bottom edge,

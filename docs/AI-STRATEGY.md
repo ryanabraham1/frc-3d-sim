@@ -212,7 +212,7 @@ progress. Stationary robots close single-file bump/trench lanes: take another co
 changing lanes if already blocked, or wait clear when every compatible lane is occupied. The physical regression
 places a stationary teammate at 4414's preferred bump entrance and requires an alternate crossing within 12 seconds.
 
-Friendly driver routing is a per-season opt-in (`yieldToDriver`), enabled for REBUILT. It predicts the driver's short
+Friendly driver routing is a per-season opt-in (`yieldToDriver`), enabled for REBUILT only. It predicts the driver's short
 motion path and avoids fuel beneath teammates. Rescue shoves require a human who is trying to drive and has stopped
 shooting/feeding.
 
@@ -450,3 +450,19 @@ Scores are unchanged within noise; nearly all the jam time in these matches was 
 measured worse (518 → 507, and 508 → 499 on 40 fresh seeds, both near the noise), so it is off there (`makesRoom: false`) and
 those bots play exactly as before. Also tried: `yieldToDriver` in 2024 (bots circled a parked driver for seconds) and shooting from
 wherever a robot first comes in range (no gain).
+
+### Bots around the driver in REEFSCAPE (2027-01-01)
+
+A player reported that 2025 bots were too scared to cross them and did nothing for long stretches. `yieldToDriver` was on in
+2025: it predicts the driver's lane 4 m ahead and pushes bots away from it, which on the narrow REEF-STATION side left a bot
+with opposing pushes and nowhere to go. It is now off there; bots still dodge a driver on course to hit them and step out of
+the driver's lane (`makeRoom`). Six whole matches per row (freezes and contact counted in TELEOP until the last 20 s), two bot teammates; *worst freeze* = one bot without 0.5 m of travel
+or a piece picked up or placed:
+
+| The player... | Teammates' points | Worst freeze | Bumper contact | Separate touches |
+|---|---|---|---|---|
+| drives straight at REEF and STATION through everyone | 147 ± 15 -> 197 ± 3 | 93 -> 4 s | 39 -> 9 s | 10 -> 17 |
+| is parked beside the REEF | 157 ± 7 -> 206 ± 4 | 10 -> 6 s | 0.1 -> 0.7 s | 1 -> 5 |
+| cycles like a bot | 162 ± 3 -> 172 ± 1 | 6 -> 5 s | 0.2 -> 0.4 s | 2 -> 4 |
+
+The cost is a few more brief bumps. The players are scripts, not people. REBUILT keeps `yieldToDriver` (not re-measured).

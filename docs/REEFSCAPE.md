@@ -131,6 +131,9 @@ Keys **1–4** select the level. Drive to your REEF and hold **Space**:
   real BRANCH pipe ends up inside its bore (§6.5.1) and it stays there 0.3 s. From testing: L2/L3 score
   within about ±0.9 in laterally and miss at ~1.3 in; L4 tolerates ~1.3 in and a few degrees of yaw.
   A missed CORAL bounces off the REEF onto the carpet.
+- **A full place stays full.** The CORAL comes out along its path and is let go where it meets one that is already there
+  (`releaseStop`), never inside it, so extra CORAL on a taken BRANCH or a full trough falls off. End-on, four CORAL fit side by side
+  in the trough, a fifth may settle on top, and the rest drop. `tests/reefscape-full-reef.test.ts`.
 - The elevator / arm only rise into scoring position **while Space is held** (the same press that starts
   auto-align); otherwise they stay stowed low for driving. Let go early and they drop back down.
 - **Side scorers** (robot option "Scorer faces: Both sides", e.g. 1778 SubZero) have an arm on the elevator

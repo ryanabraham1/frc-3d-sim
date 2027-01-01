@@ -408,7 +408,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       if (dist(r.pose, goal) < 0.2) cmd.climb = r.config.climber.maxLevel;
       return cmd;
     },
-    yieldToDriver: true,
+    // No `yieldToDriver`: its wide berth froze bots beside the driver (docs/AI-STRATEGY.md, "Bots around the driver in REEFSCAPE").
+    // They still dodge the driver and step out of their lane (CycleBot.makeRoom).
     // Somebody is parked on our spot or defending it: there are five other faces and another STATION. Go there.
     onBlocked: (by) => {
       const until = now() + 4;
