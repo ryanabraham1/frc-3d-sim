@@ -1,7 +1,8 @@
 import { stageObstacles } from './obstacles';
 import { aroundCircles, CycleBot } from '@engine/ai/cycleBot';
+import { NEED, passRadius } from '@engine/ai/space';
 import { dist } from '@engine/ai/steering';
-import { TeamBrain } from '@engine/ai/team';
+import { RETARGET_S, TeamBrain } from '@engine/ai/team';
 import { opponent, type FieldPoint } from '@engine/coords';
 import type { AiChoice, SeasonContext } from '@engine/core/season';
 import { IDLE_COMMAND, type Robot, type RobotCommand } from '@engine/robot/robot';
@@ -77,13 +78,19 @@ interface CrescendoPlan {
   claims: Map<number, { robot: number; until: number }>;
   /** Loaded robots on their way to the AMP: robot id → until when that holds. */
   amping: Map<number, number>;
+  /** Since when shooters have been holding fire for the second AMP NOTE (-1 = not holding). */
+  holdSince: number;
+  /** The robot with the AMP to itself. */
+  ampOwner: number | null;
+  /** Robots that couldn't get at the AMP: robot id → until when they leave it alone. */
+  ampLater: Map<number, number>;
 }
 
 export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r: Robot): CycleBot {
   const team = TeamBrain.for(ctx, r.alliance);
   team.usePlanner(planRoles);
   team.useAdapter('amplify', (t) => adaptCrescendo(t, rules), CRESCENDO_AI_STRATEGIES);
-  const plan = team.memo<CrescendoPlan>('crescendo', () => ({ readySince: -1, announcedAmp: -1, chains: new Map(), claims: new Map(), amping: new Map() }));
+  const plan = team.memo<CrescendoPlan>('crescendo', () => ({ readySince: -1, announcedAmp: -1, chains: new Map(), claims: new Map(), amping: new Map(), holdSince: -1, ampOwner: null, ampLater: new Map() }));
   const opp = opponent(r.alliance);
   const half = Math.max(r.footprint.length, r.footprint.width) / 2;
   const stages = (['blue', 'red'] as const).map((a) => ({ ...C.stageCenter(a), r: 1.7 + r.footprint.width / 2 }));
@@ -114,17 +121,35 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     const d = C.fromWall(r.alliance, p.x), dy = Math.abs(p.y - C.SPEAKER_Y);
     return d > 0.95 && Math.hypot(d, dy) < range && Math.atan2(dy, d) < (fixedShooter ? 0.35 : 0.75) && clearOfStage(p);
   };
-  /** Where to shoot from: the nearest clear spot on an arc in front of the SPEAKER (the AMP side is open). */
+  const fixedSpot = C.side(r.alliance, C.SUBWOOFER_DEPTH + half + 0.05, C.SPEAKER_Y);
+  /** Where a shot can be taken: an arc in front of the SPEAKER, at two distances (the AMP side is open). */
+  const spots: FieldPoint[] = [];
+  for (const d of [range - 1.4, range - 0.7]) for (let a = -0.6; a <= 0.61; a += 0.15) {
+    const p = C.side(r.alliance, 0.3 + d * Math.cos(a), C.SPEAKER_Y + d * Math.sin(a));
+    if (p.y <= C.W - half - 0.2 && inRange(p)) spots.push(p);
+  }
+  let spot: FieldPoint = C.side(r.alliance, 2.2, C.SPEAKER_Y), spotAt = -1;
+  /** What a place to stand costs because of partners: one standing there, or one that needs the room more than we do. */
+  const crowd = (p: FieldPoint) => {
+    let c = team.space.conflict(r, p, team.members, now()) * 5;
+    for (const o of team.members) if (o !== r && !o.isClimbing && dist(o.pose, p) < 1.2) c += 3;
+    return c;
+  };
+  /** Where to shoot from: the nearest spot that leaves partners the room they asked for. */
   const shootSpot = (): FieldPoint => {
-    if (fixedShooter) return C.side(r.alliance, C.SUBWOOFER_DEPTH + half + 0.05, C.SPEAKER_Y);
-    let best: FieldPoint = C.side(r.alliance, 2.2, C.SPEAKER_Y), cost = Infinity;
-    for (const d of [range - 1.4, range - 0.7]) for (let a = -0.6; a <= 0.61; a += 0.15) {
-      const p = C.side(r.alliance, 0.3 + d * Math.cos(a), C.SPEAKER_Y + d * Math.sin(a));
-      if (p.y > C.W - half - 0.2 || !inRange(p)) continue;
-      const c = dist(r.pose, p) + team.members.filter((o) => o !== r && dist(o.pose, p) < 1.2).length * 3;
-      if (c < cost) { cost = c; best = p; }
+    if (fixedShooter) return fixedSpot;
+    if (now() < spotAt) return spot;
+    spotAt = now() + RETARGET_S;
+    const before = spot;
+    // Changing its mind for a few centimetres makes a robot dither: the spot it is already going to has a head start.
+    let cost = inRange(spot) ? dist(r.pose, spot) + crowd(spot) - 0.4 : Infinity;
+    const first = crowd(spot) > 1.5;
+    for (const p of spots) {
+      const c = dist(r.pose, p) + crowd(p);
+      if (c < cost) { cost = c; spot = p; }
     }
-    return best;
+    if (first && dist(before, spot) > 1 && dist(r.pose, before) < 2.5) team.say(r, `All yours — I'll shoot from the ${spot.y > C.SPEAKER_Y + 0.6 ? 'AMP side' : spot.y < C.SPEAKER_Y - 0.6 ? 'STAGE side' : 'middle'}`, `spot:${r.id}`, 15);
+    return spot;
   };
   const ampPose = () => rules.ampPose(r);
 
@@ -226,6 +251,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       const nudge = bot.redock(dist(r.pose, supply) < 0.3 && stuck, away, supply.yaw);
       if (nudge) { nudge.intake = true; return nudge; }
     }
+    bot.need = wait ? NEED.flexible : NEED.exact;
+    if (!wait) bot.needs = 'the SOURCE';
     const cmd = wait ? bot.driveTo(queueSpot, supply.yaw) : bot.driveTo(supply, supply.yaw);
     cmd.intake = true;
     return cmd;
@@ -245,6 +272,7 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
   const role = () => bot.role;
 
   const shooting = (hold: boolean): RobotCommand => {
+    bot.need = fixedShooter ? NEED.exact : NEED.flexible;
     const spot = shootSpot();
     const aim = C.speakerAim(r.alliance);
     const yaw = Math.atan2(aim.y - r.pose.y, aim.x - r.pose.x);
@@ -285,12 +313,18 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
       if (bank === 1) team.say(amp ?? null, 'AMP 1/2', 'amp1', 4);
     }
     // Shooters hold while the second AMP NOTE is on its way or the button is about to be pressed (briefly).
-    const soon = !amplified() && teleop && mayPress && (bank >= 2 || (bank === 1 && ampLoaded));
+    let soon = !amplified() && teleop && mayPress && (bank >= 2 || (bank === 1 && ampLoaded));
+    // Whoever has that second NOTE may be stuck or busy with something else: don't sit on ours for more than a few seconds.
+    if (!soon) plan.holdSince = -1;
+    else if (plan.holdSince < 0) plan.holdSince = now();
+    else if (bank < 2 && now() - plan.holdSince > 4) soon = false;
     return { bank, soon };
   };
 
   /** Seconds until `o` could be shooting from where it is now. */
   const shotEta = (o: Robot) => Math.max(0, dist(o.pose, C.speakerAim(r.alliance)) - range) / Math.max(1, o.config.maxSpeed * 0.75) + 0.6;
+  /** How this trip to the AMP is going. */
+  let ampTry: { best: number; since: number; seen: number; mine: boolean } | null = null;
   /**
    * Whether the NOTE this robot holds belongs in the AMP. Two AMP NOTES turn the next three or so SPEAKER shots from 2
    * points into 5, so filling the bank comes before any 2-point shot, whoever happens to be carrying.
@@ -304,8 +338,49 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     let coming = 0;
     for (const o of team.members) if (o !== r && rules.heldNote(o) !== undefined && (o.controller === 'bot' ? (plan.amping.get(o.id) ?? 0) > now() : team.role(o) === 'amp')) coming++;
     if (rules.bank[r.alliance] + coming >= 2) return false;
+    if (ampTaken() || (plan.ampLater.get(r.id) ?? 0) > now()) return false;
+    // Not getting any nearer for a few seconds (traffic, a parked robot), or the one ahead isn't: this NOTE goes in the SPEAKER instead.
+    const left = dist(r.pose, ampPose()), t = now(), mine = plan.ampOwner === r.id;
+    if (!ampTry || ampTry.mine !== mine || t - ampTry.seen > 1 || left < ampTry.best - 0.3) ampTry = { best: left, since: t, seen: t, mine };
+    ampTry.seen = t;
+    if (t - ampTry.since > 3.5) {
+      ampTry = null;
+      plan.ampLater.set(r.id, t + 8);
+      plan.amping.delete(r.id);
+      team.say(r, "Can't get to the AMP — taking this one to the SPEAKER", `amplater:${r.id}`, 15);
+      return false;
+    }
     plan.amping.set(r.id, now() + 0.3);
     return true;
+  };
+
+  /**
+   * Is the AMP ours? Whoever is nearest when it comes free has it until its NOTE is in: picking the nearest every tick
+   * had two robots swap turns whenever one nudged the other.
+   */
+  const ampMine = (goal: FieldPoint): boolean => {
+    const t = now();
+    const wants = (o: Robot) => rules.heldNote(o) !== undefined && !o.isClimbing && !o.tippedOver && (plan.amping.get(o.id) ?? 0) > t;
+    if (!team.members.some((o) => o.id === plan.ampOwner && wants(o))) {
+      plan.ampOwner = team.members.filter(wants).sort((a, b) => dist(a.pose, goal) - dist(b.pose, goal) || a.id - b.id)[0]?.id ?? null;
+    }
+    return plan.ampOwner === r.id;
+  };
+  const queues = [[1.84, 5.9], [3.3, 6.6], [3.9, 7.5], [2.6, 6.0]].map(([x, y]) => C.side(r.alliance, x, y));
+  let queue = queues[0], queueAt = -1;
+  /** Where to wait for the AMP: near it, clear of whoever is using it and of where they are going. */
+  const ampQueue = (goal: FieldPoint): FieldPoint => {
+    if (now() < queueAt) return queue;
+    queueAt = now() + RETARGET_S;
+    const cost = (p: FieldPoint) => dist(r.pose, p) + dist(p, goal) * 0.5 + crowd(p);
+    let best = cost(queue) - 0.4;
+    for (const p of queues) { const c = cost(p); if (c < best) { best = c; queue = p; } }
+    return queue;
+  };
+  /** A driver parked in front of the AMP: we can't ask them to move. */
+  const ampTaken = (): boolean => {
+    const goal = ampPose();
+    return team.members.some((o) => o !== r && o.controller === 'player' && !o.isClimbing && o.speed < 0.5 && dist(o.pose, goal) < passRadius(o) + passRadius(r) - 0.05);
   };
 
   /** END GAME: pair robots on chains (HARMONY) and climb with time to spare. */
@@ -329,6 +404,8 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
     const goal = { x: g.mid.x + Math.cos(g.dir) * slot.along + Math.cos(g.normal) * 0.2, y: g.mid.y + Math.sin(g.dir) * slot.along + Math.sin(g.normal) * 0.2 };
     const travel = dist(r.pose, goal) / Math.max(1, r.config.maxSpeed * 0.45) + r.config.climber.secondsPerLevel + 4;
     if (remaining > travel + 1) return null;
+    bot.need = NEED.urgent;
+    bot.needs = C.chainLabel(r.alliance, slot.chain);
     team.say(r, `Climbing ${C.chainLabel(r.alliance, slot.chain)}`, `climb:${r.id}`, 30);
     // Approach from the chain's outward side, clear of the core and the legs.
     const outer = { x: goal.x + Math.cos(g.normal) * 1, y: goal.y + Math.sin(g.normal) * 1 };
@@ -379,9 +456,13 @@ export function createCrescendoBot(ctx: SeasonContext, rules: CrescendoRules, r:
 
     if (held() && canShoot(r) && ampTurn()) {
       const goal = ampPose();
-      // One robot fits at the AMP. The next one waits below it, clear of the way out, instead of shoving for the spot.
-      const ahead = team.members.find((o) => o !== r && rules.heldNote(o) !== undefined && (plan.amping.get(o.id) ?? 0) > now() && dist(o.pose, goal) < 2.5 && dist(o.pose, goal) < dist(r.pose, goal));
-      if (ahead) return bot.driveTo({ x: goal.x, y: goal.y - 1.7 }, goal.yaw);
+      // One robot fits at the AMP. The next one waits with room to spare for the one going in and coming out.
+      if (!ampMine(goal)) {
+        bot.need = NEED.flexible;
+        return bot.driveTo(ampQueue(goal), goal.yaw);
+      }
+      bot.need = NEED.exact;
+      bot.needs = 'the AMP';
       const cmd = bot.driveTo(goal, goal.yaw);
       cmd.pass = !amped && dist(r.pose, goal) < 0.25 && rules.nearAmp(r);
       return cmd;

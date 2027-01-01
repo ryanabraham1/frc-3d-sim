@@ -406,3 +406,47 @@ and hits ~85%; about 240 FUEL lie within reach when a HUB opens, so FUEL supply 
 | Faster square-up + raid, eight new seeds | −14 ± 8 | 2/8 |
 
 Four seeds are not enough here: +88 on four was gone on the next six. Confirm a gain on fresh seeds before shipping it.
+
+### Sharing space (2026-12-31)
+
+A player reported loaded 2024 bots jamming each other at the AMP while one wanted to AMP and another to shoot. Three causes:
+
+- The robot queuing for the AMP waited 1.7 m from it, inside the distance at which bots push away from each other. It kept
+  nudging the robot at the AMP out of line, for good.
+- Whose turn it was went to whoever was nearer that instant, so two robots swapped turns each time one nudged the other.
+- In AUTO a robot drove straight into a STAGE leg and its partners stacked up behind it for 4-5 s in most matches.
+
+**Reservations** (`src/engine/ai/space.ts`, `team.space`). `CycleBot.driveTo` tells the alliance where the bot is going and
+how badly it needs that exact spot (`bot.need`: flexible < normal < exact < urgent; a human outranks everyone). Who goes
+first: the greater need, then whoever is nearer, then the lower id; the answer sticks until the two have parted. From that:
+
+- `makeRoom`: a bot in the lane of one that goes first slides off to the side with room and stays off until it is through.
+  Equals only step aside when parked in front of one that is held up, and a robot that is firing finishes first.
+- `space.conflict(robot, spot)`: how much a spot is in the way. Seasons use it to choose where to stand (2024 shooting
+  spots and AMP queue, re-planned at 10 Hz).
+- 2024: one robot owns the AMP until its NOTE is in; a robot that gets no nearer for 3.5 s, or finds a driver parked there,
+  shoots instead; shooters hold fire for the second AMP NOTE for 4 s at most.
+- The radio calls ("Need the AMP, Blue 3 slide left" / "Copy, moving") come from the yield itself, at most one per 12 s.
+
+Three loaded robots (254, 1323, 2056) at 40 random starts round the AMP, time until each bot's NOTE is away:
+
+| | Before: mean / p90 / never in 15 s | After |
+|---|---|---|
+| All three bots | 3.6 s / 9.5 s / 7 of 120 | 2.2 s / 4.0 s / 0 of 120 |
+| 254 is a driver sitting still | 8.8 s / 15 s / 34 of 80 | 2.9 s / 6.2 s / 0 of 80 |
+
+Whole all-bot matches, per alliance (`tests/ai-bench.test.ts` prints them; ± one standard error). *Contact* = seconds bumper to
+bumper with both driving, *jam* = seconds standing nose to nose:
+
+| Season (seeds) | Score | Contact | Jam | Longest jam |
+|---|---|---|---|---|
+| 2024 (1-24) | 169.8 ± 1.0 → 170.7 ± 1.1 | 8.5 → 2.8 | 7.7 → 0.0 | 4.6 → 1.1 s |
+| 2024 (101-124) | 169.2 ± 2.3 → 170.3 ± 1.4 | 8.4 → 3.1 | 8.0 → 0.1 | 4.6 → 1.4 s |
+| 2025 (1-24) | 270.3 ± 1.7 → 272.5 ± 1.1 | 1.0 → 1.0 | 0.3 → 0.3 | 1.2 → 1.5 s |
+| 2026 (1-16) | 997 ± 10 → 1007 ± 12 | 2.0 → 1.8 | 0.2 → 0.1 | 1.6 → 1.6 s |
+| HERO HEIST (1-24) | 518.1 ± 7.3, unchanged (off) | 3.9 | 1.5 | 10.1 s |
+
+Scores are unchanged within noise; nearly all the jam time in these matches was the AUTO pile-up. In HERO HEIST stepping aside
+measured worse (518 → 507, and 508 → 499 on 40 fresh seeds, both near the noise), so it is off there (`makesRoom: false`) and
+those bots play exactly as before. Also tried: `yieldToDriver` in 2024 (bots circled a parked driver for seconds) and shooting from
+wherever a robot first comes in range (no gain).

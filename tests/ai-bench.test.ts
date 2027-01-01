@@ -12,6 +12,7 @@ import type { GameSettings } from '../src/engine/core/season';
 import { cloneConfig } from '../src/engine/robot/config';
 import { loadRapier, type RapierModule } from '../src/engine/physics/world';
 import { runMatch } from '../src/engine/testing/match';
+import { TrafficMeter } from '../src/engine/testing/traffic';
 import { SEASONS } from '../src/seasons';
 
 let R: RapierModule;
@@ -33,11 +34,15 @@ describe.skipIf(!env.AI_BENCH)('AI benchmark', () => {
           aiAlly: { strategy: env.AI_BLUE ?? 'auto', roles: env.AI_PLAYER_ROLE ? { 1: env.AI_PLAYER_ROLE } : {}, archetypes: blueArch },
           aiOpponent: { strategy: env.AI_RED ?? 'auto', archetypes: redArch } };
         const t0 = Date.now();
-        const res = runMatch(season, R, settings, { playerBot: true });
+        const traffic = new TrafficMeter();
+        const res = runMatch(season, R, settings, { playerBot: true, onStep: (sim) => traffic.step(sim.ctx.robots, sim.physics.dt) });
+        const jams = (a: 'blue' | 'red') => Object.values(traffic.stats[a]).map((n) => +n.toFixed(1));
         console.log(`${season.id} seed ${seed}: blue ${res.score.blue} red ${res.score.red} (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
           '\n  blue', JSON.stringify(res.categories.blue), '\n  red ', JSON.stringify(res.categories.red),
           '\n  fouls', res.foulList.join('; '),
-          '\nRESULT', JSON.stringify({ season: season.id, seed, blueStrat: env.AI_BLUE ?? 'auto', redStrat: env.AI_RED ?? 'auto', playerRole: env.AI_PLAYER_ROLE ?? '', blueArch: env.AI_BLUE_ARCH ?? '', redArch: env.AI_RED_ARCH ?? '', blue: res.score.blue, red: res.score.red }));
+          '\nRESULT', JSON.stringify({ season: season.id, seed, blueStrat: env.AI_BLUE ?? 'auto', redStrat: env.AI_RED ?? 'auto', playerRole: env.AI_PLAYER_ROLE ?? '', blueArch: env.AI_BLUE_ARCH ?? '', redArch: env.AI_RED_ARCH ?? '', blue: res.score.blue, red: res.score.red,
+            /** Teammates in each other's way: [contact s, jam s, longest jam s]. */
+            jamBlue: jams('blue'), jamRed: jams('red') }));
       }
     }, 3_600_000);
   }
