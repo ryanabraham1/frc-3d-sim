@@ -110,6 +110,8 @@ export class HangingElement {
   fieldPosition(): { x: number; y: number; z: number } { return this.frame.toField(this.body.translation()); }
   /** Horizontal swing of the origin away from rest, meters. */
   swing(): number { const t = this.body.translation(); return Math.hypot(t.x - this.rest.x, t.z - this.rest.z); }
+  /** World position of a point of the element (body-local) when it hangs still. */
+  restPoint(point: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 { return out.copy(point).add(this.rest); }
   get isHeld(): boolean { return this.held; }
 
   /** Follow a target origin (field frame), upright, e.g. while a robot climbs it. Call once per physics step. */

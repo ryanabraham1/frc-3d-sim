@@ -276,3 +276,6 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 - 2027-01-01: **2025 L1 and REEF clearance.** Robots that scored L1 with their floor intake keep the CORAL there when L1 is selected while collecting;
   a CORAL in the end effector is never handed back. Tools rise before the robot rolls in and come down after it backs away, and floor intakes stay
   folded at the REEF. `tests/reefscape-l1-intake.test.ts`, `tests/slow/reefscape-reef-clearance.test.ts` (604 still brushes a pipe by 14 mm).
+- 2027-01-01: **2025 bots finish their climbs.** Bots that end the match hanging went from 63% to 99% (48% to 98% on the driver's own alliance):
+  right side of the CAGE for rear climbers, grippers that catch it outside the bumper, no chasing a shoved CAGE, a planned way past parked
+  robots, and no more wide berth round the player (`yieldToDriver` off in 2025). docs/AI-STRATEGY.md, `tests/reefscape-bot-climb.test.ts`.

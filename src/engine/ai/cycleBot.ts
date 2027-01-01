@@ -80,6 +80,11 @@ export class CycleBot implements AutoPilot {
   /** How much this bot needs the exact spot it is driving to (NEED) and its name on the radio. Set by the season every tick. */
   need: number = NEED.normal;
   needs = '';
+  /**
+   * The season planned this drive round every robot standing still (`PathGrid`), so don't keep the usual distance from
+   * them: next to a parked partner that held a climber off its own CAGE for good. Set by the season every tick.
+   */
+  planned = false;
   /** Shared alliance brain: roles, plan blackboard, rescues and radio. */
   readonly team: TeamBrain;
 
@@ -104,6 +109,7 @@ export class CycleBot implements AutoPilot {
     this.distanceToGoal = 0;
     this.need = NEED.normal;
     this.needs = '';
+    this.planned = false;
     if (r.isClimbing) return { ...IDLE_COMMAND, descend: !!this.strategy.release?.(), ...(this.strategy.climbing?.() ?? {}) };
     if (r.tippedOver) return { ...IDLE_COMMAND };
     const rescue = this.rescue();
@@ -191,6 +197,11 @@ export class CycleBot implements AutoPilot {
       omega: turnToward(p.yaw, yaw, r.config.maxOmega) };
   }
 
+  /** A robot standing still that the season's planned way already clears: a neighbour, not something to keep our distance from. */
+  private cleared(o: Robot): boolean {
+    return this.planned && (o.controller === 'player' ? driverMotion(o).speed : o.speed) < 0.4;
+  }
+
   private oppContact = 0;
   private backoff: { until: number; x: number; y: number } | null = null;
 
@@ -233,7 +244,7 @@ export class CycleBot implements AutoPilot {
     if (!this.strategy.yieldToDriver) return cmd;
     const r = this.robot, p = r.pose;
     for (const other of this.ctx.robots) {
-      if (other === r || other.controller !== 'player' || other.alliance !== r.alliance || other.isClimbing) continue;
+      if (other === r || other.controller !== 'player' || other.alliance !== r.alliance || other.isClimbing || this.cleared(other)) continue;
       const q = other.pose, v = driverMotion(other), speed = v.speed;
       const bumpers = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2;
       // A driver sitting still only needs room to turn; one on the move gets a wider lane ahead.
@@ -414,7 +425,7 @@ export class CycleBot implements AutoPilot {
     // Route around our driver before contact. Repulsion alone only reacts at the bumper and can look like defense.
     // Predict a short way along their motion so we yield to the lane they are entering.
     for (const other of this.ctx.robots) {
-      if (!this.strategy.yieldToDriver || other === r || other === engage || other.controller !== 'player' || other.alliance !== r.alliance) continue;
+      if (!this.strategy.yieldToDriver || other === r || other === engage || other.controller !== 'player' || other.alliance !== r.alliance || this.cleared(other)) continue;
       const q = other.pose, velocity = driverMotion(other);
       // Both diagonals already leave room between square bumpers: a driver standing still needs only a little more.
       const radius = (Math.hypot(other.footprint.width, other.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + (velocity.speed < 0.4 ? 0.12 : 0.3);
@@ -429,7 +440,7 @@ export class CycleBot implements AutoPilot {
       if (detour !== waypoint) waypoint = this.strategy.route?.(detour) ?? detour;
     }
     const breakOut = this.ctx.clock.elapsed < this.breakOutUntil;
-    const byPass = !breakOut && this.around && this.ctx.clock.elapsed < this.around.until && !this.strategy.confined?.() ? this.ctx.robots.find((o) => o.id === this.around!.id && o !== engage) : undefined;
+    const byPass = !breakOut && this.around && this.ctx.clock.elapsed < this.around.until && !this.strategy.confined?.() ? this.ctx.robots.find((o) => o.id === this.around!.id && o !== engage && !this.cleared(o)) : undefined;
     if (byPass) {
       const c = { ...byPass.pose, r: (Math.hypot(byPass.footprint.width, byPass.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 + 0.1 };
       // Between them and a wall there is only one way out: along the wall.
@@ -449,7 +460,7 @@ export class CycleBot implements AutoPilot {
     const mean = (o: Robot) => (o.footprint.length + o.footprint.width) / 4 * 1.12;
     // A partner on its CAGE or CHAIN is staying there, a robot's width from the next one: keeping our distance from it
     // held the last climber half a meter short of its own spot until the end of the match.
-    const settled = (o: Robot) => o.isClimbing && (o.alliance === r.alliance ? dist(p, goal) < 1.5 : o.elevation > 0.3);
+    const settled = (o: Robot) => this.cleared(o) || o.isClimbing && (o.alliance === r.alliance ? dist(p, goal) < 1.5 : o.elevation > 0.3);
     const movers = this.ctx.robots.filter((o) => o !== r && o !== engage && !settled(o)).map((o) => {
       const q = o.pose, m = o.controller === 'player' ? driverMotion(o) : o.fieldVelocity;
       return { x: q.x, y: q.y, vx: m.vx, vy: m.vy, r: mean(o) + mean(r) + (o.controller === 'player' ? 0.2 : 0.06), shares: o.controller === 'bot' };
@@ -467,7 +478,7 @@ export class CycleBot implements AutoPilot {
     const repulsion = avoid(p, obstacles, 0.45, r.config.maxSpeed * 0.55);
     // Our driver gets room to turn and swerve, not a bumper's width: start easing off well before contact.
     if (this.strategy.yieldToDriver) for (const o of this.ctx.robots) {
-      if (o === r || o === engage || o.controller !== 'player' || o.alliance !== r.alliance || o.isClimbing) continue;
+      if (o === r || o === engage || o.controller !== 'player' || o.alliance !== r.alliance || o.isClimbing || this.cleared(o)) continue;
       const space = avoid(p, [{ ...o.pose, r: (Math.hypot(o.footprint.width, o.footprint.length) + Math.hypot(r.footprint.width, r.footprint.length)) / 2 }], DRIVER_SPACE_M, r.config.maxSpeed * 0.4);
       repulsion.vx += space.vx; repulsion.vy += space.vy;
     }
@@ -475,7 +486,7 @@ export class CycleBot implements AutoPilot {
     // Circulate clockwise around an approaching teammate. Radial repulsion alone leaves two robots
     // nose-to-nose with cancelling commands; the shared passing convention gives both a way out.
     for (const other of this.ctx.robots) {
-      if (other === r || other === engage || other.alliance !== r.alliance || other.isClimbing || yields(other)) continue;
+      if (other === r || other === engage || other.alliance !== r.alliance || other.isClimbing || this.cleared(other) || yields(other)) continue;
       // A driver standing still takes no part in the passing convention: the detour and repulsion above go round them.
       // Circling them as well set the two fighting and the bot dithered beside the driver instead of getting by.
       if (other.controller === 'player' && (this.strategy.yieldToDriver ? driverMotion(other).speed : other.speed) < 0.4) continue;

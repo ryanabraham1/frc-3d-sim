@@ -18,11 +18,16 @@ export interface ClimbGripSpec {
   style: GripStyle;
   /** Where the gripped pipe/bar sits in the robot once latched. */
   seat: THREE.Vector3;
+  /**
+   * Where the opened-out gripper meets the pipe, if that isn't the seat: a climber whose seat is inside the bumpers
+   * reaches out over them to catch the element, then reels it in (the element can't get through the bumper by itself).
+   */
+  catchAt?: THREE.Vector3;
   /** Candidate grab points on the element (pipe axes or bar centers) and the axis of each pipe/bar. */
   targets: { point: THREE.Vector3; axis: THREE.Vector3 }[];
   /** Field yaw the chassis squares up to while it drives the gripper onto the element. */
   yaw: number;
-  /** Horizontal distance (m) from seat to grab point at which the gripper catches. */
+  /** Horizontal distance (m) from the gripper (`catchAt`, else the seat) to the grab point at which the gripper catches. */
   captureRadius: number;
   yawTolerance: number;
   /** Maximum vertical miss (m) the grabber can catch without reaching a different part of the pipe. */
@@ -50,8 +55,10 @@ export interface GripRecovery {
   joint: { a1: number[]; a2: number[]; f1: number[]; f2: number[]; from: number[] } | null;
   anchor: number[]; tilt: number; tiltFrom: number;
 }
-type SerializedSpec = Omit<ClimbGripSpec, 'seat' | 'targets'> & { seat: number[]; targets: { point: number[]; axis: number[] }[] };
+type SerializedSpec = Omit<ClimbGripSpec, 'seat' | 'catchAt' | 'targets'> & { seat: number[]; catchAt?: number[]; targets: { point: number[]; axis: number[] }[] };
 
+/** An element this far (m) above or below the gripper has been shoved away: wait for it where it hangs. */
+const SHOVED = 0.04;
 const X = new THREE.Vector3(1, 0, 0);
 /** Robot linear / angular damping while it is gripping [EST]. */
 const HANG_DAMPING: [number, number] = [0.8, 3];
@@ -92,15 +99,15 @@ export class ClimbGrip {
   /** Winch progress 0..1 (HUD). */
   get progress(): number { return this.phase === 'hang' ? 1 : this.phase === 'lift' ? clamp(this.t / this.spec.liftSeconds, 0, 1) : 0; }
 
-  private seatWorld(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.spec.seat).applyQuaternion(rot(this.robot, this.tmpQ)).add(this.robot.translation() as THREE.Vector3); }
+  private gripperWorld(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.spec.catchAt ?? this.spec.seat).applyQuaternion(rot(this.robot, this.tmpQ)).add(this.robot.translation() as THREE.Vector3); }
   private targetWorld(i: number, out: THREE.Vector3): THREE.Vector3 { return out.copy(this.spec.targets[i].point).applyQuaternion(rot(this.element.body, this.tmpQ)).add(this.element.body.translation() as THREE.Vector3); }
 
-  /** The grab point nearest the gripper seat and its horizontal miss distance. */
+  /** The grab point nearest the open gripper and its horizontal miss distance. */
   nearest(): { i: number; miss: THREE.Vector3; dist: number } {
-    const seat = this.seatWorld(new THREE.Vector3()), p = new THREE.Vector3();
+    const gripper = this.gripperWorld(new THREE.Vector3()), p = new THREE.Vector3();
     let best = { i: 0, miss: new THREE.Vector3(), dist: Infinity };
     for (let i = 0; i < this.spec.targets.length; i++) {
-      this.targetWorld(i, p).sub(seat);
+      this.targetWorld(i, p).sub(gripper);
       const dist = Math.hypot(p.x, p.z);
       if (dist < best.dist) best = { i, miss: p.clone(), dist };
     }
@@ -112,7 +119,10 @@ export class ClimbGrip {
   /** Field-frame drive command for the chassis: the climb assist while approaching, otherwise hold still. */
   driveCommand(): { vx: number; vy: number; omega: number } {
     if (this.phase !== 'approach') return { vx: 0, vy: 0, omega: 0 };
-    const { miss } = this.nearest(), k = 3.5, vmax = 1.2;
+    const { i, miss } = this.nearest(), k = 3.5, vmax = 1.2;
+    // Chasing an element the bumper has pushed only swings it farther up and away, pinned out of the gripper's reach for
+    // good. Line up with where it hangs instead: it swings back into the gripper.
+    if (Math.abs(miss.y) > SHOVED && !this.element.isHeld) this.element.restPoint(this.spec.targets[i].point, miss).sub(this.gripperWorld(new THREE.Vector3()));
     let vx = miss.x * k, vy = -miss.z * k; // world (x, -z) = field (x, y)
     const s = Math.hypot(vx, vy); if (s > vmax) { vx *= vmax / s; vy *= vmax / s; }
     return { vx, vy, omega: clamp(this.yawError() * 4, -3, 3) };
@@ -129,7 +139,7 @@ export class ClimbGrip {
       return this.phase;
     }
     if (this.phase === 'hang') return this.phase;
-    const goal = this.phase === 'lift' ? this.liftedAnchor() : s.seat;
+    const goal = this.phase === 'lift' ? this.liftedAnchor() : this.phase === 'lower' ? s.catchAt ?? s.seat : s.seat;
     const dur = this.phase === 'latch' ? s.latchSeconds : this.phase === 'lift' ? s.liftSeconds : Math.max(0.5, s.liftSeconds * 0.8);
     const k = smoothstep(clamp(this.t / dur, 0, 1));
     this.anchor.lerpVectors(this.from, goal, k);
@@ -202,12 +212,12 @@ export class ClimbGrip {
   recoveryState(): GripRecovery {
     const s = this.spec;
     return { phase: this.phase, t: this.t, anchor: arr(this.anchor), tilt: this.tiltNow, tiltFrom: this.tiltFrom,
-      spec: { ...s, seat: arr(s.seat), targets: s.targets.map((t) => ({ point: arr(t.point), axis: arr(t.axis) })), compliance: { ...s.compliance } },
+      spec: { ...s, seat: arr(s.seat), catchAt: s.catchAt && arr(s.catchAt), targets: s.targets.map((t) => ({ point: arr(t.point), axis: arr(t.axis) })), compliance: { ...s.compliance } },
       joint: this.frames ? { a1: arr(this.anchor), a2: arr(this.frames.a2), f1: qarr(this.frames.f1), f2: qarr(this.frames.f2), from: arr(this.from) } : null };
   }
 
   static restore(physics: PhysicsWorld, robot: RAPIER.RigidBody, element: HangingElement, r: GripRecovery): ClimbGrip {
-    const spec: ClimbGripSpec = { ...r.spec, seat: v3(r.spec.seat), targets: r.spec.targets.map((t) => ({ point: v3(t.point), axis: v3(t.axis) })) };
+    const spec: ClimbGripSpec = { ...r.spec, seat: v3(r.spec.seat), catchAt: r.spec.catchAt && v3(r.spec.catchAt), targets: r.spec.targets.map((t) => ({ point: v3(t.point), axis: v3(t.axis) })) };
     const g = new ClimbGrip(physics, robot, element, spec);
     g.phase = r.phase; g.t = r.t; g.anchor.copy(v3(r.anchor)); g.tiltNow = r.tilt; g.tiltFrom = r.tiltFrom;
     if (r.joint && !['done', 'missed'].includes(r.phase)) {

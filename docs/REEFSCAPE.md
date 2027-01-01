@@ -178,9 +178,11 @@ alliance's cages). **X** descends. Climbing is assisted; cage occupation is excl
 cage climbed. Park/cage points are assessed at the end of the final scoring window.
 
 Cages are not locked in place: each one hangs from the truss as a pendulum, so driving into it pushes it
-and it swings, then settles. **C** grabs the cage wherever it has swung to; robot and cage then settle
+and it swings, then settles. **C** grabs the cage wherever it is within reach; robot and cage then settle
 under the pivot through a physical grip joint. The wheels drive the grabber onto a pipe or bar,
-then the winch pulls the robot up. Roller claws allow some twist around one pipe; hooks constrain
+then the winch pulls the robot up. A climber whose CAD grip point is inside the bumpers reaches out to catch
+the cage just outside them and reels it in over the bumper. If a bumper has shoved the cage away, the assist waits
+where it hangs for it to swing back. Roller claws allow some twist around one pipe; hooks constrain
 that twist. A side impact swings both robot and cage, and the disabled winch holds its position.
 After **X** lowers the robot onto its wheels, the joint releases and the cage swings freely again.
 The CAGE grabber option selects rollers or hooks; robot cards show latch plus winch time.
