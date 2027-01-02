@@ -466,3 +466,36 @@ or a piece picked up or placed:
 | cycles like a bot | 162 ± 3 -> 172 ± 1 | 6 -> 5 s | 0.2 -> 0.4 s | 2 -> 4 |
 
 The cost is a few more brief bumps. The players are scripts, not people. REBUILT keeps `yieldToDriver` (not re-measured).
+
+### REEFSCAPE bots finish their climbs (2027-01-01)
+
+"The bots fail to climb sometimes, especially my teammate." Measured on the last 38-50 s of TELEOP with every 2025 robot, both
+alliances and six kinds of driver (a bot, idle, parked at the CAGES, climbing early or late, never climbing). Share of bots with
+a climber that end hanging:
+
+| Scenarios | Before | After |
+|---|---|---|
+| Seeds 1-10 (607 climbs) | 62.6% | 99.3% |
+| ... bots on the driver's alliance (190) | 48.4% | 97.9% |
+| Fresh seeds 101-105 (309) | 66.7% | 98.7% |
+| Whole matches, seeds 201-202 (118) | 72.9% | 100% |
+
+Causes, all measured in traces:
+
+- **The line-up point was on the wrong side of the CAGE** for climbers on the robot's back (it was taken from the robot's heading),
+  so 2910, 190, 604 and 1706 drove through their CAGES to the far side of the BARGE.
+- **The CAGE could not reach the gripper.** Nine robots' CAD grip point is where the CAGE ends up, inside the bumpers, which stop
+  it: 190, 604, 1690 and 3005 never once climbed. They now catch it just outside the bumper and reel it in (`ClimbGripSpec.catchAt`).
+- **Chasing a shoved CAGE** held it swung up, out of reach, for the rest of the match. The climb assist and the bots line up with
+  where it hangs, and it swings back.
+- **The driver.** Bots kept so far from them that the next CAGE along was out of reach, or swung wide under the BARGE. Two changes:
+  `yieldToDriver` is off for 2025 (user: "stop making the bots so timid to approach the player"), so a driver is a partner like any
+  other (bots still dodge them and make room when they move); and the drive to a CAGE is planned round everybody standing still
+  (`PathGrid`, `CycleBot.planned`) instead of steering round one robot at a time.
+- **CAGES were claimed in AUTO**, from wherever the robot then was. They are now picked when it is time to go, and a CAGE the driver
+  gets to first is theirs. The old claim also swallowed `onBlocked`: a bot blocked at a REEF face gave up its CAGE, not the face.
+
+The price of less distance: more bumps of over 1.5 m/s between the driver and a bot, 0.4 -> 1.6 per whole match (20 matches);
+alliance score with a player on it 213 -> 233. A bot with ALGAE for the NET takes another of its three
+spots when somebody is parked on its own (one leaned on an idle driver for a minute).
+Regression test: `tests/reefscape-bot-climb.test.ts`.

@@ -1,5 +1,7 @@
 import { aroundCircles, CycleBot } from '@engine/ai/cycleBot';
-import { dist } from '@engine/ai/steering';
+import { NEED } from '@engine/ai/space';
+import { PathGrid } from '@engine/ai/pathGrid';
+import { bumpersTouch, dist } from '@engine/ai/steering';
 import { TeamBrain } from '@engine/ai/team';
 import type { FieldPoint } from '@engine/coords';
 import type { AiChoice, SeasonContext } from '@engine/core/season';
@@ -100,6 +102,32 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       return t > 0 && Math.hypot(p.x + dx * Math.min(t, 1) - o.pose.x, p.y + dy * Math.min(t, 1) - o.pose.y) < half * 2 + 0.2;
     }) ? 1.5 : 0;
   };
+  /** Our human driver is at this CAGE approach (climbing it, or parked there), nearer than we are: it is theirs. */
+  const driverAt = (q: FieldPoint) => team.members.some((o) => o !== r && o.controller === 'player' && !o.isClimbing && o.speed < 1 && dist(o.pose, q) < Math.min(0.75, dist(r.pose, q)));
+  /** Toward the BARGE from our side (+x for blue). */
+  const dir = Math.cos(C.sideYaw(r.alliance, 0));
+  const ways = new PathGrid(C.FIELD_LENGTH, C.FIELD_WIDTH);
+  let surveyAt = 0;
+  /** The ways to our CAGES, with the robot turned `yaw` as it will be there: round the REEFS, the BARGE's far side and whoever is standing about. */
+  const surveyCages = (yaw: number) => {
+    const still = ctx.robots.filter((o) => o !== r && o.speed < 0.4);
+    const mid = C.FIELD_LENGTH / 2, near = mid - dir * (half + 0.35);
+    const ours = [1, 2, 3].map((s) => C.cage(r.alliance, s));
+    ways.solve(r.pose, (q) => {
+      let c = 0;
+      if (q.x < half || q.x > C.FIELD_LENGTH - half || q.y < half || q.y > C.FIELD_WIDTH - half) c += 20;
+      if (dist(q, reef) < reef.r || dist(q, oppReef) < oppReef.r) c += 20;
+      // Under the BARGE: only as the way back from the far side, past our own CAGES (theirs are a G418 foul).
+      if ((q.x - near) * dir > 0) {
+        c += 0.3;
+        if (oppCages.some((o) => dist(q, o) < o.r) || Math.abs(q.x - mid) < half + C.TRUSS.half && Math.abs(q.y - C.FIELD_WIDTH / 2) < half + C.TRUSS.half) c += 20;
+        if (ours.some((o) => dist(q, o) < half + C.CAGE_SIZE / 2)) c += 1;
+      }
+      for (const o of still) if (Math.abs(o.pose.x - q.x) < 1.5 && Math.abs(o.pose.y - q.y) < 1.5 && bumpersTouch({ ...q, yaw }, r.footprint, o.pose, o.footprint, 0.06)) c += 8;
+      return c;
+    });
+  };
+  let freeing = { until: -1, side: 1 };
   const speed = () => Math.max(1, r.config.maxSpeed * 0.7);
 
   /** Heading that points the robot's station funnel at a STATION whose opening faces `openingYaw` (field-out): back-funnel robots face away, front-funnel robots (2910's claw) face it. */
@@ -202,7 +230,10 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const netSpot = () => {
     const pose = rules.netPose(r);
     const net = C.netCenter(r.alliance);
-    return pose ? { ...pose, y: net.y + ((r.station + netShift) % 3 - 1) * 1.1 } : { x: net.x + (r.alliance === 'blue' ? -1.9 : 1.9), y: net.y, yaw: r.alliance === 'blue' ? 0 : Math.PI };
+    const y = (k: number) => net.y + ((r.station + netShift + k) % 3 - 1) * 1.1;
+    // Somebody parked there: one of the other two.
+    const shift = pose ? [0, 1, 2].find((k) => !parkedAt({ x: pose.x, y: y(k) }, 1)) ?? 0 : 0;
+    return pose ? { ...pose, y: y(shift), moved: shift + netShift > 0 } : { x: net.x + (r.alliance === 'blue' ? -1.9 : 1.9), y: net.y, yaw: r.alliance === 'blue' ? 0 : Math.PI, moved: false };
   };
   const scoreAlgae = (): RobotCommand => {
     if (r.config.options?.net) {
@@ -210,6 +241,8 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
       heading = 'net';
       const cmd = bot.driveTo(spot, spot.yaw);
       cmd.shoot = dist(r.pose, spot) < (r.config.autoAlign ? 1.2 : .04) && Math.abs(wrapAngle(spot.yaw-r.pose.yaw)) < (r.config.autoAlign ? .6 : .03);
+      // NET auto-align lines up wherever we press it: not before we are past the robot that had our spot.
+      if (spot.moved && Math.abs(spot.y - r.pose.y) > 0.3) cmd.shoot = false;
       if(coralHeld()){cmd.pass=cmd.shoot;cmd.shoot=false;}
       return cmd;
     }
@@ -381,41 +414,53 @@ export function createReefscapeBot(ctx: SeasonContext, rules: ReefscapeRules, r:
   const bot: CycleBot = new CycleBot(ctx, r, {
     accepts: (i, p) => i < C.CORAL_COUNT && r.config.intake.ground !== false && dist(p, r.pose) < 2.5 && !coralHeld(),
     supply: () => supplyPose(),
-    route: (goal) => aroundCircles(r.pose, goal, dist(goal, reef) < reef.r + 0.4 ? [oppReef, ...oppCages] : [reef, oppReef, ...oppCages]),
+    route: (goal) => bot.planned ? goal : aroundCircles(r.pose, goal, dist(goal, reef) < reef.r + 0.4 ? [oppReef, ...oppCages] : [reef, oppReef, ...oppCages]),
     // G427: an opponent in its own BARGE ZONE or REEF ZONE is protected; G428: so is a climbing one.
     cautious: (o) => rules.inBargeZone(o) || C.inReefZone(o.alliance, o.pose, o.footprint.length, o.footprint.width) || o.isClimbing,
     endgame: () => {
       if (!r.config.climber.maxLevel) return null;
-      // Each climber takes its own CAGE (assigned once, nearest first) so nobody queues behind a teammate.
-      const options = rules.cageApproaches(r);
-      if (!options.length) return null;
-      let slot = plan.cages.get(r.id);
-      const takenBy = (s: number) => [...plan.cages].some(([id, c]) => id !== r.id && c === s);
-      if (slot === undefined || options.find((o) => o.slot === slot)?.occupied) {
-        const free = options.filter((o) => !o.occupied && !takenBy(o.slot) && !avoided(`cage:${o.slot}`)).sort((a, b) => dist(r.pose, a) - dist(r.pose, b));
-        slot = (free[0] ?? options.filter((o) => !o.occupied)[0])?.slot;
-        if (slot === undefined) return null;
-        plan.cages.set(r.id, slot);
-      }
-      const goal = options.find((o) => o.slot === slot)!;
       const climb = r.config.climber.secondsToClimb ?? r.config.climber.secondsPerLevel * 2;
-      const travel = dist(r.pose, goal) / speed() + climb + 5;
-      if (ctx.clock.driveRemaining > Math.max(travel, 12)) return null;
-      team.say(r, `Taking CAGE ${slot + 1}`, `cage:${r.id}`, 30);
-      // Come in square from our side of the BARGE so the cage swings into the climber, not the bumper corner.
-      const pre = { x: goal.x - Math.cos(goal.yaw) * 0.7, y: goal.y };
-      const cmd = bot.driveTo(dist(r.pose, goal) < 0.8 || Math.abs(r.pose.y - goal.y) < 0.15 ? goal : pre, goal.yaw);
-      if (dist(r.pose, goal) < 0.2) cmd.climb = r.config.climber.maxLevel;
+      const left = ctx.clock.driveRemaining;
+      if (left > 20) return null;
+      const options = rules.cageApproaches(r).filter((o) => !o.occupied);
+      if (!options.length) return null;
+      if (now() >= surveyAt) { surveyAt = now() + 0.25; surveyCages(options[0].yaw); }
+      // Line up a little short of the CAGE, unless somebody stands there: then come at it from the side that is open.
+      const line = (o: FieldPoint) => { const q = { x: o.x - dir * 0.6, y: o.y }; return ways.free(q) ? q : o; };
+      // Each climber takes its own CAGE, chosen when it leaves for it (the quickest one to reach then) and kept. A partner's
+      // driver makes no claims: one that gets to our CAGE first has it, and there is a CAGE for everyone.
+      const claimed = (s: number) => [...plan.cages].some(([id, c]) => id !== r.id && c === s && team.members.some((o) => o.id === id && o.controller === 'bot' && !o.tippedOver));
+      const cost = (o: typeof options[number]) => ways.cost(line(o)) + (driverAt(o) ? 20 : 0) + (avoided(`cage:${o.slot}`) ? 10 : 0);
+      const free = options.filter((o) => !claimed(o.slot)).sort((a, b) => cost(a) - cost(b));
+      let goal = free.find((o) => o.slot === plan.cages.get(r.id));
+      if (!goal || cost(goal) > cost(free[0]) + 5) goal = free[0];
+      if (!goal || left > Math.max(ways.cost(line(goal)) / speed() + climb + 5, 12)) return null;
+      plan.cages.set(r.id, goal.slot);
+      heading = `cage:${goal.slot}`;
+      bot.need = NEED.urgent;
+      bot.needs = 'my CAGE';
+      team.say(r, `Taking CAGE ${goal.slot + 1}`, `cage:${r.id}`, 30);
+      // Come in square from our side of the BARGE so the cage swings into the climber, not the bumper corner. Which way the
+      // robot faces doesn't say where that is: plenty of climbers are on the back or a side.
+      const back = (goal.x - r.pose.x) * dir, turn = Math.abs(wrapAngle(goal.yaw - r.pose.yaw));
+      const lined = Math.abs(r.pose.y - goal.y) < 0.12 + 0.3 * Math.max(0, back) && back < 1.2 && (back < 0.3 || turn < 0.5);
+      bot.planned = true;
+      // Our CAGE got past us (we came from the far side, or brushed it in passing) and leans on our flank: step out and
+      // aside until it swings free.
+      const cage = rules.refs.cages[r.alliance][goal.slot], hangs = cage.fieldPosition();
+      if (dist(r.pose, goal) < 0.35 && cage.swing() > 0.35 && (hangs.x - r.pose.x) * dir < 0.25) freeing = { until: now() + 1, side: goal.slot === 0 ? Math.sign(C.FIELD_WIDTH / 2 - goal.y) : Math.sign(r.pose.y - hangs.y) || 1 };
+      if (now() < freeing.until) return bot.driveTo({ x: goal.x - dir * 0.9, y: goal.y + freeing.side * 1.1 }, goal.yaw);
+      const cmd = bot.driveTo(lined ? goal : ways.next(r.pose, line(goal)), goal.yaw, undefined, lined ? undefined : 0.6);
+      if (dist(r.pose, goal) < 0.3 && turn < 0.5) cmd.climb = r.config.climber.maxLevel;
       return cmd;
     },
     // No `yieldToDriver`: its wide berth froze bots beside the driver (docs/AI-STRATEGY.md, "Bots around the driver in REEFSCAPE").
     // They still dodge the driver and step out of their lane (CycleBot.makeRoom).
     // Somebody is parked on our spot or defending it: there are five other faces and another STATION. Go there.
-    onBlocked: (by) => {
+    onBlocked: (by, goal) => {
       const until = now() + 4;
       if (r.isClimbing) return;
-      const cage = plan.cages.get(r.id);
-      if (cage !== undefined) { if (by.speed > 0.5) return; avoiding.set(`cage:${cage}`, until); plan.cages.delete(r.id); return; }
+      if (heading?.startsWith('cage:')) { if (by.speed < 0.5 && dist(by.pose, goal) < 1.2) avoiding.set(heading, until); return; }
       if (heading?.startsWith('face:')) { plan.faces.delete(r.id); target = null; }
       if (heading?.startsWith('station:')) plan.stations.delete(r.id);
       if (heading === 'net') netShift = (netShift + 1) % 3;

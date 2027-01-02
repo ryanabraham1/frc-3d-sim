@@ -1367,12 +1367,12 @@ export class ReefscapeRules implements SeasonRules {
     return robot.config.climber.maxLevel === 1 ? 'shallow' : robot.config.climber.maxLevel >= 2 ? 'deep' : null;
   }
 
-  /** Approach poses for every alliance cage matching this climber (slot = cage index), free or not. */
+  /** Approach poses for every alliance cage matching this climber (slot = cage index), free or not: where it hangs, not where a bumper has swung it to. */
   cageApproaches(robot: Robot): { slot: number; x: number; y: number; yaw: number; occupied: boolean }[] {
     const depth = this.climberDepth(robot), yaw = this.climbYaw(robot);
-    return this.refs.cages[robot.alliance].flatMap((cage, slot) => {
+    return this.refs.cages[robot.alliance].flatMap((_, slot) => {
       if (this.refs.cageDepth[robot.alliance][slot] !== depth) return [];
-      const p = cage.fieldPosition();
+      const p = C.cage(robot.alliance, slot + 1);
       const occupied = this.ctx.robots.some((r) => r !== robot && r.alliance === robot.alliance && r.isClimbing && r.climbSlot === slot);
       return [{ slot, ...this.climbCenter(robot,p,yaw), yaw, occupied }];
     });
@@ -1436,6 +1436,7 @@ export class ReefscapeRules implements SeasonRules {
     const seatY = depth === 'shallow' ? C.CAGE_BOTTOM.shallow + 0.1 : 0.4;
     const hc = clamp(seatY - C.CAGE_BOTTOM[depth], 0.06, C.CAGE_HEIGHT - 0.06);
     const seat = new THREE.Vector3(gx - gx / r * s2, seatY, gz - gz / r * s2);
+    const out = this.catchReach(robot), catchAt = out > r ? new THREE.Vector3(gx / r * (out - s2), seatY, gz / r * (out - s2)) : undefined;
     const pullIn = 0.1;
     // Cage body axes are world axes (x, up, -field y); its pipes stand at the corners of the square.
     const up = new THREE.Vector3(0, 1, 0);
@@ -1444,7 +1445,7 @@ export class ReefscapeRules implements SeasonRules {
       : [...[-1, 1].map((x) => ({ point: new THREE.Vector3(x * s2, hc, 0), axis: new THREE.Vector3(0, 0, 1) })),
          ...[-1, 1].map((z) => ({ point: new THREE.Vector3(0, hc, z * s2), axis: new THREE.Vector3(1, 0, 0) }))];
     return {
-      style, seat, targets, yaw,
+      style, seat, catchAt, targets, yaw,
       captureHeight: 0.15, // [EST] compliant grabber reach above/below the intended contact
       captureRadius: style === 'rollers' ? 0.1 : 0.06, yawTolerance: style === 'rollers' ? 0.5 : 0.3,
       latchSeconds: cl.latchSeconds ?? (style === 'rollers' ? 0.35 : 0.3),
@@ -1460,7 +1461,19 @@ export class ReefscapeRules implements SeasonRules {
   }
   private gripReach(robot: Robot): number { return robot.footprint.length / 2 + C.CAGE_SIZE / 2 + 0.02; }
   private climbYaw(robot:Robot):number {const g=robot.config.climber.gripOffset;return C.sideYaw(robot.alliance,0)-(g?Math.atan2(-g[1],g[0]):0);}
-  private climbCenter(robot:Robot,cage:{x:number;y:number},yaw:number){const [x,z]=robot.config.climber.gripOffset??[this.gripReach(robot),0];return{x:cage.x-Math.cos(yaw)*x-Math.sin(yaw)*z,y:cage.y-Math.sin(yaw)*x+Math.cos(yaw)*z};}
+  /**
+   * Distance from the robot's center, along its grip direction, to the CAGE's center when the gripper catches it. Many
+   * CAD grip points (`gripOffset`) are where the CAGE ends up, inside the bumpers; the CAGE hangs at bumper height, so
+   * outside them is as close as it gets until the climber has hold of it and reels it in.
+   */
+  private catchReach(robot: Robot): number {
+    const g = robot.config.climber.gripOffset;
+    if (!g) return this.gripReach(robot);
+    const r = Math.hypot(g[0], g[1]) || 1, clear = C.CAGE_SIZE / 2 + 0.02, f = robot.footprint;
+    const face = Math.min((f.length / 2 + clear) / Math.max(1e-6, Math.abs(g[0] / r)), (f.width / 2 + clear) / Math.max(1e-6, Math.abs(g[1] / r)));
+    return Math.max(r, face);
+  }
+  private climbCenter(robot:Robot,cage:{x:number;y:number},yaw:number){const g=robot.config.climber.gripOffset??[1,0],k=this.catchReach(robot)/(Math.hypot(g[0],g[1])||1),x=g[0]*k,z=g[1]*k;return{x:cage.x-Math.cos(yaw)*x-Math.sin(yaw)*z,y:cage.y-Math.sin(yaw)*x+Math.cos(yaw)*z};}
 
 
   requestDescend(robot: Robot): void { robot.startDescend(); }

@@ -278,3 +278,6 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
   folded at the REEF. `tests/reefscape-l1-intake.test.ts`, `tests/slow/reefscape-reef-clearance.test.ts` (604 still brushes a pipe by 14 mm).
 - 2027-01-01: **2025 CORAL fit and bolder bots.** CORAL sent to a taken BRANCH or a full trough is no longer let go inside the one there: it falls off.
   2025 bots no longer keep a wide berth from the driver, which froze them (docs/AI-STRATEGY.md, "Bots around the driver in REEFSCAPE").
+- 2027-01-01: **2025 bots finish their climbs.** Bots that end the match hanging went from 63% to 99% (48% to 98% on the driver's own alliance):
+  right side of the CAGE for rear climbers, grippers that catch it outside the bumper, no chasing a shoved CAGE, a planned way past parked
+  robots, and no more wide berth round the player (`yieldToDriver` off in 2025). docs/AI-STRATEGY.md, `tests/reefscape-bot-climb.test.ts`.
